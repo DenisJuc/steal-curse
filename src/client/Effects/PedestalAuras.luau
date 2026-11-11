@@ -6,6 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
 local RelicVfx = require(ReplicatedStorage.Shared.RelicVfx)
@@ -188,6 +189,9 @@ local function refresh()
 end
 
 function PedestalAuras.Start()
+	if not Config.RelicAuras then
+		return
+	end
 	for _, item in workspace:GetDescendants() do
 		track(item)
 	end

@@ -5,6 +5,11 @@ local Config = {}
 
 Config.GameName = "Supernatural Relic Collector"
 
+-- Relic auras on pedestals and the floating relic (Effects/PedestalAuras). Off since Nov 11: the old
+-- per-relic auras were a mix of random packs and plain particles; they come back rebuilt from the
+-- purchased VFX packs.
+Config.RelicAuras = false
+
 Config.Scan = {
 	BaseIntervalSeconds = 4.0,
 	DebugMinIntervalSeconds = 0.1,
