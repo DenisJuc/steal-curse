@@ -14,6 +14,7 @@ local TextChatService = game:GetService("TextChatService")
 
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local RelicAura = require(script.Parent.Effects.RelicAura)
 local SealPose = require(script.Parent.Effects.SealPose)
 local HuntController = require(script.Parent.Hunt.HuntController)
 local Settings = require(script.Parent.Settings)
@@ -37,6 +38,7 @@ local HELP = {
 	"/mapstats - part count vs the budget, props per area, signal spots",
 	"/modelcheck [all|clear] - gallery of imported relic models; map prop import status in Output",
 	"/modelreview [all|later|clear] - relic models flagged for a redo on spinning stands (all = every relic, later = kept for the final sweep)",
+	"/vfxreview [other|clear] - purchased-pack VFX candidates on stands over one relic (other = one-shot effects)",
 	"/spawnsignal - spawn one of your signals in front of you",
 	"/regen - refill your signals to the maximum",
 	"/relocate - move your signals near you now",
@@ -176,7 +178,54 @@ local function forgeComplete()
 	end
 end
 
+-- /vfxreview (server) places relic models tagged ReviewVfx = candidate name; play the effect on the
+-- nearest few only, so walking along 48 stands stays smooth.
+local VFX_REVIEW_ACTIVE = 4
+local VFX_REVIEW_RANGE = 30
+local function watchVfxReview()
+	local active: { [BasePart]: RelicAura.Handle } = {}
+	while true do
+		task.wait(0.4)
+		local folder = workspace:FindFirstChild("VfxReview")
+		local camera = workspace.CurrentCamera
+		local want: { [BasePart]: true } = {}
+		if folder and camera then
+			local from = camera.CFrame.Position
+			local near = {}
+			for _, item in folder:GetChildren() do
+				if item:IsA("BasePart") and item:GetAttribute("ReviewVfx") then
+					local distance = (item.Position - from).Magnitude
+					if distance <= VFX_REVIEW_RANGE then
+						table.insert(near, { Part = item, Distance = distance })
+					end
+				end
+			end
+			table.sort(near, function(a, b)
+				return a.Distance < b.Distance
+			end)
+			for i = 1, math.min(#near, VFX_REVIEW_ACTIVE) do
+				want[near[i].Part] = true
+			end
+		end
+		for part, handle in active do
+			if not want[part] or not part.Parent then
+				handle:Destroy()
+				active[part] = nil
+			end
+		end
+		for part in want do
+			if not active[part] then
+				local template = RelicAura.template(part:GetAttribute("ReviewVfx") :: string)
+				if template then
+					active[part] = RelicAura.attach(part, template)
+				end
+			end
+		end
+	end
+end
+
 function StudioCommands.Start(hooks: { SkipToHopWarning: () -> () })
+	task.spawn(watchVfxReview)
 	register("/help", function()
 		say(table.concat(HELP, "\n"))
 	end)

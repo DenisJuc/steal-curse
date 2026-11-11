@@ -9,6 +9,7 @@
 --                      also lists which map props are imported, still primitives, or wrongly named
 --   /modelreview [all|later|clear] relic models that need a redo (ModelReview.Redo) on spinning stands in
 --                      front of you, with the reason; all = every relic, redo ones in red
+--   /vfxreview [other|clear]  purchased-pack VFX candidates on stands over one relic (other = one-shots)
 --   /spawnsignal       spawn one of your signals right in front of you (ignores the cap)
 --   /regen             refill your signals to the maximum
 --   /relocate          move your signals near you now
@@ -58,6 +59,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 local TextChatService = game:GetService("TextChatService")
 
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
@@ -128,6 +130,16 @@ local REVIEW_SPIN = 0.7 -- radians per second
 local REVIEW_HEIGHT = 400 -- the review floats this far above you, away from the dark map
 local reviewSpin: RBXScriptConnection? = nil
 local reviewReturn: { [Player]: CFrame } = {}
+local VFX_REVIEW_NAME = "VfxReview"
+local VFX_REVIEW_COLUMNS = 6
+local VFX_REVIEW_SPACING = 12
+local VFX_REVIEW_RELIC = "Hogyuku" -- one neutral relic model under every candidate so they compare fairly
+-- Pack150 candidates that loop around a body (auras, transformations, orbs): what a relic aura can
+-- be built from. Everything else in the pack is a one-shot (hits, slashes, explosions).
+local VFX_AURA_IDS = {
+	12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+	41, 52, 64, 65, 66, 67, 70, 71, 72, 85, 87, 89, 90, 91, 92, 93, 94, 98, 121, 141, 142,
+}
 
 local AREA_ALIASES = {
 	forest = "HauntedForest",
@@ -1084,6 +1096,121 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 					)
 					.. ". Everything not flagged is approved. Walk along the rows to read each reason;"
 					.. " /modelreview clear removes them and takes you back."
+			)
+		end,
+
+		vfxreview = function(player, args)
+			-- Studio-only: every purchased-pack candidate on its own lit stand, each over the same relic
+			-- model. The server places stands and tags them; StudioCommands attaches the effect
+			-- (RelicAura) to the nearest few so the client stays smooth.
+			local old = workspace:FindFirstChild(VFX_REVIEW_NAME)
+			if old then
+				old:Destroy()
+			end
+			local mode = string.lower(args[1] or "")
+			local root = rootOf(player)
+			if mode == "clear" then
+				local back = reviewReturn[player]
+				reviewReturn[player] = nil
+				if back and root then
+					root.CFrame = back
+				end
+				reply(player, "VFX review removed.")
+				return
+			end
+			if not root then
+				return
+			end
+			local source = ServerStorage:FindFirstChild("VfxCandidates")
+			if not source then
+				reply(player, "No VfxCandidates in ServerStorage (rojo build first).")
+				return
+			end
+			local auraSet = {}
+			for _, id in VFX_AURA_IDS do
+				auraSet[string.format("P%03d", id)] = true
+			end
+			local picks = {}
+			for _, template in source:GetChildren() do
+				local code = string.match(template.Name, "^(P%d%d%d)")
+				local isAura = code ~= nil and auraSet[code] == true
+				if (mode == "other" and not isAura) or (mode ~= "other" and isAura) then
+					table.insert(picks, template)
+				end
+			end
+			table.sort(picks, function(a, b)
+				return a.Name < b.Name
+			end)
+			-- RelicAura looks templates up in ReplicatedStorage.VFX.Auras: copy the candidates in.
+			local vfx = ReplicatedStorage:FindFirstChild("VFX")
+			local auras = vfx and vfx:FindFirstChild("Auras")
+			if auras then
+				for _, template in picks do
+					if not auras:FindFirstChild(template.Name) then
+						template:Clone().Parent = auras
+					end
+				end
+			end
+
+			local folder = Instance.new("Folder")
+			folder.Name = VFX_REVIEW_NAME
+			local forward = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+			forward = if forward.Magnitude > 0.01 then forward.Unit else Vector3.zAxis
+			reviewReturn[player] = reviewReturn[player] or root.CFrame
+			local base = reviewReturn[player].Position + Vector3.new(0, REVIEW_HEIGHT, 0)
+			local origin = CFrame.lookAt(base, base + forward)
+			local rows = math.max(1, math.ceil(#picks / VFX_REVIEW_COLUMNS))
+			local floor = Instance.new("Part")
+			floor.Name = "Floor"
+			floor.Anchored = true
+			floor.Size = Vector3.new(VFX_REVIEW_COLUMNS * VFX_REVIEW_SPACING + 12, 1, rows * VFX_REVIEW_SPACING + 26)
+			floor.CFrame = origin * CFrame.new(0, -3.5, -(floor.Size.Z / 2) + 8)
+			floor.Material = Enum.Material.SmoothPlastic
+			floor.Color = Color3.fromRGB(30, 30, 38)
+			floor.Parent = folder
+			for index, template in picks do
+				local column = (index - 1) % VFX_REVIEW_COLUMNS
+				local row = (index - 1) // VFX_REVIEW_COLUMNS
+				local x = (column - (VFX_REVIEW_COLUMNS - 1) / 2) * VFX_REVIEW_SPACING
+				local spot = origin * CFrame.new(x, -2.5, -12 - row * VFX_REVIEW_SPACING)
+				local stand = Instance.new("Part")
+				stand.Shape = Enum.PartType.Cylinder
+				stand.Anchored = true
+				stand.CanCollide = false
+				stand.Size = Vector3.new(1, 4, 4)
+				stand.CFrame = CFrame.new(spot.Position) * CFrame.Angles(0, 0, math.rad(90))
+				stand.Material = Enum.Material.Slate
+				stand.Color = Color3.fromRGB(55, 55, 66)
+				stand.Parent = folder
+				local center = spot.Position + Vector3.new(0, 3.4, 0)
+				local model = RelicModels.build(VFX_REVIEW_RELIC, CFrame.new(center) * spot.Rotation * CFrame.Angles(0, math.pi, 0))
+				if model then
+					model.Anchored = true
+					model:SetAttribute("ReviewVfx", template.Name)
+					model.Parent = folder
+				end
+				local billboard = Instance.new("BillboardGui")
+				billboard.Size = UDim2.fromOffset(200, 40)
+				billboard.StudsOffset = Vector3.new(0, 7.5, 0)
+				billboard.MaxDistance = 22
+				billboard.Parent = stand
+				local label = Instance.new("TextLabel")
+				label.Size = UDim2.fromScale(1, 1)
+				label.BackgroundTransparency = 1
+				label.TextScaled = true
+				label.Font = Enum.Font.GothamBold
+				label.TextStrokeTransparency = 0.3
+				label.TextColor3 = Color3.fromRGB(235, 235, 245)
+				label.Text = template.Name
+				label.Parent = billboard
+			end
+			folder.Parent = workspace
+			root.CFrame = origin * CFrame.new(0, 0.5, 0)
+			reply(
+				player,
+				`{#picks} {if mode == "other" then "one-shot" else "aura"} effects from the purchased pack.`
+					.. " The nearest few play; walk along the rows. /vfxreview other shows the one-shots,"
+					.. " /vfxreview clear takes you back."
 			)
 		end,
 

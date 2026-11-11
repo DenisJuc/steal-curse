@@ -181,6 +181,9 @@
       },
       "MapProps": {
         "$path": "assets/MapProps"
+      },
+      "VfxCandidates": {
+        "$path": "assets/VFX-candidates/Pack150"
       }
     },
 
