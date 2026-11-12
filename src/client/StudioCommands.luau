@@ -39,6 +39,7 @@ local HELP = {
 	"/modelcheck [all|clear] - gallery of imported relic models; map prop import status in Output",
 	"/modelreview [all|later|clear] - relic models flagged for a redo on spinning stands (all = every relic, later = kept for the final sweep)",
 	"/vfxreview [other|clear] - purchased-pack VFX candidates on stands over one relic (other = one-shot effects)",
+	"/vfxassign [export|clear] - pick relic VFX: E on an effect takes it, E on a relic puts it on; export prints the picks",
 	"/spawnsignal - spawn one of your signals in front of you",
 	"/regen - refill your signals to the maximum",
 	"/relocate - move your signals near you now",
@@ -186,7 +187,7 @@ local function watchVfxReview()
 	local active: { [BasePart]: RelicAura.Handle } = {}
 	while true do
 		task.wait(0.4)
-		local folder = workspace:FindFirstChild("VfxReview")
+		local folder = workspace:FindFirstChild("VfxReview") or workspace:FindFirstChild("VfxAssign")
 		local camera = workspace.CurrentCamera
 		local want: { [BasePart]: true } = {}
 		if folder and camera then

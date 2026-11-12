@@ -10,6 +10,7 @@
 --   /modelreview [all|later|clear] relic models that need a redo (ModelReview.Redo) on spinning stands in
 --                      front of you, with the reason; all = every relic, redo ones in red
 --   /vfxreview [other|clear]  purchased-pack VFX candidates on stands over one relic (other = one-shots)
+--   /vfxassign [export|clear] VFX picker: E takes an effect, E on a relic puts it on; export prints the picks
 --   /spawnsignal       spawn one of your signals right in front of you (ignores the cap)
 --   /regen             refill your signals to the maximum
 --   /relocate          move your signals near you now
@@ -74,6 +75,7 @@ local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
+local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
 local ShowcaseConfig = require(ReplicatedStorage.Shared.ShowcaseConfig)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
@@ -134,12 +136,95 @@ local VFX_REVIEW_NAME = "VfxReview"
 local VFX_REVIEW_COLUMNS = 6
 local VFX_REVIEW_SPACING = 12
 local VFX_REVIEW_RELIC = "Hogyuku" -- one neutral relic model under every candidate so they compare fairly
--- Pack150 candidates that loop around a body (auras, transformations, orbs): what a relic aura can
--- be built from. Everything else in the pack is a one-shot (hits, slashes, explosions).
-local VFX_AURA_IDS = {
+-- Purchased-pack candidates that loop around a body (auras, transformations, orbs): what a relic
+-- aura can be built from. Pack150 = +150VFX.rbxl (P###), Aura1 = "Aura 1.rbxm" (A##). Everything
+-- else is a one-shot (hits, slashes, explosions, the L## level-up bursts) or a duplicate.
+local VFX_AURA_CODES: { [string]: true } = {}
+for _, id in {
 	12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
 	41, 52, 64, 65, 66, 67, 70, 71, 72, 85, 87, 89, 90, 91, 92, 93, 94, 98, 121, 141, 142,
-}
+} do
+	VFX_AURA_CODES[string.format("P%03d", id)] = true
+end
+for _, id in { 4, 6, 12, 13, 15, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 32 } do
+	VFX_AURA_CODES[string.format("A%02d", id)] = true
+end
+
+-- Every candidate template (Models under ServerStorage.VfxCandidates/<pack>/), aura or not.
+local function vfxCandidates(): { Instance }
+	local root = ServerStorage:FindFirstChild("VfxCandidates")
+	local list = {}
+	for _, item in if root then root:GetDescendants() else {} do
+		if item:IsA("Model") and item.Parent and item.Parent.Parent == root then
+			table.insert(list, item)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.Name < b.Name
+	end)
+	return list
+end
+
+local function vfxIsAura(template: Instance): boolean
+	local code = string.match(template.Name, "^(%u%d+)")
+	return code ~= nil and VFX_AURA_CODES[code] == true
+end
+
+-- /vfxassign state for this Studio session: relic id -> template name, the effect each player holds.
+local ASSIGN_NAME = "VfxAssign"
+local assignPicks: { [string]: string } = table.clone(RelicVfxPicks.Picks)
+local assignHeld: { [Player]: string } = {}
+
+local function assignExport(): string
+	local ids = {}
+	for id in assignPicks do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		local ra, rb = RelicConfig.ById[a], RelicConfig.ById[b]
+		local ta = RarityConfig.IndexById[if ra then ra.Tier else ""] or 0
+		local tb = RarityConfig.IndexById[if rb then rb.Tier else ""] or 0
+		if ta ~= tb then
+			return ta < tb
+		end
+		return a < b
+	end)
+	local lines = { "RelicVfxPicks.Picks = {" }
+	for _, id in ids do
+		local relic = RelicConfig.ById[id]
+		table.insert(
+			lines,
+			`\t{id} = "{assignPicks[id]}", -- {if relic then relic.Name else "?"} ({if relic then relic.Tier else "?"})`
+		)
+	end
+	table.insert(lines, "} :: { [string]: string }")
+	return table.concat(lines, "\n")
+end
+
+local function assignSave()
+	local value = ServerStorage:FindFirstChild("VfxAssignExport") :: StringValue?
+	if not value then
+		local created = Instance.new("StringValue")
+		created.Name = "VfxAssignExport"
+		created.Parent = ServerStorage
+		value = created
+	end
+	(value :: StringValue).Value = assignExport()
+end
+
+-- RelicAura (client) looks templates up in ReplicatedStorage.VFX.Auras: copy candidates in.
+local function publishVfx(templates: { Instance })
+	local vfx = ReplicatedStorage:FindFirstChild("VFX")
+	local auras = vfx and vfx:FindFirstChild("Auras")
+	if not auras then
+		return
+	end
+	for _, template in templates do
+		if not auras:FindFirstChild(template.Name) then
+			template:Clone().Parent = auras
+		end
+	end
+end
 
 local AREA_ALIASES = {
 	forest = "HauntedForest",
@@ -1121,36 +1206,18 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 			if not root then
 				return
 			end
-			local source = ServerStorage:FindFirstChild("VfxCandidates")
-			if not source then
-				reply(player, "No VfxCandidates in ServerStorage (rojo build first).")
-				return
-			end
-			local auraSet = {}
-			for _, id in VFX_AURA_IDS do
-				auraSet[string.format("P%03d", id)] = true
-			end
 			local picks = {}
-			for _, template in source:GetChildren() do
-				local code = string.match(template.Name, "^(P%d%d%d)")
-				local isAura = code ~= nil and auraSet[code] == true
+			for _, template in vfxCandidates() do
+				local isAura = vfxIsAura(template)
 				if (mode == "other" and not isAura) or (mode ~= "other" and isAura) then
 					table.insert(picks, template)
 				end
 			end
-			table.sort(picks, function(a, b)
-				return a.Name < b.Name
-			end)
-			-- RelicAura looks templates up in ReplicatedStorage.VFX.Auras: copy the candidates in.
-			local vfx = ReplicatedStorage:FindFirstChild("VFX")
-			local auras = vfx and vfx:FindFirstChild("Auras")
-			if auras then
-				for _, template in picks do
-					if not auras:FindFirstChild(template.Name) then
-						template:Clone().Parent = auras
-					end
-				end
+			if #picks == 0 then
+				reply(player, "No VfxCandidates in ServerStorage (rojo build first).")
+				return
 			end
+			publishVfx(picks)
 
 			local folder = Instance.new("Folder")
 			folder.Name = VFX_REVIEW_NAME
@@ -1211,6 +1278,202 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				`{#picks} {if mode == "other" then "one-shot" else "aura"} effects from the purchased pack.`
 					.. " The nearest few play; walk along the rows. /vfxreview other shows the one-shots,"
 					.. " /vfxreview clear takes you back."
+			)
+		end,
+
+		vfxassign = function(player, args)
+			-- Studio-only VFX picker: every modelled relic on stands grouped by rarity, every looping
+			-- purchased-pack effect on its own stand. E on an effect takes it, E on a relic puts it on
+			-- (E with empty hands clears the relic). Each change is printed to Output; `export` prints
+			-- the whole table to paste into RelicVfxPicks.
+			local mode = string.lower(args[1] or "")
+			local root = rootOf(player)
+			if mode == "export" then
+				assignSave()
+				print("[vfxassign] EXPORT BEGIN\n" .. assignExport() .. "\n[vfxassign] EXPORT END")
+				local count = 0
+				for _ in assignPicks do
+					count += 1
+				end
+				reply(player, `Exported {count} relic VFX picks to Output (and ServerStorage.VfxAssignExport).`)
+				return
+			end
+			local old = workspace:FindFirstChild(ASSIGN_NAME)
+			if old then
+				old:Destroy()
+			end
+			assignHeld[player] = nil
+			player:SetAttribute("HeldVfx", nil)
+			if mode == "clear" then
+				local back = reviewReturn[player]
+				reviewReturn[player] = nil
+				if back and root then
+					root.CFrame = back
+				end
+				reply(player, "VFX picker removed (picks stay for this session; /vfxassign export saves them).")
+				return
+			end
+			if not root then
+				return
+			end
+			local effects = {}
+			for _, template in vfxCandidates() do
+				if vfxIsAura(template) then
+					table.insert(effects, template)
+				end
+			end
+			if #effects == 0 then
+				reply(player, "No VfxCandidates in ServerStorage (rojo build first).")
+				return
+			end
+			publishVfx(effects)
+
+			local folder = Instance.new("Folder")
+			folder.Name = ASSIGN_NAME
+			local forward = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+			forward = if forward.Magnitude > 0.01 then forward.Unit else Vector3.zAxis
+			reviewReturn[player] = reviewReturn[player] or root.CFrame
+			local base = reviewReturn[player].Position + Vector3.new(0, REVIEW_HEIGHT, 0)
+			local origin = CFrame.lookAt(base, base + forward)
+
+			local function sign(parent: BasePart, text: string, color: Color3, offset: number, range: number): TextLabel
+				local billboard = Instance.new("BillboardGui")
+				billboard.Size = UDim2.fromOffset(220, 46)
+				billboard.StudsOffset = Vector3.new(0, offset, 0)
+				billboard.MaxDistance = range
+				billboard.Parent = parent
+				local label = Instance.new("TextLabel")
+				label.Name = "Text"
+				label.Size = UDim2.fromScale(1, 1)
+				label.BackgroundTransparency = 1
+				label.TextScaled = true
+				label.Font = Enum.Font.GothamBold
+				label.TextStrokeTransparency = 0.3
+				label.TextColor3 = color
+				label.Text = text
+				label.Parent = billboard
+				return label
+			end
+			local function stand(at: CFrame, color: Color3): BasePart
+				local part = Instance.new("Part")
+				part.Shape = Enum.PartType.Cylinder
+				part.Anchored = true
+				part.CanCollide = false
+				part.Size = Vector3.new(1, 4, 4)
+				part.CFrame = CFrame.new(at.Position) * CFrame.Angles(0, 0, math.rad(90))
+				part.Material = Enum.Material.Slate
+				part.Color = color
+				part.Parent = folder
+				return part
+			end
+			local function prompt(parent: BasePart, action: string, object: string): ProximityPrompt
+				local p = Instance.new("ProximityPrompt")
+				p.ActionText = action
+				p.ObjectText = object
+				p.KeyboardKeyCode = Enum.KeyCode.E
+				p.HoldDuration = 0
+				p.MaxActivationDistance = 7
+				p.RequiresLineOfSight = false
+				p.Parent = parent
+				return p
+			end
+
+			-- Effects: in front of you, 12 per row.
+			local EFFECT_COLUMNS, SPACING = 12, 10
+			local effectRows = math.ceil(#effects / EFFECT_COLUMNS)
+			for index, template in effects do
+				local column = (index - 1) % EFFECT_COLUMNS
+				local row = (index - 1) // EFFECT_COLUMNS
+				local spot = origin * CFrame.new((column - (EFFECT_COLUMNS - 1) / 2) * SPACING, -2.5, -12 - row * SPACING)
+				local pedestal = stand(spot, Color3.fromRGB(60, 50, 90))
+				local center = spot.Position + Vector3.new(0, 3.4, 0)
+				local model =
+					RelicModels.build(VFX_REVIEW_RELIC, CFrame.new(center) * spot.Rotation * CFrame.Angles(0, math.pi, 0))
+				if model then
+					model.Anchored = true
+					model:SetAttribute("ReviewVfx", template.Name)
+					model.Parent = folder
+				end
+				sign(pedestal, template.Name, Color3.fromRGB(210, 190, 255), 7.5, 24)
+				prompt(pedestal, "Take effect", template.Name).Triggered:Connect(function(who)
+					assignHeld[who] = template.Name
+					who:SetAttribute("HeldVfx", template.Name)
+					reply(who, `Holding {template.Name}. Walk to a relic and press E to put it on.`)
+				end)
+			end
+
+			-- Relics: behind the effects, one row per tier, Common first.
+			local relicTop = -12 - effectRows * SPACING - 16
+			local tierRow = 0
+			local widest = EFFECT_COLUMNS
+			for _, tier in RarityConfig.Tiers do
+				local list = {}
+				for _, relic in RelicConfig.Relics do
+					if relic.Tier == tier.Id and RelicModels.has(relic.Id) then
+						table.insert(list, relic)
+					end
+				end
+				if #list > 0 then
+					widest = math.max(widest, #list)
+					local z = relicTop - tierRow * (SPACING + 4)
+					local header = Instance.new("Part")
+					header.Anchored = true
+					header.CanCollide = false
+					header.Transparency = 1
+					header.Size = Vector3.new(1, 1, 1)
+					header.CFrame = origin * CFrame.new(-((#list + 1) / 2) * 8 - 4, 0, z)
+					header.Parent = folder
+					sign(header, tier.Id, Color3.fromRGB(255, 225, 140), 2, 400)
+					for i, relic in list do
+						local spot = origin * CFrame.new((i - (#list + 1) / 2) * 8, -2.5, z)
+						local pedestal = stand(spot, Color3.fromRGB(50, 60, 70))
+						local center = spot.Position + Vector3.new(0, 3.4, 0)
+						local model =
+							RelicModels.build(relic.Id, CFrame.new(center) * spot.Rotation * CFrame.Angles(0, math.pi, 0))
+						if model then
+							model.Anchored = true
+							model:SetAttribute("ReviewVfx", assignPicks[relic.Id])
+							model.Parent = folder
+						end
+						local label = sign(pedestal, "", Color3.fromRGB(235, 235, 245), 7, 26)
+						local function refresh()
+							label.Text = `{relic.Name} ({relic.Tier})\n{assignPicks[relic.Id] or "no effect"}`
+							label.TextColor3 = if assignPicks[relic.Id]
+								then Color3.fromRGB(150, 235, 160)
+								else Color3.fromRGB(235, 235, 245)
+						end
+						refresh()
+						prompt(pedestal, "Put effect here", relic.Name).Triggered:Connect(function(who)
+							local held = assignHeld[who]
+							assignPicks[relic.Id] = held
+							if model then
+								model:SetAttribute("ReviewVfx", held)
+							end
+							refresh()
+							assignSave()
+							print(`[vfxassign] {relic.Id} = {held or "(none)"}`)
+							reply(who, if held then `{relic.Name} now has {held}.` else `Cleared {relic.Name}.`)
+						end)
+					end
+					tierRow += 1
+				end
+			end
+
+			local floor = Instance.new("Part")
+			floor.Name = "Floor"
+			floor.Anchored = true
+			local depth = -relicTop + tierRow * (SPACING + 4) + 20
+			floor.Size = Vector3.new(widest * 10 + 30, 1, depth)
+			floor.CFrame = origin * CFrame.new(0, -3.5, -(depth / 2) + 8)
+			floor.Material = Enum.Material.SmoothPlastic
+			floor.Color = Color3.fromRGB(30, 30, 38)
+			floor.Parent = folder
+			folder.Parent = workspace
+			root.CFrame = origin * CFrame.new(0, 0.5, 0)
+			reply(
+				player,
+				`{#effects} effects in front, relics by rarity behind. E on an effect takes it, E on a relic puts it on`
+					.. " (empty hands = clear). /vfxassign export when done; /vfxassign clear takes you back."
 			)
 		end,
 

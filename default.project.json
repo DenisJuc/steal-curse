@@ -183,7 +183,13 @@
         "$path": "assets/MapProps"
       },
       "VfxCandidates": {
-        "$path": "assets/VFX-candidates/Pack150"
+        "$className": "Folder",
+        "Pack150": {
+          "$path": "assets/VFX-candidates/Pack150"
+        },
+        "Aura1": {
+          "$path": "assets/VFX-candidates/Aura1"
+        }
       }
     },
 

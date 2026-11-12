@@ -6,7 +6,7 @@ invisible Parts (CFrames relative to the effect's pivot) with the emitters, beam
 a RefHeight value. Emitters the pack fired from scripts (Enabled = false with a live Rate) get
 EmitCount / EmitEvery values so RelicAura replays them as a loop.
 
-Usage: python -I tools/vfx/pack150_to_rbxmx.py
+Usage: python -I tools/vfx/pack150_to_rbxmx.py [source_dir target_dir]
 """
 
 import json
@@ -107,14 +107,19 @@ def convert(effect):
 
 
 def main():
-    TARGET.mkdir(parents=True, exist_ok=True)
+    import sys
+    # Optional: <source dir> <target dir> for other harvests (ids like A01 / L01 keep their own letter).
+    source = Path(sys.argv[1]) if len(sys.argv) > 1 else SOURCE
+    target = Path(sys.argv[2]) if len(sys.argv) > 2 else TARGET
+    target.mkdir(parents=True, exist_ok=True)
     count = 0
-    for f in sorted(SOURCE.glob("*.json")):
+    for f in sorted(source.glob("*.json")):
         effect = json.loads(f.read_text(encoding="utf-8"))
         slug = re.sub(r"[^A-Za-z0-9]+", "", effect["name"])[:24] or "Unnamed"
-        (TARGET / f"P{effect['id']}_{slug}.rbxmx").write_text(convert(effect), encoding="utf-8")
+        code = effect["id"] if effect["id"][:1].isalpha() else f"P{effect['id']}"
+        (target / f"{code}_{slug}.rbxmx").write_text(convert(effect), encoding="utf-8")
         count += 1
-    print(f"wrote {count} candidates to {TARGET}")
+    print(f"wrote {count} candidates to {target}")
 
 
 if __name__ == "__main__":
