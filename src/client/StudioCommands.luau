@@ -184,7 +184,8 @@ end
 local VFX_REVIEW_ACTIVE = 4
 local VFX_REVIEW_RANGE = 30
 local function watchVfxReview()
-	local active: { [BasePart]: RelicAura.Handle } = {}
+	-- Which effect each part is playing, so a swap (/vfxassign) replaces the old one.
+	local active: { [BasePart]: { Handle: RelicAura.Handle, Name: string } } = {}
 	while true do
 		task.wait(0.4)
 		local folder = workspace:FindFirstChild("VfxReview") or workspace:FindFirstChild("VfxAssign")
@@ -208,17 +209,18 @@ local function watchVfxReview()
 				want[near[i].Part] = true
 			end
 		end
-		for part, handle in active do
-			if not want[part] or not part.Parent then
-				handle:Destroy()
+		for part, entry in active do
+			if not want[part] or not part.Parent or part:GetAttribute("ReviewVfx") ~= entry.Name then
+				entry.Handle:Destroy()
 				active[part] = nil
 			end
 		end
 		for part in want do
 			if not active[part] then
-				local template = RelicAura.template(part:GetAttribute("ReviewVfx") :: string)
+				local name = part:GetAttribute("ReviewVfx") :: string
+				local template = RelicAura.template(name)
 				if template then
-					active[part] = RelicAura.attach(part, template)
+					active[part] = { Handle = RelicAura.attach(part, template), Name = name }
 				end
 			end
 		end
