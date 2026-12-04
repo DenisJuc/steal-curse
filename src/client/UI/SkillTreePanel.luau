@@ -509,14 +509,9 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				ranks = result.State.Ranks or ranks
 				refreshAll()
 				if action == "Buy" then
-					celebrate(before)
-					local rose = false
-					for id, rank in ranks do
-						if rank > (before[id] or 0) then
-							rose = true
-						end
-					end
-					if not rose then
+					if result.Ok then
+						celebrate(before)
+					else
 						Motion.deny(buyButton)
 						if type(result.Message) == "string" then
 							Toasts.Show(result.Message)

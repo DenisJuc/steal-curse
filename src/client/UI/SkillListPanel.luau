@@ -22,6 +22,7 @@ local function coreLuckCostOverride(): SkillConfig.CostOverride?
 end
 local Motion = require(script.Parent.Motion)
 local Spring = require(script.Parent.Spring)
+local Toasts = require(script.Parent.Toasts)
 local UIKit = require(script.Parent.UIKit)
 local Sounds = require(script.Parent.Parent.Sounds)
 
@@ -188,6 +189,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		end
 	end
 
+	-- The buy button last pressed, for the refused cue.
+	local pressed: GuiButton? = nil
 	local function send(action: string, ...: any)
 		local args = table.pack(...)
 		-- Ranks before the call: the Skill_<id> attribute usually lands before the reply, so a copy
@@ -201,7 +204,15 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				ranks = result.State.Ranks or ranks
 				render()
 				if action == "Buy" then
-					celebrate(before)
+					if result.Ok then
+						celebrate(before)
+					elseif pressed and pressed.Parent then
+						-- Refused by the server (spent elsewhere, capped): same cue as the tree.
+						Motion.deny(pressed)
+						if type(result.Message) == "string" then
+							Toasts.Show(result.Message)
+						end
+					end
 				end
 			end
 		end)
@@ -329,7 +340,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			end
 			local costOverride = if nodeId == "CoreLuck" then coreLuckCostOverride() else nil
 			local oneCost = SkillConfig.cost(node, rank, costOverride) or 0
-			local upgrade = UIKit.priceButton({
+			local upgrade: GuiButton
+			upgrade = UIKit.priceButton({
 				Name = "Upgrade",
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -10, 0.5, 0),
@@ -337,6 +349,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				TextSize = 20,
 				Parent = card,
 			}, "+1", oneCost, function()
+				pressed = upgrade
 				send("Buy", nodeId, BUY_AMOUNTS[buyMode])
 			end)
 			table.insert(costButtons, {

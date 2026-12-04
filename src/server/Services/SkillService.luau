@@ -175,13 +175,19 @@ local function onAction(player: Player, action: any, ...: any)
 	if not DataService.Get(player) then
 		return nil
 	end
-	local message = nil
+	local message, ok = nil, nil
 	if action == "Buy" then
+		-- Ok says whether THIS buy raised the rank: the ranks in State can also hold an earlier buy
+		-- (a double-click), so the client can't tell from them alone.
+		local data = DataService.Get(player)
+		local nodeId = ...
+		local before = if type(nodeId) == "string" then data.Skills[nodeId] or 0 else 0
 		message = buy(player, ...)
+		ok = type(nodeId) == "string" and (data.Skills[nodeId] or 0) > before
 	elseif action ~= "Get" then
 		return nil
 	end
-	return { State = state(player), Message = message }
+	return { State = state(player), Message = message, Ok = ok }
 end
 
 -- Debug: set a rank directly (clamped to the node's range).
