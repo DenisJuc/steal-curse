@@ -152,44 +152,74 @@ local function ofuda(parent: Instance, name: string, size: Vector3, cframe: CFra
 	return paper
 end
 
--- Binding circle: a glowing sigil on the dais ringed by four sealed stone posts.
-local function buildStance(model: Model, at: At, accent: Color3)
-	segmentRing(model, at, "Circle", 4.2, 24, 0.35, 0.06, accent, 0.2)
-	segmentRing(model, at, "CircleInner", 3.3, 18, 0.15, 0.06, accent, 0.5)
-	local center = at(0, 2.1, 0).Position
-	for index = 0, 3 do
-		local angle = math.rad(45 + 90 * index)
-		local x, z = math.cos(angle) * 5.8, math.sin(angle) * 5.8
-		stone(model, "Post", Vector3.new(1.1, 3.4, 1.1), at(x, 1.7, z))
-		stone(model, "PostCap", Vector3.new(1.5, 0.35, 1.5), at(x, 3.55, z))
-		neon(model, "PostTip", Vector3.new(0.5, 0.5, 0.5), at(x, 4.05, z) * CFrame.Angles(0, math.rad(45), math.rad(45)), accent)
-		-- Seal on the post's inner face, looking at the circle.
-		local post = at(x, 2.1, z).Position
-		local inward = (center - post).Unit
-		ofuda(model, "PostSeal", Vector3.new(0.7, 1.5, 0.05), CFrame.lookAt(post + inward * 0.58, center), accent)
-	end
-end
-
--- Cursed throne: dark stone, a crimson seat, thin glowing inlays, horns and a sacred rope.
-local function buildThrone(model: Model, at: At, accent: Color3)
-	stone(model, "ThroneBase", Vector3.new(4.8, 1.4, 4.4), at(0, 0.7, 1.5))
+-- The pose seat. Only the pose prompt seats anyone (enabled just for that); visitors can't sit by
+-- touch. `color` nil = an invisible seat inside a model's own seat.
+local function poseSeat(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3?): Seat
 	local seat = Instance.new("Seat")
-	seat.Name = "ThroneSeat"
+	seat.Name = name
 	seat.Anchored = true
 	seat.Disabled = true
-	seat.Size = Vector3.new(4, 0.6, 3.8)
-	seat.CFrame = at(0, 1.7, 1.4)
+	seat.Size = size
+	seat.CFrame = cframe
 	seat.Material = Enum.Material.Fabric
-	seat.Color = Color3.fromRGB(120, 44, 44)
+	seat.Color = color or Color3.new(0, 0, 0)
+	seat.Transparency = if color then 0 else 1
+	seat.CastShadow = color ~= nil
 	seat.TopSurface = Enum.SurfaceType.Smooth
 	seat.BottomSurface = Enum.SurfaceType.Smooth
-	-- Only the pose prompt seats anyone (enabled just for that); visitors can't sit by touch.
 	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
 		if not seat.Occupant then
 			seat.Disabled = true
 		end
 	end)
 	seat.Parent = model
+	return seat
+end
+
+-- Where the Tripo set pieces (MapPropConfig "Showcase*", Dec 4) sit, measured in Studio.
+local THRONE_Z = 2
+local THRONE_SEAT_Y = 2.5
+local LION_Z = 5.6
+local BELL_BOTTOM = 4
+local POST_TOP = MapPropConfig.Props.ShowcaseWardPost.Size[2]
+
+-- Binding circle: a glowing sigil on the dais ringed by four sealed stone posts.
+local function buildStance(model: Model, at: At, accent: Color3)
+	segmentRing(model, at, "Circle", 4.2, 24, 0.35, 0.06, accent, 0.2)
+	segmentRing(model, at, "CircleInner", 3.3, 18, 0.15, 0.06, accent, 0.5)
+	local center = at(0, 2.1, 0).Position
+	local carved = MapProps.has("ShowcaseWardPost")
+	for index = 0, 3 do
+		local angle = math.rad(45 + 90 * index)
+		local x, z = math.cos(angle) * 5.8, math.sin(angle) * 5.8
+		local post = at(x, 2.1, z).Position
+		local inward = (center - post).Unit
+		if carved then
+			-- One carved panel faces the circle: imports face -Z, so turn -Z toward the centre in the
+			-- podium's own frame.
+			MapProps.build(model, "ShowcaseWardPost", at(x, 0, z) * CFrame.Angles(0, math.atan2(x, z), 0))
+			neon(model, "PostTip", Vector3.new(0.4, 0.4, 0.4), at(x, POST_TOP + 0.12, z) * CFrame.Angles(0, math.rad(45), math.rad(45)), accent)
+			ofuda(model, "PostSeal", Vector3.new(0.6, 1.2, 0.05), CFrame.lookAt(post + inward * 0.62, center), accent)
+		else
+			stone(model, "Post", Vector3.new(1.1, 3.4, 1.1), at(x, 1.7, z))
+			stone(model, "PostCap", Vector3.new(1.5, 0.35, 1.5), at(x, 3.55, z))
+			neon(model, "PostTip", Vector3.new(0.5, 0.5, 0.5), at(x, 4.05, z) * CFrame.Angles(0, math.rad(45), math.rad(45)), accent)
+			-- Seal on the post's inner face, looking at the circle.
+			ofuda(model, "PostSeal", Vector3.new(0.7, 1.5, 0.05), CFrame.lookAt(post + inward * 0.58, center), accent)
+		end
+	end
+end
+
+-- Cursed throne: the lacquer throne model with an invisible pose seat in its cushion; without the
+-- model, dark stone, a crimson seat, thin glowing inlays, horns and a sacred rope.
+local function buildThrone(model: Model, at: At, accent: Color3)
+	if MapProps.has("ShowcaseThrone") then
+		MapProps.build(model, "ShowcaseThrone", at(0, 0, THRONE_Z))
+		poseSeat(model, "ThroneSeat", Vector3.new(3, 0.4, 2.6), at(0, THRONE_SEAT_Y - 0.2, THRONE_Z - 0.4))
+		return
+	end
+	stone(model, "ThroneBase", Vector3.new(4.8, 1.4, 4.4), at(0, 0.7, 1.5))
+	poseSeat(model, "ThroneSeat", Vector3.new(4, 0.6, 3.8), at(0, 1.7, 1.4), Color3.fromRGB(120, 44, 44))
 	stone(model, "Backrest", Vector3.new(4.8, 6.5, 0.9), at(0, 4.6, 3.6))
 	for _, side in { -1, 1 } do
 		stone(model, "Armrest", Vector3.new(0.8, 1.2, 4), at(side * 2.4, 2.6, 1.6))
@@ -216,24 +246,32 @@ local function buildThrone(model: Model, at: At, accent: Color3)
 	end
 end
 
--- Stone guardian (the Jizo statue, scaled up) on a plinth with a glowing halo behind its head.
+-- Golden guardian: the gold lion-dog statue on its own pedestal (without the model, the Jizo statue
+-- scaled up on a plinth), with a glowing halo behind its head.
 local function buildGuardian(model: Model, at: At, accent: Color3)
-	local plinthTop = 1.2
-	stone(model, "GuardianPlinth", Vector3.new(3.8, plinthTop, 3.4), at(0, plinthTop / 2, 5.4))
-	neon(model, "PlinthTrim", Vector3.new(3.9, 0.12, 3.5), at(0, plinthTop - 0.1, 5.4), accent, 0.2)
-	local scale = 2
-	MapProps.build(model, "JizoStatue", at(0, plinthTop, 5.4), scale)
-	local _, height = MapPropConfig.size("JizoStatue")
-	local haloY = plinthTop + height * scale * 0.8
+	local haloY, haloZ, radius
+	if MapProps.has("ShowcaseLion") then
+		MapProps.build(model, "ShowcaseLion", at(0, 0, LION_Z))
+		local _, height, depth = MapPropConfig.size("ShowcaseLion")
+		-- Wider than the mane, so the ring shows around the head and not as two glints.
+		haloY, haloZ, radius = height * 0.78, LION_Z + depth / 2 + 0.3, 2.6
+	else
+		local plinthTop = 1.2
+		stone(model, "GuardianPlinth", Vector3.new(3.8, plinthTop, 3.4), at(0, plinthTop / 2, 5.4))
+		neon(model, "PlinthTrim", Vector3.new(3.9, 0.12, 3.5), at(0, plinthTop - 0.1, 5.4), accent, 0.2)
+		local scale = 2
+		MapProps.build(model, "JizoStatue", at(0, plinthTop, 5.4), scale)
+		local _, height = MapPropConfig.size("JizoStatue")
+		haloY, haloZ, radius = plinthTop + height * scale * 0.8, 6.7, 1.9
+	end
 	local count = 20
-	local radius = 1.9
 	for i = 1, count do
 		local angle = (i - 0.5) / count * math.pi * 2
 		neon(
 			model,
 			"Halo",
 			Vector3.new(2 * math.pi * radius / count - 0.06, 0.18, 0.12),
-			at(math.cos(angle) * radius, haloY + math.sin(angle) * radius, 6.7) * CFrame.Angles(0, 0, angle + math.pi / 2),
+			at(math.cos(angle) * radius, haloY + math.sin(angle) * radius, haloZ) * CFrame.Angles(0, 0, angle + math.pi / 2),
 			accent,
 			0.1
 		)
@@ -243,23 +281,33 @@ end
 -- Sacred tree: an ancient tree behind the dais, its trunk bound with a rope and paper streamers,
 -- spirit lanterns hanging from it and mossy stones around the roots.
 local function buildGrove(model: Model, at: At, accent: Color3)
-	MapProps.build(model, "AncientTree", at(0, 0, 5.5), 0.32)
-	local trunk = at(0, 3.2, 5.5)
-	BuildUtil.decor(BuildUtil.cylinder(model, trunk, 0.7, 4.4, {
+	-- The tree model is smaller than the old one: a tighter rope and lanterns hung under its canopy.
+	local carved = MapProps.has("ShowcaseTree")
+	local rope, shide, spots
+	if carved then
+		MapProps.build(model, "ShowcaseTree", at(0, 0, 5.5))
+		rope, shide = { X = 0.3, Y = 3, Z = 5.4, D = 3.5 }, { X = 0.3, Count = 1, Gap = 0.7, Z = 3.6 }
+		spots = { { -4.5, 5.2, 4 }, { 4.2, 5.4, 4.5 }, { -2, 5.8, 3.5 }, { 2, 5, 3 } }
+	else
+		MapProps.build(model, "AncientTree", at(0, 0, 5.5), 0.32)
+		rope, shide = { X = 0, Y = 3.2, Z = 5.5, D = 4.4 }, { X = 0, Count = 2, Gap = 0.8, Z = 3.3 }
+		spots = { { -4.5, 7.5, 3 }, { 4, 8.5, 4 }, { -1.5, 9.5, 2.5 }, { 2.5, 6.5, 2 } }
+	end
+	BuildUtil.decor(BuildUtil.cylinder(model, at(rope.X, rope.Y, rope.Z), if carved then 0.5 else 0.7, rope.D, {
 		Name = "TreeRope",
 		Material = Enum.Material.Fabric,
 		Color = ROPE,
 	}))
-	for index = -2, 2 do
+	for index = -shide.Count, shide.Count do
 		BuildUtil.decor(BuildUtil.part(model, {
 			Name = "Shide",
 			Size = Vector3.new(0.4, 1.3, 0.04),
-			CFrame = at(index * 0.8, 2.3, 3.3),
+			CFrame = at(shide.X + index * shide.Gap, rope.Y - 0.9, shide.Z),
 			Material = Enum.Material.Fabric,
 			Color = PAPER,
 		}))
 	end
-	for index, spot in { { -4.5, 7.5, 3 }, { 4, 8.5, 4 }, { -1.5, 9.5, 2.5 }, { 2.5, 6.5, 2 } } do
+	for index, spot in spots do
 		local lantern = neon(model, "SpiritLantern", Vector3.new(0.7, 0.9, 0.7), at(spot[1], spot[2], spot[3]), accent, 0.15)
 		if index == 1 then
 			local light = BuildUtil.light(lantern, accent, 16, 1.2)
@@ -324,32 +372,43 @@ local function buildBell(model: Model, at: At, accent: Color3)
 			Color = Color3.fromRGB(34, 32, 40),
 		})
 	end
-	-- The bell: a bronze body with a flared lip, a crown loop and a glowing striking boss.
-	BuildUtil.part(model, {
-		Name = "BellLoop",
-		Size = Vector3.new(0.8, 0.8, 0.3),
-		CFrame = at(0, 8.3, z),
-		Material = Enum.Material.Metal,
-		Color = bronze,
-	})
-	BuildUtil.cylinder(model, at(0, 6.5, z), 3, 2.8, {
-		Name = "BellBody",
-		Material = Enum.Material.Metal,
-		Color = bronze,
-	})
-	BuildUtil.cylinder(model, at(0, 5.05, z), 0.3, 3.2, {
-		Name = "BellLip",
-		Material = Enum.Material.Metal,
-		Color = bronze,
-	})
-	BuildUtil.cylinder(model, at(0, 8.05, z), 0.3, 2.2, {
-		Name = "BellCrown",
-		Material = Enum.Material.Metal,
-		Color = bronze,
-	})
-	local boss = neon(model, "BellBoss", Vector3.new(0.7, 0.7, 0.2), at(0, 6, z - 1.45), accent, 0.1)
-	local light = BuildUtil.light(boss, accent, 16, 1.4)
-	light.Name = "ShowcaseLight"
+	-- The bell: the bronze bell model (without it, a body with a flared lip and a crown loop) with a
+	-- glowing striking boss. With the model the boss is only a light: the model has its own lotus.
+	if MapProps.has("ShowcaseBell") then
+		MapProps.build(model, "ShowcaseBell", at(0, BELL_BOTTOM, z))
+		local anchor = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "BellBoss",
+			Size = Vector3.one * 0.2,
+			CFrame = at(0, BELL_BOTTOM + 1.2, z - 2.2),
+			Transparency = 1,
+		}))
+		BuildUtil.light(anchor, accent, 16, 1.4).Name = "ShowcaseLight"
+	else
+		BuildUtil.part(model, {
+			Name = "BellLoop",
+			Size = Vector3.new(0.8, 0.8, 0.3),
+			CFrame = at(0, 8.3, z),
+			Material = Enum.Material.Metal,
+			Color = bronze,
+		})
+		BuildUtil.cylinder(model, at(0, 6.5, z), 3, 2.8, {
+			Name = "BellBody",
+			Material = Enum.Material.Metal,
+			Color = bronze,
+		})
+		BuildUtil.cylinder(model, at(0, 5.05, z), 0.3, 3.2, {
+			Name = "BellLip",
+			Material = Enum.Material.Metal,
+			Color = bronze,
+		})
+		BuildUtil.cylinder(model, at(0, 8.05, z), 0.3, 2.2, {
+			Name = "BellCrown",
+			Material = Enum.Material.Metal,
+			Color = bronze,
+		})
+		local boss = neon(model, "BellBoss", Vector3.new(0.7, 0.7, 0.2), at(0, 6, z - 1.45), accent, 0.1)
+		BuildUtil.light(boss, accent, 16, 1.4).Name = "ShowcaseLight"
+	end
 	-- Striker log hanging on two ropes beside the bell.
 	BuildUtil.decor(BuildUtil.cylinder(model, at(-2.2, 6.2, z) * CFrame.Angles(0, 0, math.rad(90)), 3, 0.5, {
 		Name = "BellStriker",
@@ -366,23 +425,7 @@ local function buildBell(model: Model, at: At, accent: Color3)
 		}))
 	end
 	-- Cushion before the bell (the pose seat).
-	local seat = Instance.new("Seat")
-	seat.Name = "ShowcaseSeat"
-	seat.Anchored = true
-	seat.Disabled = true
-	seat.Size = Vector3.new(2.6, 0.5, 2.6)
-	seat.CFrame = at(0, 0.25, 0.5)
-	seat.Material = Enum.Material.Fabric
-	seat.Color = Color3.fromRGB(110, 30, 34)
-	seat.TopSurface = Enum.SurfaceType.Smooth
-	seat.BottomSurface = Enum.SurfaceType.Smooth
-	-- Only the pose prompt seats anyone (enabled just for that); visitors can't sit by touch.
-	seat:GetPropertyChangedSignal("Occupant"):Connect(function()
-		if not seat.Occupant then
-			seat.Disabled = true
-		end
-	end)
-	seat.Parent = model
+	poseSeat(model, "ShowcaseSeat", Vector3.new(2.6, 0.5, 2.6), at(0, 0.25, 0.5), Color3.fromRGB(110, 30, 34))
 	for _, side in { -1, 1 } do
 		MapProps.build(model, "StoneLantern", at(side * 5.6, 0, -1.5) * CFrame.Angles(0, math.pi, 0), 0.75)
 	end

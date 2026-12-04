@@ -267,7 +267,7 @@ return {
 				end
 				expect.truthy(prop.Collide == "Box" or prop.Collide == "None", `{id} collide mode`)
 			end
-			expect.equal(count, 45, "prop count (the Tripo list + 16 Creator Store imports)")
+			expect.equal(count, 50, "prop count (the Tripo list + 16 Creator Store imports + 5 Showcase pieces)")
 			for seed, partners in WildLayout.Companions do
 				expect.truthy(MapPropConfig.Props[seed] ~= nil, `companion seed {seed} is a known prop`)
 				for _, partner in partners do

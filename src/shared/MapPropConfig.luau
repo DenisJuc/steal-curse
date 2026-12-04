@@ -111,6 +111,15 @@ MapPropConfig.Props = {
 	MossRock3          = { Size = { 6, 4.2, 4.3 }, Collide = "Box", Fallback = "Rocks", Tint = MOSS_STONE },
 	MossRock4          = { Size = { 6, 3.2, 5.2 }, Collide = "Box", Fallback = "Rocks", Tint = MOSS_STONE },
 	MossSlab           = { Size = { 5, 0.8, 4 },  Collide = "None", Fallback = "Rocks", Tint = MOSS_STONE },
+	-- Showcase set pieces (Tripo, Dec 4; ShowcaseVisuals uses them when the import is present and
+	-- keeps its primitive build otherwise, so the Fallback here is never seen). Colour maps were
+	-- toned down before upload (tools/models/fit_palette.py); the tints cool what the warm podium
+	-- light pushes orange.
+	ShowcaseThrone     = { Size = { 5, 7.5, 4 },  Collide = "None", Fallback = "Box", Tint = { 170, 150, 165 } },
+	ShowcaseLion       = { Size = { 4, 7, 4 },    Collide = "Box",  Fallback = "Jizo" },
+	ShowcaseBell       = { Size = { 3.5, 4.6, 3.5 }, Collide = "None", Fallback = "Box" },
+	ShowcaseTree       = { Size = { 12.8, 11, 9 }, Collide = "Box", Collider = { 2.5, 11, 2.5 }, Fallback = "AncientTree", Tint = { 170, 190, 190 } },
+	ShowcaseWardPost   = { Size = { 1.5, 3.6, 1.5 }, Collide = "Box", Fallback = "Pillar" },
 } :: { [string]: Prop }
 
 -- Shapes the server knows how to build without an imported model.
