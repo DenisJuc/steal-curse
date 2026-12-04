@@ -1,6 +1,6 @@
 # Relic VFX picks (Dec 3, first pass)
 
-Claude picked an effect (or none) for all 100 relics so Rosselle only has to review. The picks live in
+Claude picked an effect (or none) for all 100 relics so Denis only has to review. The picks live in
 `src/shared/RelicVfxPicks.luau` (`Picks` = 87 relics, `None` = 13 deliberately bare relics). Not live yet:
 `Config.RelicAuras` is still false.
 
@@ -220,7 +220,7 @@ Loudness: 1 quiet, 2 small, 3 medium, 4 loud, G giant (fills the screen), 0 empt
 | P141_Teal | screen-filling energy blast | blue, purple | G |
 | P142_HealAoe | wide faint drifting leaves and sparks | green | 1-2 (too faint, unused) |
 
-## Next step (after Rosselle approves)
+## Next step (after Denis approves)
 
 Install the picked templates into `assets/VFX/Auras`, make PedestalAuras read `RelicVfxPicks` (with a per-tier size
 boost), then set `Config.RelicAuras = true`.
