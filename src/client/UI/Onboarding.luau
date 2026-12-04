@@ -123,7 +123,6 @@ end
 -- Values captured when a step starts, for steps that wait for a change.
 local startScans = 0
 local startCE = 0
-local stepClock = 0
 -- Set when the step's target button (Press steps) was pressed since the step started.
 local pressed = false
 
@@ -356,22 +355,18 @@ local STEPS: { Step } = {
 }
 
 -- Spirit hunt tutorial (see the header): plays once when Spirit Sight unlocks.
+-- Short on purpose: the intro already taught Pulse and Bind, so this only covers what is new
+-- (getting to the wild, Spirit Sight) and reminds the keys in one line each.
 local HUNT_STEPS: { Step } = {
-	{
-		Hunt = true,
-		Target = TOP,
-		Side = "Below",
-		Text = "Spirit Sight unlocked! More spirits hide in the wild. Follow the arrows and hunt one.",
-		Guide = wildSpot,
-		Done = function()
-			return inWild()
-		end,
-	},
 	{
 		Hunt = true,
 		Target = "TravelBar",
 		Side = "Below",
-		Text = "Tip: these buttons are fast travel. They take you Home, to the Hub, the Wild or a Shrine instantly.",
+		Text = "Spirit Sight unlocked! More spirits hide in the wild: tap Wild to fast-travel there.",
+		Guide = wildSpot,
+		Done = function()
+			return inWild()
+		end,
 	},
 	{
 		Hunt = true,
@@ -389,10 +384,11 @@ local HUNT_STEPS: { Step } = {
 		Target = "Pulse",
 		Side = "Left",
 		Text = function()
-			return pick("Press Q to pulse: it shows where the spirits are hiding.", "Tap Pulse: it shows where the spirits are hiding.")
+			return pick("Like in the forest: press Q to pulse, then follow the arrows to a spirit.", "Like in the forest: tap Pulse, then follow the arrows to a spirit.")
 		end,
+		Guide = nearestSpirit,
 		Done = function()
-			return HuntController.LastPulse() > stepClock
+			return hudShown("Bind")
 		end,
 		Fallback = {
 			Target = "SpiritSight",
@@ -404,24 +400,10 @@ local HUNT_STEPS: { Step } = {
 	},
 	{
 		Hunt = true,
-		Target = TOP,
-		Side = "Below",
-		Text = function()
-			return if SpiritSight.IsEnabled()
-				then "Follow the arrows to the nearest spirit."
-				else pick("Press F to go back into the spirit world, then follow the arrows.", "Tap Spirit Sight to go back into the spirit world, then follow the arrows.")
-		end,
-		Guide = nearestSpirit,
-		Done = function()
-			return hudShown("Bind")
-		end,
-	},
-	{
-		Hunt = true,
 		Target = "Bind",
 		Side = "Left",
 		Text = function()
-			return pick("Hold E (or the Bind button) to seal it. Keep holding until the chains close!", "Hold the Bind button to seal it. Keep holding until the chains close!")
+			return pick("Hold E to bind it, like the fox!", "Hold Bind to bind it, like the fox!")
 		end,
 		Guide = nearestSpirit,
 		Done = function()
@@ -430,11 +412,16 @@ local HUNT_STEPS: { Step } = {
 		Fallback = { Target = TOP, Side = "Below", Text = "Get closer to the spirit: the Bind button appears." },
 	},
 	{
+		-- Waits for the seal's results to finish (the bubble hides while they are up), then stays
+		-- until you leave the spirit world (it used to time out unseen behind the results).
 		Hunt = true,
-		Target = TOP,
-		Side = "Below",
+		Target = "SpiritSight",
+		Side = "Left",
 		Text = function()
 			return pick("Sealed! Every seal gives that relic plus bonus rolls. Press F to leave the spirit world.", "Sealed! Every seal gives that relic plus bonus rolls. Tap Leave Sight to leave the spirit world.")
+		end,
+		Done = function()
+			return not SpiritSight.IsEnabled()
 		end,
 	},
 }
@@ -656,7 +643,6 @@ function Onboarding.Start(screen: ScreenGui)
 		pressed = false
 		startScans = number(player, "TotalScans")
 		startCE = number(player, "CE")
-		stepClock = os.clock()
 		GroundGuide.SetTarget(step.Guide)
 		if not step.LiftReel then
 			screen:SetAttribute("ReelLift", nil)
@@ -764,11 +750,11 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 		local inMenu = string.find(step.Target, "/", 1, true) ~= nil and target ~= nil and find(step.Target) ~= nil
 		-- A rare find's reveal, or the bonus rolls after a seal, has the screen: the tip waits behind
-		-- it (outside the hunt tutorial, which points at the hunt buttons on purpose).
+		-- it (the hunt tutorial too: nothing to point at while the seal's results are up).
 		local reveal = screen:FindFirstChild("RevealCard")
 		local bonus = screen:FindFirstChild("HuntRolls")
 		local revealing = (reveal ~= nil and reveal:IsA("GuiObject") and reveal.Visible)
-			or (mode ~= "hunt" and bonus ~= nil and bonus:IsA("GuiObject") and bonus.Visible)
+			or (bonus ~= nil and bonus:IsA("GuiObject") and bonus.Visible)
 		if not target or revealing or (menuOpen() and not inMenu) then
 			bubble.Visible = false
 			screen:SetAttribute("ReelLift", nil)

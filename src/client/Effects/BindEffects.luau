@@ -23,6 +23,9 @@ local SpiritSight = require(script.Parent.SpiritSight)
 local BindEffects = {}
 
 local CHAIN_COLOR = Color3.fromRGB(190, 150, 255)
+local WHITE = Color3.new(1, 1, 1)
+-- Full-hold tint: a soft amber, the intro bind's gold.
+local WARM = Color3.fromRGB(255, 232, 200)
 local CHAIN_COUNT = 3
 -- Seconds the chains take to reach the spirit after the lock.
 local REACH_SECONDS = 0.2
@@ -158,9 +161,12 @@ function BindEffects.Update(dt: number, progress: number)
 	end
 	ChainRig.Update(state.Rig, t, progress, math.min(1, t / REACH_SECONDS), math.abs(tug))
 
-	state.Grade.Contrast = 0.1 + progress * 0.25
-	state.Grade.Saturation = -0.1 - progress * 0.4
-	state.Grade.Brightness = -progress * 0.05
+	-- Warms toward gold as the chains tighten, like the intro's bind (it used to wash out to
+	-- grey on top of Spirit Sight's own desaturation).
+	state.Grade.Contrast = 0.1 + progress * 0.2
+	state.Grade.Saturation = -0.05 - progress * 0.05
+	state.Grade.Brightness = -progress * 0.03
+	state.Grade.TintColor = WHITE:Lerp(WARM, progress)
 
 	-- Three-quarter view from behind the chain (right) hand: the player on the left of the
 	-- screen, the spirit on the right, the chains between. Widens with the distance so both fit,

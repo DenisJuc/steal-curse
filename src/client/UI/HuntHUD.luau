@@ -161,8 +161,9 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		Parent = track,
 	}, {
 		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		-- Gold, like the intro's hold fill.
 		UIKit.create("UIGradient", {
-			Color = ColorSequence.new(colors.Accent, colors.Gold),
+			Color = ColorSequence.new(colors.Gold:Lerp(Color3.new(1, 1, 1), 0.25), colors.Gold),
 		}),
 	})
 

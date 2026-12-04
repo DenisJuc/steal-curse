@@ -94,30 +94,27 @@ def draw_spirit_sight() -> Image.Image:
 	return add_outline(layer)
 
 
-# ---------- Pulse ----------
+# ---------- Pulse (talisman sending out violet ripples; the old dish was off theme) ----------
 def draw_pulse() -> Image.Image:
 	layer = new_layer()
 	d = ImageDraw.Draw(layer)
-	cx, cy = 128, 140
-	# Dish body (tilted oval)
-	ellipse(d, (40, 70, 216, 210), rgba(90, 175, 210))
-	ellipse(d, (56, 86, 200, 194), rgba(60, 140, 180))
-	# Inner rings
-	for r in (58, 38, 20):
-		box = (cx - r, cy - r - 8, cx + r, cy + r - 8)
-		d.ellipse(box, outline=rgba(180, 240, 255), width=6)
-	# Antenna mast
-	round_rect(d, (118, 36, 138, 88), 6, rgba(220, 230, 240))
-	ellipse(d, (108, 24, 148, 64), rgba(255, 90, 90))
-	ellipse(d, (118, 34, 138, 54), rgba(255, 160, 140))
-	# Sweep wedge on dish
-	pts = [(cx, cy - 8)]
-	for deg in range(-35, 40, 3):
-		rad = math.radians(deg - 90)
-		pts.append((cx + 70 * math.cos(rad), cy - 8 + 55 * math.sin(rad)))
-	poly(d, pts, rgba(140, 255, 190, 200))
-	# Blip
-	ellipse(d, (150, 108, 168, 126), rgba(255, 220, 80))
+	cx, cy = 128, 132
+	# Ripple rings: pale violet arcs on both sides, fading outwards (ART_STYLE glow colour).
+	for r, w, col in ((112, 14, rgba(150, 110, 215)), (86, 15, rgba(178, 140, 235)), (60, 16, rgba(205, 175, 250))):
+		box = (cx - r, cy - r, cx + r, cy + r)
+		d.arc(box, start=130, end=230, fill=col, width=w)
+		d.arc(box, start=-50, end=50, fill=col, width=w)
+	# The ofuda in the middle, upright.
+	paper = [(100, 54), (156, 50), (160, 212), (96, 216)]
+	poly(d, paper, rgba(245, 230, 195))
+	poly(d, [(100, 54), (156, 50), (157, 96), (99, 100)], rgba(252, 242, 220))
+	# Red border band at top and the seal.
+	poly(d, [(100, 54), (156, 50), (156, 64), (100, 68)], rgba(205, 50, 55))
+	ellipse(d, (108, 104, 148, 144), rgba(210, 40, 55))
+	ellipse(d, (115, 111, 141, 137), rgba(240, 85, 90))
+	# Ink strokes.
+	for y, w in ((156, 36), (172, 28), (188, 32)):
+		round_rect(d, (110, y, 110 + w, y + 9), 3, rgba(55, 35, 80))
 	return add_outline(layer)
 
 

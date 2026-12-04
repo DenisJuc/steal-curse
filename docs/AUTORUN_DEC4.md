@@ -1,0 +1,70 @@
+# Autorun brief: Dec 4 evening (Denis away ~3 h)
+
+Read this whole file at the start of every wake-up, then carry on from the progress log at the
+bottom. Work through the queue top to bottom. Each item: fix it, check it in the test Studio
+(screenshot), run `lune run tests/run.luau` (326+ pass) and `selene src` (baseline 2 errors /
+17 warnings), then commit locally. Commit message from a file, ending with
+`Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Then add a line to the progress log.
+
+## Hard rules (unchanged, no exceptions)
+- Never publish the game. Never print ROBLOX_API_KEY.
+- Never touch Denis's own Studio (RelicCollector.rbxl, id 47c05126-29ca-4bfe-befb-d385c53d1037).
+  Only use the test Studio: `.studio-lock` → `rojo build -o work/street/ShrineStreet.rbxl` → launch
+  `$env:LOCALAPPDATA\Roblox\Versions\version-63eb6055af4e4688\RobloxStudioBeta.exe` with that file.
+  Close it and delete `.studio-lock` when you stop.
+- Tripo: Denis allowed up to **500 credits total** for this run, spent however I judge best
+  (new decorations, textures, remakes). Tripo is open in his Chrome (Claude in Chrome). Keep a
+  running credit tally in the progress log and stop at 500. Model rules still apply
+  (Roblox cartoon look, relics must look like the anime item). Image uploads are free.
+- Push only if Denis said so in chat before leaving (see "Denis's answers" below). Never stash,
+  reset or switch branches. Commit only files you changed.
+- Palette: glows pale violet #BE96F0 or gold/amber; surfaces under 60% saturation; no cyan,
+  teal, magenta or pink (docs/ART_STYLE.md).
+- Denis hates text-only UI: prefer icons, cards and motion over more words.
+- Item 5 (floating seals on Showcases) is Denis's decision: research and mock only, don't ship it.
+
+## Queue
+1. **Pulse icon** is a satellite dish (off theme). Make a theme-fitting icon (e.g. a ripple
+   ring around a paper talisman), upload it, and use it in IntroController and HuntHUD.
+2. **Spirit tutorial re-teaches Pulse and Bind** right after the intro taught them
+   (ISSUES.md 10). Shorten it to what's new in the wild (spirit types, signals, streak).
+3. **Spirit tutorial step 7/7 never shows** (ISSUES.md 14). Find out why and fix it.
+4. **Fast-travel tip shows after you've already travelled** (ISSUES.md 11). Skip a tip when its
+   action is already done.
+5. **Bind feel**: 1.8 s gold chains in the intro vs 6 s grey-washed bar in the wild
+   (ISSUES.md 13). Make the wild bind use the same chain look and gold fill. Keep the timings
+   in Config, and write down the numbers you'd suggest.
+6. **3.5 s cooldown on the very first rolls** (ISSUES.md 16). Check Config.Roll and the
+   upgrades. If the first ~10 rolls feel slow, propose a shorter start (Config only) in the log.
+   Don't change balance curves without Denis.
+7. **World labels clipping** under the travel bar and off the top edge (release review S8).
+8. **Item 5 research (no shipping)**: look at the floating seals on every Showcase
+   (`/allshowcases`). Make 2-3 alternative looks as screenshots in
+   `research_shots/autorun_dec4/showcase_seals/`, with a short note on each.
+9. **Fresh-player playtest, minutes 5-25**: `/wipedata`, skip the intro, then play: rolls,
+   pedestals, upgrades, a few hunts, the Codex, Gifts, Bounties, Shrines. Log every rough spot
+   with a screenshot in `research_shots/autorun_dec4/ISSUES.md` (numbered, plain words). Fix the
+   small ones (under ~30 min each). Leave the big ones listed for Denis.
+10. **Console cleanliness on join** (release review M3): any errors or warnings from our own
+    scripts. Fix them.
+11. **Badges wiring (S2)**: add a BadgeService module with 10 badges (first seal, first
+    Legendary/Mythic/Cosmic, Codex 25/50/100, first Rebirth, first hunt streak x2, first
+    Showcase). Ids stay empty in Config; it does nothing until Denis fills them. Add tests.
+12. **Tripo (≤500 credits)**: pick the highest-value models, e.g. the Fox Mask and the other
+    "later" relics (S4), base pad / ring decor (S6), wild ground decor (S5). Test one first and
+    judge it in Studio before spending on more.
+13. If there's time left, take the next Should-fix from docs/RELEASE_REVIEW_DEC3.md that needs
+    neither Denis nor Tripo (S6 base pads look, S10 name fallback switch check). Ask first
+    before anything big.
+
+## When stopping (credits run out or queue done)
+- Close the test Studio, delete `.studio-lock`, make sure everything is committed.
+- Write `research_shots/autorun_dec4/SUMMARY.md`: what was done (commit ids and screenshots),
+  what was found but not fixed, and decisions waiting for Denis. Keep it short.
+
+## Denis's answers (filled in before he left)
+- Push at the end: YES, `git push origin HEAD:claude/project-thread-bpsr32`, once, when stopping.
+- Tripo: up to 500 credits, my choice what to make (1.6k left before the run).
+
+## Progress log
+- (start) Brief updated with Denis's answers. Credits used: 0/500.

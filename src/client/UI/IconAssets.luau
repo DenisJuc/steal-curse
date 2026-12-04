@@ -29,7 +29,8 @@ return {
 		Shrine = "rbxassetid://127615523460883",
 		-- Hunt buttons
 		SpiritSight = "rbxassetid://113687364744422",
-		Pulse = "rbxassetid://94180052402536",
+		-- Talisman with violet ripples (tools/draw_hud_icons.py); was a satellite dish, off theme.
+		Pulse = "rbxassetid://90874487378365",
 		Bind = "rbxassetid://111791914133594",
 		-- Travel buttons
 		Home = "rbxassetid://74338014667306",
