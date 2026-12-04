@@ -45,6 +45,14 @@ local function press(pad: BasePart)
 			table.insert(parts, part)
 		end
 	end
+	-- The seal's ring and marks (PlotBuilder) press down and flare with the core.
+	local runes = {}
+	for _, part in pedestal:GetChildren() do
+		if part.Name == "CollectRune" and part:IsA("BasePart") then
+			table.insert(parts, part)
+			table.insert(runes, part)
+		end
+	end
 	pressing[pad] = true
 	local value = Instance.new("NumberValue")
 	local homes = {}
@@ -71,10 +79,16 @@ local function press(pad: BasePart)
 	down:Play()
 	-- The rune core flares and fades back.
 	local glow = pedestal:FindFirstChild("CollectGlow")
+	local flares = table.clone(runes)
 	if glow and glow:IsA("BasePart") then
-		local rest = glow.Transparency
-		glow.Transparency = 0
-		TweenService:Create(glow, TweenInfo.new(0.5), { Transparency = rest }):Play()
+		table.insert(flares, glow)
+	end
+	-- A colour flash, not a transparency one: the server sets these parts' transparency (ready or
+	-- idle), and a tween back to a remembered value could overwrite a change made meanwhile.
+	for _, part in flares do
+		local rest = part.Color
+		part.Color = Color3.fromRGB(255, 250, 225)
+		TweenService:Create(part, TweenInfo.new(0.5), { Color = rest }):Play()
 	end
 end
 

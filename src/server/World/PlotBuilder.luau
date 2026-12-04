@@ -71,12 +71,47 @@ local function buildCollectPad(model: Model, at: (number, number, number) -> CFr
 		Color = PAD_STONE,
 	})
 	pad.CanTouch = false
-	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.4, z), 0.05, size * 0.55, {
+	-- The glowing seal on the pad (2026-12-04, review S6: it was one flat neon disc that read as a
+	-- placeholder). A small core (CollectGlow, whose transparency PedestalVisuals sets for ready /
+	-- idle) inside a ring and an eight-point seal of two crossed squares (CollectRune parts, which
+	-- copy the core's transparency).
+	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.4, z), 0.05, size * 0.16, {
 		Name = "CollectGlow",
 		Material = Enum.Material.Neon,
 		Color = WARM,
 		Transparency = 0.75,
 	}))
+	local function rune(length: number, width: number, cframe: CFrame)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "CollectRune",
+			Size = Vector3.new(length, 0.05, width),
+			CFrame = cframe,
+			Material = Enum.Material.Neon,
+			Color = WARM,
+			Transparency = 0.75,
+		}))
+	end
+	local ringRadius, ringCount = size * 0.36, 14
+	for i = 1, ringCount do
+		local angle = (i - 0.5) / ringCount * math.pi * 2
+		local length = 2 * math.pi * ringRadius / ringCount - 0.08
+		rune(
+			length,
+			0.16,
+			at(x + math.cos(angle) * ringRadius, FLOOR_TOP + 0.4 + (i % 2) * 0.01, z + math.sin(angle) * ringRadius)
+				* CFrame.Angles(0, -angle + math.pi / 2, 0)
+		)
+	end
+	-- Two squares inside the ring, one turned 45 degrees: an eight-point seal.
+	local half = ringRadius * 0.62
+	for square = 0, 1 do
+		local turn = square * math.pi / 4
+		for side = 0, 3 do
+			local angle = turn + side * math.pi / 2
+			local cx, cz = x + math.cos(angle) * half, z + math.sin(angle) * half
+			rune(half * 2 + 0.1, 0.1, at(cx, FLOOR_TOP + 0.415 + square * 0.01, cz) * CFrame.Angles(0, -angle + math.pi / 2, 0))
+		end
+	end
 	-- Gold inlay from the pad's rim to the pedestal's dais.
 	local from = x + (if pedestalX > x then size / 2 else -size / 2)
 	local to = pedestalX - (if pedestalX > x then 2.75 else -2.75)
@@ -610,7 +645,16 @@ end
 -- (they sit on the floor and path, inside the pedestal daises) with rune marks between them.
 local function buildSealCircle(parent: Instance, at: (number, number, number) -> CFrame)
 	local cx, cz = CIRCLE_CENTER[1], CIRCLE_CENTER[2]
-	local function ring(name: string, radius: number, count: number, width: number, gap: number, transparency: number, lift: number)
+	local function ring(
+		name: string,
+		radius: number,
+		count: number,
+		width: number,
+		gap: number,
+		transparency: number,
+		lift: number,
+		look: { Material: Enum.Material, Color: Color3 }?
+	)
 		local length = 2 * math.pi * radius / count - gap
 		for i = 1, count do
 			local angle = (i - 0.5) / count * math.pi * 2
@@ -621,16 +665,18 @@ local function buildSealCircle(parent: Instance, at: (number, number, number) ->
 				-- little in height so no two glowing tops share a plane.
 				CFrame = at(cx + math.cos(angle) * radius, FLOOR_TOP + lift + (i % 2) * 0.03, cz + math.sin(angle) * radius)
 					* CFrame.Angles(0, -angle + math.pi / 2, 0),
-				Material = Enum.Material.Neon,
-				Color = SEAL_GLOW,
+				Material = if look then look.Material else Enum.Material.Neon,
+				Color = if look then look.Color else SEAL_GLOW,
 				Transparency = transparency,
 			}))
 		end
 	end
-	-- Clear of the pedestal daises (inside) and the Showcase podium (outside).
-	ring("SealRing", 31, 44, 0.5, 0.05, 0.3, 0.2)
-	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.45, 0.2)
-	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.15, 0.28)
+	-- Clear of the pedestal daises (inside) and the Showcase podium (outside). Dec 4 (review S6):
+	-- the outer ring is a gold inlay, not neon, and the violet glow is fainter; all-neon magenta
+	-- read as a placeholder next to the relic models.
+	ring("SealRing", 31, 44, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = PAD_GOLD })
+	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.74, 0.2)
+	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.6, 0.28)
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)

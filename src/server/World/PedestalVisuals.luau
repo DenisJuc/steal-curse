@@ -367,8 +367,15 @@ local function showStored(pedestal: Instance, owned: boolean, stored: number)
 			end
 		end
 	end
+	local glowT = if not owned then 1 elseif ready then PAD_GLOW_READY else PAD_GLOW_IDLE
 	if glow then
-		glow.Transparency = if not owned then 1 elseif ready then PAD_GLOW_READY else PAD_GLOW_IDLE
+		glow.Transparency = glowT
+	end
+	-- The seal's ring and marks glow with the core.
+	for _, part in pedestal:GetChildren() do
+		if part.Name == "CollectRune" and part:IsA("BasePart") then
+			part.Transparency = glowT
+		end
 	end
 	local gui = (pad:FindFirstChild("Stored") or buildStoredGui(pad)) :: BillboardGui
 	-- Nothing waiting: no floating "0" (2026-11-09: four zeros greeted every new player).
