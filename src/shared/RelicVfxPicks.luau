@@ -27,7 +27,7 @@ RelicVfxPicks.Picks = {
 	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb (now the only relic with it)
 	SuperDragunBall = "P071_Purple", -- Super Dragon Ball (Celestial): big energy flares tinted gold
 	Kamutoki = "P058_Model", -- Kamutoke (Celestial): red lightning web, Sukuna's lightning
-	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): black cursed storm cloud with dark lightning hanging over the red cube
+	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): cursed smoke tinted blood red, around and behind the cube so it stays visible
 	FlyingNimbus = "A20_AuraVFX", -- Flying Nimbus (Celestial): golden cloud puffs
 	StrawHat = "P070_Orange", -- Luffy's Straw Hat (Celestial): big orange-red energy flares, straw and the red band
 	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning level under the wheel, the wheel turning
@@ -147,7 +147,7 @@ RelicVfxPicks.Style = {
 	TengensCleavers = { Effect = "P095_Model", Boost = 2 },
 	SuperDragunBall = { Effect = "P071_Purple", Scale = 0.5, Tint = "#FFC83C", TintStrength = 0.9 },
 	Kamutoki = { Effect = "P058_Model", Boost = 1.3 },
-	PrizonRealm = { Effect = "P127_Model", Boost = 1.1, Lift = 3.2 },
+	PrizonRealm = { Effect = "P127_Model", Boost = 0.9, Tint = "#A00A14", TintStrength = 0.6, Lift = 2 },
 	FlyingNimbus = { Effect = "A20_AuraVFX", Boost = 1.6, Tint = "#FFD750", TintStrength = 0.9 },
 	StrawHat = { Effect = "P070_Orange", Scale = 0.5 },
 	MahoragasWheel = { Effect = "P121_TechSphere", Boost = 2.5, Tint = "#FFD25A", TintStrength = 0.8, Upright = true, Lift = -2.4 },
