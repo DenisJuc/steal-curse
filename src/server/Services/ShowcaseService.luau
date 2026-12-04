@@ -134,6 +134,25 @@ local function changed(player: Player, data: any)
 	DataService.RequestSave(player)
 end
 
+-- Level-up burst (client LevelUpBurst): bump the podium's Celebrate attribute once the new look
+-- is built, only when the podium actually shows `id` (upgrading an inactive Showcase changes nothing
+-- in the world).
+local function celebrate(player: Player, data: any, id: string)
+	if data.Showcases.Active ~= id then
+		return
+	end
+	local plot = PlotService.GetPlot(player)
+	local podium = plot and plot:FindFirstChild("ShowcasePodium")
+	local display = podium and podium:FindFirstChild("Display")
+	local point = display and display:FindFirstChild("PosePoint")
+	if podium and point and point:IsA("BasePart") then
+		-- The position travels on the podium itself, so a client never depends on the rebuilt
+		-- display having replicated first (GPT 6.2 review).
+		podium:SetAttribute("CelebrateAt", point.Position + Vector3.new(0, 3, 0))
+		podium:SetAttribute("Celebrate", (podium:GetAttribute("Celebrate") or 0) + 1)
+	end
+end
+
 local function grant(player: Player, data: any, id: string, announce: boolean)
 	if data.Showcases.Owned[id] then
 		return
@@ -154,15 +173,18 @@ function ShowcaseService.CheckFreeUnlocks(player: Player)
 		return
 	end
 	local progress = progressOf(data)
-	local any = false
+	local granted = {}
 	for _, showcase in ShowcaseConfig.Showcases do
 		if not data.Showcases.Owned[showcase.Id] and Showcases.freeUnlockMet(showcase, progress) then
 			grant(player, data, showcase.Id, true)
-			any = true
+			table.insert(granted, showcase.Id)
 		end
 	end
-	if any then
+	if #granted > 0 then
 		changed(player, data)
+		for _, id in granted do
+			celebrate(player, data, id)
+		end
 	end
 end
 
@@ -220,6 +242,7 @@ local ACTIONS: { [string]: (Player, any, any) -> string? } = {
 		end
 		grant(player, data, id, false)
 		changed(player, data)
+		celebrate(player, data, id)
 		return `Unlocked {showcase.Name}!`
 	end,
 
@@ -238,6 +261,7 @@ local ACTIONS: { [string]: (Player, any, any) -> string? } = {
 		end
 		data.Showcases.Owned[id] = level + 1
 		changed(player, data)
+		celebrate(player, data, id)
 		return `{showcase.Name} is now level {level + 1}.`
 	end,
 

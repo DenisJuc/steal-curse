@@ -52,8 +52,13 @@ local function setDetail(entry: Entry, on: boolean)
 		local template = type(name) == "string" and RelicAura.template(name)
 		if template and anchor:IsA("BasePart") then
 			local scale = anchor:GetAttribute("VfxScale")
+			local tint = anchor:GetAttribute("VfxTint")
+			local strength = anchor:GetAttribute("VfxTintStrength")
 			table.insert(entry.Effects, RelicAura.attach(anchor, template, {
 				Scale = if type(scale) == "number" then scale else 1,
+				-- Palette pass: pack effects pulled toward the Showcase's glow colour.
+				Tint = if typeof(tint) == "Color3" then tint else nil,
+				TintStrength = if type(strength) == "number" then strength else nil,
 			}))
 			-- Beams only: drop the pack effect's particles (its flat circles), keep its beams.
 			if anchor:GetAttribute("VfxBeamsOnly") then

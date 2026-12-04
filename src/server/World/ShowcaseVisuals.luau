@@ -28,14 +28,20 @@ export type View = {
 -- dais 1.2 tall plus its 0.2 rim cap, Base centre at 0.5).
 local DAIS_TOP = 1.2 + 1.4 - 0.5
 
+-- Glow colour per Showcase (art style pass 2026-12-04, docs/ART_STYLE.md): only the two glow
+-- families are allowed, pale spirit violet and warm gold / lantern amber (no cyan, mint, magenta or
+-- hot red). Each Showcase's own look comes from its set piece and matte colours. The premade pack
+-- effects are pulled toward this colour too (VfxTint, applied by the client's ShowcaseLOD).
 local ACCENT = {
-	Stance = Color3.fromRGB(150, 210, 255),
-	Throne = Color3.fromRGB(220, 50, 60),
-	Guardian = Color3.fromRGB(255, 200, 80),
-	Grove = Color3.fromRGB(120, 235, 160),
-	Bell = Color3.fromRGB(255, 170, 80),
-	Star = Color3.fromRGB(175, 160, 255),
+	Stance = Color3.fromRGB(205, 188, 245),
+	Throne = Color3.fromRGB(190, 150, 240),
+	Guardian = Color3.fromRGB(235, 193, 123),
+	Grove = Color3.fromRGB(255, 214, 161),
+	Bell = Color3.fromRGB(240, 182, 112),
+	Star = Color3.fromRGB(175, 150, 240),
 }
+-- How far the pack effects move toward the accent (they come magenta, red, green and orange).
+local VFX_TINT_STRENGTH = 0.85
 
 local POSE_TEXT = {
 	Stance = "Meditate",
@@ -174,7 +180,7 @@ local function buildThrone(model: Model, at: At, accent: Color3)
 	seat.Size = Vector3.new(4, 0.6, 3.8)
 	seat.CFrame = at(0, 1.7, 1.4)
 	seat.Material = Enum.Material.Fabric
-	seat.Color = Color3.fromRGB(110, 18, 26)
+	seat.Color = Color3.fromRGB(120, 44, 44)
 	seat.TopSurface = Enum.SurfaceType.Smooth
 	seat.BottomSurface = Enum.SurfaceType.Smooth
 	-- Only the pose prompt seats anyone (enabled just for that); visitors can't sit by touch.
@@ -427,7 +433,7 @@ local ACCESSORY_BUILDERS: { [string]: (Model, At) -> () } = {
 				Material = Enum.Material.SmoothPlastic,
 				Color = bone,
 			}))
-			neon(model, "FluteCord", Vector3.new(0.12, 0.9, 0.12), base * CFrame.new(0, -1.3, 0), Color3.fromRGB(150, 210, 255), 0.3)
+			neon(model, "FluteCord", Vector3.new(0.12, 0.9, 0.12), base * CFrame.new(0, -1.3, 0), ACCENT.Stance, 0.3)
 		end
 	end,
 	AshenBanners = function(model, at)
@@ -446,7 +452,7 @@ local ACCESSORY_BUILDERS: { [string]: (Model, At) -> () } = {
 				Material = Enum.Material.Fabric,
 				Color = Color3.fromRGB(96, 92, 98),
 			}))
-			neon(model, "BannerSigil", Vector3.new(0.9, 0.9, 0.14), at(side * 4.0, 6.6, 2.97) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(220, 50, 60))
+			neon(model, "BannerSigil", Vector3.new(0.9, 0.9, 0.14), at(side * 4.0, 6.6, 2.97) * CFrame.Angles(0, 0, math.rad(45)), ACCENT.Throne)
 		end
 	end,
 	GuardianSigilTome = function(model, at)
@@ -563,6 +569,8 @@ function ShowcaseVisuals.Apply(plot: Model?, view: View?, ownerUserId: number?, 
 			anchor:SetAttribute("ShowcaseVfx", vfx.Template)
 			anchor:SetAttribute("VfxScale", vfx.Scale)
 			anchor:SetAttribute("VfxBeamsOnly", vfx.BeamsOnly == true)
+			anchor:SetAttribute("VfxTint", accent)
+			anchor:SetAttribute("VfxTintStrength", VFX_TINT_STRENGTH)
 		end
 	end
 	for _, accessoryId in view.Accessories do
