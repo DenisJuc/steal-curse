@@ -434,6 +434,9 @@ local HUNT_KEEP = {
 	HintBubble = true,
 	-- Gift and potion pops (UI/RewardPop) stay visible during the hunt tutorial.
 	RewardPop = true,
+	-- The seal's results (the papers) are the payoff of the tutorial's capture. Hiding them meant
+	-- they were never seen, and endHunt then "restored" the finished, empty panel (stuck header).
+	HuntRolls = true,
 	TravelBar = true,
 	HuntButtons = true,
 	[TOP] = true,
