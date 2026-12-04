@@ -316,15 +316,53 @@ local function pave(folder: Instance, a: { number }, b: { number }, width: numbe
 	end
 end
 
+-- A path marker: a small mossy rock (the MossRock4 import, shrunk) with a glowing spirit stone
+-- on top. (Until Dec 4 these were bare neon cubes, which read as untextured white blocks in the
+-- dark.) `base` is the ground point under it; the turn comes from the position, so rebuilds look
+-- the same. Decor only: no collider.
+local GLOW_ROCK = "MossRock4"
+local function glowStone(folder: Instance, base: Vector3, scale: number)
+	local hash = (math.sin(base.X * 12.9898 + base.Z * 78.233) * 43758.5453) % 1
+	local frame = CFrame.new(base) * CFrame.Angles(0, hash * math.pi * 2, 0)
+	local rockScale = 0.4 * scale
+	local top = MapPropConfig.Props[GLOW_ROCK].Size[2] * rockScale
+	local rock = MapProps.has(GLOW_ROCK) and MapProps.build(folder, GLOW_ROCK, frame, rockScale)
+	if rock then
+		rock.Name = "PathGlowRock"
+		for _, item in rock:GetDescendants() do
+			if item:IsA("BasePart") then
+				if item.Name == "Collider" then
+					item:Destroy()
+				else
+					BuildUtil.decor(item)
+				end
+			end
+		end
+	else
+		top = 0.75 * scale
+		BuildUtil.decor(BuildUtil.part(folder, {
+			Name = "PathGlowRock",
+			Size = Vector3.new(1.9, 0.75, 1.5) * scale,
+			CFrame = frame + Vector3.new(0, top * 0.35, 0),
+			Material = Enum.Material.Slate,
+			Color = PEBBLE_COLOR,
+		}))
+	end
+	BuildUtil.decor(BuildUtil.part(folder, {
+		Name = "PathGlow",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * 0.6 * scale,
+		CFrame = CFrame.new(base + Vector3.new(0, top * 0.9, 0)),
+		Material = Enum.Material.Neon,
+		Color = PATH_GLOW,
+	}))
+end
+
 local function glowPair(folder: Instance, point: Vector3, side: Vector3)
 	for _, sign in { -1, 1 } do
-		BuildUtil.decor(BuildUtil.part(folder, {
-			Name = "PathGlow",
-			Size = Vector3.new(0.8, 0.6, 0.8),
-			CFrame = CFrame.new(point + side * sign) * CFrame.Angles(0, math.rad(45), 0),
-			Material = Enum.Material.Neon,
-			Color = PATH_GLOW,
-		}))
+		-- Beside the pavement, on the lawn: down to the town surface.
+		local spot = point + side * sign
+		glowStone(folder, Vector3.new(spot.X, TOWN_SURFACE, spot.Z), 0.75)
 	end
 end
 
@@ -606,14 +644,7 @@ local function buildPaths(terrain: Terrain, folder: Instance)
 			for _, sign in { -1, 1 } do
 				-- On the terrain surface: at a fixed height two out of three were buried in the ground.
 				local spot = point + side * sign
-				local stone = Vector3.new(spot.X, groundY(spot.X, spot.Z) + 0.3, spot.Z)
-				BuildUtil.decor(BuildUtil.part(folder, {
-					Name = "PathGlow",
-					Size = Vector3.new(1.3, 0.9, 1.3),
-					CFrame = CFrame.new(stone) * CFrame.Angles(0, math.rad(45), 0),
-					Material = Enum.Material.Neon,
-					Color = PATH_GLOW,
-				}))
+				glowStone(folder, Vector3.new(spot.X, groundY(spot.X, spot.Z) - 0.1, spot.Z), 1)
 			end
 		end
 	end

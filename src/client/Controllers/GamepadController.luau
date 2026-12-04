@@ -85,6 +85,13 @@ function GamepadController.Start(screen: ScreenGui, hudButtons: () -> Instance?)
 			local closing = child:GetAttribute("Closing") == true
 			if child.Visible and not closing and usingGamepad() then
 				task.defer(focus)
+			elseif child.Visible and not closing then
+				-- No gamepad: a gold selection outline left on a HUD button would draw on top of the
+				-- menu (seen in the Dec 3 review), so it goes.
+				local selected = GuiService.SelectedObject
+				if selected and not selected:IsDescendantOf(child) then
+					GuiService.SelectedObject = nil
+				end
 			elseif closing or not child.Visible then
 				local selected = GuiService.SelectedObject
 				if selected and selected:IsDescendantOf(child) then

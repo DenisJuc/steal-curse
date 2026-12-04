@@ -6,7 +6,8 @@
 -- Each line also raises a seal wall: a shimmering, solid barrier (local to this player, so it only
 -- stops the players it applies to) that you walk into instead of being teleported back. Bumping it
 -- says what it needs. The server's push-back stays as the authority (spawns, teleports, exploits);
--- with the wall in place a player walking normally never reaches it.
+-- with the wall in place a player walking normally never reaches it. The wall only shows when you
+-- are near it (fadeWalls); far off you see the seal line and the signs.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,6 +40,11 @@ local WALL_DEPTH = 6
 local WALL_THICKNESS = 1
 -- The neon sheet that makes the wall visible: faint enough to see the zone through it.
 local WALL_GLOW_TRANSPARENCY = 0.9
+-- The wall only shows near you (Dec 4: from the wild landing spot the whole Deep wall filled the
+-- top of the screen). Fully shown within WALL_NEAR studs of a segment, gone past WALL_FAR; it
+-- always blocks. The seal line on the ground and the signs show from farther off.
+local WALL_NEAR = 28
+local WALL_FAR = 44
 -- Seconds between "needs xN LUCK" messages from bumping a wall.
 local BUMP_GAP = Config.ZoneGates.MessageGap
 
@@ -66,6 +72,10 @@ local function groundY(x: number, z: number, folder: Instance): number
 end
 
 local lastBump = 0
+
+-- Every wall segment with its glow sheet, for the near-only fade (pruned once destroyed).
+type WallSegment = { Wall: BasePart, Glow: BasePart, Middle: Vector3 }
+local segments: { WallSegment } = {}
 
 -- Bumping a wall says what the zone needs (the server's message only comes on a push-back).
 local function bumped(border: ZoneGates.Border)
@@ -120,6 +130,35 @@ local function wallPart(a: Vector3, b: Vector3, border: ZoneGates.Border, parent
 	glow.Size = Vector3.new(0.2, wall.Size.Y, wall.Size.Z)
 	glow.CFrame = wall.CFrame
 	glow.Parent = parent
+	-- Hidden until you come near (fadeWalls).
+	wall.Transparency = 1
+	glow.Transparency = 1
+	table.insert(segments, { Wall = wall, Glow = glow, Middle = (a + b) / 2 })
+end
+
+-- Shows each wall segment only near the player, fading in between WALL_NEAR and WALL_FAR.
+local function fadeWalls()
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local at = if root and root:IsA("BasePart") then root.Position else nil
+	for index = #segments, 1, -1 do
+		local segment = segments[index]
+		if not segment.Wall.Parent or not segment.Wall.CanCollide then
+			-- Destroyed, or dissolving (it owns the fade now).
+			table.remove(segments, index)
+			continue
+		end
+		local hidden = 1
+		if at then
+			local d = Vector2.new(at.X - segment.Middle.X, at.Z - segment.Middle.Z).Magnitude
+			hidden = math.clamp((d - WALL_NEAR) / (WALL_FAR - WALL_NEAR), 0, 1)
+		end
+		local glow = WALL_GLOW_TRANSPARENCY + (1 - WALL_GLOW_TRANSPARENCY) * hidden
+		if segment.Wall.Transparency ~= hidden then
+			segment.Wall.Transparency = hidden
+			segment.Glow.Transparency = glow
+		end
+	end
 end
 
 local function segmentPart(a: Vector3, b: Vector3, parent: Instance)
@@ -152,7 +191,9 @@ local function sign(at: Vector3, border: ZoneGates.Border, parent: Instance)
 	anchor.CFrame = CFrame.new(at + Vector3.new(0, 12, 0))
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(280, 90)
-	gui.MaxDistance = 140
+	-- Only from fairly near: from the wild landing spot the far Deep signs sat at the top of the
+	-- screen under the travel bar.
+	gui.MaxDistance = 45
 	gui.LightInfluence = 0
 	gui.Parent = anchor
 	local title = Instance.new("TextLabel")
@@ -310,6 +351,12 @@ function ZoneGateView.Start()
 
 	player:GetAttributeChangedSignal("GateLuck"):Connect(refresh)
 	task.defer(refresh)
+	task.spawn(function()
+		while true do
+			task.wait(0.15)
+			fadeWalls()
+		end
+	end)
 
 	local Blocked = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ZoneGateBlocked") :: RemoteEvent
 	Blocked.OnClientEvent:Connect(function(info: any)

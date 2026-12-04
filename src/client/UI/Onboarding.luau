@@ -127,6 +127,23 @@ local stepClock = 0
 -- Set when the step's target button (Press steps) was pressed since the step started.
 local pressed = false
 
+-- Where your own luck tag (LuckTag, a billboard above your head) sits on this screen, roughly:
+-- the tag is 250 px wide and, with the next-seal line and a player title, spans about 90 px
+-- around a point 2.6 studs above the head. Nil when there is no head or it is off screen.
+local function ownTagRect(): Rect?
+	local character = Players.LocalPlayer.Character
+	local head = character and character:FindFirstChild("Head")
+	local camera = workspace.CurrentCamera
+	if not (head and head:IsA("BasePart") and camera) then
+		return nil
+	end
+	local point, onScreen = camera:WorldToScreenPoint(head.Position + Vector3.new(0, 2.6, 0))
+	if not onScreen then
+		return nil
+	end
+	return Rect.new(point.X - 135, point.Y - 60, point.X + 135, point.Y + 30)
+end
+
 local function rootPosition(): Vector3?
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -801,6 +818,22 @@ function Onboarding.Start(screen: ScreenGui)
 		local top = point.Y - anchor.Y * bubbleSize.Y
 		local shiftX = math.clamp(left, 8, math.max(8, screenSize.X - bubbleSize.X - 8)) - left
 		local shiftY = math.clamp(top, 8, math.max(8, screenSize.Y - bubbleSize.Y - 8)) - top
+		-- Top-anchored world steps: never cover your own luck tag (the label above your head that
+		-- names your seal). If the bubble would, it slides sideways clear of it.
+		if target.Name == TOP then
+			local tag = ownTagRect()
+			if tag then
+				local x0, y0 = left + shiftX, top + shiftY
+				local x1, y1 = x0 + bubbleSize.X, y0 + bubbleSize.Y
+				if x0 < tag.Max.X and x1 > tag.Min.X and y0 < tag.Max.Y and y1 > tag.Min.Y then
+					local toLeft = tag.Min.X - GAP - x1
+					local toRight = tag.Max.X + GAP - x0
+					local roomLeft = tag.Min.X - GAP - bubbleSize.X >= 8
+					shiftX += if roomLeft or x0 + toRight + bubbleSize.X > screenSize.X - 8 then toLeft else toRight
+					shiftX = math.clamp(left + shiftX, 8, math.max(8, screenSize.X - bubbleSize.X - 8)) - left
+				end
+			end
+		end
 		bubble.Position = UDim2.fromOffset(point.X + shiftX, point.Y + shiftY)
 		-- The arrow stays level with the target when the bubble had to slide. Its offsets are inside
 		-- the bubble's UIScale, so screen pixels are divided by that scale.

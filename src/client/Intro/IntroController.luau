@@ -10,6 +10,7 @@
 --      first relic and sends you home, where the normal tutorial starts.
 -- The main HUD is hidden throughout; Skip intro is always on screen.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -196,7 +197,8 @@ function IntroController.Run(screen: ScreenGui)
 	})
 	local skip = Instance.new("TextButton")
 	skip.AnchorPoint = Vector2.new(1, 0)
-	skip.Position = UDim2.new(1, -20, 0, 20)
+	-- Below Roblox's top bar: at y = 20 it sat inside that strip, where taps may not reach it.
+	skip.Position = UDim2.new(1, -20, 0, math.max(GuiService:GetGuiInset().Y, 58) + 12)
 	skip.Size = UDim2.fromOffset(150, 44)
 	skip.BackgroundColor3 = Color3.fromRGB(40, 30, 58)
 	skip.BackgroundTransparency = 0.2

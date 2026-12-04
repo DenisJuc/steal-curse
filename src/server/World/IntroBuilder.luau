@@ -98,7 +98,9 @@ function IntroBuilder.Build(parent: Instance): Model
 
 	-- The waking hollow: a fallen log, mushrooms and ferns off to the sides (the camera rises behind
 	-- the player along +Z, so nothing stands there).
-	prop(model, "FallenLog", Vector3.new(-14, 0, -6), 20, 0.9, rng)
+	-- Turned side-on: at 20 degrees its splintered end faced the camera and read as an orange
+	-- "exploded stump" (Dec 3 review).
+	prop(model, "FallenLog", Vector3.new(-14, 0, -6), 105, 0.9, rng)
 	prop(model, "GlowMushrooms", Vector3.new(7, 0, -6), 0, 1.2, rng)
 	prop(model, "GlowMushrooms", Vector3.new(-6, 0, -14), 40, 0.9, rng)
 	prop(model, "FernBush", Vector3.new(11, 0, -2), 0, 1.2, rng)
