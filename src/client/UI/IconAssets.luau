@@ -13,8 +13,8 @@ return {
 	Color = {
 		-- Big square buttons (left column and bottom bar)
 		Luck = "rbxassetid://133633712186433",
-		-- gvesster free pack (CoinsPMetall, BronzeChest), uploaded 2026-11-08.
-		Shop = "rbxassetid://114599455575955",
+		-- gvesster free pack (Golden Robux; until Dec 4 a grey coin stack that read as a barrel).
+		Shop = "rbxassetid://137412389683532",
 		Gift = "rbxassetid://118679306136275",
 		Rebirth = "rbxassetid://123009932980997",
 		Codex = "rbxassetid://110657794557639",
@@ -47,6 +47,18 @@ return {
 		Streak = "rbxassetid://104068008612249",
 		Warning = "rbxassetid://114610539136625",
 		Info = "rbxassetid://106107686530022",
+		-- Skill tree nodes (gvesster free pack, uploaded 2026-12-04, review S7): each node its own
+		-- icon instead of reusing HUD ones.
+		Clock = "rbxassetid://93035008234402",
+		Target = "rbxassetid://87098159777413",
+		AuraPurple = "rbxassetid://75040689656314",
+		Coil = "rbxassetid://131434563939216",
+		CoinGold = "rbxassetid://99914107435642",
+		Chest = "rbxassetid://72224498413945",
+		LuckyBlock = "rbxassetid://123426936178009",
+		Shoe = "rbxassetid://117156335177719",
+		Diamond = "rbxassetid://76159084967884",
+		Crown = "rbxassetid://108151295136466",
 	},
 	-- White-on-transparent 512 px PNGs from game-icons.net (CC BY 3.0: credit the authors in the game
 	-- description). The code tints them gold, so the PNGs must be plain white.
