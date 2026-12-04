@@ -6,6 +6,8 @@
 -- The tag leads with the player's seal rank (Config.SealLadder by the "LastingLuck" attribute),
 -- tinted per tier: "JADE SEAL · x31 LUCK". (The small "Next: Silver Seal at x40" line over your own
 -- tag was removed on Dec 4 at Denis's request: the tag just shows and updates your luck.)
+-- Your own tag only shows for a few seconds when it changes (it sat over your head the whole time
+-- and covered the play area); everyone else's stays up.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,6 +33,7 @@ local COLOR = Color3.fromRGB(120, 255, 150) -- before the first seal tint
 local POP_COLOR = Color3.fromRGB(255, 240, 120)
 local POP_SECONDS = 0.6
 local MIN_GAIN = 0.05 -- smaller rises (rounding, timers) don't pop
+local OWN_SHOW_SECONDS = 4
 
 type Entry = {
 	Gui: BillboardGui,
@@ -38,6 +41,7 @@ type Entry = {
 	Pop: TextLabel,
 	Shown: number?,
 	PopToken: number,
+	ShowUntil: number,
 }
 
 local function lastingOf(player: Player): number
@@ -86,6 +90,7 @@ local function make(head: BasePart, _own: boolean): Entry
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
+	label.Text = ""
 	label.TextColor3 = COLOR
 	label.TextStrokeTransparency = 0
 	label.TextStrokeColor3 = Color3.fromRGB(10, 20, 12)
@@ -105,7 +110,7 @@ local function make(head: BasePart, _own: boolean): Entry
 	pop.Parent = gui
 	gui.Adornee = head
 	gui.Parent = head
-	return { Gui = gui, Label = label, Pop = pop, Shown = nil, PopToken = 0 }
+	return { Gui = gui, Label = label, Pop = pop, Shown = nil, PopToken = 0, ShowUntil = 0 }
 end
 
 local function popGain(entry: Entry, gain: number)
@@ -179,8 +184,7 @@ function LuckTag.Start()
 				shown[player] = entry
 			end
 			assert(entry, "luck tag entry")
-			-- Hidden during the intro hunt (its cinematic shows the world, not stats).
-			entry.Gui.Enabled = player:GetAttribute("InIntro") ~= true
+			local own = player == Players.LocalPlayer
 			-- Above the earned title when there is one (both centre 2.6 studs over the head).
 			local title = player:GetAttribute("Title")
 			local lift = BASE_LIFT
@@ -191,15 +195,24 @@ function LuckTag.Start()
 			local lasting = lastingOf(player)
 			local _, tier = SealLadder.tierFor(Config.SealLadder, lasting)
 			local text = `{string.upper(tier.Name)} · x{Format.number(luck)} LUCK`
+			local now = os.clock()
 			if entry.Label.Text ~= text then
+				-- A real change, or the first tag this session; a respawn's first text is not news.
+				if entry.Label.Text ~= "" or entry.Shown == nil then
+					entry.ShowUntil = now + OWN_SHOW_SECONDS
+				end
 				entry.Label.Text = text
 				entry.Label.TextColor3 = tint(tier)
 			end
 			local before = entry.Shown
 			if before and luck - before >= MIN_GAIN then
 				popGain(entry, luck - before)
+				entry.ShowUntil = now + OWN_SHOW_SECONDS
 			end
 			entry.Shown = luck
+			-- Hidden during the intro hunt (its cinematic shows the world, not stats); your own only
+			-- right after it changed.
+			entry.Gui.Enabled = player:GetAttribute("InIntro") ~= true and (not own or now < entry.ShowUntil)
 		end
 	end)
 end

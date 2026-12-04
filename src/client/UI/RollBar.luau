@@ -19,6 +19,7 @@ local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local OmikujiBox = require(script.Parent.OmikujiBox)
+local RollReel = require(script.Parent.RollReel)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -258,6 +259,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 
 	local function press()
 		if player:GetAttribute("RollCharged") == true then
+			RollReel.NoteManualRoll()
 			RollNow:FireServer()
 			Motion.punch(roll, 3)
 			Motion.shake(box, 120)

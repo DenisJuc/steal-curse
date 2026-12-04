@@ -197,12 +197,18 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		Size = UDim2.fromOffset(460, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextSize = 18,
-		TextColor3 = Color3.fromRGB(170, 230, 255),
+		TextColor3 = Color3.fromRGB(215, 200, 240), -- pale violet (was cyan, off palette)
 		TextStrokeTransparency = 0.4,
 		Visible = false,
 		Parent = screen,
 	})
 	UIKit.scaler(signalInfo)
+	-- Steps aside while a seal's results are up (HuntRolls sets "SealMoment").
+	local signalWanted = false
+	local function refreshSignalInfo()
+		signalInfo.Visible = signalWanted and screen:GetAttribute("SealMoment") ~= true
+	end
+	screen:GetAttributeChangedSignal("SealMoment"):Connect(refreshSignalInfo)
 
 	-- Active Hunt Quarry chase (server attributes) — visible in the wild without Collection menus.
 	local quarryInfo = UIKit.label({
@@ -472,7 +478,8 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		sightButton.Text = (if on then "Leave Sight" else "Spirit Sight") .. keyHint("F")
 		showSlot(pulseSlot, pulseButton, on)
 		bottom.Visible = on
-		signalInfo.Visible = on
+		signalWanted = on
+		refreshSignalInfo()
 		if not on then
 			bindSlot.Visible = false
 			quarryInfo.Visible = false

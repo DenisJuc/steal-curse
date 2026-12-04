@@ -1,6 +1,7 @@
 -- Where you are in the wild: the area name (with spirit types on) or the old depth band (The Edge, The Deep, Heart of the Wild,
 -- Config.HuntStreak.Bands) with what a capture there is worth, shown at the bottom of the screen
--- while in the wild. Going deeper also shows a banner explaining the band.
+-- for a few seconds when you enter an area (it used to stay up the whole time, right where the
+-- roll card and the seal results show). Going deeper also shows a banner explaining the band.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +16,8 @@ local UIKit = require(script.Parent.UIKit)
 local ZoneLabel = {}
 
 local CHECK_SECONDS = 0.25
+-- How long the label stays up after entering an area.
+local SHOW_SECONDS = 4
 -- A band's banner shows at most this often (walking back and forth on the line).
 local BANNER_COOLDOWN = 30
 local RANK = { Edge = 1, Deep = 2, Heart = 3 }
@@ -72,6 +75,7 @@ function ZoneLabel.Start(screen: ScreenGui)
 	local lastBand: string? = nil
 	local bannerAt: { [string]: number } = {}
 	local elapsed = 0
+	local showUntil = 0
 
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
@@ -85,15 +89,25 @@ function ZoneLabel.Start(screen: ScreenGui)
 		if not position or not WorldLayout.inWild(Config.World, position.X, position.Z) then
 			holder.Visible = false
 			lastBand = nil
+			-- Coming back into the wild shows the label again.
+			shownKey = nil
 			return
 		end
 		local band = HuntStreak.band(position.X, position.Z, Config.HuntStreak :: any)
 		local area = WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z)
-		holder.Visible = true
+		local now = os.clock()
+		-- Between named areas there is nothing to say (it used to show an empty box).
+		local quiet = screen:GetAttribute("SealMoment") == true
+		holder.Visible = area ~= nil and now < showUntil and not quiet
+		if area == nil then
+			return
+		end
 		if Config.Spirits.Enabled then
 			-- Spirit types replaced the depth rings: just the area, and what is worth chasing.
 			if area ~= shownKey then
 				shownKey = area
+				showUntil = now + SHOW_SECONDS
+				holder.Visible = not quiet
 				local color = bandColor("Edge")
 				title.Text = areaNames[area] or area
 				title.TextColor3 = color
@@ -105,6 +119,8 @@ function ZoneLabel.Start(screen: ScreenGui)
 		local key = `{area}|{band}`
 		if key ~= shownKey then
 			shownKey = key
+			showUntil = now + SHOW_SECONDS
+			holder.Visible = not quiet
 			local color = bandColor(band)
 			title.Text = `{areaNames[area] or area}  -  {Config.HuntStreak.Bands[band].Name}`
 			title.TextColor3 = color
@@ -112,7 +128,6 @@ function ZoneLabel.Start(screen: ScreenGui)
 			detail.Text = `Each capture: +{Config.HuntStreak.Gains[band]} streak, {Config.Mastery.Xp[band]} mastery XP`
 		end
 		if lastBand and RANK[band] > RANK[lastBand] and BANNER_TEXT[band] then
-			local now = os.clock()
 			if now - (bannerAt[band] or -math.huge) > BANNER_COOLDOWN then
 				bannerAt[band] = now
 				Banner.Show(string.upper(Config.HuntStreak.Bands[band].Name), BANNER_TEXT[band], bandColor(band))

@@ -14,7 +14,8 @@ local IntroBuilder = {}
 local GROUND = Color3.fromRGB(40, 54, 44)
 local DARK = Color3.fromRGB(22, 24, 26)
 local STONE = Color3.fromRGB(70, 72, 82)
-local GLOW = Color3.fromRGB(150, 220, 255)
+-- Pale violet, the spirit glow of docs/ART_STYLE.md (was cyan).
+local GLOW = Color3.fromRGB(190, 150, 240)
 
 local function prop(parent: Instance, id: string, point: Vector3, turn: number, scale: number, rng: Random)
 	if not MapProps.has(id) then
@@ -100,7 +101,7 @@ function IntroBuilder.Build(parent: Instance): Model
 	-- the player along +Z, so nothing stands there).
 	-- Turned side-on: at 20 degrees its splintered end faced the camera and read as an orange
 	-- "exploded stump" (Dec 3 review).
-	prop(model, "FallenLog", Vector3.new(-14, 0, -6), 105, 0.9, rng)
+	prop(model, "FallenLog", Vector3.new(-16, 0, -8), 105, 0.65, rng)
 	prop(model, "GlowMushrooms", Vector3.new(7, 0, -6), 0, 1.2, rng)
 	prop(model, "GlowMushrooms", Vector3.new(-6, 0, -14), 40, 0.9, rng)
 	prop(model, "FernBush", Vector3.new(11, 0, -2), 0, 1.2, rng)

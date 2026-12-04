@@ -20,8 +20,10 @@ local UIKit = require(script.Parent.Parent.UIKit)
 
 local Omikuji = {}
 
-local PAPER_WIDTH = 300
-local PAPER_HEIGHT = 88
+-- Big enough that the relic model reads at a glance (it was a 72 px thumbnail).
+local PAPER_WIDTH = 330
+local PAPER_HEIGHT = 112
+local ART_SIZE = 96
 local BOX_SIZE = Vector2.new(66, 86)
 local SHAKES = 3
 -- The draw (rattle, slip, unroll) before the flicker starts; shorter on fast rolls.
@@ -82,7 +84,7 @@ function Omikuji.new(holder: GuiObject): RollKit.Style
 		Name = "Omikuji",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.fromOffset(PAPER_WIDTH + 30, 176),
+		Size = UDim2.fromOffset(PAPER_WIDTH + 30, PAPER_HEIGHT + OWN_BOX_LIFT + 8),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = holder,
@@ -170,8 +172,8 @@ function Omikuji.new(holder: GuiObject): RollKit.Style
 	-- A soft glow of the tier color behind the relic.
 	local glow = UIKit.create("Frame", {
 		Name = "Glow",
-		Position = UDim2.fromOffset(18, 8),
-		Size = UDim2.fromOffset(72, 72),
+		Position = UDim2.fromOffset(18, (PAPER_HEIGHT - ART_SIZE) / 2),
+		Size = UDim2.fromOffset(ART_SIZE, ART_SIZE),
 		BackgroundColor3 = colors.Accent,
 		BackgroundTransparency = 0.55,
 		ZIndex = 5,
@@ -188,8 +190,8 @@ function Omikuji.new(holder: GuiObject): RollKit.Style
 	})
 	local art = UIKit.create("Frame", {
 		Name = "Art",
-		Position = UDim2.fromOffset(18, 8),
-		Size = UDim2.fromOffset(72, 72),
+		Position = UDim2.fromOffset(18, (PAPER_HEIGHT - ART_SIZE) / 2),
+		Size = UDim2.fromOffset(ART_SIZE, ART_SIZE),
 		BackgroundTransparency = 1,
 		ZIndex = 6,
 		Parent = content,
@@ -197,21 +199,21 @@ function Omikuji.new(holder: GuiObject): RollKit.Style
 	local nameLabel = UIKit.label({
 		Name = "RelicName",
 		FontFace = UIKit.TitleFont,
-		TextSize = 19,
+		TextSize = 21,
 		TextColor3 = colors.Text,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
-		Position = UDim2.fromOffset(98, 8),
-		Size = UDim2.new(1, -160, 0, 46),
+		Position = UDim2.fromOffset(ART_SIZE + 28, 12),
+		Size = UDim2.new(1, -ART_SIZE - 90, 0, 54),
 		ZIndex = 6,
 		Parent = content,
 	})
 	local oddsLabel = UIKit.label({
 		Name = "Odds",
-		TextSize = 14,
+		TextSize = 15,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(98, 56),
-		Size = UDim2.new(1, -160, 0, 18),
+		Position = UDim2.fromOffset(ART_SIZE + 28, 70),
+		Size = UDim2.new(1, -ART_SIZE - 90, 0, 18),
 		ZIndex = 6,
 		Parent = content,
 	})

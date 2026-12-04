@@ -451,6 +451,15 @@ local function footerText(results: { any }): string
 	return table.concat(parts, "   |   ")
 end
 
+-- While the seal results are up they are the only thing to read: the screen attribute
+-- "SealMoment" tells the area label and Spirit Sight's signal line to step aside.
+local function setQuiet(root: Frame, on: boolean)
+	local screen = root:FindFirstAncestorOfClass("ScreenGui")
+	if screen then
+		screen:SetAttribute("SealMoment", if on then true else nil)
+	end
+end
+
 -- Stops the rolls now (a newer hunt, or Spirit Sight).
 function HuntRolls.Finish()
 	local callback = finishing
@@ -459,6 +468,7 @@ function HuntRolls.Finish()
 	if ui then
 		clearRow(ui.Row)
 		ui.Root.Visible = false
+		setQuiet(ui.Root, false)
 	end
 	if callback then
 		callback()
@@ -496,10 +506,17 @@ function HuntRolls.Play(results: { any }, header: Header?, onDone: () -> ())
 		then `Sealed!  +{count} bonus finds · +{essence} Essence`
 		else `Sealed!  +{count} bonus finds`
 		.. (if boost and boost > 1 then `  (x{Format.multiplier(boost)})` else "")
-	local tags = header and header.Tags
-	current.Tags.Text = if tags and #tags > 0 then table.concat(tags, "  |  ") else ""
+	-- The streak has its own banner at the top of the screen; the rest (quarry, events) stay.
+	local tags = {}
+	for _, tag in (header and header.Tags) or {} do
+		if type(tag) == "string" and string.sub(tag, 1, 7) ~= "Streak " then
+			table.insert(tags, tag)
+		end
+	end
+	current.Tags.Text = table.concat(tags, "  |  ")
 	current.Footer.Text = ""
 	current.Root.Visible = true
+	setQuiet(current.Root, true)
 	Motion.pop(current.Root, 0, 0.6)
 
 	task.spawn(function()

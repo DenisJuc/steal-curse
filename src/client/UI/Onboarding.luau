@@ -227,7 +227,7 @@ local STEPS: { Step } = {
 		Target = "RollButton",
 		Side = "Above",
 		LiftReel = true,
-		Text = "Tap ROLL to seal your first cursed relic!",
+		Text = "Tap ROLL to draw another cursed relic!",
 		Done = function(player)
 			return number(player, "TotalScans") >= startScans + 1
 		end,

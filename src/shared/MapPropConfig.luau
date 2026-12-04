@@ -39,7 +39,8 @@ export type Prop = {
 
 local WARM: Light = { Color = { 255, 170, 90 }, Range = 16, Brightness = 1.4, Height = 0.8 }
 local FUNGUS: Light = { Color = { 165, 145, 235 }, Range = 10, Brightness = 1, Height = 0.4 }
-local RUNE: Light = { Color = { 150, 120, 255 }, Range = 14, Brightness = 1.2, Height = 0.7 }
+-- Dimmer since Dec 4: the rune monolith was the loudest thing in the intro forest.
+local RUNE: Light = { Color = { 160, 130, 230 }, Range = 12, Brightness = 0.6, Height = 0.7 }
 
 -- Tints (art pass Dec 4): lacquer red torii, slate stone instead of white marble, moss and ferns
 -- pulled toward the cool foliage green, the orange log toward the wood brown.
@@ -72,7 +73,7 @@ MapPropConfig.Props = {
 	DeadTree2          = { Size = { 12, 18, 12 }, Collide = "Box",  Collider = { 2.4, 18, 2.4 }, Fallback = "DeadTree" },
 	AncientTree        = { Size = { 40, 60, 40 }, Collide = "Box",  Collider = { 9, 60, 9 }, Fallback = "AncientTree" },
 	MossyRocks         = { Size = { 8, 5, 7 },    Collide = "Box",  Fallback = "Rocks", Tint = MOSS_STONE },
-	GlowMushrooms      = { Size = { 4, 2.5, 4 },  Collide = "None", Fallback = "Mushrooms", Light = FUNGUS, Tint = { 200, 170, 230 } },
+	GlowMushrooms      = { Size = { 4, 2.5, 4 },  Collide = "None", Fallback = "Mushrooms", Light = FUNGUS, Tint = { 235, 225, 240 } }, -- caps re-textured dusty violet (were teal)
 	JizoStatue         = { Size = { 2.5, 4, 2.5 }, Collide = "Box", Fallback = "Jizo" },
 	-- Abandoned Village
 	RuinedHouse        = { Size = { 18, 16, 14 }, Collide = "Box",  Fallback = "House" },
@@ -96,11 +97,11 @@ MapPropConfig.Props = {
 	BambooGrove        = { Size = { 10, 18, 13 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	BambooGrove2       = { Size = { 11, 18, 14 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	-- Shared / blend zones
-	FernBush           = { Size = { 5, 3, 5 },    Collide = "None", Fallback = "Bush", Tint = FOLIAGE },
+	FernBush           = { Size = { 5, 3, 5 },    Collide = "None", Fallback = "Bush", Tint = FOLIAGE }, -- texture desaturated (was loud green)
 	-- The bridge collider is a flat walkway level with the banks (the bridge base sits just below).
 	WoodenBridge       = { Size = { 8, 4, 26 },   Collide = "Box",  Collider = { 7, 1, 26 }, Fit = "Length", Fallback = "Bridge" },
 	Signpost           = { Size = { 6, 9, 2 },    Collide = "Box",  Collider = { 1, 9, 1 }, Fallback = "Signpost" },
-	FallenLog          = { Size = { 5, 4, 16 },   Collide = "Box",  Collider = { 3, 3, 15 }, Fit = "Length", Fallback = "Log", Tint = { 165, 135, 140 } },
+	FallenLog          = { Size = { 5, 4, 16 },   Collide = "Box",  Collider = { 3, 3, 15 }, Fit = "Length", Fallback = "Log", Tint = { 165, 145, 140 } }, -- texture desaturated (was loud orange)
 	-- Creator Store imports, 2026-11-08 (free, scripts and lights stripped; CREDITS.md): street and
 	-- plaza lanterns, a taller bamboo for the Bamboo garden, mossy rocks and a flat slab for the town.
 	ToroLantern        = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM, Tint = SLATE },

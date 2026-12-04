@@ -202,35 +202,36 @@ function IntroController.Run(screen: ScreenGui)
 	skip.Parent = gui
 	Instance.new("UICorner", skip).CornerRadius = UDim.new(0, 10)
 
-	local action = Instance.new("TextButton")
-	action.AnchorPoint = Vector2.new(1, 1)
-	action.Position = UDim2.new(1, -40, 1, -150)
-	action.Size = UDim2.fromOffset(150, 150)
-	action.BackgroundColor3 = Color3.fromRGB(40, 70, 110)
-	action.Font = Enum.Font.FredokaOne
-	action.TextSize = 26
-	action.TextColor3 = Color3.new(1, 1, 1)
-	action.TextWrapped = true
-	action.Visible = false
-	action.ZIndex = 3
-	action.AutoButtonColor = false
-	action.Parent = gui
-	Instance.new("UICorner", action).CornerRadius = UDim.new(1, 0)
-	local actionStroke = Instance.new("UIStroke")
-	actionStroke.Thickness = 4
-	actionStroke.Color = SPIRIT_COLOR
-	actionStroke.Parent = action
 	UIKit.skinButton(skip, "Dark")
-	action.Text = ""
-	local actionGradient = Instance.new("UIGradient")
-	actionGradient.Rotation = 90
-	actionGradient.Color = ColorSequence.new(Color3.fromRGB(96, 66, 150), Color3.fromRGB(28, 18, 44))
-	actionGradient.Parent = action
+	-- The action button looks like Spirit Sight's own Pulse / Bind buttons (HuntHUD): a rounded
+	-- bar with the icon on the left and the key in the text, "Dark" for Pulse, "Primary" for Bind.
+	local keyboard = UserInputService.KeyboardEnabled
+	local function actionText(mode: string): string
+		local key = if keyboard then (if mode == "Bind" then " [E]" else " [Q]") else ""
+		return (if mode == "Bind" then "Hold to Bind" else "Pulse") .. key
+	end
+	local ACTION_SIZES = { Pulse = Vector2.new(180, 46), Bind = Vector2.new(230, 64) }
+	local action = UIKit.button({
+		Name = "IntroAction",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -170),
+		Size = UDim2.fromOffset(ACTION_SIZES.Pulse.X, ACTION_SIZES.Pulse.Y),
+		Text = "",
+		Visible = false,
+		ZIndex = 3,
+		Parent = gui,
+	})
+	UIKit.scaler(action)
+	local actionCorner = action:FindFirstChildOfClass("UICorner")
+	if actionCorner then
+		actionCorner.CornerRadius = UDim.new(0, 12)
+	end
+	UIKit.skinButton(action, "Dark")
 	local actionIcon = Instance.new("ImageLabel")
 	actionIcon.BackgroundTransparency = 1
-	actionIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-	actionIcon.Position = UDim2.fromScale(0.5, 0.42)
-	actionIcon.Size = UDim2.fromScale(0.6, 0.6)
+	actionIcon.AnchorPoint = Vector2.new(0, 0.5)
+	actionIcon.Position = UDim2.new(0, 10, 0.5, 0)
+	actionIcon.Size = UDim2.fromOffset(28, 28)
 	actionIcon.ZIndex = 4
 	actionIcon.Parent = action
 	local function iconFor(key: string)
@@ -243,40 +244,23 @@ function IntroController.Run(screen: ScreenGui)
 	iconFor("Pulse")
 	local actionLabel = Instance.new("TextLabel")
 	actionLabel.BackgroundTransparency = 1
-	actionLabel.AnchorPoint = Vector2.new(0.5, 1)
-	actionLabel.Position = UDim2.new(0.5, 0, 1, -10)
-	actionLabel.Size = UDim2.new(1, 0, 0, 24)
-	actionLabel.Font = Enum.Font.FredokaOne
-	actionLabel.TextSize = 20
-	actionLabel.TextColor3 = Color3.new(1, 1, 1)
-	actionLabel.TextStrokeTransparency = 0.3
-	actionLabel.Text = "PULSE"
+	actionLabel.Position = UDim2.fromOffset(44, 0)
+	actionLabel.Size = UDim2.new(1, -50, 1, 0)
+	actionLabel.Font = UIKit.Font
+	actionLabel.TextSize = 18
+	actionLabel.TextColor3 = UIKit.Colors.Text
+	actionLabel.Text = actionText("Pulse")
 	actionLabel.ZIndex = 4
 	actionLabel.Parent = action
-	local keyChip = Instance.new("TextLabel")
-	keyChip.AnchorPoint = Vector2.new(0.5, 0.5)
-	keyChip.Position = UDim2.fromScale(0.85, 0.15)
-	keyChip.Size = UDim2.fromOffset(34, 34)
-	keyChip.BackgroundColor3 = Color3.fromRGB(20, 16, 30)
-	keyChip.Font = Enum.Font.FredokaOne
-	keyChip.TextSize = 20
-	keyChip.TextColor3 = GOLD
-	keyChip.Text = "Q"
-	keyChip.ZIndex = 5
-	keyChip.Visible = UserInputService.KeyboardEnabled
-	keyChip.Parent = action
-	Instance.new("UICorner", keyChip).CornerRadius = UDim.new(1, 0)
+	-- Fills left to right while holding to bind.
 	local holdFill = Instance.new("Frame")
-	holdFill.AnchorPoint = Vector2.new(0.5, 1)
-	holdFill.Position = UDim2.fromScale(0.5, 1)
-	holdFill.Size = UDim2.fromScale(1, 0)
+	holdFill.Size = UDim2.fromScale(0, 1)
 	holdFill.BackgroundColor3 = GOLD
-	holdFill.BackgroundTransparency = 0.35
+	holdFill.BackgroundTransparency = 0.45
 	holdFill.BorderSizePixel = 0
 	holdFill.ZIndex = 2
 	holdFill.Parent = action
-	Instance.new("UICorner", holdFill).CornerRadius = UDim.new(1, 0)
-	local keyboard = UserInputService.KeyboardEnabled
+	Instance.new("UICorner", holdFill).CornerRadius = UDim.new(0, 12)
 
 	local function say(line: string, seconds: number?)
 		subtitle.Text = line
@@ -1083,7 +1067,7 @@ function IntroController.Run(screen: ScreenGui)
 	end
 	local function stopHold(keepChains: boolean?)
 		holdStart = nil
-		holdFill.Size = UDim2.fromScale(1, 0)
+		holdFill.Size = UDim2.fromScale(0, 1)
 		jitter = 0
 		if rig and not keepChains then
 			rig.Restore()
@@ -1172,14 +1156,13 @@ function IntroController.Run(screen: ScreenGui)
 			if action:GetAttribute("Mode") ~= mode then
 				action:SetAttribute("Mode", mode)
 				iconFor(mode)
-				actionLabel.Text = if canBind then "HOLD TO BIND" else "PULSE"
-				keyChip.Text = if canBind then "E" else "Q"
-				actionGradient.Color = if canBind
-					then ColorSequence.new(Color3.fromRGB(200, 150, 70), Color3.fromRGB(70, 36, 30))
-					else ColorSequence.new(Color3.fromRGB(96, 66, 150), Color3.fromRGB(28, 18, 44))
+				actionLabel.Text = actionText(mode)
+				actionLabel.TextSize = if canBind then 20 else 18
+				local size = ACTION_SIZES[mode]
+				action.Size = UDim2.fromOffset(size.X, size.Y)
+				UIKit.skinButton(action, if canBind then "Primary" else "Dark")
 				Motion.pop(action, 0, 0.8)
 			end
-			actionStroke.Color = if canBind then GOLD else SPIRIT_COLOR
 			-- Cooldown: the icon dims until the next pulse is ready.
 			actionIcon.ImageTransparency = if not canBind and os.clock() - lastPulse < CFG.PulseCooldown then 0.6 else 0
 			if final and not fleeing then
@@ -1194,7 +1177,7 @@ function IntroController.Run(screen: ScreenGui)
 				else
 					local held = os.clock() - (holdStart :: number)
 					local progress = held / CFG.BindSeconds
-					holdFill.Size = UDim2.fromScale(1, math.clamp(progress, 0, 1))
+					holdFill.Size = UDim2.fromScale(math.clamp(progress, 0, 1), 1)
 					local beatAt = ({ 0.35, 0.7 })[beats + 1]
 					if beatAt and progress >= beatAt then
 						beats += 1

@@ -28,8 +28,12 @@ local STYLES: { [string]: { new: (GuiObject) -> RollKit.Style } } = {
 	Flame = require(script.Parent.RollStyles.Flame),
 	Omikuji = require(script.Parent.RollStyles.Omikuji),
 }
--- How long the result stays up after landing.
+-- How long the result stays up after landing (longer while the tutorial points at ROLL).
 local HOLD_SECONDS = 1.8
+local TUTORIAL_HOLD_SECONDS = 3.2
+-- A tap on ROLL shows its card even in Spirit Sight (which turns the roll off): results within
+-- this many seconds of the tap count as that roll.
+local MANUAL_WINDOW = 2
 -- Gap between the roll and the top of the bottom bar (room for the stamina bar, SprintController).
 local LIFT = 30
 
@@ -53,6 +57,8 @@ local style: RollKit.Style? = nil
 local spinning = false
 local spinTicket = 0
 local enabled = true
+local manualAt = -math.huge
+local reelFrame: Frame? = nil
 local pendingHunt: { any }? = nil
 
 local function nextNumber(): number
@@ -112,7 +118,9 @@ local function spin(target: { Id: string, Mutation: string? }, seconds: number):
 			return
 		end
 		spinning = false
-		task.delay(HOLD_SECONDS + suspense * 1.5, function()
+		local screen = reelFrame and reelFrame.Parent
+		local tutorial = screen ~= nil and screen:GetAttribute("ReelLift") ~= nil
+		task.delay((if tutorial then TUTORIAL_HOLD_SECONDS else HOLD_SECONDS) + suspense * 1.5, function()
 			if spinTicket == ticket and style then
 				style.Hide()
 			end
@@ -156,7 +164,8 @@ local function onResults(results: any)
 		return
 	end
 	local target = rollTarget(results)
-	local seconds = if target and enabled and not spinning and style then rollSeconds() else 0
+	local allowed = enabled or os.clock() - manualAt < MANUAL_WINDOW
+	local seconds = if target and allowed and not spinning and style then rollSeconds() else 0
 	if seconds <= 0 then
 		dispatch(results)
 		return
@@ -173,6 +182,11 @@ function RollReel.SetEnabled(on: boolean)
 		spinning = false
 		style.Hide()
 	end
+end
+
+-- The ROLL button was tapped (RollBar): the next result rolls even in Spirit Sight.
+function RollReel.NoteManualRoll()
+	manualAt = os.clock()
 end
 
 -- Runs `callback(results, hunt)` for every DiscoveryResult batch, after its roll (if any) has
@@ -214,6 +228,7 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 		ZIndex = 2,
 		Parent = screen,
 	})
+	reelFrame = holder
 	UIKit.scaler(holder)
 	RollKit.Start(screen)
 	if anchor then

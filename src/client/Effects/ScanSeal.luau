@@ -3,8 +3,8 @@
 -- the circle snaps open, pulses its waves and closes again in about 0.6 s; Rare and better add
 -- the spike burst and take the tier's color, and Huge / Titanic finds open a wider circle.
 -- Common, Uncommon and Rare (Normal size) get the light seal instead: one reused spike burst at
--- the chest (no circle, lifetimes clipped) and a name pop over the head in the tier's colour,
--- all gone within 0.9 s. Epic and rarer, Huge and Titanic keep the full seal above.
+-- the chest (no circle, lifetimes clipped), gone within 0.9 s (the roll card shows the name).
+-- Epic and rarer, Huge and Titanic keep the full seal above.
 -- Visual only, never delays scans or rewards. Hunt batches are skipped (SealBurst plays those).
 
 local Players = game:GetService("Players")
@@ -54,13 +54,10 @@ local BURST_EMIT = { Main = 10, Flare = 8, Spikes = 14 }
 
 local lastPlayed = -math.huge
 
--- Light seal (Common..Rare): one burst kept parked and re-emitted, plus a name pop.
+-- Light seal (Common..Rare): one burst kept parked and re-emitted.
 local LIGHT_EMIT = { Main = 5, Flare = 4, Spikes = 7 }
-local LIGHT_LIFETIME = 0.55 -- particle lifetimes are clipped to this so nothing outlives the pop
-local POP_SECONDS = 0.85
+local LIGHT_LIFETIME = 0.55 -- particle lifetimes are clipped to this so the light seal stays short
 local lightBurst: Instance? = nil
-local lightPop: BillboardGui? = nil
-local popToken = 0
 
 local function vfx(name: string): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("VFX")
@@ -144,86 +141,10 @@ local function getLightBurst(): Instance?
 	return burst
 end
 
-local function getPop(): BillboardGui
-	if lightPop then
-		return lightPop
-	end
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "ScanSealPop"
-	gui.Size = UDim2.fromOffset(220, 40)
-	gui.StudsOffset = Vector3.new(0, 4.2, 0)
-	gui.LightInfluence = 0
-	gui.AlwaysOnTop = false
-	gui.Enabled = false
-	local label = Instance.new("TextLabel")
-	label.Name = "Name"
-	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.Position = UDim2.fromScale(0.5, 0.5)
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.TextStrokeTransparency = 0
-	label.Parent = gui
-	lightPop = gui
-	return gui
-end
-
-local function popName(text: string, color: Color3)
-	local character = Players.LocalPlayer.Character
-	local head = character and character:FindFirstChild("Head")
-	if not head then
-		return
-	end
-	popToken += 1
-	local token = popToken
-	local gui = getPop()
-	local label = gui:FindFirstChild("Name") :: TextLabel
-	-- Made on this client only, so nobody else sees it; it lives on the head (a new head gets a new one).
-	if gui.Parent ~= head then
-		gui:Destroy()
-		lightPop = nil
-		gui = getPop()
-		label = gui:FindFirstChild("Name") :: TextLabel
-		gui.Parent = head
-	end
-	gui.Adornee = head
-	label.Text = text
-	label.TextColor3 = color
-	label.TextStrokeColor3 = color:Lerp(Color3.new(0, 0, 0), 0.8)
-	gui.Enabled = true
-	local start = os.clock()
-	local connection: RBXScriptConnection
-	connection = RunService.RenderStepped:Connect(function()
-		local t = os.clock() - start
-		if token ~= popToken then
-			connection:Disconnect()
-			return
-		end
-		if t >= POP_SECONDS then
-			connection:Disconnect()
-			gui.Enabled = false
-			return
-		end
-		-- Punch in (0.12 s overshoot), hold, then rise and fade over the last 0.35 s.
-		local scale = if t < 0.12 then 0.4 + (t / 0.12) * 0.75 elseif t < 0.22 then 1.15 - (t - 0.12) / 0.1 * 0.15 else 1
-		local fade = math.clamp((t - (POP_SECONDS - 0.35)) / 0.35, 0, 1)
-		label.Size = UDim2.fromScale(scale, scale)
-		label.Position = UDim2.fromScale(0.5, 0.5 - fade * 0.6)
-		label.TextTransparency = fade
-		label.TextStrokeTransparency = fade
-	end)
-end
-
--- Common, Uncommon and Rare: one quick burst plus the name pop, under 1 s, nothing to wait for.
-local function playLight(relicId: string, mutation: string?, tier: number, low: boolean)
-	local relic = RelicConfig.ById[relicId]
+-- Common, Uncommon and Rare: one quick burst, under 1 s, nothing to wait for. (No name over the
+-- head: the roll card shows the relic.)
+local function playLight(tier: number, low: boolean)
 	local color = tierColor(tier)
-	local name = if relic then relic.Name else relicId
-	if mutation then
-		name = `{mutation} {name}`
-	end
-	popName(name, color)
 	if low and tier < RARE then
 		return
 	end
@@ -259,7 +180,7 @@ local function setBeams(root: Instance, on: boolean)
 end
 
 -- Plays the seal for one landed find. `sizeId` is "Huge" / "Titanic" or nil.
-function ScanSeal.Play(relicId: string, sizeId: string?, mutation: string?)
+function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 	local tier = tierOf(relicId)
 	local low = Settings.LowEffects()
 	local now = os.clock()
@@ -268,7 +189,7 @@ function ScanSeal.Play(relicId: string, sizeId: string?, mutation: string?)
 	end
 	if tier < EPIC and sizeId == nil then
 		lastPlayed = now
-		playLight(relicId, mutation, tier, low)
+		playLight(tier, low)
 		return
 	end
 	local circleSrc = vfx(CIRCLE_NAME)
