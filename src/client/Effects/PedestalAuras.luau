@@ -1,7 +1,7 @@
 -- Premade auras (RelicAura) on relics shown on pedestals. The server tags each RelicDisplay part
 -- with RelicId, Size and DisplayScale (PedestalVisuals); this puts on the relic's approved effect
 -- from RelicVfxPicks (with its Style tweaks), boosts it for Huge / Titanic and layers the Titanic
--- extra. Relics without a pick fall back to the older RelicVfx recipe / tier aura. Only the nearest MAX_ACTIVE displays within RANGE studs
+-- extra. Relics without a pick fall back to the older RelicVfx recipe / tier aura. Only the nearest MAX_ACTIVE displays (fewer on Low effects) within RANGE studs
 -- of the camera carry an aura, so a crowded server stays cheap. Visual only. A player's floating
 -- relic (CosmeticEquipService "FloatingRelic") gets its aura the same way.
 
@@ -32,7 +32,10 @@ local SIZED_FALLBACK = "Rare"
 local BOOST = { Huge = 1.25, Titanic = 1.5 }
 
 local RANGE = 140
-local MAX_ACTIVE = 12
+-- Auras at once, nearest first. Measured Dec 4 (review M5): 12 Titanic Cosmic / Celestial auras
+-- are about 395 emitters and 3,900 live particles; Low effects (phones by default) keep 6 and
+-- drop the Titanic extra layer.
+local MAX_ACTIVE = { Full = 12, Low = 6 }
 local REFRESH_SECONDS = 0.5
 
 type Entry = { Part: BasePart, Handles: { RelicAura.Handle } }
@@ -109,7 +112,7 @@ local function pickFor(relic: RelicConfig.Relic, part: BasePart, size: string?):
 			Lift = if style.Lift then style.Lift * k else nil,
 		},
 	}
-	if size == "Titanic" then
+	if size == "Titanic" and not Settings.LowEffects() then
 		local extra = RelicAura.template(PedestalAuras.TitanicExtra)
 		if extra then
 			table.insert(list, { Template = extra, Boost = 1 })
@@ -148,7 +151,7 @@ local function templatesFor(part: BasePart): { Pick }
 	if main then
 		table.insert(list, { Template = main, Boost = boost })
 	end
-	if size == "Titanic" then
+	if size == "Titanic" and not Settings.LowEffects() then
 		local extra = RelicAura.template(PedestalAuras.TitanicExtra)
 		if extra then
 			table.insert(list, { Template = extra, Boost = 1 })
@@ -232,7 +235,8 @@ local function refresh()
 		return a.Distance < b.Distance
 	end)
 	local want: { [BasePart]: true } = {}
-	for i = 1, math.min(#nearby, MAX_ACTIVE) do
+	local cap = if Settings.LowEffects() then MAX_ACTIVE.Low else MAX_ACTIVE.Full
+	for i = 1, math.min(#nearby, cap) do
 		want[nearby[i].Part] = true
 	end
 	for part in active do
@@ -255,7 +259,8 @@ function PedestalAuras.Start()
 		track(item)
 	end
 	workspace.DescendantAdded:Connect(track)
-	Settings.Watch("LowEffects", function()
+	-- "Effects" is the setting key (LowEffects() reads it): watching "LowEffects" never fired.
+	Settings.Watch("Effects", function()
 		for part in active do
 			deactivate(part)
 		end
