@@ -419,19 +419,63 @@ function IntroController.Run(screen: ScreenGui)
 	trail.Transparency = NumberSequence.new(0.2, 1)
 	trail.Parent = spirit
 
+	-- The fox itself (HuntModels.IntroFox, Tripo, Dec 4) rides the spirit when the import is there:
+	-- the ball turns into an invisible anchor and the halo, light, wisps and trail stay on it. Without
+	-- the import the glowing ball is the spirit, as before.
+	local FOX_SIZE = 3.4
+	local fox: Model? = nil
+	local foxParts: { BasePart } = {}
+	local foxCentre = CFrame.identity -- pivot sits at the feet; this centres the body on the spirit
+	do
+		local models = ReplicatedStorage:FindFirstChild("HuntModels")
+		local template = models and models:FindFirstChild("IntroFox")
+		if template and template:IsA("Model") then
+			local clone = template:Clone()
+			for _, item in clone:GetDescendants() do
+				if item:IsA("BasePart") then
+					item.Anchored = true
+					item.CanCollide = false
+					item.CanQuery = false
+					item.CanTouch = false
+					item.CastShadow = false
+					item.Transparency = 1
+					table.insert(foxParts, item)
+				end
+			end
+			local _, size = clone:GetBoundingBox()
+			clone:ScaleTo(clone:GetScale() * FOX_SIZE / math.max(size.X, size.Y, size.Z))
+			local box = clone:GetBoundingBox()
+			foxCentre = CFrame.new(-clone:GetPivot():PointToObjectSpace(box.Position))
+			clone.Parent = folder
+			fox = clone
+		end
+	end
+	local function fadeFox(seconds: number)
+		for _, item in foxParts do
+			tween(item, seconds, { Transparency = 1 })
+		end
+	end
+
 	local spiritPos = IntroLayout.world(Vector3.new(-14, SPIRIT_LIFT + 2, -10))
 	local visible = 0
 	local jitter = 0
 	local function setVisible(amount: number)
 		visible = amount
-		spirit.Transparency = 1 - amount
-		halo.Transparency = 1 - amount * 0.2
+		spirit.Transparency = if fox then 1 else 1 - amount
+		for _, item in foxParts do
+			item.Transparency = 1 - amount
+		end
+		-- With the fox inside it the halo is only a faint aura.
+		halo.Transparency = 1 - amount * (if fox then 0.1 else 0.2)
 		light.Enabled = amount > 0.05
 		wisps.Enabled = amount > 0.05
 		trail.Enabled = amount > 0.05
 	end
 	setVisible(0)
 	local clock = 0
+	-- The fox faces where it flies, and turns to watch the player while it hovers.
+	local facing = Vector3.new(0, 0, -1)
+	local lastPos = spiritPos
 	table.insert(
 		connections,
 		RunService.Heartbeat:Connect(function(dt)
@@ -441,6 +485,28 @@ function IntroController.Run(screen: ScreenGui)
 			spirit.CFrame = CFrame.new(spiritPos + bob + shake)
 			halo.CFrame = spirit.CFrame
 			halo.Size = Vector3.one * (4 + math.sin(clock * 6) * 0.4)
+			if fox then
+				local step = (spiritPos - lastPos) * Vector3.new(1, 0, 1)
+				lastPos = spiritPos
+				local want: Vector3? = nil
+				if step.Magnitude > 0.02 then
+					want = step.Unit
+				else
+					local here = rootPart()
+					local toPlayer = if here then (here.Position - spiritPos) * Vector3.new(1, 0, 1) else Vector3.zero
+					if toPlayer.Magnitude > 0.1 then
+						want = toPlayer.Unit
+					end
+				end
+				if want then
+					local blended = facing:Lerp(want, math.min(1, dt * 8))
+					if blended.Magnitude > 0.01 then
+						facing = blended.Unit
+					end
+				end
+				-- Imports face -Z, which is what lookAt points at the target.
+				fox:PivotTo(CFrame.lookAt(spirit.Position, spirit.Position + facing) * foxCentre)
+			end
 		end)
 	)
 
@@ -590,6 +656,7 @@ function IntroController.Run(screen: ScreenGui)
 	until arrived() or ended
 	tween(halo, 0.6, { Transparency = 1 })
 	tween(spirit, 0.6, { Transparency = 1 })
+	fadeFox(0.6)
 	task.wait(0.6)
 	setVisible(0)
 	if ended then
@@ -805,6 +872,18 @@ function IntroController.Run(screen: ScreenGui)
 		Sounds.Play("SealSuck")
 		tween(spirit, 0.35, { Size = Vector3.one * 0.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(halo, 0.35, { Size = Vector3.one * 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local implodingFox = fox
+		if implodingFox then
+			task.spawn(function()
+				local base = implodingFox:GetScale()
+				local elapsed = 0
+				while elapsed < 0.35 and implodingFox.Parent do
+					elapsed += RunService.Heartbeat:Wait()
+					local a = math.clamp(elapsed / 0.35, 0, 1)
+					implodingFox:ScaleTo(base * math.max(0.05, 1 - a * a))
+				end
+			end)
+		end
 		camera.FieldOfView = 48
 		task.wait(0.35)
 		impactFrame()

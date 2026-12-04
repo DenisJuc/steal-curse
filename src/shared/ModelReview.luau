@@ -17,7 +17,6 @@ ModelReview.Redo = {
 -- stylua: ignore
 ModelReview.Later = {
 	{ Id = "QuinsyBangle", Reason = "rough stone band with a plain cross, realistic" },
-	{ Id = "FoxxMask", Reason = "realistic weathered wolf head, not a clean flat fox mask" },
 	{ Id = "SonaSonaFruit", Reason = "odd lumps stick out of the sides like handles" },
 	{ Id = "QuadLeafGrimoire", Reason = "plain dark green book, no four-leaf clover" },
 	{ Id = "SukanasFinger", Reason = "red sausage with a bandage, not a withered black-nailed finger" },
