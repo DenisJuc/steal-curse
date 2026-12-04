@@ -5,9 +5,10 @@
 --   2. The chase: Pulse (Q / the big button) sends a ring out and shows where the spirit hides for a
 --      few seconds (glow, light pillar, a beam from you to it). Getting close makes it bolt to its
 --      next hiding spot. Twice.
---   3. The catch: cornered at the ruined shrine, Hold to Bind (E / hold the button). Chains shoot
---      up from a seal circle, the camera swings round, a white flash: SEALED. The server grants the
---      first relic and sends you home, where the normal tutorial starts.
+--   3. The catch: cornered at the ruined shrine, Hold to Bind (E / hold the button). Paper seals
+--      swirl round the struggling fox, fold into one stamped seal, and it bursts to show the Fox
+--      Mask with its name card. The server grants the relic and sends you home, the camera lands on
+--      it on your pedestal, and the normal tutorial starts.
 -- The main HUD is hidden throughout; Skip intro is always on screen.
 
 local GuiService = game:GetService("GuiService")
@@ -18,12 +19,12 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local IntroLayout = require(ReplicatedStorage.Shared.IntroLayout)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Settings = require(script.Parent.Parent.Settings)
 local ChainRig = require(script.Parent.Parent.Effects.ChainRig)
 local HuntFX = require(script.Parent.Parent.Effects.HuntFX)
-local SealBurst = require(script.Parent.Parent.Effects.SealBurst)
 local Ambience = require(script.Parent.Parent.Effects.Ambience)
 local Icons = require(script.Parent.Parent.UI.Icons)
 local Motion = require(script.Parent.Parent.UI.Motion)
@@ -185,17 +186,6 @@ function IntroController.Run(screen: ScreenGui)
 		ZIndex = 3,
 		Text = "",
 	})
-	local big = text({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.4),
-		Size = UDim2.new(1, 0, 0, 90),
-		TextSize = 84,
-		TextColor3 = GOLD,
-		TextTransparency = 1,
-		TextStrokeTransparency = 1,
-		ZIndex = 7,
-		Text = "SEALED!",
-	})
 	local skip = Instance.new("TextButton")
 	skip.AnchorPoint = Vector2.new(1, 0)
 	-- Below Roblox's top bar: at y = 20 it sat inside that strip, where taps may not reach it.
@@ -302,7 +292,7 @@ function IntroController.Run(screen: ScreenGui)
 		tween(objective, 0.4, { TextTransparency = 0 })
 	end
 
-	-- Cinematic touches: letterbox bars, radial speed lines, an impact frame and a seal stamp.
+	-- Cinematic touches: letterbox bars and an impact frame.
 	local barTop = frame({ Size = UDim2.fromScale(1, 0), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 3 })
 	local barBottom = frame({
 		AnchorPoint = Vector2.new(0, 1),
@@ -316,30 +306,6 @@ function IntroController.Run(screen: ScreenGui)
 		tween(barTop, 0.45, { Size = UDim2.fromScale(1, h) }, Enum.EasingStyle.Quart)
 		tween(barBottom, 0.45, { Size = UDim2.fromScale(1, h) }, Enum.EasingStyle.Quart)
 	end
-	local function speedLines(seconds: number, color: Color3)
-		local lines = {}
-		for i = 1, 34 do
-			local line = frame({ AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = color, ZIndex = 2 })
-			lines[i] = { Frame = line, Angle = (i + math.random()) / 34 * math.pi * 2 }
-		end
-		local t = 0
-		while t < seconds do
-			t += RunService.RenderStepped:Wait()
-			local size = gui.AbsoluteSize
-			local reach = math.max(size.X, size.Y) * 0.5
-			for _, entry in lines do
-				local r = reach * (0.55 + math.random() * 0.45)
-				local length = reach * (0.2 + math.random() * 0.35)
-				entry.Frame.Position = UDim2.new(0.5, math.cos(entry.Angle) * r, 0.5, math.sin(entry.Angle) * r)
-				entry.Frame.Size = UDim2.fromOffset(length, 2 + math.random() * 3)
-				entry.Frame.Rotation = math.deg(entry.Angle)
-				entry.Frame.BackgroundTransparency = 0.25 + math.random() * 0.6 + math.max(0, t - seconds + 0.4) * 2
-			end
-		end
-		for _, entry in lines do
-			entry.Frame:Destroy()
-		end
-	end
 	local function impactFrame()
 		-- One black-and-white, high-contrast frame: the classic anime hit.
 		local hit = Instance.new("ColorCorrectionEffect")
@@ -350,26 +316,6 @@ function IntroController.Run(screen: ScreenGui)
 		task.delay(0.1, function()
 			hit:Destroy()
 		end)
-	end
-	local function stamp(): TextLabel
-		local mark = text({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.42),
-			Size = UDim2.fromScale(0.9, 1.2),
-			Text = "封",
-			TextScaled = true,
-			Rotation = -18,
-			TextColor3 = Color3.fromRGB(230, 50, 50),
-			TextStrokeColor3 = Color3.fromRGB(40, 0, 0),
-			TextStrokeTransparency = 0,
-			TextTransparency = 0.4,
-			ZIndex = 7,
-		})
-		tween(mark, 0.22, { Size = UDim2.fromScale(0.3, 0.42), Rotation = -6, TextTransparency = 0 }, Enum.EasingStyle.Back)
-		task.wait(0.2)
-		Sounds.Play("Lock")
-		HuntFX.shake(1, 0.4)
-		return mark
 	end
 
 	-- World ------------------------------------------------------------------------------------
@@ -459,6 +405,7 @@ function IntroController.Run(screen: ScreenGui)
 	local spiritPos = IntroLayout.world(Vector3.new(-14, SPIRIT_LIFT + 2, -10))
 	local visible = 0
 	local jitter = 0
+	local struggle = 0 -- 0..1, the fox thrashing while it is bound
 	local function setVisible(amount: number)
 		visible = amount
 		spirit.Transparency = if fox then 1 else 1 - amount
@@ -505,7 +452,8 @@ function IntroController.Run(screen: ScreenGui)
 					end
 				end
 				-- Imports face -Z, which is what lookAt points at the target.
-				fox:PivotTo(CFrame.lookAt(spirit.Position, spirit.Position + facing) * foxCentre)
+				local thrash = CFrame.Angles(math.sin(clock * 23) * 0.25 * struggle, 0, math.sin(clock * 17) * 0.35 * struggle)
+				fox:PivotTo(CFrame.lookAt(spirit.Position, spirit.Position + facing) * thrash * foxCentre)
 			end
 		end)
 	)
@@ -535,11 +483,26 @@ function IntroController.Run(screen: ScreenGui)
 		return IntroLayout.world(point + Vector3.new(0, SPIRIT_LIFT, 0))
 	end
 
+	-- Your own hair and hat fill the first-person wake-up shot of the sky, so the character is
+	-- hidden from you until the camera rises behind it.
+	local function hideSelf(hidden: boolean)
+		local character = player.Character
+		if not character then
+			return
+		end
+		for _, item in character:GetDescendants() do
+			if item:IsA("BasePart") or item:IsA("Decal") then
+				item.LocalTransparencyModifier = if hidden then 1 else 0
+			end
+		end
+	end
+
 	-- Cleanup ----------------------------------------------------------------------------------
 	local function cleanup()
 		for _, connection in connections do
 			connection:Disconnect()
 		end
+		hideSelf(false)
 		folder:Destroy()
 		grade:Destroy()
 		-- Chains left over from a bind interrupted by Skip.
@@ -581,6 +544,43 @@ function IntroController.Run(screen: ScreenGui)
 			task.wait(0.1)
 		end
 	end
+	-- After the catch: open on the new relic sitting on your pedestal at home, so you see where
+	-- it went, then hand the camera back.
+	local function showPedestal()
+		local map = workspace:FindFirstChild("Map")
+		local plots = map and map:FindFirstChild("Plots")
+		if not plots then
+			return
+		end
+		local display: BasePart? = nil
+		local start = os.clock()
+		while not display and os.clock() - start < 2.5 do
+			for _, plot in plots:GetChildren() do
+				local pedestals = plot:GetAttribute("OwnerUserId") == player.UserId and plot:FindFirstChild("Pedestals")
+				local found = pedestals and pedestals:FindFirstChild("RelicDisplay", true)
+				if found and found:IsA("BasePart") then
+					display = found
+				end
+			end
+			if not display then
+				task.wait(0.1)
+			end
+		end
+		if not display then
+			return
+		end
+		local root = rootPart()
+		local away = if root then (root.Position - display.Position) * Vector3.new(1, 0, 1) else Vector3.zero
+		away = if away.Magnitude > 0.5 then away.Unit else Vector3.new(1, 0, 0)
+		local target = display.Position
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = 60
+		camera.CFrame = CFrame.lookAt(target + away * 15 + Vector3.new(0, 6, 0), target)
+		tween(black, 0.6, { BackgroundTransparency = 1 })
+		tween(camera, 2.6, { CFrame = CFrame.lookAt(target + away * 11 + Vector3.new(0, 4, 0), target) }, Enum.EasingStyle.Sine)
+		say("Your first relic, on your pedestal. It earns coins while you hunt.", 2.6)
+		task.wait(2.7)
+	end
 	local function endIntro(how: string)
 		if ended then
 			return
@@ -591,6 +591,9 @@ function IntroController.Run(screen: ScreenGui)
 		IntroEvent:FireServer(how)
 		waitHome()
 		task.wait(0.3)
+		if how == "Finish" then
+			showPedestal()
+		end
 		cleanup()
 	end
 	skip.Activated:Connect(function()
@@ -609,8 +612,14 @@ function IntroController.Run(screen: ScreenGui)
 	end
 	local root = rootPart() :: BasePart
 	addGlow()
-	local head = root.Position + Vector3.new(0, 0.6, 0)
+	local head = root.Position + Vector3.new(0, 1.6, 0)
 	local forward = IntroLayout.Origin.LookVector
+	hideSelf(true)
+	-- Hair and accessories can finish loading mid-shot: keep them hidden until the rise.
+	local hiding = RunService.RenderStepped:Connect(function()
+		hideSelf(true)
+	end)
+	table.insert(connections, hiding)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = CFrame.lookAt(head, head + forward * 4 + Vector3.new(0, 10, 0))
 	bars(true)
@@ -633,6 +642,8 @@ function IntroController.Run(screen: ScreenGui)
 		return
 	end
 	-- Rise behind the player.
+	hiding:Disconnect()
+	hideSelf(false)
 	local behind = CFrame.lookAt(root.Position - forward * 11 + Vector3.new(0, 6, 0), root.Position + forward * 10 + Vector3.new(0, 2, 0))
 	tween(camera, 2.4, { CFrame = behind }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 	task.wait(2.5)
@@ -763,87 +774,132 @@ function IntroController.Run(screen: ScreenGui)
 	end
 
 	-- 3. The catch -------------------------------------------------------------------------------
+	-- Paper seals swirl round the fox while the chains pull, fold into one seal that takes the red
+	-- stamp, then burst to show the relic it became (Config.Intro.FirstSeal) above its name card.
+	local PAPER = Color3.fromRGB(240, 226, 196)
+	local INK = Color3.fromRGB(46, 34, 52)
+	local INK_RED = Color3.fromRGB(200, 40, 40)
+	local function ofuda(size: Vector3, glyph: string, color: Color3): (Part, { TextLabel })
+		local slip = part(folder, { Size = size, Material = Enum.Material.SmoothPlastic, Color = PAPER })
+		local labels: { TextLabel } = {}
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local surface = Instance.new("SurfaceGui")
+			surface.Face = face
+			surface.LightInfluence = 0.4
+			surface.CanvasSize = Vector2.new(100, 180)
+			surface.Parent = slip
+			-- The paper colour lives on the face too: the forest's blue light turns the bare part
+			-- an icy white.
+			local sheet = Instance.new("Frame")
+			sheet.BorderSizePixel = 0
+			sheet.Size = UDim2.fromScale(1, 1)
+			sheet.BackgroundColor3 = PAPER
+			sheet.Parent = surface
+			-- Thin red border, like the loading screen's seals.
+			local border = Instance.new("Frame")
+			border.BackgroundTransparency = 1
+			border.Position = UDim2.fromOffset(8, 8)
+			border.Size = UDim2.new(1, -16, 1, -16)
+			border.ZIndex = 2
+			border.Parent = surface
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = INK_RED
+			stroke.Thickness = 4
+			stroke.Transparency = 0.2
+			stroke.Parent = border
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.AnchorPoint = Vector2.new(0.5, 0.5)
+			label.Position = UDim2.fromScale(0.5, 0.5)
+			label.Size = UDim2.fromScale(0.9, 0.55)
+			label.Font = Enum.Font.GothamBlack
+			label.Text = glyph
+			label.TextScaled = true
+			label.TextColor3 = color
+			label.ZIndex = 3
+			label.Parent = surface
+			table.insert(labels, label)
+		end
+		return slip, labels
+	end
+	local function relicCard(id: string): CanvasGroup
+		local relic = RelicConfig.ById[id]
+		local card = Instance.new("CanvasGroup")
+		card.AnchorPoint = Vector2.new(0.5, 0)
+		card.Position = UDim2.new(0.5, 0, 0.7, 12)
+		card.Size = UDim2.fromOffset(300, 92)
+		card.BackgroundColor3 = Color3.fromRGB(16, 12, 22)
+		card.BackgroundTransparency = 0.15
+		card.GroupTransparency = 1
+		card.ZIndex = 7
+		card.Parent = gui
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+		local edge = Instance.new("UIStroke")
+		edge.Color = GOLD
+		edge.Thickness = 2
+		edge.Transparency = 0.3
+		edge.Parent = card
+		local function line(words: string, y: number, height: number, color: Color3)
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency = 1
+			label.Position = UDim2.fromOffset(0, y)
+			label.Size = UDim2.new(1, 0, 0, height)
+			label.Font = Enum.Font.FredokaOne
+			label.Text = words
+			label.TextScaled = true
+			label.TextColor3 = color
+			label.ZIndex = 8
+			label.Parent = card
+		end
+		line("SEALED", 8, 16, SPIRIT_COLOR)
+		line(if relic then relic.Name else "First relic", 26, 38, GOLD)
+		line(`{if relic then relic.Tier else "Relic"} · goes to your shrine`, 66, 16, Color3.fromRGB(220, 210, 230))
+		return card
+	end
+
 	local function catch()
 		binding = true
 		action.Visible = false
 		objective.Visible = false
 		bars(true)
-		task.spawn(speedLines, 3.1, Color3.fromRGB(255, 240, 210))
 		if control then
 			control:Disable()
 		end
 		local here = rootPart()
 		camera.CameraType = Enum.CameraType.Scriptable
 		local center = spiritPos
-		local ground = IntroLayout.world(IntroLayout.Spots[#IntroLayout.Spots].At + Vector3.new(0, 0.4, 0))
 		Sounds.Play("ChainRattle", spirit)
-		-- Seal circle: a faint gold disc under a ring of glowing segments and eight runes, spinning.
-		local circle = part(folder, {
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.08, 1, 1),
-			CFrame = CFrame.new(ground) * CFrame.Angles(0, 0, math.rad(90)),
-			Material = Enum.Material.Neon,
-			Color = GOLD,
-			Transparency = 0.85,
-		})
-		tween(circle, 0.8, { Size = Vector3.new(0.08, 20, 20) }, Enum.EasingStyle.Back)
-		local ringParts: { { Part: Part, Angle: number, Radius: number } } = {}
-		for k = 1, 28 do
-			local angle = k / 28 * math.pi * 2
-			table.insert(ringParts, {
-				Angle = angle,
-				Radius = 9.6,
-				Part = part(folder, {
-					Size = Vector3.new(2, 0.12, 0.35),
-					Material = Enum.Material.Neon,
-					Color = GOLD,
-					Transparency = 0.15,
-				}),
-			})
+		-- The blue moonlight on the player bleaches paper and mask to white up close: dim it.
+		if glow then
+			tween(glow, 0.8, { Brightness = 0.3 })
 		end
+		-- Eight paper seals fly in from the clearing and circle the fox, closing in as it struggles.
+		local slips: { { Part: Part, Angle: number, Height: number } } = {}
 		for k = 1, 8 do
-			table.insert(ringParts, {
-				Angle = k / 8 * math.pi * 2,
-				Radius = 7.4,
-				Part = part(folder, {
-					Size = Vector3.new(0.9, 0.12, 0.9),
-					Material = Enum.Material.Neon,
-					Color = Color3.fromRGB(255, 240, 200),
-				}),
-			})
+			local slip = ofuda(Vector3.new(0.7, 1.3, 0.04), "符", INK)
+			local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
+			top.Position, bottom.Position = Vector3.new(0, 0.6, 0), Vector3.new(0, -0.6, 0)
+			top.Parent, bottom.Parent = slip, slip
+			local streak = Instance.new("Trail")
+			streak.Attachment0, streak.Attachment1 = top, bottom
+			streak.Color = ColorSequence.new(SPIRIT_COLOR)
+			streak.LightEmission = 1
+			streak.Lifetime = 0.25
+			streak.Transparency = NumberSequence.new(0.4, 1)
+			streak.Parent = slip
+			table.insert(slips, { Part = slip, Angle = k / 8 * math.pi * 2, Height = if k % 2 == 0 then 0.7 else -0.7 })
 		end
-		local spin = 0
-		local function placeRing(dt: number)
-			spin += dt * 0.8
-			for _, entry in ringParts do
-				local a = entry.Angle + spin * (if entry.Radius < 8 then -1 else 1)
-				local at = ground + Vector3.new(math.cos(a) * entry.Radius, 0.02, math.sin(a) * entry.Radius)
-				-- Dashes follow the circle (tangent), runes just turn with it.
-				entry.Part.CFrame = CFrame.new(at) * CFrame.Angles(0, -a + math.pi / 2, 0)
+		local function placeSlips(t: number)
+			local radius = if t < 0.6 then 14 - 10.8 * math.sin(t / 0.6 * math.pi / 2) else 3.2 - (t - 0.6) / 2.2 * 1.2
+			for i, entry in slips do
+				local a = entry.Angle + t * 2.4
+				local at = center + Vector3.new(math.cos(a) * radius, entry.Height * math.cos(t * 3 + i), math.sin(a) * radius)
+				entry.Part.CFrame = CFrame.lookAt(at, center) * CFrame.Angles(0, 0, math.rad(12))
 			end
 		end
-		placeRing(0)
-		-- Six chains shoot up from the circle to the spirit, link by link.
-		for k = 0, 5 do
-			local angle = k / 6 * math.pi * 2
-			local anchor = ground + Vector3.new(math.cos(angle) * 9, 0, math.sin(angle) * 9)
-			task.spawn(function()
-				local links = 9
-				for i = 1, links do
-					local a = (i - 0.5) / links
-					local at = anchor:Lerp(center, a)
-					part(folder, {
-						Size = Vector3.new(0.5, 0.5, 1.4),
-						CFrame = CFrame.lookAt(at, center) * CFrame.Angles(0, 0, if i % 2 == 0 then math.rad(90) else 0),
-						Material = Enum.Material.Neon,
-						Color = GOLD,
-					})
-					task.wait(0.035)
-				end
-			end)
-		end
-		-- The camera swings round the spirit while the chains tighten.
-		local angle0 = math.atan2((here and here.Position.Z or center.Z + 10) - center.Z, (here and here.Position.X or center.X) - center.X)
+		placeSlips(0)
+		-- The camera circles in close, starting off to the side so you don't block the shot.
+		local angle0 = math.atan2((here and here.Position.Z or center.Z + 10) - center.Z, (here and here.Position.X or center.X) - center.X) + 0.9
 		local t = 0
 		task.delay(0.5, function()
 			Sounds.Play("ChainTighten", spirit)
@@ -852,82 +908,153 @@ function IntroController.Run(screen: ScreenGui)
 		while t < 2.8 do
 			local dt = RunService.RenderStepped:Wait()
 			t += dt
-			placeRing(dt)
-			jitter = 0.6 + t * 0.3
+			placeSlips(t)
+			jitter = 0.15 + t * 0.12
+			struggle = math.min(1, t / 0.8)
 			if rig then
 				ChainRig.Update(rig, CFG.BindSeconds + t, 1, 1, 0.5 + 0.5 * math.abs(math.sin(t * 9)))
 				if math.floor(t * 2.5) ~= math.floor((t - dt) * 2.5) then
 					ChainRig.Snap(rig)
 				end
 			end
-			local a = angle0 + t * 0.7
-			local radius = 20 - t * 2
-			local eye = center + Vector3.new(math.cos(a) * radius, 9 - t * 1.2, math.sin(a) * radius)
-			local shake = Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * (t * 0.15)
+			local a = angle0 + t * 0.6
+			local radius = 13 - t * 1.5
+			local eye = center + Vector3.new(math.cos(a) * radius, 3 - t * 0.5, math.sin(a) * radius)
+			local shake = Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * (t * 0.06)
 			camera.CFrame = CFrame.lookAt(eye, center + shake)
-			camera.FieldOfView = 70 - t * 6
-			halo.Size = Vector3.one * (4 + math.sin(t * 30) * 1.2)
+			camera.FieldOfView = 70 - t * 5
 		end
-		-- The spirit implodes, one impact frame, then the flash.
+		-- The seals rush in and the fox shrinks away into them.
 		Sounds.Play("SealSuck")
-		tween(spirit, 0.35, { Size = Vector3.one * 0.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tween(halo, 0.35, { Size = Vector3.one * 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		struggle = 0
+		jitter = 0
+		for _, entry in slips do
+			tween(entry.Part, 0.3, { CFrame = CFrame.new(center) * entry.Part.CFrame.Rotation, Size = Vector3.new(0.3, 0.55, 0.04) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end
+		tween(spirit, 0.3, { Size = Vector3.one * 0.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(halo, 0.3, { Size = Vector3.one * 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		local implodingFox = fox
 		if implodingFox then
 			task.spawn(function()
 				local base = implodingFox:GetScale()
 				local elapsed = 0
-				while elapsed < 0.35 and implodingFox.Parent do
+				while elapsed < 0.3 and implodingFox.Parent do
 					elapsed += RunService.Heartbeat:Wait()
-					local a = math.clamp(elapsed / 0.35, 0, 1)
+					local a = math.clamp(elapsed / 0.3, 0, 1)
 					implodingFox:ScaleTo(base * math.max(0.05, 1 - a * a))
 				end
 			end)
 		end
-		camera.FieldOfView = 48
-		task.wait(0.35)
-		impactFrame()
-		Sounds.Play("Thunder")
-		task.wait(0.1)
-		tween(flash, 0.08, { BackgroundTransparency = 0 })
-		task.wait(0.1)
+		-- Face-on shot for the rest: the seal and then the relic turn to this camera.
+		local flat = (camera.CFrame.Position - center) * Vector3.new(1, 0, 1)
+		flat = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
+		local revealEye = center + flat * 7.5 + Vector3.new(0, 1, 0)
+		tween(camera, 0.5, { CFrame = CFrame.lookAt(revealEye, center), FieldOfView = 55 }, Enum.EasingStyle.Quart)
+		task.wait(0.3)
+		for _, entry in slips do
+			entry.Part:Destroy()
+		end
+		setVisible(0)
+		halo.Transparency = 1
 		if rig then
 			rig.Restore()
 			rig = nil
 		end
-		jitter = 0
-		ChainRig.SealFlash(center, 7)
-		SealBurst.Play(center, Config.Intro.FirstSeal, { Low = Settings.LowEffects(), Personal = true })
-		HuntFX.shockwave(ground, GOLD, 70, 1.1)
-		HuntFX.burst(center, GOLD, 40, 22)
-		HuntFX.shake(0.7, 0.6)
-		setVisible(0)
-		halo.Transparency = 1
-		local wave = part(folder, {
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.4, 6, 6),
-			CFrame = CFrame.new(ground + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Material = Enum.Material.Neon,
-			Color = Color3.new(1, 1, 1),
-			Transparency = 0.1,
-		})
-		tween(wave, 1.2, { Size = Vector3.new(0.4, 120, 120), Transparency = 1 })
-		for _, item in folder:GetChildren() do
-			if item:IsA("BasePart") and item ~= wave and item ~= circle and item ~= spirit and item ~= halo then
-				tween(item, 0.8, { Transparency = 1 })
+		-- One big seal folds out of them and takes the red stamp.
+		local seal, stamps = ofuda(Vector3.new(1.6, 2.9, 0.06), "封", INK_RED)
+		seal.CFrame = CFrame.lookAt(center, center + flat)
+		seal.Size = Vector3.new(0.3, 0.55, 0.06)
+		for _, label in stamps do
+			label.TextTransparency = 1
+			label.Size = UDim2.fromScale(2, 1.2)
+			label.Rotation = -20
+		end
+		tween(seal, 0.2, { Size = Vector3.new(1.6, 2.9, 0.06) }, Enum.EasingStyle.Back)
+		impactFrame()
+		Sounds.Play("Thunder")
+		HuntFX.shake(0.5, 0.4)
+		task.wait(0.3)
+		for _, label in stamps do
+			tween(label, 0.18, { TextTransparency = 0, Size = UDim2.fromScale(0.9, 0.55), Rotation = -6 }, Enum.EasingStyle.Back)
+		end
+		task.wait(0.15)
+		Sounds.Play("Lock")
+		HuntFX.shake(0.8, 0.3)
+		task.wait(0.6)
+		-- The seal bursts: the relic it became floats up in warm light, over its name card.
+		Sounds.Play("Shine")
+		flash.BackgroundTransparency = 0.4
+		tween(flash, 0.8, { BackgroundTransparency = 1 })
+		tween(seal, 0.25, { Size = Vector3.new(2.6, 4.6, 0.06), Transparency = 1 })
+		for _, label in stamps do
+			tween(label, 0.2, { TextTransparency = 1 })
+		end
+		for _, item in seal:GetDescendants() do
+			if item:IsA("UIStroke") then
+				tween(item, 0.2, { Transparency = 1 })
+			elseif item:IsA("Frame") then
+				tween(item, 0.2, { BackgroundTransparency = 1 })
 			end
 		end
-		tween(flash, 1.2, { BackgroundTransparency = 1 })
-		tween(camera, 1.2, { FieldOfView = 62 }, Enum.EasingStyle.Quart)
-		local mark = stamp()
-		Sounds.Play("Shine")
-		big.Text = "SEALED!"
-		big.Position = UDim2.fromScale(0.5, 0.66)
-		tween(big, 0.3, { TextTransparency = 0, TextStrokeTransparency = 0.3 }, Enum.EasingStyle.Back)
-		say("The fox spirit is bound into a relic. Your shrine awaits.", 3.5)
-		task.wait(2.8)
-		tween(big, 0.6, { TextTransparency = 1, TextStrokeTransparency = 1 })
-		tween(mark, 0.6, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		HuntFX.burst(center, GOLD, 24, 12)
+		local glowPart = part(folder, { Size = Vector3.one * 0.2, Transparency = 1, CFrame = CFrame.new(center + flat * 2.5 + Vector3.new(0, 2, 0)) })
+		local warm = Instance.new("PointLight")
+		warm.Color = Color3.fromRGB(255, 215, 160)
+		warm.Range = 9
+		warm.Brightness = 1.4
+		warm.Parent = glowPart
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparkle.Color = ColorSequence.new(GOLD)
+		sparkle.LightEmission = 1
+		sparkle.Size = NumberSequence.new(0.35, 0)
+		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+		sparkle.Rate = 14
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.SpreadAngle = Vector2.new(180, 180)
+		sparkle.Parent = glowPart
+		local models = ReplicatedStorage:FindFirstChild("RelicModels")
+		local template = models and models:FindFirstChild(Config.Intro.FirstSeal)
+		local relic: Model? = nil
+		local relicCentre = CFrame.identity
+		local relicScale = 1
+		if template and template:IsA("Model") then
+			local clone = template:Clone()
+			for _, item in clone:GetDescendants() do
+				if item:IsA("BasePart") then
+					item.Anchored = true
+					item.CanCollide = false
+					item.CanQuery = false
+					item.CanTouch = false
+					item.CastShadow = false
+				end
+			end
+			local _, size = clone:GetBoundingBox()
+			relicScale = clone:GetScale() * 2.5 / math.max(size.X, size.Y, size.Z)
+			clone:ScaleTo(relicScale)
+			local box = clone:GetBoundingBox()
+			relicCentre = CFrame.new(-clone:GetPivot():PointToObjectSpace(box.Position))
+			clone:ScaleTo(relicScale * 0.3)
+			clone.Parent = folder
+			relic = clone
+		end
+		local card = relicCard(Config.Intro.FirstSeal)
+		tween(card, 0.35, { GroupTransparency = 0, Position = UDim2.fromScale(0.5, 0.7) }, Enum.EasingStyle.Back)
+		local shown = 0
+		while shown < 2.8 and not ended do
+			shown += RunService.RenderStepped:Wait()
+			if relic then
+				local grow = math.min(1, shown / 0.45)
+				local eased = 1 + 2.7 * (grow - 1) ^ 3 + 1.7 * (grow - 1) ^ 2 -- back-out
+				relic:ScaleTo(relicScale * math.max(0.3, 0.3 + 0.7 * eased))
+				local at = center + Vector3.new(0, -0.4 + 0.7 * math.min(1, shown / 0.8) + math.sin(shown * 2) * 0.08, 0)
+				relic:PivotTo(CFrame.lookAt(at, at + flat) * CFrame.Angles(0, math.sin(shown * 1.3) * 0.5, 0) * relicCentre)
+			end
+		end
+		tween(card, 0.3, { GroupTransparency = 1 })
+		task.delay(0.3, function()
+			card:Destroy()
+		end)
 		endIntro("Finish")
 	end
 
