@@ -190,12 +190,14 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 
 	local function send(action: string, ...: any)
 		local args = table.pack(...)
+		-- Ranks before the call: the Skill_<id> attribute usually lands before the reply, so a copy
+		-- taken after it would already hold the new rank and the buy would look refused.
+		local before = table.clone(ranks)
 		task.spawn(function()
 			local ok, result = pcall(function()
 				return SkillAction:InvokeServer(action, table.unpack(args, 1, args.n))
 			end)
 			if ok and type(result) == "table" and type(result.State) == "table" then
-				local before = table.clone(ranks)
 				ranks = result.State.Ranks or ranks
 				render()
 				if action == "Buy" then

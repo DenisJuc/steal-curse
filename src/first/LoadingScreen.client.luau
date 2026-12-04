@@ -177,30 +177,36 @@ task.spawn(function()
 	end
 end)
 
--- Every content id worth fetching up front (deduplicated), plus instances whose content can't be
--- read from a script (surface appearances, material variants).
+-- One instance per piece of content worth fetching up front. Instances, not id strings: given a
+-- bare string, PreloadAsync has to guess the asset type and fetches mesh ids as images ("Asset
+-- type does not match requested type", ~200 errors per join). An instance tells it the type.
+-- Deduplicated by content id; surface appearances and material variants go in as they are.
 local function collect(roots: { Instance }): { any }
 	local seen: { [string]: boolean } = {}
 	local list: { any } = {}
-	local function add(id: any)
-		if type(id) == "string" and id ~= "" and not seen[id] then
-			seen[id] = true
-			table.insert(list, id)
+	local function add(item: Instance, ...: any)
+		local fresh = false
+		for _, id in { ... } do
+			if type(id) == "string" and id ~= "" and not seen[id] then
+				seen[id] = true
+				fresh = true
+			end
+		end
+		if fresh then
+			table.insert(list, item)
 		end
 	end
 	for _, root in roots do
 		for _, item in root:GetDescendants() do
 			local ok = pcall(function()
 				if item:IsA("ImageLabel") or item:IsA("ImageButton") then
-					add(item.Image)
+					add(item, item.Image)
 				elseif item:IsA("Decal") or item:IsA("Texture") or item:IsA("ParticleEmitter") or item:IsA("Beam") then
-					add((item :: any).Texture)
+					add(item, (item :: any).Texture)
 				elseif item:IsA("MeshPart") then
-					add(item.MeshId)
-					add(item.TextureID)
+					add(item, item.MeshId, item.TextureID)
 				elseif item:IsA("SpecialMesh") then
-					add(item.MeshId)
-					add(item.TextureId)
+					add(item, item.MeshId, item.TextureId)
 				elseif item:IsA("SurfaceAppearance") or item:IsA("MaterialVariant") then
 					table.insert(list, item)
 				end

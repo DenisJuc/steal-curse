@@ -586,13 +586,12 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 				Multiplier = multiplier(pedestal),
 			}
 		end
-		local slot, gain = Economy.bestDisplaySlot(views, relicIncome(item))
+		local slot = Economy.bestDisplaySlot(views, relicIncome(item))
 		if not slot then
 			fail(player, "Your unlocked pedestals already hold better relics. Use Choose in the Shrine to place it anyway.")
 			return
 		end
 		setDisplay(player, slot, item)
-		Notify:FireClient(player, `Placed on pedestal {slot}: +{Format.number(gain)} CE/sec`)
 	end,
 
 	-- Hold E on a pedestal: take its relic (it floats and goes back to the backpack), place the
@@ -602,14 +601,12 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		if not slot then
 			return
 		end
-		local pedestal = data.Pedestals[slot]
 		local current = displayed[player][slot]
 		local floating = CosmeticEquipService.FloatingItem(player)
 		if not current and not floating then
 			fail(player, "Nothing to place. Float a relic from your Backpack first.")
 			return
 		end
-		local before = if current then relicIncome(current) * multiplier(pedestal) else 0
 		setDisplay(player, slot, floating)
 		if current then
 			CosmeticEquipService.Float(player, current.Uid)
@@ -618,18 +615,12 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			keptEmpty[player] = keptEmpty[player] or {}
 			keptEmpty[player][slot] = true
 		end
-		local after = if floating then relicIncome(floating) * multiplier(pedestal) else 0
-		local change = after - before
-		local rate = `{if change >= 0 then "+" else "-"}{Format.number(math.abs(change))} CE/sec`
-		if current and floating then
-			Notify:FireClient(player, `Swapped in {CosmeticEquipService.DisplayName(floating)}: {rate}`)
-		elseif current then
+		-- Placing or swapping shows on the pedestal itself; only taking one says what to do next.
+		if current and not floating then
 			Notify:FireClient(
 				player,
-				`Took {CosmeticEquipService.DisplayName(current)} ({rate}). Hold E on an empty pedestal to place it.`
+				`Took {CosmeticEquipService.DisplayName(current)}. Hold E on an empty pedestal to place it.`
 			)
-		elseif floating then
-			Notify:FireClient(player, `Placed {CosmeticEquipService.DisplayName(floating)}: {rate}`)
 		end
 	end,
 
@@ -651,9 +642,8 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 
 	EquipBest = function(player, _data)
 		local gained = PedestalService.EquipBest(player)
-		if gained > 1e-9 then
-			Notify:FireClient(player, `Equipped your best relics: +{Format.number(gained)} CE/sec`)
-		else
+		-- Only the no-op gets a message; a real equip shows on the pedestals themselves.
+		if gained <= 1e-9 then
 			Notify:FireClient(player, "Your best relics are already equipped.")
 		end
 	end,

@@ -138,7 +138,8 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 			Reason = msg,
 			Kind = "Failed",
 		})
-		return msg
+		-- The price is on the button and it shakes; no toast.
+		return nil
 	end
 	if not EconomyService.TrySpend(player, cost) then
 		local msg = "Not enough CE."
@@ -166,8 +167,8 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 		Ok = true,
 		Kind = if rank == 0 then "Unlock" else "Routine",
 	})
-	local word = if ranks == 1 then "rank" else "ranks"
-	return `{node.Name} +{ranks} {word} -> rank {rank + ranks} ({Format.number(cost)} CE)`
+	-- No message on success: the tree's own burst and rank number show it.
+	return nil
 end
 
 local function onAction(player: Player, action: any, ...: any)

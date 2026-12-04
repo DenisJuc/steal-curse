@@ -1,7 +1,8 @@
 -- The spirit lantern: in the dark wild every character carries a small cold glow (a PointLight
 -- above the HumanoidRootPart), so you see a few studs around you and other players' lights in the
--- fog. Made on this client for every character; it fades in with Ambience.WildWeight. Only the
--- local lantern casts shadows (cheap on phones). Stays on with Low effects: it is how you see.
+-- fog. Made on this client for every character; it fades in with Ambience.WildWeight. Casts no
+-- shadows (Config.Ambience.Lantern.Shadows; on, the body under the light blotted out the ground).
+-- Stays on with Low effects: it is how you see.
 -- Its colour is the player's chosen lantern (the "Lantern" attribute, Config.Lanterns).
 
 local Players = game:GetService("Players")

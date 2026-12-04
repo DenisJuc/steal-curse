@@ -916,8 +916,9 @@ Config.Ambience = {
 	-- A spirit pulse lifts the wild fog toward these values, then it rolls back in (kept clearly
 	-- brighter than the wild's own light so a pulse still visibly opens the view).
 	Reveal = { Density = 0.22, Brightness = 1.9, Exposure = 0.45, RiseSeconds = 0.2, Seconds = 2.6 },
-	-- The spirit lantern every character carries in the wild (SpiritLantern).
-	Lantern = { Range = 26, Brightness = 1.8, Color = { 170, 225, 255 }, Shadows = true },
+	-- The spirit lantern every character carries in the wild (SpiritLantern). No shadows: the light
+	-- sits inside the character, so its own body threw a dark blob on the ground around the feet.
+	Lantern = { Range = 26, Brightness = 1.8, Color = { 170, 225, 255 }, Shadows = false },
 	-- Phones and tablets (Settings.IsTouchDevice) get this much extra exposure everywhere: a small
 	-- screen at low brightness in daylight loses the dark half of the picture first.
 	TouchExposure = 0.25,

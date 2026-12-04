@@ -1,16 +1,14 @@
 -- Short messages above the bottom bar: sent by the server through the Notify remote, or shown by
--- the client with Toasts.Show. Pressing a cost button you can't afford shows "Need X more CE".
+-- the client with Toasts.Show.
 -- One message at a time, never overlapping: the others wait as a stack of cards peeking out under
 -- the current one, with a skip arrow ("2 >") that jumps to the next. A message waiting in line
 -- shortens the current one. The same text twice in a row is shown once. While a menu is open the
 -- stack drops to the bottom edge, below the menu, so it never covers it.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
-local Format = require(ReplicatedStorage.Shared.Format)
 local Banner = require(script.Parent.Banner)
 local Motion = require(script.Parent.Motion)
 local UIKit = require(script.Parent.UIKit)
@@ -233,16 +231,6 @@ function Toasts.Start(screen: ScreenGui)
 		Toasts.Show(text, kind)
 	end)
 
-	Motion.Denied:Connect(function(button: GuiButton)
-		local cost = button:GetAttribute("Cost")
-		if type(cost) ~= "number" then
-			return
-		end
-		local missing = cost - (Players.LocalPlayer:GetAttribute("CE") or 0)
-		if missing > 0 then
-			Toasts.Show(`Need {Format.ce(math.max(1, missing))} more CE`, "Error")
-		end
-	end)
 end
 
 return Toasts
