@@ -4,7 +4,8 @@
 -- When a player's luck goes up, a short "+x0.4" pops over the tag (0.6 s scale punch, no particles).
 -- Sits just above the earned title (PlayerTitles) when the player has one.
 -- The tag leads with the player's seal rank (Config.SealLadder by the "LastingLuck" attribute),
--- tinted per tier: "JADE SEAL · x31 LUCK". Your own tag adds a small "Next: Silver Seal at x40".
+-- tinted per tier: "JADE SEAL · x31 LUCK". (The small "Next: Silver Seal at x40" line over your own
+-- tag was removed on Dec 4 at Denis's request: the tag just shows and updates your luck.)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +20,7 @@ local LuckTag = {}
 
 local NAME = "LuckTag"
 local WIDTH, HEIGHT = 250, 34
--- Your own tag only: the next seal, in a small line right above the tag.
+-- Room once kept for the next-seal line; the gain pop still rises from above it.
 local NEXT_HEIGHT = 16
 -- The gui is taller than the tag: the "+x" pop rises in the room above (a BillboardGui clips).
 local GUI_HEIGHT = 84 + NEXT_HEIGHT
@@ -35,7 +36,6 @@ type Entry = {
 	Gui: BillboardGui,
 	Label: TextLabel,
 	Pop: TextLabel,
-	Next: TextLabel?,
 	Shown: number?,
 	PopToken: number,
 }
@@ -67,7 +67,7 @@ local function popSize(scale: number): UDim2
 	return UDim2.new(0.7 * scale, 0, 0, 30 * scale)
 end
 
-local function make(head: BasePart, own: boolean): Entry
+local function make(head: BasePart, _own: boolean): Entry
 	local gui = Instance.new("BillboardGui")
 	gui.Name = NAME
 	gui.Size = UDim2.fromOffset(WIDTH, GUI_HEIGHT)
@@ -103,23 +103,9 @@ local function make(head: BasePart, own: boolean): Entry
 	pop.TextTransparency = 1
 	pop.TextStrokeColor3 = Color3.fromRGB(40, 30, 0)
 	pop.Parent = gui
-	local nextLabel = nil
-	if own then
-		nextLabel = Instance.new("TextLabel")
-		nextLabel.Name = "NextSeal"
-		nextLabel.AnchorPoint = Vector2.new(0.5, 1)
-		nextLabel.Position = UDim2.new(0.5, 0, 1, -HEIGHT)
-		nextLabel.Size = UDim2.new(0.9, 0, 0, NEXT_HEIGHT)
-		nextLabel.BackgroundTransparency = 1
-		nextLabel.Font = Enum.Font.FredokaOne
-		nextLabel.TextScaled = true
-		nextLabel.TextColor3 = Color3.fromRGB(225, 225, 235)
-		nextLabel.TextStrokeTransparency = 0.2
-		nextLabel.Parent = gui
-	end
 	gui.Adornee = head
 	gui.Parent = head
-	return { Gui = gui, Label = label, Pop = pop, Next = nextLabel, Shown = nil, PopToken = 0 }
+	return { Gui = gui, Label = label, Pop = pop, Shown = nil, PopToken = 0 }
 end
 
 local function popGain(entry: Entry, gain: number)
@@ -208,13 +194,6 @@ function LuckTag.Start()
 			if entry.Label.Text ~= text then
 				entry.Label.Text = text
 				entry.Label.TextColor3 = tint(tier)
-			end
-			if entry.Next then
-				local nextTier = SealLadder.nextTier(Config.SealLadder, lasting)
-				local nextText = if nextTier then `Next: {nextTier.Name} at x{Format.number(nextTier.Luck)}` else "Highest seal"
-				if entry.Next.Text ~= nextText then
-					entry.Next.Text = nextText
-				end
 			end
 			local before = entry.Shown
 			if before and luck - before >= MIN_GAIN then
