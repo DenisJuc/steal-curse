@@ -14,6 +14,7 @@ local TextChatService = game:GetService("TextChatService")
 
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
 local RelicAura = require(script.Parent.Effects.RelicAura)
 local SealPose = require(script.Parent.Effects.SealPose)
 local HuntController = require(script.Parent.Hunt.HuntController)
@@ -220,7 +221,10 @@ local function watchVfxReview()
 				local name = part:GetAttribute("ReviewVfx") :: string
 				local template = RelicAura.template(name)
 				if template then
-					active[part] = { Handle = RelicAura.attach(part, template), Name = name }
+					-- /vfxassign relics carry their id, so per-relic size/tint tweaks show while reviewing.
+					local relicId = part:GetAttribute("VfxRelic")
+					local style = if type(relicId) == "string" then RelicVfxPicks.styleFor(relicId, name) else nil
+					active[part] = { Handle = RelicAura.attach(part, template, style :: any), Name = name }
 				end
 			end
 		end

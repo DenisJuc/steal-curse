@@ -2,14 +2,42 @@
 -- take it, walk up to a relic, press E to put it on). `/vfxassign export` prints this table; paste it
 -- here. The tool starts from these picks next time. Template names are the purchased-pack candidates
 -- in ServerStorage.VfxCandidates (P### = +150VFX pack, A## = "Aura 1" pack).
--- Dec 3 first pass by Claude (docs/VFX_PICKS.md has the reasons and the per-effect notes): element and
--- anime match first, colours that fit the model, louder effects for rarer tiers. Relics in `None` are
--- deliberately bare (plain Commons); a relic listed in Picks wins over None.
+-- Dec 3: Claude picked all 100 (docs/VFX_PICKS.md has the reasons and the per-effect notes); Denis approved
+-- 79 of them, which moved to `Locked` (and `None` for the bare ones). /vfxassign only shows the relics that
+-- are still in `Picks`, the ones being reworked. Production should read `RelicVfxPicks.effectFor(id)`.
 
 local RelicVfxPicks = {}
 
 -- stylua: ignore
 RelicVfxPicks.Picks = {
+	-- Still being reworked (Denis, Dec 3); /vfxassign shows only these. Round 2 picks (Claude): no repeats
+	-- among these 21, several new effects from the pack's non-aura set, some resized or tinted (see Style).
+	BlackenedRope = "P010_End", -- Gojo's Blindfold (Rare): blue burst ring, Lapse Blue (shrunk so the blindfold shows)
+	DeosDiary = "P106_Unnamed", -- DIO's Diary (Rare): big gold sparkle stars, The World's gold, the book stays in view
+	DemonSlayingSword = "P082_MeteorSpawn", -- Demon-Slayer Sword (Epic): purple halo rings and grey smoke, anti-magic seal
+	StaffOfJudgement = "P138_Model", -- Nezuko's Box (Epic): pink crackle, Nezuko's pink Blood Demon Art
+	FourStarDragunBall = "P139_Meteor", -- Four-Star Dragon Ball (Legendary): orange flames and a glowing bowl, a burning ball
+	GoraGoraFruit = "A24_Unnamed24", -- Goro Goro Fruit (Legendary): lightning ring tinted gold to match the yellow fruit
+	PekaPekaFruit = "P062_Stuff", -- Pika Pika Fruit (Legendary): big flash of yellow-white light
+	ScarlettEyes = "P140_Hiken", -- Tobi's Mask (Legendary): orange-red fire burst, Uchiha fire on the orange mask
+	HanafudaEarrings = "P034_AuraRainbFlame", -- Tanjiro's Hanafuda Earrings (Legendary): dancing orange flames, Hinokami Kagura
+	InverseSpearOfHeaven = "P098_Silvaorbs2", -- Inverted Spear of Heaven (Mythic): purple electric rings, techniques unravelling
+	OpiOpiFruit = "A25_Unnamed25", -- Ope Ope Fruit (Mythic): see-through bubble tinted pale blue, ROOM
+	TengensCleavers = "P095_Model", -- Tengen's Nichirin Cleavers (Mythic): flashy pink-white flare, Sound Breathing blasts
+	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb (now the only relic with it)
+	SuperDragunBall = "P071_Purple", -- Super Dragon Ball (Celestial): big energy flares tinted gold
+	Kamutoki = "P058_Model", -- Kamutoke (Celestial): red lightning web, Sukuna's lightning
+	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): black cursed smoke and dark lightning behind the red cube
+	FlyingNimbus = "A20_AuraVFX", -- Flying Nimbus (Celestial): golden cloud puffs
+	StrawHat = "P070_Orange", -- Luffy's Straw Hat (Celestial): big orange-red energy flares, straw and the red band
+	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning, the wheel turning
+	GurraGurraFruit = "P141_Teal", -- Gura Gura Fruit (Cosmic): huge blue shock bursts on the blue cracked fruit
+	AncientSunriseBlade = "P072_Red", -- Yoriichi's Nichirin Blade (Cosmic): huge red bursts, the red blade's sun
+} :: { [string]: string }
+
+-- Approved by Denis (Dec 3). Not shown in /vfxassign; edit here by hand if one needs to change.
+-- stylua: ignore
+RelicVfxPicks.Locked = {
 	-- Common: quiet or nothing
 	VivraCard = "P033_Aurapumpk", -- Vivre Card (Common): a tiny flame at the singed paper edge
 	QuinsyBangle = "P020_AuraFrozenBloom", -- Quincy Bangle (Common): faint pale-blue glow, Quincy reishi light
@@ -35,8 +63,6 @@ RelicVfxPicks.Picks = {
 
 	-- Rare: small
 	HolloBait = "P020_AuraFrozenBloom", -- Substitute Soul Reaper Badge (Rare): pale spirit glow
-	BlackenedRope = "A25_Unnamed25", -- Gojo's Blindfold (Rare): see-through dark bubble, Infinity
-	DeosDiary = "P094_Kaiokenx4", -- DIO's Diary (Rare): faint red flicker, DIO's vampire red on a red-brown book
 	LokakakaFruit = "A19_SasukeCurseAura", -- Rokakaka (Rare): small purple wisp, matches the purple gems
 	HiiHiiFruit = "P021_AuraSnowFlakes", -- Hie Hie Fruit (Rare): frost wisps and snowflakes on a light-blue fruit
 	MochyMochyFruit = "P037_AuraAnon", -- Mochi Mochi Fruit (Rare): white curls, fresh steamed mochi
@@ -61,60 +87,66 @@ RelicVfxPicks.Picks = {
 	MadorasGunbai = "P013_AuraSusanooArms", -- Madara's Gunbai (Epic): Susanoo arms (anime match; louder than other Epics)
 	Hyorinmara = "A28_Unnamed28", -- Hyorinmaru (Epic): cyan frost swirl with snowflakes, the ice dragon coiling
 	PotoraEarrings = "P065_SSJ", -- Potara Earrings (Epic): pale gold Super Saiyan flicker, fusion
-	DemonSlayingSword = "P026_AuraAtomic", -- Demon-Slayer Sword (Epic): purple-black flames, anti-magic
-	StaffOfJudgement = "P034_AuraRainbFlame", -- Nezuko's Box (Epic): pink flame flecks, Exploding Blood
 	DemonSlashingKatana = "A25_Unnamed25", -- Demon-Slasher Katana (Epic): grey dark bubble, its grey aura
 
 	-- Legendary: medium
 	KubikiriCleaver = "P093_Kaiokenx20", -- Kubikiribocho (Legendary): big red ki, it drinks blood
 	StendArrow = "P089_SSJCharge", -- Stand Arrow (Legendary): gold rays streaking off the gold arrowhead
 	SoulSplitKatana = "P092_Mystic", -- Split Soul Katana (Legendary): pale white flames, a ghost copy
-	FourStarDragunBall = "P087_SSJ3", -- Four-Star Dragon Ball (Legendary): gold sparks and glow, Super Saiyan
-	GoraGoraFruit = "A24_Unnamed24", -- Goro Goro Fruit (Legendary): blue-white lightning ring, Enel
-	PekaPekaFruit = "P019_safeaura", -- Pika Pika Fruit (Legendary): white halo and light beams
 	Enmah = "A32_WindAwakening", -- Zoro's Three Swords (Legendary): green wind slashes, Tatsumaki
 	BashosanFan = "P091_Omni", -- Bashosen (Legendary): white and red flames, match the red-white fan
 	KohakoJar = "P087_SSJ3", -- Amber Purifying Jar (Legendary): warm amber glow
 	QuinsyMedallion = "P019_safeaura", -- Quincy Medallion (Legendary): white halo with a star-cross
 	DemonDestroyingSword = "A22_aura", -- Demon-Destroyer Sword (Legendary): red bursts and slashes, red runes
-	ScarlettEyes = "A21_VortexFreeVFX", -- Tobi's Mask (Legendary): swirling vortex, Kamui (anime match; loud)
-	HanafudaEarrings = "P089_SSJCharge", -- Tanjiro's Hanafuda Earrings (Legendary): gold rays, the sun of Hinokami Kagura
 
 	-- Mythic: medium to loud
 	HolloMask = "P093_Kaiokenx20", -- Hollow Mask (Mythic): big red ki, matches the red stripes
 	SukanasFinger = "P031_AuraKurama", -- Sukuna's Finger (Mythic): purple smoke and red-black tendrils, cursed
 	DeathPaintWomb = "P031_AuraKurama", -- Death Painting Womb (Mythic): purple smoke and red-black tendrils, match the purple figure on red
-	InverseSpearOfHeaven = "P026_AuraAtomic", -- Inverted Spear of Heaven (Mythic): purple flames, techniques unravel
-	OpiOpiFruit = "A28_Unnamed28", -- Ope Ope Fruit (Mythic): pale-blue swirling disc, ROOM
 	YamuYamuFruit = "A16_Dummy", -- Yami Yami Fruit (Mythic): big black-purple smoke, darkness
 	Yorru = "A16_Dummy", -- Yoru (Mythic): black-purple smoke around the black blade
 	SaintsCorpsePiece = "P019_safeaura", -- Saint's Corpse Part (Mythic): holy white halo on the gilded reliquary
 	ToryToryPhoenixFruit = "A12_POFREAURABlueHeat", -- Tori Tori Fruit (Phoenix) (Mythic): blue rising flames, Marco's fire
 	BenihisagaGourd = "A26_Aura", -- Benihisago (Mythic): red swirling vortex, it sucks you in
 	HokageHat = "P017_AuraFlameCrown", -- Hokage Hat (Mythic): a crown of fire, the Will of Fire
-	TengensCleavers = "A24_Unnamed24", -- Tengen's Nichirin Cleavers (Mythic): crackling shockwave ring, Sound Breathing
 
 	-- Celestial: loud
-	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb around the purple orb
-	SuperDragunBall = "P093_Kaiokenx20", -- Super Dragon Ball (Celestial): big red ki, Super Saiyan God red
 	BeetleStendArrow = "P025_AuraTimeKillingA", -- Requiem Arrow (Celestial): golden clock rings, the loop that never ends
-	Kamutoki = "A24_Unnamed24", -- Kamutoke (Celestial): blue-white lightning ring
-	PrizonRealm = "P031_AuraKurama", -- Prison Realm (Celestial): cursed purple smoke and red-black tendrils
 	ShichiseiBlade = "P092_Mystic", -- Shichiseiken (Celestial): white light flames, a blade of light
 	UwoUwoDragonFruit = "A28_Unnamed28", -- Uo Uo Fruit (Azure Dragon) (Celestial): cyan swirl, the dragon coiling
 	BlueSpidderLily = "A12_POFREAURABlueHeat", -- Blue Spider Lily (Celestial): pale-blue rising glow
-	FlyingNimbus = "P089_SSJCharge", -- Flying Nimbus (Celestial): gold speed streaks on the yellow cloud
-	StrawHat = "P089_SSJCharge", -- Luffy's Straw Hat (Celestial): gold rays and a wind ring, Sun God Nika
-	MahoragasWheel = "A21_VortexFreeVFX", -- Mahoraga's Wheel (Celestial): big spinning vortex, the wheel turns as it adapts
 
 	-- Cosmic: the loudest
 	RedStoneOfAia = "A26_Aura", -- Red Stone of Aja (Cosmic): red vortex with a sun flare, focused sunlight
-	GurraGurraFruit = "A24_Unnamed24", -- Gura Gura Fruit (Cosmic): cracking shockwave ring, the quake
 	PentaLeafGrimoire = "A16_Dummy", -- Five-Leaf Grimoire (Cosmic): huge black-purple smoke, the devil inside
-	AncientSunriseBlade = "P017_AuraFlameCrown", -- Yoriichi's Nichirin Blade (Cosmic): crown of fire, Sun Breathing
 } :: { [string]: string }
 
--- Deliberately no effect: plain Commons (and one Uncommon) where nothing fits.
+-- Size and colour tweaks for a relic's pick, applied only while the relic still wears that Effect (swap
+-- the effect in /vfxassign and the tweak is ignored). Scale = absolute size (1 = as authored on a 5-stud
+-- dummy; used to shrink the giant packs), Boost = multiplier on the usual size-from-relic scale,
+-- Tint = "#RRGGBB" blended in by TintStrength (0..1).
+export type Style = { Effect: string, Scale: number?, Boost: number?, Tint: string?, TintStrength: number? }
+
+-- stylua: ignore
+RelicVfxPicks.Style = {
+	BlackenedRope = { Effect = "P010_End", Boost = 0.5 },
+	DeosDiary = { Effect = "P106_Unnamed", Boost = 2.5 },
+	GoraGoraFruit = { Effect = "A24_Unnamed24", Tint = "#FFDC3C", TintStrength = 0.85 },
+	PekaPekaFruit = { Effect = "P062_Stuff", Boost = 1.6, Tint = "#FFEB78", TintStrength = 0.8 },
+	HanafudaEarrings = { Effect = "P034_AuraRainbFlame", Boost = 2.4, Tint = "#FF781E", TintStrength = 0.7 },
+	OpiOpiFruit = { Effect = "A25_Unnamed25", Boost = 1.6, Tint = "#5AC8FF", TintStrength = 1 },
+	TengensCleavers = { Effect = "P095_Model", Boost = 2 },
+	SuperDragunBall = { Effect = "P071_Purple", Scale = 0.5, Tint = "#FFC83C", TintStrength = 0.9 },
+	Kamutoki = { Effect = "P058_Model", Boost = 1.3 },
+	PrizonRealm = { Effect = "P127_Model", Boost = 1.2 },
+	FlyingNimbus = { Effect = "A20_AuraVFX", Boost = 1.6, Tint = "#FFD750", TintStrength = 0.9 },
+	StrawHat = { Effect = "P070_Orange", Scale = 0.5 },
+	MahoragasWheel = { Effect = "P121_TechSphere", Boost = 2.5, Tint = "#FFD25A", TintStrength = 0.8 },
+	GurraGurraFruit = { Effect = "P141_Teal", Scale = 0.6 },
+	AncientSunriseBlade = { Effect = "P072_Red", Scale = 0.6 },
+} :: { [string]: Style }
+
+-- Deliberately no effect (approved): plain Commons (and one Uncommon) where nothing fits.
 -- stylua: ignore
 RelicVfxPicks.None = {
 	"PaladynsNecklace", -- Gon's Fishing Rod: plain wooden rod
@@ -131,5 +163,34 @@ RelicVfxPicks.None = {
 	"BlackNichirenBlade", -- Tanjiro's Nichirin Blade: the only blue wisps read as lightning, not water
 	"SerratedTwinBlades", -- Inosuke's Nichirin Blades (Uncommon): nothing fits Beast Breathing
 } :: { string }
+
+local noneSet: { [string]: true } = {}
+for _, relicId in RelicVfxPicks.None do
+	noneSet[relicId] = true
+end
+
+-- True when the relic's effect (or its deliberate lack of one) is approved, so /vfxassign hides it.
+function RelicVfxPicks.isLocked(relicId: string): boolean
+	return RelicVfxPicks.Picks[relicId] == nil and (RelicVfxPicks.Locked[relicId] ~= nil or noneSet[relicId] == true)
+end
+
+-- RelicAura options ({ Scale, Boost, Tint, TintStrength }) for this relic wearing `effect`, or nil.
+function RelicVfxPicks.styleFor(relicId: string, effect: string): { [string]: any }?
+	local style = RelicVfxPicks.Style[relicId]
+	if not style or style.Effect ~= effect then
+		return nil
+	end
+	return {
+		Scale = style.Scale,
+		Boost = style.Boost,
+		Tint = if style.Tint then Color3.fromHex(style.Tint) else nil,
+		TintStrength = style.TintStrength,
+	}
+end
+
+-- The effect template for a relic (in-review pick first, then the approved one), or nil for none.
+function RelicVfxPicks.effectFor(relicId: string): string?
+	return RelicVfxPicks.Picks[relicId] or RelicVfxPicks.Locked[relicId]
+end
 
 return RelicVfxPicks

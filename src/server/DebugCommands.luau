@@ -143,6 +143,8 @@ local VFX_AURA_CODES: { [string]: true } = {}
 for _, id in {
 	12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
 	41, 52, 64, 65, 66, 67, 70, 71, 72, 85, 87, 89, 90, 91, 92, 93, 94, 98, 121, 141, 142,
+	-- Dec 3: non-aura pack effects that also play well looping on a relic (picker round 2).
+	10, 58, 62, 63, 82, 86, 95, 106, 116, 127, 138, 139, 140,
 } do
 	VFX_AURA_CODES[string.format("P%03d", id)] = true
 end
@@ -1409,7 +1411,11 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 			for _, tier in RarityConfig.Tiers do
 				local list = {}
 				for _, relic in RelicConfig.Relics do
-					if relic.Tier == tier.Id and RelicModels.has(relic.Id) then
+					if
+						relic.Tier == tier.Id
+						and RelicModels.has(relic.Id)
+						and not RelicVfxPicks.isLocked(relic.Id)
+					then
 						table.insert(list, relic)
 					end
 				end
@@ -1433,6 +1439,7 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 						if model then
 							model.Anchored = true
 							model:SetAttribute("ReviewVfx", assignPicks[relic.Id])
+							model:SetAttribute("VfxRelic", relic.Id) -- the client applies RelicVfxPicks.Style
 							model.Parent = folder
 						end
 						local label = sign(pedestal, "", Color3.fromRGB(235, 235, 245), 7, 26)

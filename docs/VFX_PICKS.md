@@ -1,48 +1,53 @@
-# Relic VFX picks (Dec 3, first pass)
+# Relic VFX picks
 
-Claude picked an effect (or none) for all 100 relics so Denis only has to review. The picks live in
-`src/shared/RelicVfxPicks.luau` (`Picks` = 87 relics, `None` = 13 deliberately bare relics). Not live yet:
-`Config.RelicAuras` is still false.
+Status (Dec 3, round 2): Denis approved 79 relics (66 effects + 13 bare); they are **locked** in
+`RelicVfxPicks.Locked` / `None` and no longer appear in `/vfxassign`. The other **21** got new picks below
+and are the only relics `/vfxassign` shows. Not live yet: `Config.RelicAuras` is still false.
 
-## How to review
+## Round 2: the 21 reworked relics
 
-1. Open the place in Studio, Play, type `/vfxassign`. The effect stands are in front, the relics by rarity behind,
-   already wearing these picks (green label = has an effect).
-2. Don't like one? Walk to an effect, press **E** (take it), walk to the relic, press **E** (put it on).
-   E with empty hands clears a relic.
-3. When done, type `/vfxassign export` and paste the printed table over `RelicVfxPicks.Picks` (or send it to Claude).
+Denis's notes were: effect hides the object (Gojo), can't see it (DIO, Nezuko's Box), already used / overused
+(Demon-Slayer Sword, Four-Star Ball, Hanafuda, Tengen, Prison Realm, Nimbus + Straw Hat), doesn't fit (Goro Goro,
+Tobi, Kamutoke, Mahoraga, Gura Gura), underwhelming or not strong enough for the tier (Pika Pika, Inverted Spear,
+Super Dragon Ball, Yoriichi), and Ope Ope's effect didn't make sense.
 
-Contact sheet of every pick on its real model: `research_shots/vfx_picks/contact_sheet.jpg` (raw shots in
-`research_shots/vfx_picks/raw/`, the 66 effects on their own in `research_shots/vfx_picks/effects/`).
+What changed:
+- **No repeats** among the 21, and none of them reuses an effect from the locked set except where a tint makes it
+  read as something else (Nimbus's gold cloud puffs are A20, Ope Ope's blue ROOM bubble is A25).
+- **New effects** from the pack's non-aura set that also loop well on a relic: P010, P058, P062, P063, P082, P086,
+  P095, P106, P116, P127, P138, P139, P140 (now in the `/vfxassign` picker too).
+- **Size and colour tweaks** (`RelicVfxPicks.Style`): `Scale` shrinks the giant flare packs to Celestial/Cosmic
+  size, `Boost` enlarges small effects, `Tint` recolours to match the model. `/vfxassign` shows them. A tweak only
+  applies while the relic still wears that effect, so swapping an effect in `/vfxassign` drops the tweak.
+- Hogyoku keeps A21 (you liked it); it is now the only relic with that vortex.
 
-## Rules used
+| Tier | Relic | Effect | Tweak | Why |
+|---|---|---|---|---|
+| Rare | Gojo's Blindfold | `P010_End` | Boost=0.5 | blue burst ring, Lapse Blue (shrunk so the blindfold shows) |
+| Rare | DIO's Diary | `P106_Unnamed` | Boost=2.5 | big gold sparkle stars, The World's gold, the book stays in view |
+| Epic | Demon-Slayer Sword | `P082_MeteorSpawn` |  | purple halo rings and grey smoke, anti-magic seal |
+| Epic | Nezuko's Box | `P138_Model` |  | pink crackle, Nezuko's pink Blood Demon Art |
+| Legendary | Four-Star Dragon Ball | `P139_Meteor` |  | orange flames and a glowing bowl, a burning ball |
+| Legendary | Goro Goro Fruit | `A24_Unnamed24` | Tint="#FFDC3C", TintStrength=0.85 | lightning ring tinted gold to match the yellow fruit |
+| Legendary | Pika Pika Fruit | `P062_Stuff` | Boost=1.6, Tint="#FFEB78", TintStrength=0.8 | big flash of yellow-white light |
+| Legendary | Tobi's Mask | `P140_Hiken` |  | orange-red fire burst, Uchiha fire on the orange mask |
+| Legendary | Tanjiro's Hanafuda Earrings | `P034_AuraRainbFlame` | Boost=2.4, Tint="#FF781E", TintStrength=0.7 | dancing orange flames, Hinokami Kagura |
+| Mythic | Inverted Spear of Heaven | `P098_Silvaorbs2` |  | purple electric rings, techniques unravelling |
+| Mythic | Ope Ope Fruit | `A25_Unnamed25` | Boost=1.6, Tint="#5AC8FF", TintStrength=1 | see-through bubble tinted pale blue, ROOM |
+| Mythic | Tengen's Nichirin Cleavers | `P095_Model` | Boost=2 | flashy pink-white flare, Sound Breathing blasts |
+| Celestial | Hogyoku | `A21_VortexFreeVFX` |  | purple vortex and floating orb (now the only relic with it) |
+| Celestial | Super Dragon Ball | `P071_Purple` | Scale=0.5, Tint="#FFC83C", TintStrength=0.9 | big energy flares tinted gold |
+| Celestial | Kamutoke | `P058_Model` | Boost=1.3 | red lightning web, Sukuna's lightning |
+| Celestial | Prison Realm | `P127_Model` | Boost=1.2 | black cursed smoke and dark lightning behind the red cube |
+| Celestial | Flying Nimbus | `A20_AuraVFX` | Boost=1.6, Tint="#FFD750", TintStrength=0.9 | golden cloud puffs |
+| Celestial | Luffy's Straw Hat | `P070_Orange` | Scale=0.5 | big orange-red energy flares, straw and the red band |
+| Celestial | Mahoraga's Wheel | `P121_TechSphere` | Boost=2.5, Tint="#FFD25A", TintStrength=0.8 | golden orbit rings spinning, the wheel turning |
+| Cosmic | Gura Gura Fruit | `P141_Teal` | Scale=0.6 | huge blue shock bursts on the blue cracked fruit |
+| Cosmic | Yoriichi's Nichirin Blade | `P072_Red` | Scale=0.6 | huge red bursts, the red blade's sun |
 
-1. Element and anime first (fire on fire items, frost on ice, lightning on lightning, cursed smoke on cursed items,
-   Susanoo on Madara's Gunbai, Kamui vortex on Tobi's Mask, chains on Judgment Chain, Super Saiyan ki on Dragon Ball
-   items, Infinity bubble on Gojo's Blindfold).
-2. Colours checked on the real models in Studio. Swapped after the check: Bara Bara (red fruit, was purple ki),
-   Rokakaka (orange with purple gems, now purple wisp), Death Painting (purple figure on red, was green glow), Goro Goro
-   (yellow fruit, was purple rings), Three-Leaf Grimoire (gold clover, now gold stars), Bashosen (red-white fan).
-3. Louder with rarity: Commons get quiet flecks or nothing, Celestial and Cosmic get the vortexes, rings, clocks and
-   fire crowns.
-4. 13 relics stay bare on purpose (plain objects where every effect would be random).
-5. Only purchased-pack effects. Not used: text or logos baked in (P012 compass text, P014 emblem face, P038 hacker
-   screen, P028 cartoon characters, P029 tech grid), screen-filling ones (P070, P071, P072, P141), empty ones.
+Shots: `research_shots/vfx_picks/round2_contact_sheet.jpg`.
 
-## Things to look at first
-
-- **Madara's Gunbai (Epic)** has the Susanoo arms (P013), the loudest effect below Mythic. It is the anime match the
-  owner asked for; swap to something quieter if it out-shines the Mythics.
-- **Tobi's Mask (Legendary)** has the Kamui vortex (A21), same as Hogyoku and Mahoraga's Wheel (Celestial).
-- Effects scale with the model's size, so a tall Common (Explosive Tag) can look bigger than a small Epic, and flat
-  or small top-tier relics (Luffy's Straw Hat, Super Dragon Ball) look only medium. When this is wired into the
-  pedestals, a per-tier size boost (RelicAura already takes `Boost`) would fix that without re-picking.
-- P015 Fire Fist hardly shows on small relics, so Mera Mera uses A22 (red-orange flame puffs) instead.
-- Dark smoke (A16, A25) shows well on the grey test wall; check it against the real night base.
-- 40 different effects cover 87 relics, so many repeat (most used 4 times). Repeats are kept inside one theme
-  (for example P094 red flicker on four red items).
-
-## Picks
+## Approved and locked (66 with an effect)
 
 | Tier | Relic | Effect | Why |
 |---|---|---|---|
@@ -66,8 +71,6 @@ Contact sheet of every pick on its real model: `research_shots/vfx_picks/contact
 | Uncommon | Power Pole | `P065_SSJ` | pale gold Super Saiyan flicker, Goku's staff |
 | Uncommon | Zenitsu's Nichirin Blade | `A15_HeatLightning` | small yellow zap, Thunder Breathing |
 | Rare | Substitute Soul Reaper Badge | `P020_AuraFrozenBloom` | pale spirit glow |
-| Rare | Gojo's Blindfold | `A25_Unnamed25` | see-through dark bubble, Infinity |
-| Rare | DIO's Diary | `P094_Kaiokenx4` | faint red flicker, DIO's vampire red on a red-brown book |
 | Rare | Rokakaka | `A19_SasukeCurseAura` | small purple wisp, matches the purple gems |
 | Rare | Hie Hie Fruit | `P021_AuraSnowFlakes` | frost wisps and snowflakes on a light-blue fruit |
 | Rare | Mochi Mochi Fruit | `P037_AuraAnon` | white curls, fresh steamed mochi |
@@ -90,65 +93,50 @@ Contact sheet of every pick on its real model: `research_shots/vfx_picks/contact
 | Epic | Madara's Gunbai | `P013_AuraSusanooArms` | Susanoo arms (anime match; louder than other Epics) |
 | Epic | Hyorinmaru | `A28_Unnamed28` | cyan frost swirl with snowflakes, the ice dragon coiling |
 | Epic | Potara Earrings | `P065_SSJ` | pale gold Super Saiyan flicker, fusion |
-| Epic | Demon-Slayer Sword | `P026_AuraAtomic` | purple-black flames, anti-magic |
-| Epic | Nezuko's Box | `P034_AuraRainbFlame` | pink flame flecks, Exploding Blood |
 | Epic | Demon-Slasher Katana | `A25_Unnamed25` | grey dark bubble, its grey aura |
 | Legendary | Kubikiribocho | `P093_Kaiokenx20` | big red ki, it drinks blood |
 | Legendary | Stand Arrow | `P089_SSJCharge` | gold rays streaking off the gold arrowhead |
 | Legendary | Split Soul Katana | `P092_Mystic` | pale white flames, a ghost copy |
-| Legendary | Four-Star Dragon Ball | `P087_SSJ3` | gold sparks and glow, Super Saiyan |
-| Legendary | Goro Goro Fruit | `A24_Unnamed24` | blue-white lightning ring, Enel |
-| Legendary | Pika Pika Fruit | `P019_safeaura` | white halo and light beams |
 | Legendary | Zoro's Three Swords | `A32_WindAwakening` | green wind slashes, Tatsumaki |
 | Legendary | Bashosen | `P091_Omni` | white and red flames, match the red-white fan |
 | Legendary | Amber Purifying Jar | `P087_SSJ3` | warm amber glow |
 | Legendary | Quincy Medallion | `P019_safeaura` | white halo with a star-cross |
 | Legendary | Demon-Destroyer Sword | `A22_aura` | red bursts and slashes, red runes |
-| Legendary | Tobi's Mask | `A21_VortexFreeVFX` | swirling vortex, Kamui (anime match; loud) |
-| Legendary | Tanjiro's Hanafuda Earrings | `P089_SSJCharge` | gold rays, the sun of Hinokami Kagura |
 | Mythic | Hollow Mask | `P093_Kaiokenx20` | big red ki, matches the red stripes |
 | Mythic | Sukuna's Finger | `P031_AuraKurama` | purple smoke and red-black tendrils, cursed |
 | Mythic | Death Painting Womb | `P031_AuraKurama` | purple smoke and red-black tendrils, match the purple figure on red |
-| Mythic | Inverted Spear of Heaven | `P026_AuraAtomic` | purple flames, techniques unravel |
-| Mythic | Ope Ope Fruit | `A28_Unnamed28` | pale-blue swirling disc, ROOM |
 | Mythic | Yami Yami Fruit | `A16_Dummy` | big black-purple smoke, darkness |
 | Mythic | Yoru | `A16_Dummy` | black-purple smoke around the black blade |
 | Mythic | Saint's Corpse Part | `P019_safeaura` | holy white halo on the gilded reliquary |
 | Mythic | Tori Tori Fruit (Phoenix) | `A12_POFREAURABlueHeat` | blue rising flames, Marco's fire |
 | Mythic | Benihisago | `A26_Aura` | red swirling vortex, it sucks you in |
 | Mythic | Hokage Hat | `P017_AuraFlameCrown` | a crown of fire, the Will of Fire |
-| Mythic | Tengen's Nichirin Cleavers | `A24_Unnamed24` | crackling shockwave ring, Sound Breathing |
-| Celestial | Hogyoku | `A21_VortexFreeVFX` | purple vortex and floating orb around the purple orb |
-| Celestial | Super Dragon Ball | `P093_Kaiokenx20` | big red ki, Super Saiyan God red |
 | Celestial | Requiem Arrow | `P025_AuraTimeKillingA` | golden clock rings, the loop that never ends |
-| Celestial | Kamutoke | `A24_Unnamed24` | blue-white lightning ring |
-| Celestial | Prison Realm | `P031_AuraKurama` | cursed purple smoke and red-black tendrils |
 | Celestial | Shichiseiken | `P092_Mystic` | white light flames, a blade of light |
 | Celestial | Uo Uo Fruit (Azure Dragon) | `A28_Unnamed28` | cyan swirl, the dragon coiling |
 | Celestial | Blue Spider Lily | `A12_POFREAURABlueHeat` | pale-blue rising glow |
-| Celestial | Flying Nimbus | `P089_SSJCharge` | gold speed streaks on the yellow cloud |
-| Celestial | Luffy's Straw Hat | `P089_SSJCharge` | gold rays and a wind ring, Sun God Nika |
-| Celestial | Mahoraga's Wheel | `A21_VortexFreeVFX` | big spinning vortex, the wheel turns as it adapts |
 | Cosmic | Red Stone of Aja | `A26_Aura` | red vortex with a sun flare, focused sunlight |
-| Cosmic | Gura Gura Fruit | `A24_Unnamed24` | cracking shockwave ring, the quake |
 | Cosmic | Five-Leaf Grimoire | `A16_Dummy` | huge black-purple smoke, the devil inside |
-| Cosmic | Yoriichi's Nichirin Blade | `P017_AuraFlameCrown` | crown of fire, Sun Breathing |
-| Common | Gon's Fishing Rod | no effect | plain wooden rod |
-| Common | Kunai | no effect | plain steel |
-| Common | Sealing Scroll | no effect | plain paper and rods |
-| Common | Steel Ball | no effect | plain metal ball |
-| Common | Den Den Mushi | no effect | a snail phone |
-| Common | Fox Mask | no effect | white wood mask |
-| Common | Hunter License | no effect | a card |
-| Common | Akatsuki Ring | no effect | small ring |
-| Common | Leaf Village Headband | no effect | cloth and steel |
-| Common | Inosuke's Boar Mask | no effect | grey fur |
-| Common | Nezuko's Bamboo Muzzle | no effect | bamboo (Nezuko's Box carries the pink flames) |
-| Common | Tanjiro's Nichirin Blade | no effect | the only blue wisps read as lightning, not water |
-| Uncommon | Inosuke's Nichirin Blades | no effect | nothing fits Beast Breathing |
 
-## The 66 effects (what each looks like on a 3-stud relic)
+## Approved bare (13)
 
+| Relic | Why no effect |
+|---|---|
+| Gon's Fishing Rod | plain wooden rod |
+| Kunai | plain steel |
+| Sealing Scroll | plain paper and rods |
+| Steel Ball | plain metal ball |
+| Den Den Mushi | a snail phone |
+| Fox Mask | white wood mask |
+| Hunter License | a card |
+| Akatsuki Ring | small ring |
+| Leaf Village Headband | cloth and steel |
+| Inosuke's Boar Mask | grey fur |
+| Nezuko's Bamboo Muzzle | bamboo (Nezuko's Box carries the pink flames) |
+| Tanjiro's Nichirin Blade | the only blue wisps read as lightning, not water |
+| Inosuke's Nichirin Blades (Uncommon) | nothing fits Beast Breathing |
+
+## Effect notes (what each looks like on a 3-stud relic)
 Loudness: 1 quiet, 2 small, 3 medium, 4 loud, G giant (fills the screen), 0 empty.
 
 | Effect | Looks like | Colours | Loud |
@@ -220,7 +208,29 @@ Loudness: 1 quiet, 2 small, 3 medium, 4 loud, G giant (fills the screen), 0 empt
 | P141_Teal | screen-filling energy blast | blue, purple | G |
 | P142_HealAoe | wide faint drifting leaves and sparks | green | 1-2 (too faint, unused) |
 
-## Next step (after Denis approves)
+Non-aura pack effects added in round 2 (they loop fine on a relic):
+
+| Effect | Looks like | Colours | Loud |
+|---|---|---|---|
+| P010_End | jagged burst ring with a bright core and a ground splash | blue, white | 4 (use Boost 0.5 on small relics) |
+| P058_Model | crackling lightning web and a red ground glow | red | 3-4 |
+| P062_Stuff | big starburst flash with streaks (pulses) | white, pale blue | 3-4 |
+| P063_Stuff | star flare with rays, floods the area with blue light (pulses) | blue, purple | 3 |
+| P082_MeteorSpawn | halo ring above, ring on the ground, grey smoke | purple | 3 |
+| P086_GiganticCrush | huge white shockwave ring and gold streaks | white, gold | G |
+| P095_Model | flashy flare and a streak (pulses) | pink, white, blue | 2-3 |
+| P106_Unnamed | 4-point sparkle stars (tiny unless boosted) | pale gold | 1, 3 at Boost 2.5 |
+| P116_ball | starburst with a dark core (covers small objects) | red-orange | 3 |
+| P127_Model | black smoke cloud with dark lightning (hides dark objects) | black | 3 |
+| P138_Model | crackle hugging the object | magenta, purple | 2-3 |
+| P139_Meteor | flames rising from a glowing bowl | orange, red, white | 3 |
+| P140_Hiken | fire burst splash | red-orange | 3 |
+
+Not usable: most other non-aura effects are directional attacks (beams flying off), offset slashes, or huge
+explosions; P096 GigChain comes with a giant ring curtain; P130 DarkOrbSkill sits off to one side and floods the
+area with red light; the L01-L05 level-up effects render empty.
+
+## Next step (after Denis approves the 21)
 
 Install the picked templates into `assets/VFX/Auras`, make PedestalAuras read `RelicVfxPicks` (with a per-tier size
 boost), then set `Config.RelicAuras = true`.
