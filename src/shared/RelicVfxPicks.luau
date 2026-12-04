@@ -3,39 +3,18 @@
 -- here. The tool starts from these picks next time. Template names are the purchased-pack candidates
 -- in ServerStorage.VfxCandidates (P### = +150VFX pack, A## = "Aura 1" pack).
 -- Dec 3: Claude picked all 100 (docs/VFX_PICKS.md has the reasons and the per-effect notes); Denis approved
--- 79 of them, which moved to `Locked` (and `None` for the bare ones). /vfxassign only shows the relics that
--- are still in `Picks`, the ones being reworked. Production should read `RelicVfxPicks.effectFor(id)`.
+-- them in two rounds, so every relic is in `Locked` (or `None`). /vfxassign only shows relics still in
+-- `Picks` (none now). The game reads `RelicVfxPicks.effectFor(id)` + `styleFor` (Effects/PedestalAuras);
+-- the picked templates live in assets/VFX/Auras under the same names.
 
 local RelicVfxPicks = {}
 
 -- stylua: ignore
 RelicVfxPicks.Picks = {
-	-- Still being reworked (Denis, Dec 3); /vfxassign shows only these. Round 2 picks (Claude): no repeats
-	-- among these 21, several new effects from the pack's non-aura set, some resized or tinted (see Style).
-	BlackenedRope = "P010_End", -- Gojo's Blindfold (Rare): blue burst ring, Lapse Blue (shrunk so the blindfold shows)
-	DeosDiary = "P106_Unnamed", -- DIO's Diary (Rare): big gold sparkle stars, The World's gold, the book stays in view
-	DemonSlayingSword = "P082_MeteorSpawn", -- Demon-Slayer Sword (Epic): purple halo rings and grey smoke, anti-magic seal
-	StaffOfJudgement = "P138_Model", -- Nezuko's Box (Epic): pink crackle, Nezuko's pink Blood Demon Art
-	FourStarDragunBall = "P139_Meteor", -- Four-Star Dragon Ball (Legendary): orange flames and a glowing bowl, a burning ball
-	GoraGoraFruit = "A24_Unnamed24", -- Goro Goro Fruit (Legendary): lightning ring tinted gold to match the yellow fruit
-	PekaPekaFruit = "P062_Stuff", -- Pika Pika Fruit (Legendary): big flash of yellow-white light
-	ScarlettEyes = "P140_Hiken", -- Tobi's Mask (Legendary): orange-red fire burst, Uchiha fire on the orange mask
-	HanafudaEarrings = "P034_AuraRainbFlame", -- Tanjiro's Hanafuda Earrings (Legendary): dancing orange flames, Hinokami Kagura
-	InverseSpearOfHeaven = "P098_Silvaorbs2", -- Inverted Spear of Heaven (Mythic): purple electric rings, techniques unravelling
-	OpiOpiFruit = "A25_Unnamed25", -- Ope Ope Fruit (Mythic): see-through bubble tinted pale blue, ROOM
-	TengensCleavers = "P095_Model", -- Tengen's Nichirin Cleavers (Mythic): flashy pink-white flare, Sound Breathing blasts
-	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb (now the only relic with it)
-	SuperDragunBall = "P071_Purple", -- Super Dragon Ball (Celestial): big energy flares tinted gold
-	Kamutoki = "P058_Model", -- Kamutoke (Celestial): red lightning web, Sukuna's lightning
-	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): cursed smoke tinted blood red, around and behind the cube so it stays visible
-	FlyingNimbus = "A20_AuraVFX", -- Flying Nimbus (Celestial): golden cloud puffs
-	StrawHat = "P070_Orange", -- Luffy's Straw Hat (Celestial): big orange-red energy flares, straw and the red band
-	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning level under the wheel, the wheel turning
-	GurraGurraFruit = "P141_Teal", -- Gura Gura Fruit (Cosmic): huge blue shock bursts on the blue cracked fruit
-	AncientSunriseBlade = "P072_Red", -- Yoriichi's Nichirin Blade (Cosmic): huge red bursts, the red blade's sun
+	-- Empty: every relic is approved (Dec 3). Put a relic back here to rework it in /vfxassign.
 } :: { [string]: string }
 
--- Approved by Denis (Dec 3). Not shown in /vfxassign; edit here by hand if one needs to change.
+-- Approved by Denis (Dec 3). Not shown in /vfxassign; to rework one, move its line to Picks.
 -- stylua: ignore
 RelicVfxPicks.Locked = {
 	-- Common: quiet or nothing
@@ -119,6 +98,29 @@ RelicVfxPicks.Locked = {
 	-- Cosmic: the loudest
 	RedStoneOfAia = "A26_Aura", -- Red Stone of Aja (Cosmic): red vortex with a sun flare, focused sunlight
 	PentaLeafGrimoire = "A16_Dummy", -- Five-Leaf Grimoire (Cosmic): huge black-purple smoke, the devil inside
+
+	-- Round 2 (Claude), approved by Denis Dec 3 after two fixes (Prison Realm, Mahoraga's Wheel)
+	BlackenedRope = "P010_End", -- Gojo's Blindfold (Rare): blue burst ring, Lapse Blue (shrunk so the blindfold shows)
+	DeosDiary = "P106_Unnamed", -- DIO's Diary (Rare): big gold sparkle stars, The World's gold, the book stays in view
+	DemonSlayingSword = "P082_MeteorSpawn", -- Demon-Slayer Sword (Epic): purple halo rings and grey smoke, anti-magic seal
+	StaffOfJudgement = "P138_Model", -- Nezuko's Box (Epic): pink crackle, Nezuko's pink Blood Demon Art
+	FourStarDragunBall = "P139_Meteor", -- Four-Star Dragon Ball (Legendary): orange flames and a glowing bowl, a burning ball
+	GoraGoraFruit = "A24_Unnamed24", -- Goro Goro Fruit (Legendary): lightning ring tinted gold to match the yellow fruit
+	PekaPekaFruit = "P062_Stuff", -- Pika Pika Fruit (Legendary): big flash of yellow-white light
+	ScarlettEyes = "P140_Hiken", -- Tobi's Mask (Legendary): orange-red fire burst, Uchiha fire on the orange mask
+	HanafudaEarrings = "P034_AuraRainbFlame", -- Tanjiro's Hanafuda Earrings (Legendary): dancing orange flames, Hinokami Kagura
+	InverseSpearOfHeaven = "P098_Silvaorbs2", -- Inverted Spear of Heaven (Mythic): purple electric rings, techniques unravelling
+	OpiOpiFruit = "A25_Unnamed25", -- Ope Ope Fruit (Mythic): see-through bubble tinted pale blue, ROOM
+	TengensCleavers = "P095_Model", -- Tengen's Nichirin Cleavers (Mythic): flashy pink-white flare, Sound Breathing blasts
+	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb (now the only relic with it)
+	SuperDragunBall = "P071_Purple", -- Super Dragon Ball (Celestial): big energy flares tinted gold
+	Kamutoki = "P058_Model", -- Kamutoke (Celestial): red lightning web, Sukuna's lightning
+	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): cursed smoke tinted blood red, around and behind the cube so it stays visible
+	FlyingNimbus = "A20_AuraVFX", -- Flying Nimbus (Celestial): golden cloud puffs
+	StrawHat = "P070_Orange", -- Luffy's Straw Hat (Celestial): big orange-red energy flares, straw and the red band
+	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning level under the wheel, the wheel turning
+	GurraGurraFruit = "P141_Teal", -- Gura Gura Fruit (Cosmic): huge blue shock bursts on the blue cracked fruit
+	AncientSunriseBlade = "P072_Red", -- Yoriichi's Nichirin Blade (Cosmic): huge red bursts, the red blade's sun
 } :: { [string]: string }
 
 -- Size and colour tweaks for a relic's pick, applied only while the relic still wears that Effect (swap
@@ -176,6 +178,11 @@ RelicVfxPicks.None = {
 local noneSet: { [string]: true } = {}
 for _, relicId in RelicVfxPicks.None do
 	noneSet[relicId] = true
+end
+
+-- True when the relic is deliberately bare (approved None and not being reworked).
+function RelicVfxPicks.isNone(relicId: string): boolean
+	return RelicVfxPicks.Picks[relicId] == nil and noneSet[relicId] == true
 end
 
 -- True when the relic's effect (or its deliberate lack of one) is approved, so /vfxassign hides it.

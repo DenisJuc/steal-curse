@@ -1,6 +1,7 @@
 -- Premade auras (RelicAura) on relics shown on pedestals. The server tags each RelicDisplay part
--- with RelicId and Size (PedestalVisuals); this picks the tier's aura, boosts it for Huge /
--- Titanic and layers the Titanic extra. Only the nearest MAX_ACTIVE displays within RANGE studs
+-- with RelicId, Size and DisplayScale (PedestalVisuals); this puts on the relic's approved effect
+-- from RelicVfxPicks (with its Style tweaks), boosts it for Huge / Titanic and layers the Titanic
+-- extra. Relics without a pick fall back to the older RelicVfx recipe / tier aura. Only the nearest MAX_ACTIVE displays within RANGE studs
 -- of the camera carry an aura, so a crowded server stays cheap. Visual only. A player's floating
 -- relic (CosmeticEquipService "FloatingRelic") gets its aura the same way.
 
@@ -10,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
 local RelicVfx = require(ReplicatedStorage.Shared.RelicVfx)
+local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
 local Settings = require(script.Parent.Parent.Settings)
 local RelicAura = require(script.Parent.RelicAura)
 
@@ -34,7 +36,16 @@ local MAX_ACTIVE = 12
 local REFRESH_SECONDS = 0.5
 
 type Entry = { Part: BasePart, Handles: { RelicAura.Handle } }
-type Pick = { Template: Instance, Boost: number, Tint: Color3?, TintStrength: number?, Density: number? }
+type Pick = {
+	Template: Instance,
+	Boost: number,
+	Scale: number?,
+	Tint: Color3?,
+	TintStrength: number?,
+	Density: number?,
+	Upright: boolean?,
+	Lift: number?,
+}
 
 -- Position of each modelled relic within its tier (roster order), so a tier walks its aura pool.
 local tierIndex: { [string]: number }? = nil
@@ -76,13 +87,52 @@ end
 local displays: { [BasePart]: true } = {}
 local active: { [BasePart]: Entry } = {}
 
+-- The approved per-relic effect (RelicVfxPicks). Style values were tuned on 1x review models, so the
+-- absolute ones (Scale, Lift) follow the display's own scale; size-derived scaling already does.
+local function pickFor(relic: RelicConfig.Relic, part: BasePart, size: string?): { Pick }?
+	local effect = RelicVfxPicks.effectFor(relic.Id)
+	local template = effect and RelicAura.template(effect)
+	if not (effect and template) then
+		return nil
+	end
+	local style = RelicVfxPicks.styleFor(relic.Id, effect) or {}
+	local displayScale = part:GetAttribute("DisplayScale")
+	local k = if type(displayScale) == "number" and displayScale > 0 then displayScale else 1
+	local list: { Pick } = {
+		{
+			Template = template,
+			Boost = (style.Boost or 1) * (BOOST[size :: any] or 1),
+			Scale = if style.Scale then style.Scale * k else nil,
+			Tint = style.Tint,
+			TintStrength = style.TintStrength,
+			Upright = style.Upright,
+			Lift = if style.Lift then style.Lift * k else nil,
+		},
+	}
+	if size == "Titanic" then
+		local extra = RelicAura.template(PedestalAuras.TitanicExtra)
+		if extra then
+			table.insert(list, { Template = extra, Boost = 1 })
+		end
+	end
+	return list
+end
+
 local function templatesFor(part: BasePart): { Pick }
 	local relic = RelicConfig.ById[part:GetAttribute("RelicId") :: any]
 	if not relic then
 		return {}
 	end
 	local size = part:GetAttribute("Size")
-	local recipe = recipeFor(relic, size :: any)
+	local picked = pickFor(relic, part, size :: any)
+	if picked then
+		return picked
+	end
+	-- Deliberately bare relics stay bare unless they rolled Huge / Titanic (the sized glow below).
+	if RelicVfxPicks.isNone(relic.Id) and size ~= "Huge" and size ~= "Titanic" then
+		return {}
+	end
+	local recipe = if RelicVfxPicks.isNone(relic.Id) then nil else recipeFor(relic, size :: any)
 	if recipe then
 		return recipe
 	end
@@ -115,10 +165,13 @@ local function activate(part: BasePart)
 			handles,
 			RelicAura.attach(part, item.Template, {
 				Boost = item.Boost,
+				Scale = item.Scale,
 				Low = low,
 				Tint = item.Tint,
 				TintStrength = item.TintStrength,
 				Density = item.Density,
+				Upright = item.Upright,
+				Lift = item.Lift,
 			})
 		)
 	end
@@ -153,7 +206,13 @@ local function hasAura(part: BasePart): boolean
 		return false
 	end
 	local size = part:GetAttribute("Size")
-	return RelicModels.has(relic.Id) or PedestalAuras.ByTier[relic.Tier] ~= nil or size == "Huge" or size == "Titanic"
+	if size == "Huge" or size == "Titanic" or RelicVfxPicks.effectFor(relic.Id) ~= nil then
+		return true
+	end
+	if RelicVfxPicks.isNone(relic.Id) then
+		return false
+	end
+	return RelicModels.has(relic.Id) or PedestalAuras.ByTier[relic.Tier] ~= nil
 end
 
 local function refresh()

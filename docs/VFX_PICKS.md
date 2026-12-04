@@ -1,8 +1,12 @@
 # Relic VFX picks
 
-Status (Dec 3, round 2): Denis approved 79 relics (66 effects + 13 bare); they are **locked** in
-`RelicVfxPicks.Locked` / `None` and no longer appear in `/vfxassign`. The other **21** got new picks below
-and are the only relics `/vfxassign` shows. Not live yet: `Config.RelicAuras` is still false.
+Status (Dec 3): **live**. Denis approved all 100 (79 in round 1, the reworked 21 in round 2); every relic is
+locked in `RelicVfxPicks.Locked` (87 effects) or `None` (13 bare). `Config.RelicAuras = true`; Effects/PedestalAuras
+puts each relic's effect and Style tweaks on pedestals, base altars and the floating relic, from templates
+installed in `assets/VFX/Auras` under the same names. Absolute tweaks (Scale, Lift) follow the display's
+`DisplayScale` attribute, so they look the same as in `/vfxassign` at any relic size. Huge / Titanic keep their
+extra boost and Titanic its extra layer; bare relics only glow when Huge / Titanic. To rework a relic, move its
+line from `Locked` back to `Picks` and it shows up in `/vfxassign` again.
 
 ## Round 2: the 21 reworked relics
 
@@ -229,8 +233,3 @@ Non-aura pack effects added in round 2 (they loop fine on a relic):
 Not usable: most other non-aura effects are directional attacks (beams flying off), offset slashes, or huge
 explosions; P096 GigChain comes with a giant ring curtain; P130 DarkOrbSkill sits off to one side and floods the
 area with red light; the L01-L05 level-up effects render empty.
-
-## Next step (after Denis approves the 21)
-
-Install the picked templates into `assets/VFX/Auras`, make PedestalAuras read `RelicVfxPicks` (with a per-tier size
-boost), then set `Config.RelicAuras = true`.

@@ -98,6 +98,7 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 	-- Read by the client's PedestalAuras.
 	part:SetAttribute("RelicId", relicId)
 	part:SetAttribute("Size", SizeConfig.normalize(sizeId))
+	part:SetAttribute("DisplayScale", scale) -- PedestalAuras sizes absolute effect tweaks by it
 	part.Parent = pedestal
 	addRimLight(part, top, relicId)
 

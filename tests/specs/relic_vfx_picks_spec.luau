@@ -69,4 +69,17 @@ return {
 			end
 		end,
 	},
+	{
+		Name = "every effect the game uses is installed in assets/VFX/Auras",
+		Run = function()
+			for _, list in { RelicVfxPicks.Picks, RelicVfxPicks.Locked } do
+				for relicId, template in list do
+					expect.truthy(
+						fs.isFile(`assets/VFX/Auras/{template}.rbxmx`),
+						`{relicId}: {template} is not installed in assets/VFX/Auras`
+					)
+				end
+			end
+		end,
+	},
 }

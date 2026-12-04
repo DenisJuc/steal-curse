@@ -136,6 +136,7 @@ local function refreshAltar(player: Player, plot: Model)
 	-- Read by the client's PedestalAuras (auras escalate for Huge and Titanic).
 	part:SetAttribute("RelicId", item.Id)
 	part:SetAttribute("Size", SizeConfig.normalize(item.Size))
+	part:SetAttribute("DisplayScale", scale) -- PedestalAuras sizes absolute effect tweaks by it
 	local relic = RelicConfig.ById[item.Id]
 	local tier = relic and RarityConfig.Get(relic.Tier)
 	local color = if tier then Color3.fromHex(tier.Color) else Color3.new(1, 1, 1)

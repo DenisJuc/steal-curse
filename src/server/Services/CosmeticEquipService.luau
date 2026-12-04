@@ -84,6 +84,7 @@ local function build(character: Model, relicId: string, mutationId: string?, siz
 	-- PedestalAuras gives the floating relic the same aura as on a pedestal (everyone sees it).
 	part:SetAttribute("RelicId", relicId)
 	part:SetAttribute("Size", SizeConfig.normalize(sizeId))
+	part:SetAttribute("DisplayScale", scale) -- PedestalAuras sizes absolute effect tweaks by it
 
 	local mutation = mutationId and MutationConfig.ById[mutationId]
 	if mutation then
