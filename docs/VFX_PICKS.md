@@ -17,7 +17,7 @@ What changed:
 - **New effects** from the pack's non-aura set that also loop well on a relic: P010, P058, P062, P063, P082, P086,
   P095, P106, P116, P127, P138, P139, P140 (now in the `/vfxassign` picker too).
 - **Size and colour tweaks** (`RelicVfxPicks.Style`): `Scale` shrinks the giant flare packs to Celestial/Cosmic
-  size, `Boost` enlarges small effects, `Tint` recolours to match the model. `/vfxassign` shows them. A tweak only
+  size, `Boost` enlarges small effects, `Tint` recolours to match the model, `Upright` keeps the effect level for relics modelled lying down, `Lift` moves it up or down. `/vfxassign` shows them. A tweak only
   applies while the relic still wears that effect, so swapping an effect in `/vfxassign` drops the tweak.
 - Hogyoku keeps A21 (you liked it); it is now the only relic with that vortex.
 
@@ -38,10 +38,10 @@ What changed:
 | Celestial | Hogyoku | `A21_VortexFreeVFX` |  | purple vortex and floating orb (now the only relic with it) |
 | Celestial | Super Dragon Ball | `P071_Purple` | Scale=0.5, Tint="#FFC83C", TintStrength=0.9 | big energy flares tinted gold |
 | Celestial | Kamutoke | `P058_Model` | Boost=1.3 | red lightning web, Sukuna's lightning |
-| Celestial | Prison Realm | `P127_Model` | Boost=1.2 | black cursed smoke and dark lightning behind the red cube |
+| Celestial | Prison Realm | `P127_Model` | Boost=1.1, Lift=3.2 | black cursed storm cloud with dark lightning hanging over the red cube (lifted so the cube stays visible) |
 | Celestial | Flying Nimbus | `A20_AuraVFX` | Boost=1.6, Tint="#FFD750", TintStrength=0.9 | golden cloud puffs |
 | Celestial | Luffy's Straw Hat | `P070_Orange` | Scale=0.5 | big orange-red energy flares, straw and the red band |
-| Celestial | Mahoraga's Wheel | `P121_TechSphere` | Boost=2.5, Tint="#FFD25A", TintStrength=0.8 | golden orbit rings spinning, the wheel turning |
+| Celestial | Mahoraga's Wheel | `P121_TechSphere` | Boost=2.5, Tint="#FFD25A", TintStrength=0.8, Upright=true, Lift=-2.4 | golden orbit rings spinning level under the wheel |
 | Cosmic | Gura Gura Fruit | `P141_Teal` | Scale=0.6 | huge blue shock bursts on the blue cracked fruit |
 | Cosmic | Yoriichi's Nichirin Blade | `P072_Red` | Scale=0.6 | huge red bursts, the red blade's sun |
 

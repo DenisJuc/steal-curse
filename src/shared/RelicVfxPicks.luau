@@ -27,10 +27,10 @@ RelicVfxPicks.Picks = {
 	Hogyuku = "A21_VortexFreeVFX", -- Hogyoku (Celestial): purple vortex and floating orb (now the only relic with it)
 	SuperDragunBall = "P071_Purple", -- Super Dragon Ball (Celestial): big energy flares tinted gold
 	Kamutoki = "P058_Model", -- Kamutoke (Celestial): red lightning web, Sukuna's lightning
-	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): black cursed smoke and dark lightning behind the red cube
+	PrizonRealm = "P127_Model", -- Prison Realm (Celestial): black cursed storm cloud with dark lightning hanging over the red cube
 	FlyingNimbus = "A20_AuraVFX", -- Flying Nimbus (Celestial): golden cloud puffs
 	StrawHat = "P070_Orange", -- Luffy's Straw Hat (Celestial): big orange-red energy flares, straw and the red band
-	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning, the wheel turning
+	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning level under the wheel, the wheel turning
 	GurraGurraFruit = "P141_Teal", -- Gura Gura Fruit (Cosmic): huge blue shock bursts on the blue cracked fruit
 	AncientSunriseBlade = "P072_Red", -- Yoriichi's Nichirin Blade (Cosmic): huge red bursts, the red blade's sun
 } :: { [string]: string }
@@ -124,8 +124,17 @@ RelicVfxPicks.Locked = {
 -- Size and colour tweaks for a relic's pick, applied only while the relic still wears that Effect (swap
 -- the effect in /vfxassign and the tweak is ignored). Scale = absolute size (1 = as authored on a 5-stud
 -- dummy; used to shrink the giant packs), Boost = multiplier on the usual size-from-relic scale,
--- Tint = "#RRGGBB" blended in by TintStrength (0..1).
-export type Style = { Effect: string, Scale: number?, Boost: number?, Tint: string?, TintStrength: number? }
+-- Tint = "#RRGGBB" blended in by TintStrength (0..1), Upright = keep the effect level with the world
+-- instead of tilting it with the model (for relics modelled lying down), Lift = studs to move it up/down.
+export type Style = {
+	Effect: string,
+	Scale: number?,
+	Boost: number?,
+	Tint: string?,
+	TintStrength: number?,
+	Upright: boolean?,
+	Lift: number?,
+}
 
 -- stylua: ignore
 RelicVfxPicks.Style = {
@@ -138,10 +147,10 @@ RelicVfxPicks.Style = {
 	TengensCleavers = { Effect = "P095_Model", Boost = 2 },
 	SuperDragunBall = { Effect = "P071_Purple", Scale = 0.5, Tint = "#FFC83C", TintStrength = 0.9 },
 	Kamutoki = { Effect = "P058_Model", Boost = 1.3 },
-	PrizonRealm = { Effect = "P127_Model", Boost = 1.2 },
+	PrizonRealm = { Effect = "P127_Model", Boost = 1.1, Lift = 3.2 },
 	FlyingNimbus = { Effect = "A20_AuraVFX", Boost = 1.6, Tint = "#FFD750", TintStrength = 0.9 },
 	StrawHat = { Effect = "P070_Orange", Scale = 0.5 },
-	MahoragasWheel = { Effect = "P121_TechSphere", Boost = 2.5, Tint = "#FFD25A", TintStrength = 0.8 },
+	MahoragasWheel = { Effect = "P121_TechSphere", Boost = 2.5, Tint = "#FFD25A", TintStrength = 0.8, Upright = true, Lift = -2.4 },
 	GurraGurraFruit = { Effect = "P141_Teal", Scale = 0.6 },
 	AncientSunriseBlade = { Effect = "P072_Red", Scale = 0.6 },
 } :: { [string]: Style }
@@ -185,6 +194,8 @@ function RelicVfxPicks.styleFor(relicId: string, effect: string): { [string]: an
 		Boost = style.Boost,
 		Tint = if style.Tint then Color3.fromHex(style.Tint) else nil,
 		TintStrength = style.TintStrength,
+		Upright = style.Upright,
+		Lift = style.Lift,
 	}
 end
 

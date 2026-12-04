@@ -21,6 +21,11 @@ export type Options = {
 	TintStrength: number?,
 	-- Multiplies emitter rates (still capped by MAX_RATE).
 	Density: number?,
+	-- Keep the effect level with the world (only the relic's facing is kept) instead of tilting it
+	-- with the relic, e.g. a wheel model laid flat whose rings should still lie flat under it.
+	Upright: boolean?,
+	-- Studs to move the whole effect up (+) or down (-) from the relic's centre.
+	Lift: number?,
 }
 
 export type Handle = { Destroy: (Handle) -> () }
@@ -119,6 +124,15 @@ function RelicAura.attach(target: BasePart, template: Instance, options: Options
 	end
 
 	local origin = target.CFrame
+	if opts.Upright then
+		local look = target.CFrame.LookVector * Vector3.new(1, 0, 1)
+		origin = if look.Magnitude > 0.01
+			then CFrame.lookAt(target.Position, target.Position + look.Unit)
+			else CFrame.new(target.Position)
+	end
+	if opts.Lift then
+		origin += Vector3.new(0, opts.Lift, 0)
+	end
 	for _, part in aura:GetChildren() do
 		if part:IsA("BasePart") then
 			local offset = part.CFrame
