@@ -14,7 +14,10 @@ ShrineMaterials.Base = {
 	ShrineMossWall = "Brick",
 	-- Dark worn lacquered wood: kiosks and the Seal Shrine.
 	ShrineLacquerWood = "Wood",
-	-- Irregular flagstones: the processional path through each plot.
+	-- Stone paving: the street, trails and plot paths. Art pass Dec 4 (docs/ART_STYLE.md): the old
+	-- flagstones had green moss blotches all over; now hand-painted cobbles in gray only (generated in
+	-- Studio, color map turned grayscale: assets/Materials/ShrineCobble_color.png), so the part
+	-- color sets the tone. The name stays so nothing else changes.
 	ShrineFlagstone = "Cobblestone",
 } :: { [string]: string }
 

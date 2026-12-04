@@ -27,7 +27,7 @@ local WRITE_SECONDS = 300
 local STAT_SECONDS = 2
 local ROWS = 10
 local GOLD = Color3.fromRGB(255, 205, 90)
-local SPIRIT = Color3.fromRGB(170, 110, 255)
+local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 
 type Board = { Key: string, Title: string, Store: OrderedDataStore?, Rows: { TextLabel }, Format: (number) -> string }
 

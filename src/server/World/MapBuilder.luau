@@ -55,14 +55,16 @@ local function setupLighting()
 	atmosphere.Haze = town.Atmosphere.Haze
 	atmosphere.Parent = Lighting
 
+	-- Art pass Dec 4 (docs/ART_STYLE.md): softer bloom and no global saturation boost, so neon
+	-- reads as light instead of smearing pink, and textures stop fighting each other.
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.6
-	bloom.Threshold = 1.3
-	bloom.Size = 28
+	bloom.Intensity = 0.45
+	bloom.Threshold = 1.4
+	bloom.Size = 24
 	bloom.Parent = Lighting
 
 	local color = Instance.new("ColorCorrectionEffect")
-	color.Saturation = 0.15
+	color.Saturation = 0
 	color.Contrast = 0.08
 	color.TintColor = Color3.fromRGB(255, 245, 255)
 	color.Parent = Lighting

@@ -45,12 +45,12 @@
       "className": "MaterialVariant",
       "properties": {
         "BaseMaterial": "Cobblestone",
-        "MaterialPattern": "Organic",
-        "StudsPerTile": 10.0,
-        "ColorMap": "rbxassetid://136848712596291",
-        "NormalMap": "rbxassetid://136462110145986",
-        "RoughnessMap": "rbxassetid://127127945233561",
-        "MetalnessMap": "rbxassetid://119105991832572"
+        "MaterialPattern": "Regular",
+        "StudsPerTile": 14.0,
+        "ColorMap": "rbxassetid://114339790612980",
+        "NormalMap": "rbxassetid://118600143736012",
+        "RoughnessMap": "rbxassetid://131038678083500",
+        "MetalnessMap": "rbxassetid://82906263835753"
       }
     }
   ]

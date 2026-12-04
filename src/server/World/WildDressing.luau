@@ -30,7 +30,7 @@ export type Context = {
 local LILY_PATCHES_BANK = 20
 local LILY_PATCHES_PATH = 16
 local LILY_STEM = Color3.fromRGB(40, 62, 36)
-local LILY_HEAD = Color3.fromRGB(120, 8, 16)
+local LILY_HEAD = Color3.fromRGB(190, 105, 120) -- dusty rose, matte (docs/ART_STYLE.md)
 local ROPE_COLOR = Color3.fromRGB(196, 170, 120)
 local PAPER_COLOR = Color3.fromRGB(240, 236, 226)
 -- Share of scattered dead trees that wear a rope (every ancient tree does).
@@ -76,7 +76,7 @@ local function lilyPatch(context: Context, parent: Instance, x: number, z: numbe
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.one * rng:NextNumber(0.5, 0.75),
 			CFrame = base * CFrame.new(0, height, 0),
-			Material = Enum.Material.Neon,
+			Material = Enum.Material.SmoothPlastic,
 			Color = LILY_HEAD,
 		})
 	end

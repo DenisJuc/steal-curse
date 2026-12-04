@@ -458,8 +458,8 @@ local ACCESSORY_BUILDERS: { [string]: (Model, At) -> () } = {
 			Material = Enum.Material.Leather,
 			Color = Color3.fromRGB(90, 50, 30),
 		}))
-		local page = neon(model, "SigilPage", Vector3.new(2.1, 0.08, 1.4), book * CFrame.new(0, 0.18, 0), Color3.fromRGB(190, 140, 255), 0.2)
-		local light = BuildUtil.light(page, Color3.fromRGB(190, 140, 255), 8, 1.5)
+		local page = neon(model, "SigilPage", Vector3.new(2.1, 0.08, 1.4), book * CFrame.new(0, 0.18, 0), Color3.fromRGB(190, 160, 240), 0.2)
+		local light = BuildUtil.light(page, Color3.fromRGB(190, 160, 240), 8, 1.5)
 		light.Name = "ShowcaseLight"
 	end,
 }

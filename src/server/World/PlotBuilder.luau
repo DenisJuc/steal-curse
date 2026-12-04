@@ -17,7 +17,7 @@ local STONE_TRIM = Color3.fromRGB(110, 112, 120)
 local WOOD = Color3.fromRGB(96, 70, 56)
 local GATE_RED = Color3.fromRGB(150, 36, 42)
 local MARBLE = Color3.fromRGB(205, 200, 215)
-local SPIRIT = Color3.fromRGB(170, 110, 255)
+local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 local WARM = Color3.fromRGB(255, 190, 90)
 local DAIS = Color3.fromRGB(95, 88, 78)
 
@@ -27,7 +27,7 @@ local WALL_PILLAR = Color3.fromRGB(30, 27, 36)
 local PAPER = Color3.fromRGB(228, 216, 184)
 local SEAL_INK = Color3.fromRGB(170, 24, 30)
 local ROPE = Color3.fromRGB(176, 146, 98)
-local SEAL_GLOW = Color3.fromRGB(150, 80, 255)
+local SEAL_GLOW = Color3.fromRGB(170, 130, 245)
 local CIRCLE_CENTER = { 0, -10 }
 
 local FLOOR_TOP = 1.2

@@ -13,7 +13,7 @@ local MapProps = require(script.Parent.MapProps)
 
 local HubBuilder = {}
 
-local SPIRIT = Color3.fromRGB(170, 110, 255)
+local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 local WOOD = Color3.fromRGB(64, 48, 42)
 local KIOSK_COLORS = {
 	Codex = Color3.fromRGB(255, 205, 90),

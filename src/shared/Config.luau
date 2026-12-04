@@ -141,15 +141,17 @@ Config.Sounds = {
 	EventStart = { Id = "rbxassetid://1846987019", Volume = 0.30 },
 	-- A hidden offering box chimes every couple of seconds; players find it by ear, so it carries far.
 	OfferingChime = { Id = "rbxassetid://103648463150595", Volume = 0.20, Range = 150 },
-	-- Empty = silent until an id is pasted in.
-	OfferingOpen = { Id = "", Volume = 0.40 },
+	-- Wooden latch and lid (Pro Sound Effects "Wooden Chest Open Close Cedar Box 9", 1.3 s; art
+	-- pass Dec 4).
+	OfferingOpen = { Id = "rbxassetid://9120873789", Volume = 0.40 },
 	-- The Lost One kneels and leaves its gift / turns out to be the False Watcher.
 	SpiritGift = { Id = "rbxassetid://9046882224", Volume = 0.16 },
 	FalseWatcher = { Id = "rbxassetid://96061686619018", Volume = 0.50 },
-	-- The False Watcher's face in yours (a scream / horror stinger) and its slow breathing before
-	-- it lunges. Empty = silent until an id is pasted in (FalseWatcher plays instead of the stinger).
-	WatcherStinger = { Id = "", Volume = 0.70 },
-	WatcherBreath = { Id = "", Volume = 0.50 },
+	-- The False Watcher's face in yours (a horror stinger) and its slow breathing before it lunges.
+	-- Dec 4: Daily Sounds "Horror Stinger" (3.7 s, synthesized, free) and Pro Sound Effects "Breath
+	-- Exhale 17" (3.3 s). Empty = silent (FalseWatcher plays instead of the stinger).
+	WatcherStinger = { Id = "rbxassetid://130018094603454", Volume = 0.55 },
+	WatcherBreath = { Id = "rbxassetid://9113586144", Volume = 0.50 },
 	-- Wild life and weather.
 	CrowCaw = { Id = "rbxassetid://5829815715", Volume = 0.60, Range = 90, Gap = 0.4 },
 	CrowFlap = { Id = "rbxassetid://9113444792", Volume = 0.40, Range = 50 },
@@ -1161,7 +1163,8 @@ Config.ZoneGates = {
 	StuckDistance = 120,
 	-- Seconds between "Needs xN LUCK" messages for one player.
 	MessageGap = 2.5,
-	LineColor = { 255, 90, 110 },
+	-- Warm warning red (art pass Dec 4: was a hot pink that clashed with everything).
+	LineColor = { 220, 100, 90 },
 }
 
 return Config

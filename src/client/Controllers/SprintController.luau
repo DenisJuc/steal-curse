@@ -17,7 +17,7 @@ local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local UIKit = require(script.Parent.Parent.UI.UIKit)
 
-local LANE_COLOR = Color3.fromRGB(190, 140, 255)
+local LANE_COLOR = Color3.fromRGB(190, 160, 240)
 
 -- Wind streaks at the feet while the Spirit Lane speeds you up.
 local function laneWind(root: BasePart): ParticleEmitter

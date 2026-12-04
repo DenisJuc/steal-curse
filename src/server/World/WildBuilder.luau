@@ -123,7 +123,7 @@ local TOWN_SURFACE = 2.2
 -- terrain; terrain voxels drew them as 4-stud staircase edges ("pixelated").
 local PAVE_TOP = TOWN_SURFACE + 0.2
 local PAVE_KERB = Color3.fromRGB(44, 40, 54)
-local PATH_GLOW = Color3.fromRGB(190, 140, 255)
+local PATH_GLOW = Color3.fromRGB(190, 160, 240) -- spirit light, docs/ART_STYLE.md
 -- Landmarks a spirit pulse outlines through the fog (client SpiritSight).
 local LANDMARK_TAG = "Landmark"
 -- Cursed Shrines (CurseService; client CursedShrines draws the cleanse and its light).

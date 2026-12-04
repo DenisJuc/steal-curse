@@ -14,6 +14,10 @@
 --             lower crossbeam are, at the configured Size, so a builder can give just those solid
 --             colliders. Inner/Outer = post edges from the center line, Depth = post depth, Beam =
 --             height of the crossbeam's underside (the doorway clearance), BeamH = its thickness.
+--   Tint:     optional {R, G, B} multiplied into an import's SurfaceAppearance colors (art pass Dec 4,
+--             docs/ART_STYLE.md): pulls realistic or loud Creator Store textures toward the palette.
+--   Matte:    optional {R, G, B}: the import's Neon parts become SmoothPlastic in this color
+--             (decoration does not glow).
 -- Pure, so Lune can test it.
 
 local MapPropConfig = {}
@@ -29,21 +33,32 @@ export type Prop = {
 	Fallback: string,
 	Light: Light?,
 	Posts: { Inner: number, Outer: number, Depth: number, Beam: number, BeamH: number }?,
+	Tint: { number }?,
+	Matte: { number }?,
 }
 
 local WARM: Light = { Color = { 255, 170, 90 }, Range = 16, Brightness = 1.4, Height = 0.8 }
-local FUNGUS: Light = { Color = { 120, 235, 210 }, Range = 10, Brightness = 1, Height = 0.4 }
+local FUNGUS: Light = { Color = { 165, 145, 235 }, Range = 10, Brightness = 1, Height = 0.4 }
 local RUNE: Light = { Color = { 150, 120, 255 }, Range = 14, Brightness = 1.2, Height = 0.7 }
+
+-- Tints (art pass Dec 4): lacquer red torii, slate stone instead of white marble, moss and ferns
+-- pulled toward the cool foliage green, the orange log toward the wood brown.
+-- SurfaceAppearance.Color is applied in linear light, so tints darken more than the numbers
+-- suggest; the torii needed a low one to read as lacquer under the street lanterns.
+local LACQUER = { 70, 36, 36 }
+local SLATE = { 100, 98, 115 }
+local MOSS_STONE = { 170, 170, 190 }
+local FOLIAGE = { 140, 165, 160 }
 
 -- stylua: ignore
 MapPropConfig.Props = {
 	-- Shrine town
 	-- Posts measured from ShrineGate.rbxm's collision mesh at height 18 (posts x 4.7..7.3 at the
 	-- feet, lower crossbeam from 11.9 up): a 9.4-stud doorway between them.
-	ShrineGate         = { Size = { 22, 18, 3 },  Collide = "None", Fallback = "Gate",
+	ShrineGate         = { Size = { 22, 18, 3 },  Collide = "None", Fallback = "Gate", Tint = LACQUER,
 		Posts = { Inner = 4.7, Outer = 7.3, Depth = 2.6, Beam = 11.9, BeamH = 1.6 } },
 	HubTemple          = { Size = { 26, 40, 26 }, Collide = "Box",  Fallback = "Temple", Light = WARM },
-	StoneLantern       = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM },
+	StoneLantern       = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM, Tint = SLATE },
 	RelicPedestal      = { Size = { 7.5, 4.6, 7.5 }, Collide = "Box", Fallback = "Pedestal" },
 	SpiritResonator    = { Size = { 8, 14, 8 },   Collide = "Box",  Fallback = "Resonator", Light = RUNE },
 	CodexLectern       = { Size = { 4, 6, 3 },    Collide = "Box",  Fallback = "Lectern" },
@@ -56,8 +71,8 @@ MapPropConfig.Props = {
 	DeadTree1          = { Size = { 10, 22, 10 }, Collide = "Box",  Collider = { 2.4, 22, 2.4 }, Fallback = "DeadTree" },
 	DeadTree2          = { Size = { 12, 18, 12 }, Collide = "Box",  Collider = { 2.4, 18, 2.4 }, Fallback = "DeadTree" },
 	AncientTree        = { Size = { 40, 60, 40 }, Collide = "Box",  Collider = { 9, 60, 9 }, Fallback = "AncientTree" },
-	MossyRocks         = { Size = { 8, 5, 7 },    Collide = "Box",  Fallback = "Rocks" },
-	GlowMushrooms      = { Size = { 4, 2.5, 4 },  Collide = "None", Fallback = "Mushrooms", Light = FUNGUS },
+	MossyRocks         = { Size = { 8, 5, 7 },    Collide = "Box",  Fallback = "Rocks", Tint = MOSS_STONE },
+	GlowMushrooms      = { Size = { 4, 2.5, 4 },  Collide = "None", Fallback = "Mushrooms", Light = FUNGUS, Tint = { 200, 170, 230 } },
 	JizoStatue         = { Size = { 2.5, 4, 2.5 }, Collide = "Box", Fallback = "Jizo" },
 	-- Abandoned Village
 	RuinedHouse        = { Size = { 18, 16, 14 }, Collide = "Box",  Fallback = "House" },
@@ -77,25 +92,25 @@ MapPropConfig.Props = {
 	OfudaFear          = { Size = { 1.3, 2.6, 0.06 }, Collide = "None", Fallback = "Box" },
 	OfudaMisfortune    = { Size = { 1.3, 2.6, 0.06 }, Collide = "None", Fallback = "Box" },
 	IronChain          = { Size = { 0.6, 5.5, 0.6 }, Collide = "None", Fallback = "Pillar" },
-	SpiderLilyPatch    = { Size = { 5, 3.2, 5 },  Collide = "None", Fallback = "Bush" },
+	SpiderLilyPatch    = { Size = { 5, 3.2, 5 },  Collide = "None", Fallback = "Bush", Matte = { 190, 105, 120 } },
 	BambooGrove        = { Size = { 10, 18, 13 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	BambooGrove2       = { Size = { 11, 18, 14 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	-- Shared / blend zones
-	FernBush           = { Size = { 5, 3, 5 },    Collide = "None", Fallback = "Bush" },
+	FernBush           = { Size = { 5, 3, 5 },    Collide = "None", Fallback = "Bush", Tint = FOLIAGE },
 	-- The bridge collider is a flat walkway level with the banks (the bridge base sits just below).
 	WoodenBridge       = { Size = { 8, 4, 26 },   Collide = "Box",  Collider = { 7, 1, 26 }, Fit = "Length", Fallback = "Bridge" },
 	Signpost           = { Size = { 6, 9, 2 },    Collide = "Box",  Collider = { 1, 9, 1 }, Fallback = "Signpost" },
-	FallenLog          = { Size = { 5, 4, 16 },   Collide = "Box",  Collider = { 3, 3, 15 }, Fit = "Length", Fallback = "Log" },
+	FallenLog          = { Size = { 5, 4, 16 },   Collide = "Box",  Collider = { 3, 3, 15 }, Fit = "Length", Fallback = "Log", Tint = { 165, 135, 140 } },
 	-- Creator Store imports, 2026-11-08 (free, scripts and lights stripped; CREDITS.md): street and
 	-- plaza lanterns, a taller bamboo for the Bamboo garden, mossy rocks and a flat slab for the town.
-	ToroLantern        = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM },
-	MossLantern        = { Size = { 3.2, 7, 3.3 }, Collide = "Box", Fallback = "Lantern", Light = WARM },
+	ToroLantern        = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM, Tint = SLATE },
+	MossLantern        = { Size = { 3.2, 7, 3.3 }, Collide = "Box", Fallback = "Lantern", Light = WARM, Tint = SLATE },
 	BambooTall         = { Size = { 13, 18, 12 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
-	MossRock1          = { Size = { 5, 4, 5 },    Collide = "Box",  Fallback = "Rocks" },
-	MossRock2          = { Size = { 3.2, 5, 3.2 }, Collide = "Box", Fallback = "Rocks" },
-	MossRock3          = { Size = { 6, 4.2, 4.3 }, Collide = "Box", Fallback = "Rocks" },
-	MossRock4          = { Size = { 6, 3.2, 5.2 }, Collide = "Box", Fallback = "Rocks" },
-	MossSlab           = { Size = { 5, 0.8, 4 },  Collide = "None", Fallback = "Rocks" },
+	MossRock1          = { Size = { 5, 4, 5 },    Collide = "Box",  Fallback = "Rocks", Tint = MOSS_STONE },
+	MossRock2          = { Size = { 3.2, 5, 3.2 }, Collide = "Box", Fallback = "Rocks", Tint = MOSS_STONE },
+	MossRock3          = { Size = { 6, 4.2, 4.3 }, Collide = "Box", Fallback = "Rocks", Tint = MOSS_STONE },
+	MossRock4          = { Size = { 6, 3.2, 5.2 }, Collide = "Box", Fallback = "Rocks", Tint = MOSS_STONE },
+	MossSlab           = { Size = { 5, 0.8, 4 },  Collide = "None", Fallback = "Rocks", Tint = MOSS_STONE },
 } :: { [string]: Prop }
 
 -- Shapes the server knows how to build without an imported model.

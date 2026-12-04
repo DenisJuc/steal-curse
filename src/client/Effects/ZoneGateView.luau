@@ -201,7 +201,7 @@ local function sign(at: Vector3, border: ZoneGates.Border, parent: Instance)
 	title.Size = UDim2.fromScale(1, 0.62)
 	title.Font = Enum.Font.FredokaOne
 	title.TextScaled = true
-	title.TextColor3 = Color3.fromRGB(255, 120, 135)
+	title.TextColor3 = Color3.fromRGB(240, 130, 115)
 	title.TextStrokeTransparency = 0
 	title.Text = `NEEDS x{Format.number(border.Required)} LUCK`
 	title.Parent = gui

@@ -13,7 +13,7 @@ local DARK_STONE = Color3.fromRGB(64, 60, 74)
 local WOOD = Color3.fromRGB(82, 60, 48)
 local DARK_WOOD = Color3.fromRGB(52, 40, 36)
 local RED = Color3.fromRGB(150, 36, 42)
-local SPIRIT = Color3.fromRGB(170, 110, 255)
+local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 
 local function block(model: Model, name: string, size: Vector3, cframe: CFrame, material: Enum.Material, color: Color3): Part
 	return BuildUtil.part(model, { Name = name, Size = size, CFrame = cframe, Material = material, Color = color })

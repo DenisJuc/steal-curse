@@ -57,12 +57,21 @@ local function fromAsset(model: Model, asset: Instance, base: CFrame, size: Vect
 		holder = Instance.new("Model")
 		copy.Parent = holder
 	end
+	-- Palette (docs/ART_STYLE.md): tint the texture, turn decorative Neon matte.
+	local tint = config.Tint and Color3.fromRGB(config.Tint[1], config.Tint[2], config.Tint[3])
+	local matte = config.Matte and Color3.fromRGB(config.Matte[1], config.Matte[2], config.Matte[3])
 	for _, item in { holder, table.unpack(holder:GetDescendants()) } do
 		if item:IsA("BasePart") then
 			item.Anchored = true
 			item.CanCollide = false
 			item.CanTouch = false
 			item.Massless = true
+			if matte and item.Material == Enum.Material.Neon then
+				item.Material = Enum.Material.SmoothPlastic
+				item.Color = matte
+			end
+		elseif tint and item:IsA("SurfaceAppearance") then
+			item.Color = tint
 		end
 	end
 	-- Measure along world axes, whatever pivot the import came with.
