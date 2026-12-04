@@ -33,7 +33,8 @@ local IntroController = {}
 
 local player = Players.LocalPlayer
 local CFG = Config.Intro
-local SPIRIT_COLOR = Color3.fromRGB(150, 225, 255)
+-- Pale violet, the one spirit glow in docs/ART_STYLE.md (it was cyan, which the style rules out).
+local SPIRIT_COLOR = Color3.fromRGB(190, 150, 240)
 local GOLD = Color3.fromRGB(255, 205, 120)
 local SPIRIT_LIFT = 3.2
 
@@ -232,7 +233,7 @@ function IntroController.Run(screen: ScreenGui)
 	action.Text = ""
 	local actionGradient = Instance.new("UIGradient")
 	actionGradient.Rotation = 90
-	actionGradient.Color = ColorSequence.new(Color3.fromRGB(70, 110, 170), Color3.fromRGB(24, 30, 60))
+	actionGradient.Color = ColorSequence.new(Color3.fromRGB(96, 66, 150), Color3.fromRGB(28, 18, 44))
 	actionGradient.Parent = action
 	local actionIcon = Instance.new("ImageLabel")
 	actionIcon.BackgroundTransparency = 1
@@ -964,7 +965,7 @@ function IntroController.Run(screen: ScreenGui)
 				keyChip.Text = if canBind then "E" else "Q"
 				actionGradient.Color = if canBind
 					then ColorSequence.new(Color3.fromRGB(200, 150, 70), Color3.fromRGB(70, 36, 30))
-					else ColorSequence.new(Color3.fromRGB(70, 110, 170), Color3.fromRGB(24, 30, 60))
+					else ColorSequence.new(Color3.fromRGB(96, 66, 150), Color3.fromRGB(28, 18, 44))
 				Motion.pop(action, 0, 0.8)
 			end
 			actionStroke.Color = if canBind then GOLD else SPIRIT_COLOR

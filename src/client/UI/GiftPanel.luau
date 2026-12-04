@@ -120,7 +120,11 @@ function GiftPanel.Start(
 			Parent = grid,
 		}, {
 			UIKit.corner(14),
-			UIKit.create("UIGradient", { Rotation = 90 }),
+			-- Starts in the "Waiting" colours so a tile is never white before its first refresh.
+			UIKit.create("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(Color3.fromRGB(64, 40, 96), Color3.fromRGB(16, 12, 24)),
+			}),
 		})
 		local stroke = UIKit.stroke(colors.Trim, 2.5, 0.2)
 		stroke.Parent = card
@@ -182,32 +186,7 @@ function GiftPanel.Start(
 	local giftTile = HudTile.make(screen, "GiftButton", 2, "Gifts", "Gift", onOpen)
 	local bountyTile = HudTile.make(screen, "BountyButton", 3, "Bounties", "Journal", onBounties)
 
-	local elapsed = 1
-	RunService.Heartbeat:Connect(function(dt)
-		elapsed += dt
-		if elapsed < 0.5 then
-			return
-		end
-		elapsed = 0
-		local ready, nextLeft = 0, math.huge
-		for index in Config.PlaytimeGifts do
-			local left = secondsLeft(index)
-			if left and not claimed(index) then
-				if left <= 0 then
-					ready += 1
-				else
-					nextLeft = math.min(nextLeft, left)
-				end
-			end
-		end
-		local bountyReady = (player:GetAttribute("BountiesReady") or 0) > 0
-		HudTile.setReady(giftTile, ready > 0)
-		HudTile.setReady(bountyTile, bountyReady)
-		giftTile.Chip.Visible = ready == 0 and nextLeft < math.huge
-		giftTile.Chip.Text = if nextLeft < math.huge then Format.duration(math.ceil(nextLeft)) else ""
-		if not panel.Visible then
-			return
-		end
+	local function refreshRows()
 		for _, row in rows do
 			local left = secondsLeft(row.Index)
 			local state = if claimed(row.Index) then "Claimed" elseif left and left <= 0 then "Ready" else "Waiting"
@@ -240,7 +219,42 @@ function GiftPanel.Start(
 				end
 			end
 		end
+	end
+
+	local elapsed = 1
+	RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed < 0.5 then
+			return
+		end
+		elapsed = 0
+		local ready, nextLeft = 0, math.huge
+		for index in Config.PlaytimeGifts do
+			local left = secondsLeft(index)
+			if left and not claimed(index) then
+				if left <= 0 then
+					ready += 1
+				else
+					nextLeft = math.min(nextLeft, left)
+				end
+			end
+		end
+		local bountyReady = (player:GetAttribute("BountiesReady") or 0) > 0
+		HudTile.setReady(giftTile, ready > 0)
+		HudTile.setReady(bountyTile, bountyReady)
+		giftTile.Chip.Visible = ready == 0 and nextLeft < math.huge
+		giftTile.Chip.Text = if nextLeft < math.huge then Format.duration(math.ceil(nextLeft)) else ""
+		if panel.Visible then
+			refreshRows()
+		end
 	end)
+	-- Fill the tiles the moment the panel opens, not up to half a second later.
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		if panel.Visible then
+			refreshRows()
+		end
+	end)
+	refreshRows()
 
 	return {
 		Toggle = function()

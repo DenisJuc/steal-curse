@@ -1,7 +1,12 @@
--- Loading screen (2026-11-09; looks are a first pass). Replaces Roblox's default one, plays the
--- loading track (Config.Music.Loading), and preloads the game's images, meshes and textures (menus,
--- relic models, the hub and the wild) so the Shop and the wild don't pop in on first use. A bar
--- shows progress; Skip (after a moment) closes it at once while preloading carries on behind.
+-- Loading screen (redone Dec 4). Replaces Roblox's default one, plays the loading track
+-- (Config.Music.Loading) and preloads the game's images, meshes and textures in five named steps,
+-- so the intro forest, the menus, the relic models, the street and the wild don't pop in on first use.
+--
+-- Looks: a real night shot of the hub (uploaded image, fetched first) behind a dark vignette, the
+-- title on a hanging wooden plaque, and five paper seals (ofuda) along the bottom, one per step:
+-- the current one fills with ink, a finished one gets a red 封 stamp. The step line under them
+-- names what is loading, with real counts. Amber motes drift up. Skip (after a moment) closes it
+-- at once while preloading carries on behind.
 -- When it closes it sets the LocalPlayer attribute "LoadingDone" (Music and the intro hunt wait for it).
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -17,115 +22,312 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 local LOADING_TRACK = "rbxassetid://100971756298760" -- same as Config.Music.Loading
+local BACKDROP = "rbxassetid://81699880567595" -- the hub at night (work/loading/ShrineNight.png)
 local SKIP_AFTER = 2
 local MAX_SECONDS = 30
 local BATCH = 40
 
-local VIOLET = Color3.fromRGB(28, 18, 44)
-local GOLD = Color3.fromRGB(255, 205, 120)
+local INK = Color3.fromRGB(12, 9, 16)
+local CREAM = Color3.fromRGB(238, 220, 178)
+local AMBER = Color3.fromRGB(255, 214, 161)
+local PAPER = Color3.fromRGB(226, 214, 186)
+local SEAL_RED = Color3.fromRGB(168, 46, 40)
+local WOOD = Color3.fromRGB(104, 66, 40)
+local WOOD_DARK = Color3.fromRGB(52, 32, 20)
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "LoadingScreen"
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 1000
-gui.ResetOnSpawn = false
-gui.Parent = playerGui
-
-local back = Instance.new("Frame")
-back.Size = UDim2.fromScale(1, 1)
--- White so the gradient's colours show as they are.
-back.BackgroundColor3 = Color3.new(1, 1, 1)
-back.BorderSizePixel = 0
-back.Parent = gui
-local gradient = Instance.new("UIGradient")
-gradient.Rotation = 90
-gradient.Color = ColorSequence.new(VIOLET, Color3.fromRGB(6, 4, 10))
-gradient.Parent = back
-
-local function label(text: string, size: number, y: number, color: Color3): TextLabel
-	local item = Instance.new("TextLabel")
-	item.BackgroundTransparency = 1
-	item.AnchorPoint = Vector2.new(0.5, 0.5)
-	item.Position = UDim2.fromScale(0.5, y)
-	item.Size = UDim2.new(0.9, 0, 0, size + 8)
-	item.Font = Enum.Font.FredokaOne
-	item.Text = text
-	item.TextSize = size
-	item.TextColor3 = color
-	item.TextStrokeTransparency = 0.6
-	item.Parent = back
+local function make(className: string, props: { [string]: any }, children: { Instance }?): any
+	local item = Instance.new(className)
+	for key, value in props do
+		if key ~= "Parent" then
+			(item :: any)[key] = value
+		end
+	end
+	for _, child in children or {} do
+		child.Parent = item
+	end
+	item.Parent = props.Parent
 	return item
 end
 
--- A slowly turning seal behind the title: a ring of glowing dots and an inner ring turning the
--- other way (no image assets needed).
-local function sealRing(count: number, radius: number, dot: number, color: Color3): Frame
-	local ring = Instance.new("Frame")
-	ring.AnchorPoint = Vector2.new(0.5, 0.5)
-	ring.Position = UDim2.fromScale(0.5, 0.38)
-	ring.Size = UDim2.fromOffset(radius * 2, radius * 2)
-	ring.BackgroundTransparency = 1
-	ring.Parent = back
-	for i = 1, count do
-		local a = i / count * math.pi * 2
-		local d = Instance.new("Frame")
-		d.AnchorPoint = Vector2.new(0.5, 0.5)
-		d.Position = UDim2.new(0.5, math.cos(a) * radius, 0.5, math.sin(a) * radius)
-		d.Size = UDim2.fromOffset(dot, if i % 3 == 0 then dot * 2.4 else dot)
-		d.Rotation = math.deg(a) + 90
-		d.BackgroundColor3 = color
-		d.BackgroundTransparency = if i % 3 == 0 then 0.1 else 0.45
-		d.BorderSizePixel = 0
-		d.Parent = ring
-		Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
-	end
-	return ring
+local function corner(radius: number): UICorner
+	return make("UICorner", { CornerRadius = UDim.new(0, radius) })
 end
-local outerRing = sealRing(36, 150, 6, Color3.fromRGB(190, 150, 255))
-local innerRing = sealRing(18, 112, 5, GOLD)
-local title = label("SEAL A CURSE", 54, 0.38, GOLD)
-title.ZIndex = 2
-local tip = label("The spirits are stirring...", 20, 0.56, Color3.fromRGB(210, 200, 235))
 
-local track = Instance.new("Frame")
-track.AnchorPoint = Vector2.new(0.5, 0.5)
-track.Position = UDim2.fromScale(0.5, 0.62)
-track.Size = UDim2.new(0.5, 0, 0, 14)
-track.BackgroundColor3 = Color3.fromRGB(40, 30, 60)
-track.BorderSizePixel = 0
-track.Parent = back
-Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-local fill = Instance.new("Frame")
-fill.Size = UDim2.fromScale(0, 1)
-fill.BackgroundColor3 = GOLD
-fill.BorderSizePixel = 0
-fill.Parent = track
-Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
-local percent = label("Loading 0%", 18, 0.67, Color3.fromRGB(190, 180, 215))
+local gui = make("ScreenGui", {
+	Name = "LoadingScreen",
+	IgnoreGuiInset = true,
+	DisplayOrder = 1000,
+	ResetOnSpawn = false,
+	Parent = playerGui,
+})
+-- A plain Frame, not a CanvasGroup: a full-screen CanvasGroup can render blank on low-memory
+-- devices. close() fades each piece instead.
+local root = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Parent = gui,
+})
 
-local skip = Instance.new("TextButton")
-skip.AnchorPoint = Vector2.new(1, 1)
-skip.Position = UDim2.new(1, -24, 1, -24)
-skip.Size = UDim2.fromOffset(140, 48)
-skip.BackgroundColor3 = Color3.fromRGB(50, 36, 74)
-skip.Font = Enum.Font.FredokaOne
-skip.Text = "Skip"
-skip.TextSize = 22
-skip.TextColor3 = Color3.new(1, 1, 1)
-skip.Visible = false
-skip.Parent = back
-Instance.new("UICorner", skip).CornerRadius = UDim.new(0, 10)
+-- Backdrop: the hub at night, slowly drifting. Hidden until fetched so it never pops in half-drawn.
+local backdrop = make("ImageLabel", {
+	Image = BACKDROP,
+	ScaleType = Enum.ScaleType.Crop,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(1.12, 1.12),
+	BackgroundTransparency = 1,
+	ImageTransparency = 1,
+	ImageColor3 = Color3.fromRGB(200, 190, 210),
+	Parent = root,
+})
+task.spawn(function()
+	pcall(function()
+		ContentProvider:PreloadAsync({ backdrop })
+	end)
+	TweenService:Create(backdrop, TweenInfo.new(1.2), { ImageTransparency = 0 }):Play()
+end)
 
-local music = Instance.new("Sound")
-music.Name = "LoadingMusic"
-music.SoundId = LOADING_TRACK
-music.Volume = 0.3
-music.Looped = true
-music.Parent = SoundService
+-- Vignette: dark at the edges and heavy at the bottom, where the seals and text sit.
+make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Parent = root,
+}, {
+	make("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.35),
+			NumberSequenceKeypoint.new(0.35, 0.75),
+			NumberSequenceKeypoint.new(0.6, 0.55),
+			NumberSequenceKeypoint.new(1, 0.05),
+		}),
+	}),
+})
+make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = INK,
+	BorderSizePixel = 0,
+	Parent = root,
+}, {
+	make("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2),
+			NumberSequenceKeypoint.new(0.22, 1),
+			NumberSequenceKeypoint.new(0.78, 1),
+			NumberSequenceKeypoint.new(1, 0.2),
+		}),
+	}),
+})
+
+-- Amber motes drifting up (fireflies over the street).
+local motes = {}
+local random = Random.new()
+for i = 1, 18 do
+	local size = random:NextInteger(3, 6)
+	local mote = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = AMBER,
+		BackgroundTransparency = random:NextNumber(0.2, 0.6),
+		BorderSizePixel = 0,
+		Parent = root,
+	}, { corner(size) })
+	table.insert(motes, {
+		Frame = mote,
+		X = random:NextNumber(0.03, 0.97),
+		Phase = random:NextNumber(0, 1),
+		Speed = random:NextNumber(0.025, 0.06),
+		Sway = random:NextNumber(0.004, 0.015),
+		Index = i,
+	})
+end
+
+-- The title on a hanging wooden plaque (ema), swinging a little from its two ropes.
+local plaque = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.fromScale(0.5, 0.13),
+	Size = UDim2.fromOffset(500, 150),
+	BackgroundColor3 = WOOD,
+	BorderSizePixel = 0,
+	Parent = root,
+}, {
+	corner(10),
+	make("UIStroke", { Color = WOOD_DARK, Thickness = 5 }),
+	make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.fromRGB(255, 236, 214), Color3.fromRGB(150, 128, 112)),
+	}),
+})
+-- Narrower on a phone: the plaque never takes more than 70% of the screen width.
+local plaqueScale = make("UIScale", { Parent = plaque })
+local function fitPlaque()
+	local width = root.AbsoluteSize.X
+	if width <= 0 then
+		return
+	end
+	plaqueScale.Scale = math.min(1, width * 0.7 / 500)
+end
+fitPlaque()
+root:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPlaque)
+-- Grain: a few darker planks lines across the board.
+for i, y in { 0.3, 0.55, 0.8 } do
+	make("Frame", {
+		Position = UDim2.fromScale(0.04, y),
+		Size = UDim2.new(0.92, 0, 0, 2),
+		BackgroundColor3 = WOOD_DARK,
+		BackgroundTransparency = 0.55 + i * 0.1,
+		BorderSizePixel = 0,
+		Parent = plaque,
+	})
+end
+for _, x in { 0.18, 0.82 } do
+	-- Rope up off the top of the screen, with a knot where it meets the board.
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(x, 0),
+		Size = UDim2.fromOffset(4, 400),
+		BackgroundColor3 = Color3.fromRGB(196, 168, 120),
+		BorderSizePixel = 0,
+		Parent = plaque,
+	})
+	make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(x, 0, 0, 10),
+		Size = UDim2.fromOffset(14, 14),
+		BackgroundColor3 = Color3.fromRGB(170, 140, 96),
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = plaque,
+	}, { corner(7), make("UIStroke", { Color = WOOD_DARK, Thickness = 2 }) })
+end
+make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(0.9, 0.62),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.FredokaOne,
+	Text = "SEAL A CURSE",
+	TextScaled = true,
+	TextColor3 = CREAM,
+	ZIndex = 2,
+	Parent = plaque,
+}, {
+	make("UIStroke", { Color = WOOD_DARK, Thickness = 4 }),
+	make("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new(Color3.fromRGB(255, 240, 205), Color3.fromRGB(235, 193, 123)),
+	}),
+})
+
+-- Five paper seals, one per loading step.
+local STEP_NAMES = { "Forest", "Menus", "Relics", "Street", "Wild" }
+local sealRow = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -96),
+	Size = UDim2.fromOffset(5 * 46 + 4 * 18, 104),
+	BackgroundTransparency = 1,
+	Parent = root,
+}, {
+	make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 18),
+	}),
+})
+type Seal = { Paper: Frame, Ink: Frame, Stamp: TextLabel }
+local seals: { Seal } = {}
+for i = 1, #STEP_NAMES do
+	local paper = make("Frame", {
+		LayoutOrder = i,
+		Size = UDim2.fromOffset(46, 104),
+		BackgroundColor3 = PAPER,
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		Rotation = (i % 2 == 0) and 2 or -2,
+		Parent = sealRow,
+	}, {
+		corner(3),
+		make("UIStroke", { Color = Color3.fromRGB(120, 100, 80), Thickness = 1.5, Transparency = 0.3 }),
+	})
+	-- Ink rises from the bottom while the step loads.
+	local ink = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.fromOffset(6, 0),
+		BackgroundColor3 = Color3.fromRGB(40, 30, 34),
+		BackgroundTransparency = 0.15,
+		BorderSizePixel = 0,
+		Parent = paper,
+	}, { corner(3) })
+	local stamp = make("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(38, 38),
+		BackgroundColor3 = SEAL_RED,
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		Text = "封",
+		TextSize = 24,
+		TextColor3 = PAPER,
+		TextTransparency = 1,
+		Rotation = -8,
+		ZIndex = 2,
+		Parent = paper,
+	}, { corner(6) })
+	table.insert(seals, { Paper = paper, Ink = ink, Stamp = stamp })
+end
+
+local stepLabel = make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -56),
+	Size = UDim2.new(0.8, 0, 0, 26),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.FredokaOne,
+	Text = "Opening the shrine gate...",
+	TextSize = 22,
+	TextColor3 = CREAM,
+	TextStrokeTransparency = 0.5,
+	Parent = root,
+})
+local tip = make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 1),
+	Position = UDim2.new(0.5, 0, 1, -24),
+	-- Narrow enough to stay clear of Skip in the corner on a phone.
+	Size = UDim2.new(0.55, 0, 0, 22),
+	BackgroundTransparency = 1,
+	Font = Enum.Font.Gotham,
+	Text = "",
+	TextSize = 16,
+	TextColor3 = Color3.fromRGB(200, 188, 210),
+	TextTransparency = 0.15,
+	Parent = root,
+})
+
+local skip = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -24, 1, -24),
+	Size = UDim2.fromOffset(120, 44),
+	BackgroundColor3 = WOOD,
+	Font = Enum.Font.FredokaOne,
+	Text = "Skip",
+	TextSize = 22,
+	TextColor3 = CREAM,
+	Visible = false,
+	Parent = root,
+}, { corner(8), make("UIStroke", { Color = WOOD_DARK, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+
+local music = make("Sound", {
+	Name = "LoadingMusic",
+	SoundId = LOADING_TRACK,
+	Volume = 0.3,
+	Looped = true,
+	Parent = SoundService,
+})
 music:Play()
 
 local TIPS = {
-	"The spirits are stirring...",
 	"Seal cursed relics and set them on your pedestals.",
 	"Walk over the glowing pads to collect your Cursed Energy.",
 	"Rarer relics earn far more. Luck finds them.",
@@ -139,13 +341,17 @@ local function close()
 	end
 	closed = true
 	player:SetAttribute("LoadingDone", true)
-	local fade = TweenInfo.new(0.6)
-	TweenService:Create(back, fade, { BackgroundTransparency = 1 }):Play()
-	for _, item in back:GetDescendants() do
-		if item:IsA("TextLabel") or item:IsA("TextButton") then
+	local fade = TweenInfo.new(0.7)
+	TweenService:Create(root, fade, { BackgroundTransparency = 1 }):Play()
+	for _, item in root:GetDescendants() do
+		if item:IsA("ImageLabel") then
+			TweenService:Create(item, fade, { ImageTransparency = 1 }):Play()
+		elseif item:IsA("TextLabel") or item:IsA("TextButton") then
 			TweenService:Create(item, fade, { TextTransparency = 1, TextStrokeTransparency = 1, BackgroundTransparency = 1 }):Play()
 		elseif item:IsA("Frame") then
 			TweenService:Create(item, fade, { BackgroundTransparency = 1 }):Play()
+		elseif item:IsA("UIStroke") then
+			TweenService:Create(item, fade, { Transparency = 1 }):Play()
 		end
 	end
 	TweenService:Create(music, TweenInfo.new(2.5), { Volume = 0 }):Play()
@@ -159,30 +365,36 @@ task.delay(SKIP_AFTER, function()
 	skip.Visible = not closed
 end)
 task.delay(MAX_SECONDS, close)
+
 task.spawn(function()
 	local t = 0
 	while not closed do
 		t += task.wait()
-		outerRing.Rotation = t * 12
-		innerRing.Rotation = -t * 20
-		title.TextSize = 54 + math.sin(t * 2) * 2
+		plaque.Rotation = math.sin(t * 0.9) * 1.2
+		backdrop.Position = UDim2.fromScale(0.5 + math.sin(t * 0.05) * 0.02, 0.5 + math.cos(t * 0.04) * 0.01)
+		for _, mote in motes do
+			local life = (mote.Phase + t * mote.Speed) % 1
+			mote.Frame.Position = UDim2.fromScale(mote.X + math.sin(t * 0.8 + mote.Index) * mote.Sway, 1.02 - life * 0.75)
+			-- Fade in at the bottom and out near the top.
+			mote.Frame.BackgroundTransparency = 0.25 + 0.75 * math.max(0, math.abs(life - 0.45) / 0.55)
+		end
 	end
 end)
 task.spawn(function()
-	local index = 1
+	local index = 0
 	while not closed do
-		task.wait(3.5)
 		index = index % #TIPS + 1
 		tip.Text = TIPS[index]
+		task.wait(4)
 	end
 end)
 
 -- One instance per piece of content worth fetching up front. Instances, not id strings: given a
 -- bare string, PreloadAsync has to guess the asset type and fetches mesh ids as images ("Asset
 -- type does not match requested type", ~200 errors per join). An instance tells it the type.
--- Deduplicated by content id; surface appearances and material variants go in as they are.
+-- Deduplicated by content id across all steps; surface appearances and material variants go in as they are.
+local seen: { [string]: boolean } = {}
 local function collect(roots: { Instance }): { any }
-	local seen: { [string]: boolean } = {}
 	local list: { any } = {}
 	local function add(item: Instance, ...: any)
 		local fresh = false
@@ -196,9 +408,12 @@ local function collect(roots: { Instance }): { any }
 			table.insert(list, item)
 		end
 	end
-	for _, root in roots do
-		for _, item in root:GetDescendants() do
-			local ok = pcall(function()
+	for _, folder in roots do
+		-- The root itself too: a prop parented straight to Map is its own root.
+		local items = folder:GetDescendants()
+		table.insert(items, folder)
+		for _, item in items do
+			pcall(function()
 				if item:IsA("ImageLabel") or item:IsA("ImageButton") then
 					add(item, item.Image)
 				elseif item:IsA("Decal") or item:IsA("Texture") or item:IsA("ParticleEmitter") or item:IsA("Beam") then
@@ -211,12 +426,22 @@ local function collect(roots: { Instance }): { any }
 					table.insert(list, item)
 				end
 			end)
-			if not ok then
-				continue
-			end
 		end
 	end
 	return list
+end
+
+local function stamp(index: number)
+	local seal = seals[index]
+	seal.Ink.Size = UDim2.new(0, 6, 1, -12)
+	seal.Stamp.Size = UDim2.fromOffset(60, 60)
+	local pop = TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	TweenService:Create(seal.Stamp, pop, {
+		Size = UDim2.fromOffset(38, 38),
+		BackgroundTransparency = 0.05,
+		TextTransparency = 0,
+	}):Play()
+	TweenService:Create(seal.Ink, TweenInfo.new(0.25), { BackgroundTransparency = 0.7 }):Play()
 end
 
 if not game:IsLoaded() then
@@ -224,30 +449,66 @@ if not game:IsLoaded() then
 end
 -- The menus are built by the client scripts a moment after load.
 playerGui:WaitForChild("RelicCollectorUI", 10)
-local roots: { Instance } = { playerGui, game:GetService("MaterialService"), game:GetService("Lighting") }
-for _, name in { "RelicModels", "VFX", "HuntModels" } do
-	local folder = ReplicatedStorage:FindFirstChild(name)
-	if folder then
-		table.insert(roots, folder)
-	end
-end
 local map = workspace:WaitForChild("Map", 10)
-if map then
-	table.insert(roots, map)
+local function children(parent: Instance?, names: { string }): { Instance }
+	local found = {}
+	for _, name in names do
+		local child = parent and parent:FindFirstChild(name)
+		if child then
+			table.insert(found, child)
+		end
+	end
+	return found
 end
-local list = collect(roots)
-local done = 0
-for start = 1, #list, BATCH do
-	local batch = table.move(list, start, math.min(start + BATCH - 1, #list), 1, {})
-	pcall(function()
-		ContentProvider:PreloadAsync(batch)
-	end)
-	done = math.min(#list, start + BATCH - 1)
-	if not closed then
-		local progress = if #list > 0 then done / #list else 1
-		fill.Size = UDim2.fromScale(progress, 1)
-		percent.Text = `Loading {math.floor(progress * 100)}%`
+local relicFolder = ReplicatedStorage:FindFirstChild("RelicModels")
+local relicCount = if relicFolder then #relicFolder:GetChildren() else 0
+
+-- The intro forest plays first, so it loads first; the wild is last because nobody reaches it
+-- in the first minute.
+local streetRoots = children(map, { "Hub", "Plots" })
+for _, child in if map then map:GetChildren() else {} do
+	if not table.find({ "IntroGlade", "Hub", "Plots", "Wild" }, child.Name) then
+		table.insert(streetRoots, child)
 	end
 end
-title.Text = "SEAL A CURSE"
+local wildRoots = children(map, { "Wild" })
+for _, folder in children(ReplicatedStorage, { "VFX", "HuntModels" }) do
+	table.insert(wildRoots, folder)
+end
+local forestRoots = children(map, { "IntroGlade" })
+table.insert(forestRoots, game:GetService("Lighting"))
+table.insert(forestRoots, game:GetService("MaterialService"))
+local steps = {
+	{ Text = "Waking the forest...", Roots = forestRoots },
+	{ Text = "Painting the menus...", Roots = { playerGui } },
+	{ Text = if relicCount > 0 then `Gathering {relicCount} relics...` else "Gathering relics...", Roots = if relicFolder then { relicFolder } else {} },
+	{ Text = "Lighting Shrine Street...", Roots = streetRoots },
+	{ Text = "Stirring the wild...", Roots = wildRoots },
+}
+
+for index, step in steps do
+	if not closed then
+		stepLabel.Text = step.Text
+	end
+	local list = collect(step.Roots)
+	local ink = seals[index].Ink
+	for start = 1, #list, BATCH do
+		local batch = table.move(list, start, math.min(start + BATCH - 1, #list), 1, {})
+		pcall(function()
+			ContentProvider:PreloadAsync(batch)
+		end)
+		if not closed then
+			local progress = math.min(1, (start + BATCH - 1) / #list)
+			TweenService:Create(ink, TweenInfo.new(0.2), { Size = UDim2.new(0, 6, progress, -12) }):Play()
+		end
+	end
+	if not closed then
+		stamp(index)
+		task.wait(0.15)
+	end
+end
+if not closed then
+	stepLabel.Text = "The shrine is ready."
+	task.wait(0.5)
+end
 close()
