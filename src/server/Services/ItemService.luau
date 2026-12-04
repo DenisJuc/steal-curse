@@ -21,6 +21,7 @@ local ScanService = require(script.Parent.ScanService)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ItemAction = Remotes:WaitForChild("ItemAction") :: RemoteFunction
 local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
+local ItemPop = Remotes:WaitForChild("ItemPop") :: RemoteEvent
 
 local ItemService = {}
 
@@ -90,8 +91,9 @@ function ItemService.Grant(player: Player, rewards: { [string]: number }, reason
 	end
 	mirror(player)
 	DataService.RequestSave(player)
+	-- Shown as potion icons flying into the Backpack (client UI/RewardPop), not a text line.
 	if not silent then
-		Notify:FireClient(player, `+ {text}{if reason then ` ({reason})` else ""}`, "Item")
+		ItemPop:FireClient(player, { Potions = given, Reason = reason })
 	end
 end
 

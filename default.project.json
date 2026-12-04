@@ -133,6 +133,9 @@
         "WildFindAction": {
           "$className": "RemoteEvent"
         },
+        "ItemPop": {
+          "$className": "RemoteEvent"
+        },
         "SetLantern": {
           "$className": "RemoteEvent"
         },

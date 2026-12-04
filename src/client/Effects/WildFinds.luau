@@ -25,6 +25,7 @@ local HuntFX = require(script.Parent.HuntFX)
 local SpiritSight = require(script.Parent.SpiritSight)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
+local RewardPop = require(script.Parent.Parent.UI.RewardPop)
 local Toasts = require(script.Parent.Parent.UI.Toasts)
 local HuntModels = require(script.Parent.HuntModels)
 
@@ -337,7 +338,17 @@ local function spawnBox(id: number, ground: Vector3, expiresAt: number)
 	box = { Id = id, Model = model, Lid = lid, ExpiresAt = expiresAt, NextChime = 0 }
 end
 
-local function openBox(id: number, tierId: string, text: string)
+-- The gift's icons (UI/RewardPop) in place of a text line; the text is the fallback for an old server.
+local function showGift(tierId: string, text: string, reward: any)
+	local entries = if type(reward) == "table" then RewardPop.entries(reward) else {}
+	if #entries > 0 then
+		RewardPop.Show(entries, tierColor(tierId), true)
+	elseif text ~= "" then
+		Toasts.Show(`{tierName(tierId)}: {text}`, "Item")
+	end
+end
+
+local function openBox(id: number, tierId: string, text: string, reward: any)
 	local current = box
 	local color = tierColor(tierId)
 	if current and current.Id == id then
@@ -355,7 +366,7 @@ local function openBox(id: number, tierId: string, text: string)
 		end
 		task.delay(1.2, removeBox, true)
 	end
-	Toasts.Show(`{tierName(tierId)}: {text}`, "Item")
+	showGift(tierId, text, reward)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -964,11 +975,11 @@ local function jumpscare(figure: Lost, drained: number)
 	scaring = false
 end
 
-local function endLost(id: number, result: string, tierId: string?, text: string?, drained: number)
+local function endLost(id: number, result: string, tierId: string?, text: string?, drained: number, reward: any)
 	local current = lost
 	if not current or current.Id ~= id then
 		if result == "Gift" and tierId then
-			Toasts.Show(`Spirit Gift - {tierName(tierId)}: {text or ""}`, "Item")
+			showGift(tierId, text or "", reward)
 		end
 		return
 	end
@@ -990,7 +1001,7 @@ local function endLost(id: number, result: string, tierId: string?, text: string
 		if not Sounds.Play("SpiritGift", head) then
 			Sounds.Play("Shine", nil, 0.85)
 		end
-		Toasts.Show(`Spirit Gift - {tierName(tierId)}: {text or ""}`, "Item")
+		showGift(tierId, text or "", reward)
 		task.delay(0.9, vanishFigure, model)
 	elseif result == "False" then
 		task.spawn(jumpscare, current, drained)
@@ -1018,7 +1029,7 @@ local function onPayload(payload: { [string]: any })
 		end
 	elseif kind == "OfferingOpened" then
 		if type(payload.Id) == "number" and type(payload.Tier) == "string" then
-			openBox(payload.Id, payload.Tier, tostring(payload.Text or ""))
+			openBox(payload.Id, payload.Tier, tostring(payload.Text or ""), payload.Reward)
 		end
 	elseif kind == "LostOne" then
 		if type(payload.Id) == "number" and typeof(payload.Position) == "Vector3" then
@@ -1027,7 +1038,7 @@ local function onPayload(payload: { [string]: any })
 	elseif kind == "LostOneEnd" then
 		if type(payload.Id) == "number" and type(payload.Result) == "string" then
 			local drained = if type(payload.Drained) == "number" then payload.Drained else 0
-			endLost(payload.Id, payload.Result, payload.Tier, payload.Text, drained)
+			endLost(payload.Id, payload.Result, payload.Tier, payload.Text, drained, payload.Reward)
 		end
 	end
 end

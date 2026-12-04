@@ -94,10 +94,10 @@ end
 
 -- Opens one gift (offering box or Spirit Gift): rolls the tier with pity, pays it out and returns
 -- the tier id and a short description.
-local function payGift(player: Player, state: State, reason: string): (string, string)
+local function payGift(player: Player, state: State, reason: string): (string, string, { [string]: any })
 	local data = DataService.Get(player)
 	if not data then
-		return "Common", ""
+		return "Common", "", {}
 	end
 	local options = Config.Offerings :: any
 	local tierId, misses = Offerings.rollTier(options, data.OfferingPity, state.Rng:NextNumber())
@@ -110,9 +110,12 @@ local function payGift(player: Player, state: State, reason: string): (string, s
 		return state.Rng:NextNumber()
 	end, owned)
 	local lines = {}
+	-- What the client shows as icons (UI/RewardPop).
+	local summary: { [string]: any } = {}
 	if reward.CEMinutes then
 		local amount = Offerings.ceAmount(reward.CEMinutes, EconomyService.GetIncomePerSec(player), options)
 		EconomyService.Add(player, amount)
+		summary.CE = amount
 		table.insert(lines, `+{Format.ce(amount)} CE`)
 	end
 	if reward.Rolls and reward.Rolls > 0 then
@@ -123,18 +126,21 @@ local function payGift(player: Player, state: State, reason: string): (string, s
 		end
 		DiscoveryPipeline.GrantBatch(player, entries)
 		table.insert(lines, `+{reward.Rolls} discoveries`)
+		summary.Rolls = reward.Rolls
 	end
 	local tier = Offerings.tierOf(options, tierId)
 	if next(reward.Potions) then
 		ItemService.Grant(player, reward.Potions, if tier then tier.Name else reason, true)
 		table.insert(lines, ItemService.Describe(reward.Potions))
+		summary.Potions = reward.Potions
 	end
 	if reward.Lantern then
 		LanternService.Grant(player, reward.Lantern, if tier then tier.Name else reason)
 		table.insert(lines, `{LanternService.NameOf(reward.Lantern)} lantern`)
+		summary.Lantern = reward.Lantern
 	end
 	DataService.RequestSave(player)
-	return tierId, table.concat(lines, ", ")
+	return tierId, table.concat(lines, ", "), summary
 end
 
 -- Lightning --------------------------------------------------------------------------------------
@@ -214,8 +220,8 @@ local function claimOffering(player: Player, state: State, id: number)
 	end
 	state.Offering = nil
 	nextOffering(state)
-	local tierId, text = payGift(player, state, "Offering")
-	send(player, { Kind = "OfferingOpened", Id = id, Tier = tierId, Text = text })
+	local tierId, text, summary = payGift(player, state, "Offering")
+	send(player, { Kind = "OfferingOpened", Id = id, Tier = tierId, Text = text, Reward = summary })
 	GameEvents.Fire("OfferingOpened", player, tierId)
 end
 
@@ -225,14 +231,14 @@ local function nextLostOne(state: State)
 	state.NextLostOne = os.clock() + between(state.Rng, Config.WildFinds.LostOne.Every)
 end
 
-local function endLostOne(player: Player, state: State, result: string, tierId: string?, text: string?, drained: number?)
+local function endLostOne(player: Player, state: State, result: string, tierId: string?, text: string?, drained: number?, reward: { [string]: any }?)
 	local lost = state.LostOne
 	if not lost then
 		return
 	end
 	state.LostOne = nil
 	nextLostOne(state)
-	send(player, { Kind = "LostOneEnd", Id = lost.Id, Result = result, Tier = tierId, Text = text, Drained = drained })
+	send(player, { Kind = "LostOneEnd", Id = lost.Id, Result = result, Tier = tierId, Text = text, Drained = drained, Reward = reward })
 end
 
 -- The False Watcher lunges: it drains part of the Hunt Streak.
@@ -337,8 +343,8 @@ local function stepLostOne(player: Player, state: State, position: Vector3)
 		falseWatcher(player, state)
 		return
 	end
-	local tierId, text = payGift(player, state, "Spirit Gift")
-	endLostOne(player, state, "Gift", tierId, text)
+	local tierId, text, summary = payGift(player, state, "Spirit Gift")
+	endLostOne(player, state, "Gift", tierId, text, nil, summary)
 	GameEvents.Fire("LostOneCaught", player, tierId)
 end
 

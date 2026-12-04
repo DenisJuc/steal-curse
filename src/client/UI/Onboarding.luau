@@ -445,6 +445,8 @@ local HUNT_KEEP = {
 	-- button over the world after the tutorial (the camera could not be dragged).
 	MenuBackdrop = true,
 	HintBubble = true,
+	-- Gift and potion pops (UI/RewardPop) stay visible during the hunt tutorial.
+	RewardPop = true,
 	TravelBar = true,
 	HuntButtons = true,
 	[TOP] = true,
@@ -866,7 +868,8 @@ function Onboarding.Start(screen: ScreenGui)
 	local huntConnections: { RBXScriptConnection } = {}
 	local savedRun: { Steps: { Step }, Index: number, Running: boolean }? = nil
 	local function startHunt()
-		if mode == "hunt" then
+		-- "Skip tutorial" in the intro skips this one too.
+		if mode == "hunt" or player:GetAttribute("TutorialSkipped") == true then
 			return
 		end
 		savedRun = { Steps = activeSteps, Index = index, Running = running }

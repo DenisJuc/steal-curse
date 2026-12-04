@@ -9,7 +9,8 @@
 --      swirl round the struggling fox, fold into one stamped seal, and it bursts to show the Fox
 --      Mask with its name card. The server grants the relic and sends you home, the camera lands on
 --      it on your pedestal, and the normal tutorial starts.
--- The main HUD is hidden throughout; Skip intro is always on screen.
+-- The main HUD is hidden throughout; Skip tutorial is always on screen (it skips the tutorials
+-- that follow too).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -190,11 +191,11 @@ function IntroController.Run(screen: ScreenGui)
 	skip.AnchorPoint = Vector2.new(1, 0)
 	-- Below Roblox's top bar: at y = 20 it sat inside that strip, where taps may not reach it.
 	skip.Position = UDim2.new(1, -20, 0, math.max(GuiService:GetGuiInset().Y, 58) + 12)
-	skip.Size = UDim2.fromOffset(150, 44)
+	skip.Size = UDim2.fromOffset(170, 44)
 	skip.BackgroundColor3 = Color3.fromRGB(40, 30, 58)
 	skip.BackgroundTransparency = 0.2
 	skip.Font = Enum.Font.FredokaOne
-	skip.Text = "Skip intro"
+	skip.Text = "Skip tutorial"
 	skip.TextSize = 20
 	skip.TextColor3 = Color3.new(1, 1, 1)
 	skip.ZIndex = 8
@@ -596,7 +597,11 @@ function IntroController.Run(screen: ScreenGui)
 		end
 		cleanup()
 	end
+	-- "Skip tutorial": ends the intro and the hunt tutorial and tips that would follow it
+	-- (Onboarding reads TutorialSkipped; Hints Off is the same as its own Skip).
 	skip.Activated:Connect(function()
+		player:SetAttribute("TutorialSkipped", true)
+		Settings.Set("Hints", "Off")
 		task.spawn(endIntro, "Skip")
 	end)
 
