@@ -33,6 +33,9 @@ export type Pedestal = {
 	Locked: boolean,
 	-- CE waiting on the pedestal's collect pad (PedestalService).
 	Stored: number?,
+	-- Extra copies of the displayed relic + mutation stacked on it (Dec 5; up to
+	-- Config.Economy.PedestalStackMax - 1 Uids). They stay in Inventory too.
+	Stack: { number }?,
 }
 
 export type Data = {

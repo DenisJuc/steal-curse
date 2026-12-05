@@ -130,13 +130,42 @@ end
 
 export type EquipSlot = { Locked: boolean, Multiplier: number }
 -- Key identifies the relic (its Uid); Shown = currently on a pedestal (kept first on ties).
-export type EquipCandidate = { Key: number, Income: number, Shown: boolean? }
+-- Group = the relic + mutation it is a copy of (copies stack, see StackRule); nil = its own group.
+export type EquipCandidate = { Key: number, Income: number, Shown: boolean?, Group: string? }
+-- Copy stacking (Dec 5): a relic shows on one pedestal only; up to Max - 1 more copies of it stack
+-- on that pedestal and each earns Share of its own income.
+export type StackRule = { Max: number, Share: number }
 
--- Equip Best: the highest-income candidates go on the unlocked slots, the best relic on the
--- highest pedestal multiplier, which gives the largest total CE/sec. Locked slots are skipped
--- (their relics must not be in `candidates`). Returns [slot] = candidate Key for every unlocked
--- slot that gets a relic; unlocked slots missing from the result stay empty.
-function Economy.equipBest(slots: { EquipSlot }, candidates: { EquipCandidate }): { [number]: number }
+-- Relic income of a pedestal: its main relic plus `share` of every stacked copy.
+function Economy.stackIncome(main: number, extras: { number }, share: number): number
+	local total = main
+	for _, income in extras do
+		total += income * share
+	end
+	return total
+end
+
+local function byIncome(a: EquipCandidate, b: EquipCandidate): boolean
+	if a.Income ~= b.Income then
+		return a.Income > b.Income
+	end
+	if (a.Shown == true) ~= (b.Shown == true) then
+		return a.Shown == true
+	end
+	return a.Key < b.Key
+end
+
+-- Equip Best: the largest total CE/sec. With `stack`, candidates are grouped by Group: each group
+-- can fill one pedestal with its best copy on top and its next best copies stacked, so a group is
+-- worth its stacked income; the most valuable groups go on the unlocked slots, the best on the
+-- highest pedestal multiplier. Without `stack` every candidate is its own group. Locked slots are
+-- skipped (their relics must not be in `candidates`). Returns [slot] = main Key for every unlocked
+-- slot that gets a relic (missing slots stay empty) and [slot] = the stacked Keys, best first.
+function Economy.equipBest(
+	slots: { EquipSlot },
+	candidates: { EquipCandidate },
+	stack: StackRule?
+): ({ [number]: number }, { [number]: { number } })
 	local open = {}
 	for index, slot in slots do
 		if not slot.Locked then
@@ -149,24 +178,43 @@ function Economy.equipBest(slots: { EquipSlot }, candidates: { EquipCandidate })
 		end
 		return a < b
 	end)
-	local sorted = table.clone(candidates)
-	table.sort(sorted, function(a, b)
-		if a.Income ~= b.Income then
-			return a.Income > b.Income
+	local groups: { [string]: { EquipCandidate } } = {}
+	for _, candidate in candidates do
+		local key = if stack and candidate.Group then candidate.Group else `#{candidate.Key}`
+		groups[key] = groups[key] or {}
+		table.insert(groups[key], candidate)
+	end
+	type Option = { Top: EquipCandidate, Extras: { EquipCandidate }, Value: number }
+	local options: { Option } = {}
+	for _, copies in groups do
+		table.sort(copies, byIncome)
+		local extras, extraIncomes = {}, {}
+		for index = 2, if stack then math.min(stack.Max, #copies) else 1 do
+			table.insert(extras, copies[index])
+			table.insert(extraIncomes, copies[index].Income)
 		end
-		if (a.Shown == true) ~= (b.Shown == true) then
-			return a.Shown == true
+		local value = Economy.stackIncome(copies[1].Income, extraIncomes, if stack then stack.Share else 0)
+		table.insert(options, { Top = copies[1], Extras = extras, Value = value })
+	end
+	table.sort(options, function(a, b)
+		if a.Value ~= b.Value then
+			return a.Value > b.Value
 		end
-		return a.Key < b.Key
+		return byIncome(a.Top, b.Top)
 	end)
-	local plan = {}
+	local plan, stacks = {}, {}
 	for rank, slot in open do
-		local candidate = sorted[rank]
-		if candidate then
-			plan[slot] = candidate.Key
+		local option = options[rank]
+		if option then
+			plan[slot] = option.Top.Key
+			local keys = {}
+			for _, extra in option.Extras do
+				table.insert(keys, extra.Key)
+			end
+			stacks[slot] = keys
 		end
 	end
-	return plan
+	return plan, stacks
 end
 
 -- Highest CE balance the game keeps. Doubles end near 1.8e308; past that a value becomes infinity,

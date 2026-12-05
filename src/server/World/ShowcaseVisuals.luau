@@ -386,7 +386,7 @@ local function buildGrove(model: Model, at: At, accent: Color3)
 end
 
 -- Temple bell watch: a dark timber bell house (shoro) with a hanging bronze bell and its striker
--- log on ropes, a cushion before it to sit on, and two stone lanterns at the front.
+-- log on ropes, and two stone lanterns at the front. The watcher stands before it.
 local function buildBell(model: Model, at: At, accent: Color3)
 	local timber = Color3.fromRGB(46, 30, 26)
 	local bronze = Color3.fromRGB(122, 86, 44)
@@ -477,8 +477,7 @@ local function buildBell(model: Model, at: At, accent: Color3)
 			Color = ROPE,
 		}))
 	end
-	-- Cushion before the bell (the pose seat).
-	poseSeat(model, "ShowcaseSeat", Vector3.new(2.6, 0.5, 2.6), at(0, 0.25, 0.5), Color3.fromRGB(110, 30, 34))
+	-- No cushion: the Bell Watch pose is a standing lookout (Dec 5).
 	for _, side in { -1, 1 } do
 		MapProps.build(model, "StoneLantern", at(side * 5.6, 0, -1.5) * CFrame.Angles(0, math.pi, 0), 0.75)
 	end

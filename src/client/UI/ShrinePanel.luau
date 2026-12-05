@@ -306,6 +306,24 @@ function ShrinePanel.Start(
 		end)
 		if slot.Id then
 			RelicViewport.new(slot.Id, { ZIndex = 1 }, slot.Size).Parent = thumb
+			-- Copies stacked on this pedestal (Dec 5 copy stacks): a gold "x2" / "x3" chip.
+			if (slot.Stack or 1) > 1 then
+				UIKit.create("TextLabel", {
+					Name = "Stack",
+					Text = `x{slot.Stack}`,
+					Font = UIKit.Font,
+					TextSize = 15,
+					TextColor3 = colors.Panel,
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -4, 0, 4),
+					Size = UDim2.fromOffset(30, 22),
+					BackgroundColor3 = colors.Gold,
+					ZIndex = 3,
+					Parent = thumb,
+				}, {
+					UIKit.create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+				})
+			end
 		else
 			UIKit.label({
 				Text = "+",
@@ -481,7 +499,7 @@ function ShrinePanel.Start(
 			if slot.Owned then
 				table.insert(
 					parts,
-					`O{slot.Slot}:{slot.Id}:{slot.Mutation}:{slot.Size}:{slot.Locked}:{slot.UpgradeCost ~= nil}`
+					`O{slot.Slot}:{slot.Id}:{slot.Mutation}:{slot.Size}:{slot.Stack}:{slot.Locked}:{slot.UpgradeCost ~= nil}`
 				)
 			else
 				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}`)

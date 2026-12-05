@@ -12,6 +12,25 @@ local UIKit = require(script.Parent.UIKit)
 local RelicViewport = {}
 
 local VIEW_ANGLE = CFrame.Angles(math.rad(-12), math.rad(28), 0)
+-- Facing (Dec 5 review 2: "some of the models just don't look at you"). Imported relics face -Z in
+-- their display frame, but the menu camera sits on +Z, so masks, caps, badges and cards showed
+-- their backs: every render turns half way round first. Then a thin relic seen edge-on (a blade
+-- whose flat side points sideways) turns a quarter more so its broad side faces the camera.
+local FACE_CAMERA = CFrame.Angles(0, math.pi, 0)
+local BROADSIDE_RATIO = 2
+-- Per-relic menu fixes (degrees X, Y, Z in the display frame), after the turns above.
+local MENU_TURN: { [string]: { number } } = {
+	MahoragasWheel = { 90, 0, 0 }, -- lies flat on pedestals; stood up to face the camera here
+	-- These few were modelled facing +Z: turn them back (checked in Studio, Dec 5).
+	VivraCard = { 90, 180, 0 }, -- lies flat: stood up so the paper faces the camera
+	StendDisc = { 0, 180, 0 },
+	OniSpineNaginata = { 0, 180, 0 }, -- Gaara's Gourd: strap and seal to the front
+	InverseSpearOfHeaven = { 0, 180, 0 },
+	Kamutoki = { 0, 180, 0 },
+	-- Straight blades whose flat side points sideways but too wide at the guard for the auto turn.
+	DemonSlayingSword = { 0, 90, 0 },
+	SoulSplitKatana = { 0, 90, 0 },
+}
 
 -- How much of the frame the relic fills, by size (2026-11-09: the camera used to fit every model
 -- the same way, so a Titanic looked no bigger than a Normal one). Titanic spills past the edges.
@@ -59,7 +78,26 @@ function RelicViewport.show(viewport: ViewportFrame, relicId: string, sizeId: st
 		end
 	end
 	local scale = SizeConfig.scaleOf(sizeId)
-	local part = RelicModels.build(relicId, VIEW_ANGLE, scale)
+	local part = RelicModels.build(relicId, FACE_CAMERA, scale)
+	if part then
+		-- How wide the relic is across the view (X) against its depth (Z), from its turned box.
+		local box = part.Size
+		local function extent(axis: Vector3): number
+			local r = part.CFrame
+			return math.abs(r.RightVector:Dot(axis)) * box.X
+				+ math.abs(r.UpVector:Dot(axis)) * box.Y
+				+ math.abs(r.LookVector:Dot(axis)) * box.Z
+		end
+		local turn = CFrame.identity
+		if extent(Vector3.zAxis) > extent(Vector3.xAxis) * BROADSIDE_RATIO then
+			turn = CFrame.Angles(0, math.rad(90), 0)
+		end
+		local fix = MENU_TURN[relicId]
+		if fix then
+			turn = CFrame.Angles(math.rad(fix[1]), math.rad(fix[2]), math.rad(fix[3])) * turn
+		end
+		part.CFrame = VIEW_ANGLE * turn * part.CFrame.Rotation
+	end
 	if part and part:GetAttribute("ModelNeeded") then
 		-- No model yet: a dark silhouette tinted with the rarity color reads as "relic", not as a
 		-- white block.

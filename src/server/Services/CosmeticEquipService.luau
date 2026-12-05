@@ -38,6 +38,10 @@ local function onPedestal(data: any, uid: number): boolean
 		if pedestal.Uid == uid then
 			return true
 		end
+		-- A copy stacked on a pedestal (PedestalService stacks) is on it too.
+		if pedestal.Uid and type(pedestal.Stack) == "table" and table.find(pedestal.Stack, uid) then
+			return true
+		end
 	end
 	return false
 end

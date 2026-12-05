@@ -9,6 +9,11 @@
 -- the backpack (CosmeticEquipService). On an empty pedestal it places the floating relic; on a full
 -- one while something floats, it swaps them. Floating relics are skipped by Equip Best.
 --
+-- Copy stacks (Dec 5): a relic + mutation is shown on ONE pedestal. Extra copies stack onto it
+-- (pedestal.Stack, up to Config.Economy.PedestalStackMax copies in all); each extra earns
+-- PedestalStackShare of its own income. Equip Best still maximises income under that rule, and
+-- the pedestal shows the stack (x2 / x3 badge and rings, PedestalVisuals).
+--
 -- Collect pads: a pedestal's income is not paid straight to CE. Each tick (EconomyService) splits
 -- the earned CE over the pedestals by their share and stores it on the pedestal (saved with the
 -- data, so nothing is lost on leave). The owner walks onto the pedestal's collect pad to claim it;
@@ -48,11 +53,49 @@ local settings = Config.Economy
 
 -- slot -> displayed inventory item (same table as in data.Inventory).
 local displayed: { [Player]: { [number]: any } } = {}
+-- slot -> extra copies stacked on that slot's relic (same tables as in data.Inventory).
+local stacked: { [Player]: { [number]: { any } } } = {}
 
 local function relicIncome(item: any): number
 	return RelicIncome.of(item.Id, item.Mutation, item.Size)
 end
 PedestalService.RelicIncome = relicIncome
+
+-- Copies that stack together: same relic and mutation (a Huge copy stacks with plain ones).
+local function groupOf(item: any): string
+	return `{item.Id}|{item.Mutation or ""}`
+end
+PedestalService.GroupOf = groupOf
+
+local function stackMax(): number
+	return math.max(1, math.floor(settings.PedestalStackMax or 1))
+end
+
+local function stackShare(): number
+	return settings.PedestalStackShare or 0
+end
+
+local function byIncomeDesc(a: any, b: any): boolean
+	local ia, ib = relicIncome(a), relicIncome(b)
+	if ia ~= ib then
+		return ia > ib
+	end
+	return a.Uid < b.Uid
+end
+
+local function extrasOf(player: Player, slot: number): { any }
+	local slots = stacked[player]
+	return slots and slots[slot] or {}
+end
+
+-- A slot's CE/sec before its pedestal multiplier: the relic plus its stacked share.
+local function stackBase(player: Player, slot: number, item: any): number
+	local extras = {}
+	for _, extra in extrasOf(player, slot) do
+		table.insert(extras, relicIncome(extra))
+	end
+	return Economy.stackIncome(relicIncome(item), extras, stackShare())
+end
 
 local function multiplier(pedestal: any): number
 	return Economy.pedestalMultiplier(settings, pedestal.Level)
@@ -93,7 +136,26 @@ local function rebuild(player: Player)
 			pedestal.Uid = nil
 		end
 	end
+	-- Stacks after every main relic, so a Uid shown as a main never also sits in a stack.
+	local stacks = {}
+	for slot, pedestal in data.Pedestals do
+		local main = cache[slot]
+		local list, uids = {}, {}
+		if main and type(pedestal.Stack) == "table" then
+			for _, uid in pedestal.Stack do
+				local item = byUid[uid]
+				if item and not used[uid] and groupOf(item) == groupOf(main) and #list < stackMax() - 1 then
+					used[uid] = true
+					table.insert(list, item)
+					table.insert(uids, uid)
+				end
+			end
+		end
+		pedestal.Stack = if #uids > 0 then uids else nil
+		stacks[slot] = list
+	end
 	displayed[player] = cache
+	stacked[player] = stacks
 end
 
 -- Slot -> CE/sec before the global income multiplier.
@@ -114,7 +176,7 @@ local function contributionsBySlot(player: Player): { [number]: number }
 			-- board-global best-rank mult is applied once in EconomyService.GetIncomeMultiplier.
 			-- Mastery is Studio Phase 3+ only (×1 live).
 			local fusion = CollectionService.FusionIncomeMult(player, item.Id)
-			list[slot] = relicIncome(item) * multiplier(pedestal) * fusion * mastery
+			list[slot] = stackBase(player, slot, item) * multiplier(pedestal) * fusion * mastery
 		end
 	end
 	return list
@@ -134,7 +196,24 @@ function PedestalService.IsDisplayed(player: Player, uid: number): boolean
 			return true
 		end
 	end
+	for _, extras in stacked[player] or {} do
+		for _, item in extras do
+			if item.Uid == uid then
+				return true
+			end
+		end
+	end
 	return false
+end
+
+-- The slot showing a relic + mutation group, if any.
+local function slotOfGroup(player: Player, group: string): number?
+	for slot, item in displayed[player] or {} do
+		if groupOf(item) == group then
+			return slot
+		end
+	end
+	return nil
 end
 
 function PedestalService.Snapshot(player: Player): { [string]: any }?
@@ -158,7 +237,10 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				Id = item and item.Id,
 				Mutation = item and item.Mutation,
 				Size = item and item.Size,
-				IncomePerSec = if item then relicIncome(item) * mult else 0,
+				-- Copies on this pedestal (1 = just the relic) and the most it can hold.
+				Stack = if item then 1 + #extrasOf(player, slot) else 0,
+				StackMax = stackMax(),
+				IncomePerSec = if item then stackBase(player, slot, item) * mult else 0,
 				Stored = pedestal.Stored or 0,
 				MaxLevel = settings.PedestalMaxLevel,
 				UpgradeCost = if pedestal.Level < settings.PedestalMaxLevel
@@ -286,16 +368,49 @@ end
 -- until something is placed there again.
 local keptEmpty: { [Player]: { [number]: boolean } } = {}
 
-local function setDisplay(player: Player, slot: number, item: any?)
+-- Shows `item` on `slot` with `extras` stacked on it (copies of the same group; nil = none).
+-- The slot's previous relic and stack go back to the backpack.
+local function setDisplay(player: Player, slot: number, item: any?, extras: { any }?)
 	if item and keptEmpty[player] then
 		keptEmpty[player][slot] = nil
 	end
+	local list = if item and extras then table.clone(extras) else {}
 	local data = DataService.Get(player) :: any
-	data.Pedestals[slot].Uid = if item then item.Uid else nil
-	displayed[player][slot] = item
-	if item and CosmeticEquipService.IsFloating(player, item.Uid) then
-		CosmeticEquipService.Stop(player)
+	local uids = {}
+	for _, extra in list do
+		table.insert(uids, extra.Uid)
 	end
+	data.Pedestals[slot].Uid = if item then item.Uid else nil
+	data.Pedestals[slot].Stack = if #uids > 0 then uids else nil
+	displayed[player][slot] = item
+	stacked[player] = stacked[player] or {}
+	stacked[player][slot] = list
+	local placed = { item }
+	for _, extra in list do
+		table.insert(placed, extra)
+	end
+	for _, copy in placed do
+		if CosmeticEquipService.IsFloating(player, copy.Uid) then
+			CosmeticEquipService.Stop(player)
+		end
+	end
+end
+
+-- Adds a copy to the stack on `slot` (the best copy stays on top). False when the stack is full.
+local function addToStack(player: Player, slot: number, item: any): boolean
+	local main = displayed[player][slot]
+	if not main or groupOf(main) ~= groupOf(item) then
+		return false
+	end
+	local all = table.clone(extrasOf(player, slot))
+	if 1 + #all >= stackMax() then
+		return false
+	end
+	table.insert(all, main)
+	table.insert(all, item)
+	table.sort(all, byIncomeDesc)
+	setDisplay(player, slot, table.remove(all, 1), all)
+	return true
 end
 
 -- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
@@ -308,33 +423,64 @@ function PedestalService.EquipBest(player: Player): (number, number)
 		return 0, 0
 	end
 	local before = EconomyService.GetIncomePerSec(player)
-	local views, lockedUids = {}, {}
+	-- Locked pedestals keep their relic; copies of a locked relic top up that pedestal's stack
+	-- instead of taking a second pedestal.
+	local views, lockedUids, lockedGroups, topUps = {}, {}, {}, {}
 	for slot, pedestal in data.Pedestals do
 		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal) }
-		if pedestal.Locked and cache[slot] then
-			lockedUids[cache[slot].Uid] = true
+		local main = cache[slot]
+		if pedestal.Locked and main then
+			lockedUids[main.Uid] = true
+			lockedGroups[groupOf(main)] = slot
+			topUps[slot] = table.clone(extrasOf(player, slot))
+			for _, extra in topUps[slot] do
+				lockedUids[extra.Uid] = true
+			end
 		end
 	end
 	local candidates, byUid = {}, {}
 	for _, item in data.Inventory do
-		if not lockedUids[item.Uid] and not CosmeticEquipService.IsFloating(player, item.Uid) then
-			byUid[item.Uid] = item
-			table.insert(candidates, {
-				Key = item.Uid,
-				Income = relicIncome(item),
-				Shown = PedestalService.IsDisplayed(player, item.Uid),
-			})
+		if lockedUids[item.Uid] or CosmeticEquipService.IsFloating(player, item.Uid) then
+			continue
 		end
+		local lockedSlot = lockedGroups[groupOf(item)]
+		if lockedSlot then
+			table.insert(topUps[lockedSlot], item)
+			continue
+		end
+		byUid[item.Uid] = item
+		table.insert(candidates, {
+			Key = item.Uid,
+			Income = relicIncome(item),
+			Shown = PedestalService.IsDisplayed(player, item.Uid),
+			Group = groupOf(item),
+		})
 	end
-	local plan = Economy.equipBest(views, candidates)
+	local plan, stacks = Economy.equipBest(views, candidates, { Max = stackMax(), Share = stackShare() })
 	local changed = 0
 	for slot, pedestal in data.Pedestals do
-		if not pedestal.Locked then
+		local extras = {}
+		if pedestal.Locked then
+			local main = cache[slot]
+			if main then
+				table.sort(topUps[slot], byIncomeDesc)
+				for index = 1, math.min(stackMax() - 1, #topUps[slot]) do
+					table.insert(extras, topUps[slot][index])
+				end
+				if #extras ~= #extrasOf(player, slot) then
+					changed += 1
+				end
+				setDisplay(player, slot, main, extras)
+			end
+		else
 			local uid = plan[slot]
-			if pedestal.Uid ~= uid then
+			for _, key in stacks[slot] or {} do
+				table.insert(extras, byUid[key])
+			end
+			if pedestal.Uid ~= uid or #extras ~= #extrasOf(player, slot) then
 				changed += 1
 			end
-			setDisplay(player, slot, if uid then byUid[uid] else nil)
+			setDisplay(player, slot, if uid then byUid[uid] else nil, extras)
 		end
 	end
 	return EconomyService.GetIncomePerSec(player) - before, changed
@@ -355,9 +501,6 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 		if not pedestal.Locked and not cache[slot] and not (keptEmpty[player] and keptEmpty[player][slot]) then
 			table.insert(empty, slot)
 		end
-	end
-	if #empty == 0 then
-		return 0
 	end
 	local inInventory = {}
 	for _, item in data.Inventory do
@@ -384,12 +527,17 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 		return multiplier(data.Pedestals[a]) > multiplier(data.Pedestals[b])
 	end)
 	local before = EconomyService.GetIncomePerSec(player)
-	for index, slot in empty do
-		local pick = candidates[index]
-		if not pick then
-			break
+	local nextEmpty = 1
+	for _, pick in candidates do
+		-- A new copy of a relic already on show joins its stack (if there's room); never a
+		-- second pedestal.
+		local shownAt = slotOfGroup(player, groupOf(pick.Item))
+		if shownAt then
+			addToStack(player, shownAt, pick.Item)
+		elseif empty[nextEmpty] then
+			setDisplay(player, empty[nextEmpty], pick.Item)
+			nextEmpty += 1
 		end
-		setDisplay(player, slot, pick.Item)
 	end
 	return EconomyService.GetIncomePerSec(player) - before
 end
@@ -563,11 +711,19 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			return
 		end
 		local item = spareCopy(player, data, relicId, mutationId, sizeId)
-		if item then
-			setDisplay(player, slot, item)
-		else
+		if not item then
 			fail(player, "You have no spare copy of that relic.")
+			return
 		end
+		-- A relic shows on one pedestal: another copy stacks where it already is.
+		local shownAt = slotOfGroup(player, groupOf(item))
+		if shownAt then
+			if not addToStack(player, shownAt, item) then
+				fail(player, `That relic's stack on pedestal {shownAt} is full (x{stackMax()}).`)
+			end
+			return
+		end
+		setDisplay(player, slot, item)
 	end,
 
 	-- From the Relics menu: one spare copy goes on the unlocked pedestal where it adds the most CE/sec.
@@ -580,13 +736,20 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			fail(player, "Every copy of that relic is already on a pedestal.")
 			return
 		end
+		local shownAt = slotOfGroup(player, groupOf(item))
+		if shownAt then
+			if not addToStack(player, shownAt, item) then
+				fail(player, `That relic's stack on pedestal {shownAt} is full (x{stackMax()}).`)
+			end
+			return
+		end
 		local cache = displayed[player]
 		local views = {}
 		for slot, pedestal in data.Pedestals do
 			local current = cache[slot]
 			views[slot] = {
 				Locked = pedestal.Locked,
-				Income = if current then relicIncome(current) else 0,
+				Income = if current then stackBase(player, slot, current) else 0,
 				Multiplier = multiplier(pedestal),
 			}
 		end
@@ -611,11 +774,34 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			fail(player, "Nothing to place. Float a relic from your Backpack first.")
 			return
 		end
-		setDisplay(player, slot, floating)
+		local extras = table.clone(extrasOf(player, slot))
+		if floating then
+			local group = groupOf(floating)
+			local shownAt = slotOfGroup(player, group)
+			if current and groupOf(current) == group then
+				-- Same relic: stack the floating copy here, or swap it with the top copy if full.
+				if addToStack(player, slot, floating) then
+					return
+				end
+				setDisplay(player, slot, floating, extras)
+				CosmeticEquipService.Float(player, current.Uid)
+				return
+			elseif shownAt then
+				fail(player, `That relic is already on pedestal {shownAt}. Hold E there to stack it.`)
+				return
+			end
+			setDisplay(player, slot, floating)
+		elseif #extras > 0 then
+			-- Taking the top copy of a stack: the next best copy moves up.
+			table.sort(extras, byIncomeDesc)
+			setDisplay(player, slot, table.remove(extras, 1), extras)
+		else
+			setDisplay(player, slot, nil)
+		end
 		if current then
 			CosmeticEquipService.Float(player, current.Uid)
 		end
-		if current and not floating then
+		if current and not floating and not displayed[player][slot] then
 			keptEmpty[player] = keptEmpty[player] or {}
 			keptEmpty[player][slot] = true
 		end
@@ -730,6 +916,7 @@ function PedestalService.Init()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		displayed[player] = nil
+		stacked[player] = nil
 		keptEmpty[player] = nil
 		lastCollect[player] = nil
 	end)

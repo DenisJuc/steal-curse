@@ -66,6 +66,12 @@ local ACTIONS_HEIGHT = BIG_BUTTON_HEIGHT + 8 + TOGGLE_HEIGHT
 local REFRESH_SECONDS = 1
 local LAYOUT_SETTLE_SECONDS = 0.05
 local SELECT_HINT = "Tap a card to see it here."
+-- Card look (Dec 5 review 2: "flashy, like lego blocks"): dark lacquer with only a breath of the
+-- rarity colour at the top, a hairline edge, a faint gold inlay line inside it, a small rarity
+-- jewel tab on top and a soft pool of light under the relic instead of a flat disc behind it.
+local LACQUER_TOP = Color3.fromRGB(30, 23, 40)
+local LACQUER_BOTTOM = Color3.fromRGB(15, 11, 20)
+local CARD_TINT = 0.13
 
 local function relicColor(relicId: string, mutation: string?): Color3
 	if mutation then
@@ -750,12 +756,44 @@ function InventoryPanel.Start(
 			Parent = cell,
 		}, {
 			UIKit.corner(10),
-			UIKit.stroke(if selected then colors.Gold else strokeColor, if selected or sizeId then 3 else 2, if selected then 0 else 0.35),
+			UIKit.stroke(
+				if selected then colors.Gold else strokeColor:Lerp(colors.Trim, 0.35),
+				if selected then 2 else 1,
+				if selected then 0 elseif sizeId then 0.25 else 0.55
+			),
 			UIKit.create("UIGradient", {
 				Rotation = 90,
-				Color = ColorSequence.new(strokeColor:Lerp(colors.Card, 0.8), colors.Card),
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, LACQUER_TOP:Lerp(strokeColor, CARD_TINT)),
+					ColorSequenceKeypoint.new(0.55, LACQUER_TOP),
+					ColorSequenceKeypoint.new(1, LACQUER_BOTTOM),
+				}),
 			}),
 		})
+		-- Gold inlay: a faint second line just inside the edge.
+		UIKit.create("Frame", {
+			Name = "Inlay",
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(3, 3),
+			Size = UDim2.new(1, -6, 1, -6),
+			Active = false,
+			Parent = card,
+		}, {
+			UIKit.corner(8),
+			UIKit.stroke(colors.Trim, 1, if selected then 0.55 else 0.82),
+		})
+		-- Rarity jewel tab on the top edge.
+		UIKit.create("Frame", {
+			Name = "Jewel",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromOffset(26, 3),
+			BackgroundColor3 = strokeColor,
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			Active = false,
+			Parent = card,
+		}, { UIKit.corner(2) })
 		UIKit.fill(card)
 		Motion.button(card)
 		card:SetAttribute("PopIn", true)
@@ -773,7 +811,28 @@ function InventoryPanel.Start(
 			Size = UDim2.new(1, -8, 0, 70),
 			Parent = card,
 		})
-		UIKit.rarityGlow(renderSlot, color, 66)
+		-- A soft pool of rarity light under the relic, fading out at the sides.
+		UIKit.create("Frame", {
+			Name = "LightPool",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 1, -6),
+			Size = UDim2.fromOffset(70, 12),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0.5,
+			BorderSizePixel = 0,
+			ZIndex = 1,
+			Active = false,
+			Parent = renderSlot,
+		}, {
+			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			UIKit.create("UIGradient", {
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.5, 0.35),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+			}),
+		})
 		local nameLabel = UIKit.label({
 			Name = "RelicName",
 			Text = Odds.displayName(group.Id, group.Mutation, sizeId),
@@ -789,6 +848,17 @@ function InventoryPanel.Start(
 			Parent = card,
 		})
 		UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 12, Parent = nameLabel })
+		UIKit.create("Frame", {
+			Name = "Divider",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 1, -23),
+			Size = UDim2.new(1, -18, 0, 1),
+			BackgroundColor3 = colors.Trim,
+			BackgroundTransparency = 0.8,
+			BorderSizePixel = 0,
+			Active = false,
+			Parent = card,
+		})
 		UIKit.label({
 			Name = "Income",
 			Text = `+{Format.rate(group.IncomePerSec)}`,
@@ -803,6 +873,7 @@ function InventoryPanel.Start(
 			Name = "Count",
 			Text = `x{group.Count}`,
 			TextSize = 16,
+			TextColor3 = colors.SubText,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -5, 1, -19),

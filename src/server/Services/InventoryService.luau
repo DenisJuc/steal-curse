@@ -229,10 +229,19 @@ local ACTIONS: { [string]: (Player, any, ...any) -> string? } = {
 		local sold, earned = SellService.SellWhere(player, function(item)
 			return sell[item.Uid] == true
 		end)
-		if sold == 0 then
-			return "Nothing to sell (locked, favorite and floating relics are kept)."
+		-- Sell all keeps one copy of each Huge/Titanic on purpose (AutoSell rule 5); say so, so a
+		-- leftover Huge card doesn't look like a failed sale.
+		local keptSized = 0
+		for _, item in data.Inventory do
+			if (item.Size == "Huge" or item.Size == "Titanic") and not PedestalService.IsDisplayed(player, item.Uid) then
+				keptSized += 1
+			end
 		end
-		return `Sold {sold} relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE`
+		local kept = if keptSized > 0 then ` Kept your Huge/Titanic (one of each).` else ""
+		if sold == 0 then
+			return `Nothing to sell (locked, favorite and floating relics are kept).{kept}`
+		end
+		return `Sold {sold} relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE.{kept}`
 	end,
 
 	SetAutoSell = function(player, _data, rules)

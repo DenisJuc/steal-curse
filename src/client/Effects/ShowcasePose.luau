@@ -69,23 +69,40 @@ ShowcasePose.Poses = {
 		joints.Waist = { 14, 0, -6 }
 		joints.Neck = { -12, 10, 16 }
 	end, { 0, 0, 0.2 }, 1.5),
-	-- Bell Watch: upright formal sitting, hands on the knees, watching the gate.
+	-- Bell Watch: the lookout. Standing with the weight on one leg, right hand shading the eyes,
+	-- left fist on the hip, peering down the street (Dec 5: no longer sitting).
 	BellWatch = pose(function(joints)
-		sides(joints, "Hip", { 90, 0, 6 })
-		sides(joints, "Knee", { -90, 0, 0 })
-		sides(joints, "Shoulder", { 40, 0, 6 })
-		sides(joints, "Elbow", { 35, 0, 0 })
-		joints.Neck = { 4, 0, 0 }
+		joints.RightHip = { -4, 0, 6 }
+		joints.LeftHip = { 16, 0, -8 }
+		joints.LeftKnee = { -22, 0, 0 }
+		-- Tuned live in Studio (Dec 5): the Y twists turn each elbow's bend toward the body, so the
+		-- right hand lands on the forehead and the left forearm crosses to the hip.
+		joints.RightShoulder = { 95, 50, 10 }
+		joints.RightElbow = { 125, 0, 0 }
+		joints.RightWrist = { -10, 0, 0 }
+		joints.LeftShoulder = { -10, -80, -35 }
+		joints.LeftElbow = { 100, 0, 0 }
+		joints.Waist = { -4, 12, 0 }
+		joints.Neck = { 4, -18, 0 }
 	end, nil, 1.5),
 	-- Golden Guardian: kneel before the statue and pray to it.
 	GoldenGuardian = pose(kneelPray, { 0, -1.55, 0 }, 2),
-	-- Star Circle: stand before the statue, arms raised to the sky in invocation.
+	-- Star Circle: the stargazer floats a little off the dais, leaning back, the right arm pointing
+	-- straight up at a star and the left arm out to the side as if turning the orrery; one knee
+	-- drawn up (Dec 5: no longer both arms overhead, which read like the Grove's tree pose).
 	StarCircle = pose(function(joints)
-		sides(joints, "Shoulder", { 25, 0, 145 })
-		sides(joints, "Elbow", { 15, 0, 0 })
-		joints.Waist = { 8, 0, 0 }
-		joints.Neck = { 22, 0, 0 }
-	end, nil, 3),
+		joints.RightShoulder = { 160, 0, 15 }
+		joints.RightElbow = { 5, 0, 0 }
+		joints.LeftShoulder = { 20, 0, -75 }
+		joints.LeftElbow = { 25, 0, 0 }
+		joints.LeftWrist = { 0, 0, -20 }
+		joints.RightHip = { 35, 0, 4 }
+		joints.RightKnee = { -70, 0, 0 }
+		joints.LeftHip = { -5, 0, -3 }
+		joints.LeftKnee = { -10, 0, 0 }
+		joints.Waist = { 12, 0, 0 }
+		joints.Neck = { 30, 0, 0 }
+	end, { 0, 1.6, 0 }, 2, 0.3),
 }
 
 local function rotation(angles: { number }): CFrame

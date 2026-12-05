@@ -173,6 +173,47 @@ return {
 		end,
 	},
 	{
+		Name = "Equip Best stacks copies on one pedestal and still picks the most income",
+		Run = function()
+			local rule = { Max = 3, Share = 0.2 }
+			local slots = {
+				{ Locked = false, Multiplier = 2 },
+				{ Locked = false, Multiplier = 1 },
+				{ Locked = false, Multiplier = 1 },
+			}
+			-- Three copies of a 100 relic, two of an 80 relic, one 30 relic.
+			local candidates = {
+				{ Key = 1, Income = 100, Group = "Cap|" },
+				{ Key = 2, Income = 100, Group = "Cap|" },
+				{ Key = 3, Income = 100, Group = "Cap|" },
+				{ Key = 4, Income = 80, Group = "Blade|" },
+				{ Key = 5, Income = 80, Group = "Blade|" },
+				{ Key = 6, Income = 30, Group = "Fruit|" },
+			}
+			local plan, stacks = Economy.equipBest(slots, candidates, rule)
+			expect.equal(plan[1], 1, "the best relic on the best pedestal")
+			expect.equal(#stacks[1], 2, "both other copies stack on it")
+			expect.equal(plan[2], 4, "the next relic takes the next pedestal")
+			expect.equal(stacks[2][1], 5, "its copy stacks")
+			expect.equal(plan[3], 6, "a third different relic fills the last pedestal")
+			expect.equal(#stacks[3], 0, "nothing to stack")
+
+			local main = Economy.stackIncome(100, { 100, 100 }, 0.2)
+			expect.near(main, 140, 1e-9, "main + 20% of each stacked copy")
+
+			-- A Huge copy (more income) becomes the main relic of its stack.
+			local mixed = Economy.equipBest({ { Locked = false, Multiplier = 1 } }, {
+				{ Key = 1, Income = 100, Group = "Cap|" },
+				{ Key = 2, Income = 250, Group = "Cap|" },
+			}, rule)
+			expect.equal(mixed[1], 2, "the best copy is on top")
+
+			-- Without a rule (or Group) every copy is its own relic, as before.
+			local flat = Economy.equipBest(slots, candidates)
+			expect.equal(flat[2], 2, "copies fill separate pedestals without stacking")
+		end,
+	},
+	{
 		Name = "pacing helper only makes strictly positive swaps and never touches locked slots",
 		Run = function()
 			local slots = {

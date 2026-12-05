@@ -162,6 +162,13 @@ function DataService.BackpackCount(data: any): number
 	for _, pedestal in data.Pedestals do
 		if pedestal.Uid and held[pedestal.Uid] then
 			onPedestals += 1
+			-- Stacked copies sit on the pedestal too (only counted with a displayed relic).
+			for _, uid in if type(pedestal.Stack) == "table" then pedestal.Stack else {} do
+				if held[uid] and uid ~= pedestal.Uid then
+					held[uid] = nil
+					onPedestals += 1
+				end
+			end
 		end
 	end
 	return #data.Inventory - onPedestals

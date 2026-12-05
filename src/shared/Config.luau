@@ -296,6 +296,11 @@ Config.Economy = {
 	-- Price of pedestal slots 4, 5 and 6 (slots 1..Plots.StartingPedestals are free).
 	SlotPrices = { [4] = 2500, [5] = 150000, [6] = 25000000 },
 	PedestalMaxLevel = 50,
+	-- Copy stacking (Dec 5): a relic + mutation shows on one pedestal; extra copies stack onto it
+	-- up to PedestalStackMax in all, each extra earning PedestalStackShare of its own income
+	-- (research_shots/review_dec5/DUPLICATES_RESEARCH.md, option S: about income-neutral).
+	PedestalStackMax = 3,
+	PedestalStackShare = 0.2,
 	-- Each level multiplies the pedestal's income by LevelGrowth (level 50 = about x100).
 	LevelGrowth = 1.1,
 	-- Level 1 -> 2 costs this; every next level costs UpgradeCostGrowth times more.

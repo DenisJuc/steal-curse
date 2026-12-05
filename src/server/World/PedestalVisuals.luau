@@ -3,6 +3,8 @@
 -- Not bought yet (2026-11-08): no stand at all, only the square dais and its ring, with the price
 -- over it (white and gold for the next buyable slot, grey after). Buying one makes the stand rise
 -- out of the floor (clients animate it, PedestalRise).
+-- Copy stacks (Dec 5): a pedestal holding 2-3 copies of its relic shows gold seal rings around
+-- the relic's foot (one per extra copy) and an "x2" / "x3" chip beside the level chip.
 -- Each pedestal model mirrors Owned / RelicName / IncomePerSec attributes for the owner's prompt.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -49,7 +51,13 @@ export type SlotState = {
 	Stored: number?,
 	Price: number?,
 	IsNext: boolean?,
+	-- Copies on the pedestal (1 = just the relic; PedestalService stacks).
+	Stack: number?,
 }
+
+-- Stack rings: radius and height above the stand's top face, one per extra copy.
+local STACK_RINGS = { { Radius = 2.9, Lift = 0.45 }, { Radius = 2.4, Lift = 1.05 } }
+local STACK_SEGMENTS = 48
 
 -- A spot on an attachment of the pedestal `top` (the relic turns and bobs on clients, so the
 -- lights stay on the stand), placed at `offset` in the plot's axes and aimed at the relic.
@@ -117,6 +125,44 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 		BuildUtil.sparkles(part, Color3.fromRGB(180, 220, 255), 8)
 		BuildUtil.light(part, Color3.fromRGB(160, 200, 255), 8, 2)
 	end
+end
+
+-- Gold seal rings around the relic's foot, one per extra copy (none for a single relic).
+local function showStack(pedestal: Model, top: BasePart, copies: number)
+	local shown = pedestal:GetAttribute("StackShown")
+	if shown == copies then
+		return
+	end
+	pedestal:SetAttribute("StackShown", copies)
+	local old = pedestal:FindFirstChild("StackRings")
+	if old then
+		old:Destroy()
+	end
+	if copies < 2 then
+		return
+	end
+	local rings = Instance.new("Model")
+	rings.Name = "StackRings"
+	-- Top is a cylinder rolled 90 degrees: its height runs along X.
+	local face = top.Position.Y + top.Size.X / 2
+	for index = 1, math.min(copies - 1, #STACK_RINGS) do
+		local ring = STACK_RINGS[index]
+		local length = 2 * math.pi * ring.Radius / STACK_SEGMENTS - 0.05
+		for i = 1, STACK_SEGMENTS do
+			local angle = (i - 0.5) / STACK_SEGMENTS * math.pi * 2
+			local offset = Vector3.new(math.cos(angle) * ring.Radius, face + ring.Lift - top.Position.Y, math.sin(angle) * ring.Radius)
+			BuildUtil.decor(BuildUtil.part(rings, {
+				Name = "StackRing",
+				Size = Vector3.new(length, 0.08, 0.12),
+				CFrame = CFrame.new(top.Position + offset) * CFrame.Angles(0, -angle + math.pi / 2, 0),
+				Color = GOLD,
+				Material = Enum.Material.Neon,
+				-- The top copy's ring is the brighter one.
+				Transparency = if index == copies - 1 then 0.35 else 0.6,
+			}))
+		end
+	end
+	rings.Parent = pedestal
 end
 
 local function round(instance: GuiObject, radius: UDim)
@@ -214,6 +260,22 @@ local function buildInfo(top: BasePart): BillboardGui
 	levelText.Position = UDim2.fromScale(0.5, 0.5)
 	levelText.Size = UDim2.fromScale(0.8, 0.8)
 
+	-- "x2" / "x3": copies stacked on this pedestal (hidden for one copy).
+	local stack = Instance.new("Frame")
+	stack.Name = "Stack"
+	stack.LayoutOrder = 4
+	stack.Size = UDim2.fromScale(0.16, 0.9)
+	stack.BackgroundColor3 = GOLD
+	stack.BackgroundTransparency = 0.05
+	stack.Visible = false
+	stack.Parent = stats
+	round(stack, UDim.new(0.35, 0))
+	local stackText = textLabel("Text", stack, INK)
+	stackText.TextStrokeTransparency = 1
+	stackText.AnchorPoint = Vector2.new(0.5, 0.5)
+	stackText.Position = UDim2.fromScale(0.5, 0.5)
+	stackText.Size = UDim2.fromScale(0.8, 0.8)
+
 	local tag = textLabel("Tag", gui, GOLD)
 	tag.Position = UDim2.fromScale(0, 0.8)
 	tag.Size = UDim2.fromScale(1, 0.2)
@@ -248,7 +310,12 @@ local function updateInfo(top: BasePart, state: SlotState)
 	local stats = gui:FindFirstChild("Stats") :: Frame
 	local amount = stats:FindFirstChild("Amount") :: TextLabel
 	local level = stats:FindFirstChild("Level") :: Frame
+	local stack = stats:FindFirstChild("Stack") :: Frame
 	local tag = gui:FindFirstChild("Tag") :: TextLabel
+	local copies = if state.Owned and state.Id then state.Stack or 1 else 0
+	local stackText = stack:FindFirstChild("Text") :: TextLabel
+	stack.Visible = copies > 1
+	stackText.Text = `x{copies}`
 	local height = if state.Owned and state.Id
 		then INFO_OFFSET + (SizeConfig.scaleOf(state.Size) - 1) * INFO_OFFSET_PER_SCALE
 		elseif state.Owned then EMPTY_INFO_OFFSET
@@ -472,6 +539,7 @@ function PedestalVisuals.Apply(plot: Model?, slots: { SlotState })
 				buildDisplay(pedestal, top, state.Id, state.Mutation, state.Size)
 			end
 		end
+		showStack(pedestal, top, if state.Owned and state.Id then state.Stack or 1 else 0)
 
 		updateInfo(top, state)
 		showStored(pedestal, state.Owned, if state.Owned then state.Stored or 0 else 0)

@@ -151,8 +151,16 @@ function CollectionService.SoftPinTarget(player: Player): string?
 	return CollectionMath.softPinTarget(state, ownedById, tierById, data.Rebirths or 0)
 end
 
+-- Fusion keeps copies back from Sell all / Auto-sell only while players can see and use Fusion.
+-- Dec 5 bug: with the Core Loop presentation the Fusion UI is hidden, yet the automatic soft pin
+-- still kept 3 copies of one relic (and a sole mutated copy) out of every Sell all, with no
+-- explanation ("Den Den Mushi x3 never sells").
+local function reservesActive(): boolean
+	return enabled() and not BalanceTrials.coreLoopPresentation()
+end
+
 function CollectionService.IsFusionReserved(player: Player, relicId: string, mutationId: string?): boolean
-	if not enabled() then
+	if not reservesActive() then
 		return false
 	end
 	local data = DataService.Get(player)
@@ -181,7 +189,7 @@ end
 -- Sell-all: protect exactly N base / M mutated UIDs per relic (recipe reserves), not "all or none".
 function CollectionService.FusionReserveByUid(player: Player): { [number]: boolean }
 	local out: { [number]: boolean } = {}
-	if not enabled() then
+	if not reservesActive() then
 		return out
 	end
 	local data = DataService.Get(player)
