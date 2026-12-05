@@ -18,6 +18,9 @@
 --             docs/ART_STYLE.md): pulls realistic or loud Creator Store textures toward the palette.
 --   Matte:    optional {R, G, B}: the import's Neon parts become SmoothPlastic in this color
 --             (decoration does not glow).
+--   MeshColor: optional {R, G, B} multiplier (1 = unchanged, may go above 1) for the import's
+--             SpecialMesh VertexColor: shifts old textured meshes, which ignore Part colour.
+--   ParticleColor: optional {R, G, B} 0-255 that replaces the import's ParticleEmitter colours.
 -- Pure, so Lune can test it.
 
 local MapPropConfig = {}
@@ -35,6 +38,8 @@ export type Prop = {
 	Posts: { Inner: number, Outer: number, Depth: number, Beam: number, BeamH: number }?,
 	Tint: { number }?,
 	Matte: { number }?,
+	MeshColor: { number }?,
+	ParticleColor: { number }?,
 }
 
 local WARM: Light = { Color = { 255, 170, 90 }, Range = 16, Brightness = 1.4, Height = 0.8 }
@@ -60,6 +65,8 @@ MapPropConfig.Props = {
 		Posts = { Inner = 4.7, Outer = 7.3, Depth = 2.6, Beam = 11.9, BeamH = 1.6 } },
 	HubTemple          = { Size = { 26, 40, 26 }, Collide = "Box",  Fallback = "Temple", Light = WARM },
 	StoneLantern       = { Size = { 3, 7, 3 },    Collide = "Box",  Fallback = "Lantern", Light = WARM, Tint = SLATE },
+	-- The .rbxm's colour map is a recoloured copy (Dec 5 review): the Tripo texture's electric-violet
+	-- glyphs calmed to dusty lavender (saturation 0.35, value x0.65). Original: rbxassetid://73023044636965.
 	RelicPedestal      = { Size = { 7.5, 4.6, 7.5 }, Collide = "Box", Fallback = "Pedestal" },
 	SpiritResonator    = { Size = { 8, 14, 8 },   Collide = "Box",  Fallback = "Resonator", Light = RUNE },
 	CodexLectern       = { Size = { 4, 6, 3 },    Collide = "Box",  Fallback = "Lectern" },
@@ -67,7 +74,12 @@ MapPropConfig.Props = {
 	OfferingBox        = { Size = { 5, 3.6, 4 },  Collide = "Box",  Sink = -0.4, Fallback = "Box" },
 	-- Home plot: sakura with falling petals (Creator Store, free, no scripts; CREDITS.md). Trunk-only
 	-- collider so the canopy never blocks anyone.
-	HomeBlossomTree    = { Size = { 12, 18, 14 }, Collide = "Box",  Collider = { 2, 18, 2 }, Fallback = "DeadTree" },
+	-- Pink is off-palette (docs/ART_STYLE.md), so the canopy is pulled to a dusty plum: red cut,
+	-- green kept, which desaturates the pink texture (cutting green too only made it magenta, and
+	-- boosting blue glowed electric violet under the night light). Petals and sparkles go pale
+	-- lavender (Dec 5 review).
+	HomeBlossomTree    = { Size = { 12, 18, 14 }, Collide = "Box",  Collider = { 2, 18, 2 }, Fallback = "DeadTree",
+		MeshColor = { 0.62, 0.8, 0.78 }, ParticleColor = { 205, 195, 250 } },
 	-- Haunted Forest
 	DeadTree1          = { Size = { 10, 22, 10 }, Collide = "Box",  Collider = { 2.4, 22, 2.4 }, Fallback = "DeadTree" },
 	DeadTree2          = { Size = { 12, 18, 12 }, Collide = "Box",  Collider = { 2.4, 18, 2.4 }, Fallback = "DeadTree" },

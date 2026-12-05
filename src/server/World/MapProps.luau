@@ -60,6 +60,9 @@ local function fromAsset(model: Model, asset: Instance, base: CFrame, size: Vect
 	-- Palette (docs/ART_STYLE.md): tint the texture, turn decorative Neon matte.
 	local tint = config.Tint and Color3.fromRGB(config.Tint[1], config.Tint[2], config.Tint[3])
 	local matte = config.Matte and Color3.fromRGB(config.Matte[1], config.Matte[2], config.Matte[3])
+	local meshColor = config.MeshColor and Vector3.new(config.MeshColor[1], config.MeshColor[2], config.MeshColor[3])
+	local particleColor = config.ParticleColor
+		and Color3.fromRGB(config.ParticleColor[1], config.ParticleColor[2], config.ParticleColor[3])
 	for _, item in { holder, table.unpack(holder:GetDescendants()) } do
 		if item:IsA("BasePart") then
 			item.Anchored = true
@@ -72,6 +75,10 @@ local function fromAsset(model: Model, asset: Instance, base: CFrame, size: Vect
 			end
 		elseif tint and item:IsA("SurfaceAppearance") then
 			item.Color = tint
+		elseif meshColor and item:IsA("SpecialMesh") then
+			item.VertexColor = meshColor
+		elseif particleColor and item:IsA("ParticleEmitter") then
+			item.Color = ColorSequence.new(particleColor)
 		end
 	end
 	-- Measure along world axes, whatever pivot the import came with.
