@@ -321,6 +321,22 @@ Config.Offline = {
 -- x1.5 per Rebirth (first Rebirth about an hour in).
 -- Game pass ids from the Creator Dashboard (Monetization > Passes). 0 = not on sale yet: nobody
 -- owns it except through the Studio /gamepass command.
+-- Badges (BadgeService, shared/Badges): key -> badge id from the Creator Dashboard
+-- (Engagement > Badges). 0 = not made yet: that badge is never awarded. Keys must match
+-- Badges.Rules (checked by a Lune test).
+Config.Badges = {
+	FirstSeal = 0, -- find your first relic
+	Codex25 = 0, -- 25 relics in the Codex
+	FirstShowcase = 0, -- own a Showcase
+	HuntStreak2 = 0, -- reach a x2 hunt streak
+	FirstLegendary = 0, -- find a Legendary (or rarer)
+	Codex50 = 0,
+	FirstRebirth = 0,
+	FirstMythic = 0, -- find a Mythic (or rarer)
+	Codex100 = 0, -- the whole Normal Codex
+	FirstCosmic = 0, -- find a Cosmic
+}
+
 -- Game passes: name -> pass id (0 = not on sale yet; ids come from the Creator Dashboard).
 Config.GamePasses = {
 	-- Auto-equip best after every find, purchase and upgrade (the Equip Best button stays free).

@@ -161,6 +161,7 @@ local function grant(player: Player, data: any, id: string, announce: boolean)
 	if data.Showcases.Active == "" then
 		data.Showcases.Active = id
 	end
+	GameEvents.Fire("ShowcaseGranted", player, id)
 	if announce then
 		Notify:FireClient(player, `Showcase unlocked: {ShowcaseConfig.ById[id].Name}! Open Shrine > Showcases.`)
 	end
