@@ -2,7 +2,7 @@
 -- Every Showcase has its own set piece (binding circle, cursed throne, guardian statue, sacred
 -- tree, village bell, star orrery) and its own premade effects from the VFX pack.
 --   Level 1: the bare set piece.   Level 2: + segment aura ring and light (and the orrery).
---   Level 3: + floating seals and the main premade effect.   Level 4: + big seals and a second
+--   Level 3: + three seal slips and the main premade effect.   Level 4: seven slips and a second
 --   effect layer. Effects only arrive near the top so every level up shows a clear step.
 -- Effects are only anchors here ("ShowcaseVfx" attribute = an Aura_* template); each client
 -- builds them near the podium (ShowcaseLOD). Unlocked accessories are added on top (cosmetic
@@ -152,6 +152,57 @@ local function ofuda(parent: Instance, name: string, size: Vector3, cframe: CFra
 	return paper
 end
 
+-- A small ofuda slip like the intro's seals (Dec 5, option C of research_shots/autorun_dec4/
+-- showcase_seals): cream paper, red border and header band, violet 封.
+local SLIP_PAPER = Color3.fromRGB(236, 225, 198)
+local SLIP_RED = Color3.fromRGB(176, 48, 46)
+local SLIP_INK = Color3.fromRGB(128, 82, 196)
+local function slip(parent: Instance, name: string, size: Vector3, cframe: CFrame)
+	local paper = BuildUtil.decor(BuildUtil.part(parent, {
+		Name = name,
+		Size = size,
+		CFrame = cframe,
+		Material = Enum.Material.SmoothPlastic,
+		Color = SLIP_PAPER,
+	}))
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = face
+		-- Half lit: fully unlit cream glared against the night; fully lit took the base's orange.
+		gui.LightInfluence = 0.45
+		-- Pixels per stud, not the fixed 800x600 canvas, which squashed the 封 on a narrow slip.
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 100
+		local sheet = Instance.new("Frame")
+		sheet.Size = UDim2.fromScale(1, 1)
+		sheet.BackgroundColor3 = SLIP_PAPER
+		sheet.BorderSizePixel = 0
+		sheet.Parent = gui
+		local border = Instance.new("UIStroke")
+		border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		border.Color = SLIP_RED
+		border.Thickness = 6
+		border.Parent = sheet
+		local band = Instance.new("Frame")
+		band.Position = UDim2.fromScale(0, 0.1)
+		band.Size = UDim2.fromScale(1, 0.06)
+		band.BackgroundColor3 = SLIP_RED
+		band.BorderSizePixel = 0
+		band.Parent = sheet
+		local ink = Instance.new("TextLabel")
+		ink.BackgroundTransparency = 1
+		ink.Position = UDim2.fromScale(0.12, 0.26)
+		ink.Size = UDim2.fromScale(0.76, 0.56)
+		ink.Text = "封"
+		ink.TextScaled = true
+		ink.TextColor3 = SLIP_INK
+		ink.Font = Enum.Font.GothamBlack
+		ink.Parent = sheet
+		gui.Parent = paper
+	end
+	return paper
+end
+
 -- The pose seat. Only the pose prompt seats anyone (enabled just for that); visitors can't sit by
 -- touch. `color` nil = an invisible seat inside a model's own seat.
 local function poseSeat(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3?): Seat
@@ -185,8 +236,8 @@ local POST_TOP = MapPropConfig.Props.ShowcaseWardPost.Size[2]
 
 -- Binding circle: a glowing sigil on the dais ringed by four sealed stone posts.
 local function buildStance(model: Model, at: At, accent: Color3)
-	segmentRing(model, at, "Circle", 4.2, 24, 0.35, 0.06, accent, 0.2)
-	segmentRing(model, at, "CircleInner", 3.3, 18, 0.15, 0.06, accent, 0.5)
+	segmentRing(model, at, "Circle", 4.2, 24, 0.35, 0.06, accent, 0.5)
+	segmentRing(model, at, "CircleInner", 3.3, 18, 0.15, 0.06, accent, 0.72)
 	local center = at(0, 2.1, 0).Position
 	local carved = MapProps.has("ShowcaseWardPost")
 	for index = 0, 3 do
@@ -513,11 +564,25 @@ local ACCESSORY_BUILDERS: { [string]: (Model, At) -> () } = {
 	end,
 }
 
+local SLIP_SIZE = Vector3.new(1, 2.1, 0.05)
+-- The slips stand as a low barrier along the open front edge of the dais (podium -Z, toward the
+-- street), at knee-to-waist height, so they frame the set piece instead of covering it. Every set
+-- piece stands in the back half; the arc stays between the Binding Circle's two front posts (225
+-- and 315 degrees) and inside the Bell's lanterns. They used to orbit straight through the throne,
+-- lion, tree and bell posts. Degrees from the podium's +X; 270 is straight toward the hub.
+local SLIP_RADIUS = 7
+local SLIP_HEIGHT = 1.6
+local SLIP_ANGLES = {
+	[3] = { 255, 270, 285 },
+	[4] = { 240, 250, 260, 270, 280, 290, 300 },
+}
+
 local function buildLevelEffects(model: Model, at: At, level: number, accent: Color3)
 	if level < 2 then
 		return
 	end
-	segmentRing(model, at, "AuraRing", 7.4, 36, 0.4, 0.1, accent, 0.35)
+	-- Faint (Dec 5): at 0.35 the accents bloomed into a solid white or yellow ring.
+	segmentRing(model, at, "AuraRing", 7.4, 36, 0.4, 0.1, accent, 0.86)
 	local core = BuildUtil.decor(BuildUtil.part(model, {
 		Name = "AuraCore",
 		Size = Vector3.new(0.2, 0.2, 0.2),
@@ -529,26 +594,24 @@ local function buildLevelEffects(model: Model, at: At, level: number, accent: Co
 	if level < 3 then
 		return
 	end
-	-- Floating seals circle the showcase (ShowcaseLOD spins the Ornaments model).
+	-- Seal slips: three at level 3, a row of seven at level 4, alternating height and a slight lean
+	-- so they look hand-placed. ShowcaseLOD sways the Ornaments model gently ("Sway"), no orbit.
 	local ornaments = Instance.new("Model")
 	ornaments.Name = "Ornaments"
+	ornaments:SetAttribute("Sway", true)
 	local center = BuildUtil.decor(BuildUtil.part(ornaments, {
 		Name = "Center",
 		Size = Vector3.new(0.2, 0.2, 0.2),
-		CFrame = at(0, 6, 0),
+		CFrame = at(0, SLIP_HEIGHT, 0),
 		Transparency = 1,
 	}))
 	ornaments.PrimaryPart = center
-	local function seals(count: number, radius: number, y: number, size: Vector3, offset: number)
-		for index = 0, count - 1 do
-			local angle = math.rad(offset + 360 / count * index)
-			local position = at(math.cos(angle) * radius, y, math.sin(angle) * radius).Position
-			ofuda(ornaments, "Ornament", size, CFrame.lookAt(position, at(0, y, 0).Position), accent)
-		end
-	end
-	seals(3, 6.2, 6, Vector3.new(0.9, 1.8, 0.06), 0)
-	if level >= 4 then
-		seals(3, 7, 8.5, Vector3.new(1.3, 2.6, 0.06), 60)
+	for index, degrees in SLIP_ANGLES[if level >= 4 then 4 else 3] do
+		local angle = math.rad(degrees)
+		local y = SLIP_HEIGHT + (index % 2) * 0.6
+		local position = at(math.cos(angle) * SLIP_RADIUS, y, math.sin(angle) * SLIP_RADIUS).Position
+		local lean = CFrame.Angles(0, 0, math.rad(if index % 2 == 0 then 6 else -6))
+		slip(ornaments, "Ornament", SLIP_SIZE, CFrame.lookAt(position, at(0, y, 0).Position) * lean)
 	end
 	ornaments.Parent = model
 end
@@ -686,7 +749,7 @@ function ShowcaseVisuals.BuildPreviews()
 				Name = "PreviewEdge",
 				Material = Enum.Material.Neon,
 				Color = accent,
-				Transparency = 0.5,
+				Transparency = 0.88,
 			})
 			BuildUtil.cylinder(model, CFrame.new(0, -0.05, 0), 0.1, 15.8, {
 				Name = "PreviewCap",

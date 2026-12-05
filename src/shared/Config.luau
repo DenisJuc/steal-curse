@@ -227,7 +227,8 @@ Config.RemoteLimits = {
 	Default = { Rate = 10, Burst = 20 },
 	Bind = { Rate = 8, Burst = 12 },
 	Settings = { Rate = 4, Burst = 8 },
-	Shrine = { Rate = 8, Burst = 16 },
+	-- Pedestal actions: upgrades are meant to be spam-clicked (Dec 5: 8/s dropped fast clicks).
+	Shrine = { Rate = 16, Burst = 32 },
 	Inventory = { Rate = 8, Burst = 16 },
 	Afk = { Rate = 1, Burst = 4 },
 	WildFind = { Rate = 4, Burst = 8 },

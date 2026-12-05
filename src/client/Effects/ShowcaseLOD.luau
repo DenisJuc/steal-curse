@@ -16,6 +16,12 @@ local ShowcaseLOD = {}
 local DETAIL_RANGE = 150
 local CHECK_SECONDS = 0.5
 local ORBIT_SPEED = math.rad(20)
+-- Seal slips that sway ("Sway" on Ornaments): radians of side-to-side sway, studs of bob, and
+-- their speeds.
+local SWAY_ANGLE = math.rad(3)
+local SWAY_SPEED = 0.7
+local SWAY_BOB = 0.15
+local SWAY_BOB_SPEED = 1.3
 local ORRERY_SPEED = math.rad(14)
 
 type Entry = {
@@ -140,8 +146,18 @@ function ShowcaseLOD.Start()
 		for _, entry in entries do
 			local ornaments = entry.Display:FindFirstChild("Ornaments")
 			if entry.Near and not entry.Low and entry.Origin and ornaments and ornaments:IsA("Model") then
-				entry.Angle = (entry.Angle + ORBIT_SPEED * dt) % (2 * math.pi)
-				ornaments:PivotTo(entry.Origin * CFrame.Angles(0, entry.Angle, 0))
+				if ornaments:GetAttribute("Sway") then
+					-- Seal slips along the dais front: a slow sway and bob, not an orbit.
+					local t = os.clock()
+					ornaments:PivotTo(
+						entry.Origin
+							* CFrame.new(0, math.sin(t * SWAY_BOB_SPEED) * SWAY_BOB, 0)
+							* CFrame.Angles(0, math.sin(t * SWAY_SPEED) * SWAY_ANGLE, 0)
+					)
+				else
+					entry.Angle = (entry.Angle + ORBIT_SPEED * dt) % (2 * math.pi)
+					ornaments:PivotTo(entry.Origin * CFrame.Angles(0, entry.Angle, 0))
+				end
 			end
 			local orrery = entry.Display:FindFirstChild("Orrery")
 			if entry.Near and not entry.Low and entry.OrreryOrigin and orrery and orrery:IsA("Model") then

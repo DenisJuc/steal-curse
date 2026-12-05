@@ -277,7 +277,7 @@ local function buildShowcasePodium(parent: Instance, at: (number, number, number
 		Name = "Edge",
 		Material = Enum.Material.Neon,
 		Color = WARM,
-		Transparency = 0.5,
+		Transparency = 0.9, -- a faint warm line; at 0.5 Neon bloomed into a bright yellow band (Dec 5)
 	}))
 	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 1.35, z), 0.1, 15.8, {
 		Name = "Cap",

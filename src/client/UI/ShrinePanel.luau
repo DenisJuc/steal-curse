@@ -82,7 +82,8 @@ local function pill(parent: Instance, order: number): TextLabel
 end
 
 -- "Lv 12/50" and a slim gold bar filled to the current level.
-local function levelBar(parent: Instance, level: number)
+-- Returns a setter, so a level-up can update the bar without rebuilding the card.
+local function levelBar(parent: Instance, level: number): (number) -> ()
 	local colors = UIKit.Colors
 	local maxLevel = Config.Economy.PedestalMaxLevel
 	local holder = UIKit.create("Frame", {
@@ -92,7 +93,7 @@ local function levelBar(parent: Instance, level: number)
 		Size = UDim2.new(1, -(INFO_X + SIDE_WIDTH + 20), 0, 22),
 		Parent = parent,
 	})
-	UIKit.label({
+	local text = UIKit.label({
 		Text = `Lv {level}/{maxLevel}`,
 		TextSize = 16,
 		TextColor3 = if level >= maxLevel then colors.Gold else colors.Text,
@@ -111,13 +112,18 @@ local function levelBar(parent: Instance, level: number)
 		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		UIKit.stroke(colors.Trim, 1, 0.6),
 	})
-	UIKit.create("Frame", {
+	local fill = UIKit.create("Frame", {
 		Name = "Fill",
 		Size = UDim2.fromScale(math.clamp(level / maxLevel, 0, 1), 1),
 		BackgroundColor3 = colors.Gold,
 		BorderSizePixel = 0,
 		Parent = track,
 	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	return function(newLevel: number)
+		text.Text = `Lv {newLevel}/{maxLevel}`
+		text.TextColor3 = if newLevel >= maxLevel then colors.Gold else colors.Text
+		fill.Size = UDim2.fromScale(math.clamp(newLevel / maxLevel, 0, 1), 1)
+	end
 end
 
 function ShrinePanel.Start(
@@ -133,6 +139,11 @@ function ShrinePanel.Start(
 	-- Upgrade buttons, re-priced whenever CE or the buy mode changes.
 	local upgradeButtons: { { Button: TextButton, Level: number, OneCost: number } } = {}
 	local buyMode = "One"
+	-- Level-ups update the cards in place (Dec 5: rebuilding every card on each upgrade destroyed
+	-- the button under the cursor, so fast clicks were lost). Full rebuild only when a card's
+	-- layout changes; `updaters` patch an owned card's level, income and price.
+	local updaters: { [number]: (slot: any) -> () } = {}
+	local lastShape = ""
 
 	local panel, content =
 		UIKit.modal(screen, "ShrineMenu", "PEDESTALS", colors.Gold, Vector2.new(PANEL_WIDTH, 620), "Pedestals")
@@ -347,12 +358,21 @@ function ShrinePanel.Start(
 			Parent = frame,
 		})
 		UIKit.create("UITextSizeConstraint", { MaxTextSize = 21, MinTextSize = 13, Parent = nameLabel })
+		local incomeValue: TextLabel? = nil
 		if slot.Id then
-			local income, incomeValue = UIKit.coinValue(frame, 20, 19)
+			local income, value = UIKit.coinValue(frame, 20, 19)
 			income.Position = UDim2.fromOffset(INFO_X, 44)
-			incomeValue.Text = Format.rate(slot.IncomePerSec)
+			value.Text = Format.rate(slot.IncomePerSec)
+			incomeValue = value
 		end
-		levelBar(frame, slot.Level)
+		local setLevel = levelBar(frame, slot.Level)
+		local function updateCommon(newSlot: any)
+			setLevel(newSlot.Level)
+			if incomeValue then
+				incomeValue.Text = Format.rate(newSlot.IncomePerSec)
+			end
+		end
+		updaters[slotNumber] = updateCommon
 
 		local function sideLabel(text: string, y: number, size: number, color: Color3): TextLabel
 			return UIKit.label({
@@ -386,17 +406,14 @@ function ShrinePanel.Start(
 			return
 		end
 
-		local nextLevel = slot.Level + 1
 		local jade = toHex(colors.Jade)
 		local gold = toHex(colors.Gold)
 		-- Boost % is not shown elsewhere on upgradeable rows; keep it next to the level arrow.
 		local pct = math.floor((Config.Economy.LevelGrowth - 1) * 100 + 0.5)
-		sideLabel(
-			`Lv {slot.Level} {ARROW} <font color="{jade}">{nextLevel}</font>  <font color="{gold}">+{pct}%</font>`,
-			4,
-			18,
-			colors.Text
-		)
+		local function arrowText(level: number): string
+			return `Lv {level} {ARROW} <font color="{jade}">{level + 1}</font>  <font color="{gold}">+{pct}%</font>`
+		end
+		local arrow = sideLabel(arrowText(slot.Level), 4, 18, colors.Text)
 
 		local upgrade = UIKit.priceButton({
 			Name = "Upgrade",
@@ -408,7 +425,14 @@ function ShrinePanel.Start(
 		}, "+1 Lv", slot.UpgradeCost, function()
 			ShrineAction:FireServer("Upgrade", slotNumber, buyMode)
 		end)
-		table.insert(upgradeButtons, { Button = upgrade, Level = slot.Level, OneCost = slot.UpgradeCost })
+		local entry = { Button = upgrade, Level = slot.Level, OneCost = slot.UpgradeCost }
+		table.insert(upgradeButtons, entry)
+		updaters[slotNumber] = function(newSlot: any)
+			updateCommon(newSlot)
+			arrow.Text = arrowText(newSlot.Level)
+			entry.Level = newSlot.Level
+			entry.OneCost = newSlot.UpgradeCost
+		end
 	end
 
 	local function lockedCard(slot: any)
@@ -450,9 +474,42 @@ function ShrinePanel.Start(
 		end
 	end
 
+	-- What decides a card's layout; level, income and upgrade price are patched in place.
+	local function shapeOf(state: Snapshot): string
+		local parts = {}
+		for _, slot in state.Slots do
+			if slot.Owned then
+				table.insert(
+					parts,
+					`O{slot.Slot}:{slot.Id}:{slot.Mutation}:{slot.Size}:{slot.Locked}:{slot.UpgradeCost ~= nil}`
+				)
+			else
+				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}`)
+			end
+		end
+		return table.concat(parts, "|")
+	end
+
 	local function renderSlots()
+		if snapshot then
+			local shape = shapeOf(snapshot)
+			if shape == lastShape then
+				for _, slot in snapshot.Slots do
+					local update = updaters[slot.Slot]
+					if slot.Owned and update then
+						update(slot)
+					end
+				end
+				refreshAffordability()
+				return
+			end
+			lastShape = shape
+		else
+			lastShape = ""
+		end
 		costButtons = {}
 		upgradeButtons = {}
+		updaters = {}
 		rowsBySlot = {}
 		for _, child in slotsFrame:GetChildren() do
 			if child:IsA("Frame") then

@@ -12,8 +12,12 @@ type Bucket = { Tokens: number, Last: number }
 
 local buckets: { [Player]: { [string]: Bucket } } = {}
 
-local function allow(player: Player, key: string, limitName: string?): boolean
+-- One bucket per remote AND limit: ShrineAction has two listeners (PedestalService "Shrine" and
+-- CurseService "Cleanse"). Sharing one bucket made every pedestal click cost two tokens, capped by
+-- the Cleanse limit (burst 8), so fast upgrade clicks were dropped after ~4 (Dec 5).
+local function allow(player: Player, remoteName: string, limitName: string?): boolean
 	local limit = Config.RemoteLimits[limitName or "Default"] or Config.RemoteLimits.Default
+	local key = `{remoteName}:{limitName or "Default"}`
 	local playerBuckets = buckets[player]
 	if not playerBuckets then
 		playerBuckets = {}
