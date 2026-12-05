@@ -68,3 +68,11 @@ bottom. Work through the queue top to bottom. Each item: fix it, check it in the
 
 ## Progress log
 - (start) Brief updated with Denis's answers. Credits used: 0/500.
+- f02e13a: items 1-5 done (Pulse icon, 5-step spirit tutorial, 7/7 fix, travel tip merged, gold wild bind). Checked in Studio (research_shots/autorun_dec4/01-05).
+- Item 6 (first-roll cooldown): it's Config.Scan.BaseIntervalSeconds = 4 s, the core pacing. Not changed. Suggestion for Denis: a 2 s interval for the first ~15 rolls (onboarding boost), then 4 s.
+- Item 7 (label clipping): already done on Dec 4 (674b57a, LabelEdges). Skipped.
+- Wild bind timing: intro 1.8 s vs wild 6 s (Config.Bind.HoldSeconds). Not changed; suggestion: 4 s for the first 3 captures, 6 s after.
+- Still seen: at the intro bind spot the fox sits behind the player's head (ISSUES 7). Note for later.
+- bcaa63f: HuntRolls kept visible in the hunt tutorial (stuck "Sealed!" header, papers never shown). Item 8 done: 4 looks in research_shots/autorun_dec4/showcase_seals (pick: C, intro-style slips). Credits used: 0/500.
+- 6aba596: item 9 (fresh-player playtest) done. Fixed: signal line stuck after the hunt tutorial, "Tap Home" collect tip in the wild (and bcaa63f's papers fix checked on a rebuilt place). 11 open points for Denis in research_shots/autorun_dec4/ISSUES.md. Note: rebuild the test Studio after code changes (first run was on an old build). Test Studio now 87e728d2-b383-4c8b-9800-9d9c77fd1ae3. Credits used: 0/500.
+- Next: item 10 (console on join), 11 (badges), 12 (Tripo).
