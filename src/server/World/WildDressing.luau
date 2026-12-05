@@ -13,6 +13,7 @@ local MapPropConfig = require(ReplicatedStorage.Shared.MapPropConfig)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local BuildUtil = require(script.Parent.BuildUtil)
+local MapProps = require(script.Parent.MapProps)
 
 local WildDressing = {}
 
@@ -65,6 +66,11 @@ local function lilyPatch(context: Context, parent: Instance, x: number, z: numbe
 		local ground = context.GroundY(px, pz)
 		local tilt = CFrame.Angles(rng:NextNumber(-0.15, 0.15), rng:NextNumber(0, math.pi * 2), rng:NextNumber(-0.15, 0.15))
 		local base = CFrame.new(px, ground, pz) * tilt
+		if MapProps.has("SpiderLily") then
+			-- The imported flower (MapPropConfig.SpiderLily, 1.5 studs at scale 1), sized to the stem.
+			MapProps.build(parent, "SpiderLily", base, height / 1.5 + 0.3, rng)
+			continue
+		end
 		decor(parent, {
 			Name = "LilyStem",
 			Size = Vector3.new(0.12, height, 0.12),

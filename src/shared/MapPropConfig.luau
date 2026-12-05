@@ -94,6 +94,9 @@ MapPropConfig.Props = {
 	OfudaMisfortune    = { Size = { 1.3, 2.6, 0.06 }, Collide = "None", Fallback = "Box" },
 	IronChain          = { Size = { 0.6, 5.5, 0.6 }, Collide = "None", Fallback = "Pillar" },
 	SpiderLilyPatch    = { Size = { 5, 3.2, 5 },  Collide = "None", Fallback = "Bush", Matte = { 190, 105, 120 } },
+	-- One flower (Tripo, Dec 4): WildDressing's lily patches use it per stem when it is imported,
+	-- else they keep their stem-and-ball parts. Scaled per stem, so Size is the 1x flower.
+	SpiderLily         = { Size = { 1, 1.5, 1 },  Collide = "None", Fallback = "Bush" },
 	BambooGrove        = { Size = { 10, 18, 13 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	BambooGrove2       = { Size = { 11, 18, 14 }, Collide = "Box",  Collider = { 4, 18, 4 }, Fallback = "DeadTree" },
 	-- Shared / blend zones
