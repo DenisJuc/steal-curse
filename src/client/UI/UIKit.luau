@@ -1,7 +1,9 @@
 -- Shared UI building kit: the "dark mystic shrine" style (ink panels, gold trim, spirit violet),
 -- fonts, instance helpers, skinned panels/buttons and screen-size scaling.
 -- Style rules:
---   * Panels: plum-to-ink gradient, gold trim with a thin inner line (skinPanel).
+--   * Panels: plum-to-ink gradient and ONE warm border (skinPanel). No inner lines or corner
+--     studs: the frame stays quiet so the content (relics, icons, rewards) is what stands out.
+--   * Cards inside menus are told apart by tone, not by more outlines (skinCard).
 --   * Gold means value (CE, maxed, rewards); violet means action; vermilion means danger/close.
 --   * Anything that spends CE is a jade "Buy" price button: verb, coin, amount (priceButton).
 --     When it can't be afforded it turns dark and pressing it says how much CE is missing.
@@ -218,8 +220,9 @@ function UIKit.fill(gui: GuiObject): GuiObject
 	return gui
 end
 
--- The house panel look: plum-to-ink gradient, gold trim and a thin inner line with corner studs.
--- Frames arranged by a layout skip the inner line (it would become a layout item).
+-- The house panel look: plum-to-ink gradient and one warm border (2 px on menus, 1.5 px on small
+-- pills and tiles). Dec 5 review: the old inner line and gold corner studs on every frame were
+-- the biggest "template" tell, so they are gone.
 function UIKit.skinPanel(frame: GuiObject, trim: Color3?)
 	local color = trim or UIKit.Colors.Trim
 	frame.BackgroundColor3 = UIKit.Colors.Plum
@@ -231,43 +234,9 @@ function UIKit.skinPanel(frame: GuiObject, trim: Color3?)
 	})
 	local stroke = frame:FindFirstChildOfClass("UIStroke") or UIKit.create("UIStroke", { Parent = frame })
 	stroke.Color = color
-	stroke.Thickness = 2
-	stroke.Transparency = 0.1
+	stroke.Thickness = if frame:GetAttribute("Modal") == true then 2 else 1.5
+	stroke.Transparency = 0.15
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	if frame:FindFirstChildWhichIsA("UIGridStyleLayout") then
-		return
-	end
-	local corner = frame:FindFirstChildOfClass("UICorner")
-	local rounded = corner ~= nil and corner.CornerRadius.Scale > 0
-	local radius = if corner then corner.CornerRadius.Offset else 0
-	local inner = UIKit.create("Frame", {
-		Name = "Trim",
-		BackgroundTransparency = 1,
-		ZIndex = 0,
-		Active = false,
-	}, {
-		UIKit.create("UICorner", {
-			CornerRadius = if rounded and corner then corner.CornerRadius else UDim.new(0, math.max(0, radius - 3)),
-		}),
-		UIKit.stroke(color, 1, 0.65),
-	})
-	Motion.cover(inner, frame, 4)
-	inner.Parent = frame
-	if rounded then
-		return
-	end
-	for _, corner2 in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
-		UIKit.create("Frame", {
-			Name = "Stud",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(corner2.X, if corner2.X == 0 then 2 else -2, corner2.Y, if corner2.Y == 0 then 2 else -2),
-			Size = UDim2.fromOffset(7, 7),
-			Rotation = 45,
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-			Parent = inner,
-		})
-	end
 end
 
 -- Card look for rows and tiles inside menus: soft sheen and a faint trim edge (an existing stroke,
@@ -281,7 +250,7 @@ function UIKit.skinCard(frame: GuiObject, edge: Color3?)
 		})
 	end
 	if not frame:FindFirstChildOfClass("UIStroke") then
-		UIKit.stroke(edge or UIKit.Colors.Trim, 1.5, if edge then 0.2 else 0.7).Parent = frame
+		UIKit.stroke(edge or UIKit.Colors.Trim, if edge then 1.5 else 1, if edge then 0.2 else 0.88).Parent = frame
 	end
 end
 
@@ -365,7 +334,7 @@ function UIKit.skinButton(button: GuiButton, kind: string)
 	elseif kind == "Dark" then
 		button.BackgroundColor3 = colors.Card
 		stroke.Color = colors.Trim
-		stroke.Transparency = 0.55
+		stroke.Transparency = 0.8
 	else
 		button.BackgroundColor3 = colors.Accent
 		stroke.Color = colors.Trim
@@ -532,44 +501,38 @@ end
 
 local HEADER_HEIGHT = 46
 
--- Round emblem over the window's top-left corner holding the menu's icon (the same one as its
--- HUD button). Returns nil when there is no icon for `iconKey`.
-local function emblem(window: Frame, iconKey: string, accent: Color3): Frame?
-	local disc = UIKit.create("Frame", {
+-- The menu's icon (the same one as its HUD button) sitting inline left of the title. It used to be
+-- a big disc hanging off the window corner; the Dec 5 review asked for less chrome around menus.
+-- Returns nil when there is no icon for `iconKey`.
+local EMBLEM_SIZE = 40
+local function emblem(window: Frame, iconKey: string): Frame?
+	local holder = UIKit.create("Frame", {
 		Name = "Emblem",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(10, 6),
-		Size = UDim2.fromOffset(66, 66),
-		BackgroundColor3 = UIKit.Colors.Plum,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, -2),
+		Size = UDim2.fromOffset(EMBLEM_SIZE, EMBLEM_SIZE),
 		Parent = window,
-	}, {
-		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		UIKit.create("UIGradient", {
-			Rotation = 90,
-			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(110, 100, 125)),
-		}),
-		UIKit.stroke(accent, 3, 0),
 	})
 	-- Icons builds on UIKit, so it is loaded here rather than at the top.
 	local Icons = require(script.Parent.Icons) :: any
-	local icon = Icons.draw(disc, iconKey)
+	local icon = Icons.draw(holder, iconKey)
 	if not icon then
-		disc:Destroy()
+		holder:Destroy()
 		return nil
 	end
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
 	local scale = icon:FindFirstChildOfClass("UIScale")
 	if scale then
-		scale.Scale = 1.05
+		scale.Scale = EMBLEM_SIZE / 48
 	end
-	return disc
+	return holder
 end
 
 -- Centered menu window. It fills most of a small screen (phones) and stops growing at maxSize on
 -- big screens, so text never shrinks; content that doesn't fit goes in scrolling frames.
--- Header: the menu's icon in an emblem over the top-left corner (`iconKey`, an Icons key) and the
--- title. There is no close button: menus close on a click outside, their HUD button, Escape or
+-- Header: the menu's icon inline left of the title (`iconKey`, an Icons key) and the title.
+-- There is no close button: menus close on a click outside, their HUD button, Escape or
 -- gamepad B (MenuMotion, GamepadController).
 -- Returns the window and the content area below the header.
 function UIKit.modal(
@@ -595,9 +558,9 @@ function UIKit.modal(
 		UIKit.corner(14),
 		UIKit.padding(10),
 	})
-	UIKit.skinPanel(window)
 	window:SetAttribute("Modal", true)
-	local titleX = if iconKey and emblem(window, iconKey, accent) then 54 else 6
+	UIKit.skinPanel(window)
+	local titleX = if iconKey and emblem(window, iconKey) then EMBLEM_SIZE + 8 else 6
 	local titleLabel = UIKit.label({
 		Name = "Title",
 		Text = title,
