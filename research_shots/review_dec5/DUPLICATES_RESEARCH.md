@@ -1,4 +1,4 @@
-# Why the base shows the same relic twice (Dec 5 research)
+# Why the base shows the same relic twice (Dec 5 research, round 2 at the end)
 
 Denis's note: 4 pedestals, two of them Jotaro's Cap and two Benihime, same aura twice. "It doesn't diversify the base."
 
@@ -54,17 +54,82 @@ Income below is a percentage of today's Equip Best income. The sim compares A–
 
 A cosmetic option that can go with any of the above: give a repeated relic a different aura look (a second aura template per tier), so two copies at least don't look identical. It doesn't fix the base feeling samey, so it's not a fix on its own.
 
+## Round 1 recommendation (rejected)
+
+The first pass recommended:
+- **C:** Equip Best prefers variety within 80% income.
+- **E:** a variety bonus.
+
+Denis turned both down (Dec 5):
+- He doesn't want Equip Best to skip the best relics.
+- He doesn't want a buff just for picking different relics.
+
+## Round 2: options that keep Equip Best honest and add no variety buff
+
+The sim is in the second half of `lune run tests/duplicateDisplayReport`. Each row is 300 seeds, and income is a percentage of today's Equip Best.
+
+### S. Copies stack on their relic's pedestal (recommended)
+
+- A relic is shown on **one** pedestal.
+- Extra copies (same relic, same mutation) **stack onto it** instead of taking another pedestal, up to x3.
+- The pedestal shows one relic with a **x2 / x3 badge**, and the display grows with the stack (a second aura ring at x2, a brighter one at x3).
+- Each stacked copy earns a share of its income.
+
+Why this fits both rules:
+- **Equip Best still equips the best.** It computes the most income possible under the rule. Copies aren't hidden or skipped; they count, on their own pedestal.
+- **There's no variety bonus.** Nothing pays you for having different relics. Copies simply stop taking up extra pedestals, so the free pedestals fill with your next-best relics.
+- **Copies become satisfying.** The 2nd and 3rd Jotaro's Cap make *that* pedestal look grander instead of repeating it next door.
+
+How much each stacked copy should pay:
+
+| Stage | Pedestals | Distinct today → with stacks | Copy pays 100% | 50% | **25%** | **10%** |
+|---|---|---|---|---|---|---|
+| early | 4 | 3.6 → **4.0** | 121% | 109% | 103% | 99% |
+| early | 8 | 6.2 → **8.0** | 127% | 110% | 101% | 96% |
+| mid | 6 | 4.8 → **6.0** | 134% | 113% | 103% | 97% |
+| mid | 8 | 5.9 → **8.0** | 136% | 112% | 101% | 94% |
+| late | 4 | 2.6 → **4.0** | 153% | 124% | 110% | 102% |
+| late | 6 | 3.0 → **6.0** | 166% | 130% | 112% | 102% |
+| late | 8 | 3.6 → **8.0** | 170% | 131% | 112% | 101% |
+
+What the numbers say:
+- At **10–25% per stacked copy**, income stays within about −6% to +12% of today, and **every pedestal shows a different relic**.
+- At 100% it would be a big hidden buff (+20–70%). That's not wanted.
+
+Suggested values:
+- **Start at 20% per copy, x3 max.** It's roughly income-neutral, with a small reward for copies late game.
+- Put both numbers in `Config.Pedestals` (`StackMax`, `StackShare`) so the balance sim can tune them.
+
+What it would touch:
+- `Economy.equipBest`: group candidates by relic + mutation, then rank groups by "best copy + stacked share".
+- Pedestal data: a pedestal holds up to 3 Uids.
+- `PedestalVisuals`: stack badge and stack rings.
+- The Backpack "on pedestal" marks.
+- Manual placing: putting a copy of a displayed relic on another pedestal offers "Stack it" instead. You can't show two copies separately.
+
+### R. Duplicate protection on rolls (doesn't fix it)
+
+How it was modelled: a roll that lands on a relic you already own is redrawn inside the same tier.
+
+Why it doesn't work:
+- Late-game distinct relics on display don't move (3.0 → 3.0 on 6 pedestals). The best relic of your top tier still repeats, because you only need 2–3 copies of it.
+- It also changes what players roll, which works against chasing a specific relic.
+- (The sim's income change for this row isn't trustworthy: the redraw uses base weights, not the luck sampler.)
+
+**Not recommended.**
+
+### Considered and dropped
+
+- **Flat income per tier, so ties pick variety.** It's honest, but it removes the reason to chase the rarest relic in a tier. That rewrites the economy.
+- **Hard one-of-each with copies earning nothing.** That's S at 0%: it costs 3–7% income and makes copies worthless. Stacking is the same rule with copies still mattering.
+- **Copies only look different** (variant auras). That's cosmetic only; the base still holds the same relic twice.
+
 ## Recommendation
 
-1. **Now: C.** Equip Best (and Auto Equip, which calls it) prefers variety within 80% income.
-   - Cost: 1–3% income. Late-game bases go from 3 to almost 6 different relics on 6 pedestals.
-   - Players keep full control: you can still place two copies by hand.
-   - It is a small change in `Economy.equipBest`, plus a pure spec test.
-   - Do the same in `FillEmpty`: skip a relic id that is already displayed when another new find is within 80%.
-2. **Next: E, a variety bonus** if Denis wants variety to feel *rewarding*, not just enforced.
-   - Once there is a bonus, Equip Best maximizes income including it, so C is no longer needed: the button picks variety because it pays.
-   - Show it on the shrine panel with an icon and "+15%". Don't make it a text-only line.
-   - Tune the per-relic % in the balance sim so it doesn't break pacing.
-3. Skip D, which punishes the player. Keep A as a fallback if C still feels samey.
+**S: copies stack on one pedestal (x3, about 20% each), with the stack shown on the pedestal.**
 
-The 80% threshold is a tunable (it would live in `Config.Pedestals`). At 70% the sim shows even more variety for about 1% more income lost. At 90% it is nearly invisible.
+- Equip Best stays truthful.
+- There's no variety bonus.
+- Every pedestal shows a different relic.
+- Income stays about where it is today.
+- The 2nd and 3rd copies finally *do* something you can see.

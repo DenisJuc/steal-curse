@@ -1,7 +1,8 @@
 -- Client-side level of detail for the Showcases on every plot (built by the server's
 -- ShowcaseVisuals). Nearby, each "ShowcaseVfx" anchor gets its premade effect (RelicAura), the
--- floating seals orbit and the star orrery turns; far away (or with Low effects) effects and
--- lights are dropped on this client. Also hides the pose prompt on plots that aren't ours (only
+-- front piece moves (slips sway, candles flicker, mushrooms pulse, stars twinkle, chimes swing)
+-- and the star orrery turns; far away (or with Low effects) effects, particles and lights are
+-- dropped on this client. Also hides the pose prompt on plots that aren't ours (only
 -- the owner can pose) and while we are posing, so it doesn't cover the pose.
 
 local Players = game:GetService("Players")
@@ -15,7 +16,6 @@ local ShowcaseLOD = {}
 -- Beyond this distance only the solid structure is drawn.
 local DETAIL_RANGE = 150
 local CHECK_SECONDS = 0.5
-local ORBIT_SPEED = math.rad(20)
 -- Seal slips that sway ("Sway" on Ornaments): radians of side-to-side sway, studs of bob, and
 -- their speeds.
 local SWAY_ANGLE = math.rad(3)
@@ -23,17 +23,83 @@ local SWAY_SPEED = 0.7
 local SWAY_BOB = 0.15
 local SWAY_BOB_SPEED = 1.3
 local ORRERY_SPEED = math.rad(14)
+-- Front piece parts by their "Anim" attribute (Dec 5): how far transparency moves, and speeds.
+local FLICKER_SPEED = 9
+local PULSE_SPEED = 1.6
+local PULSE_DEPTH = 0.45
+local TWINKLE_SPEED = 1.4
+-- Wind chimes ("Swing" models): radians of swing on each axis and their speeds.
+local SWING_ANGLE = math.rad(9)
+local SWING_SPEED = 1.7
+
+type Anim = { Kind: string, Phase: number, Part: BasePart?, Model: Model?, Transparency: number, Size: Vector3?, Origin: CFrame? }
 
 type Entry = {
 	Display: Model,
 	Near: boolean?,
 	Low: boolean?,
-	Angle: number,
 	Origin: CFrame?,
 	OrreryOrigin: CFrame?,
 	Effects: { RelicAura.Handle },
 	Prompt: ProximityPrompt?,
+	Anims: { Anim },
 }
+
+local function collectAnims(ornaments: Instance): { Anim }
+	local anims = {}
+	for _, item in ornaments:GetDescendants() do
+		local kind = item:GetAttribute("Anim")
+		if type(kind) ~= "string" then
+			continue
+		end
+		local phase = item:GetAttribute("Phase")
+		local anim: Anim = { Kind = kind, Phase = if type(phase) == "number" then phase else 0, Transparency = 0 }
+		if item:IsA("Model") then
+			anim.Model = item
+			anim.Origin = item:GetPivot()
+		elseif item:IsA("BasePart") then
+			anim.Part = item
+			anim.Transparency = item.Transparency
+			anim.Size = item.Size
+		else
+			continue
+		end
+		table.insert(anims, anim)
+	end
+	return anims
+end
+
+local function stepAnims(anims: { Anim }, t: number)
+	for _, anim in anims do
+		local part = anim.Part
+		if anim.Kind == "Swing" and anim.Model and anim.Origin then
+			local p = anim.Phase
+			anim.Model:PivotTo(
+				anim.Origin
+					* CFrame.Angles(
+						math.sin(t * SWING_SPEED + p) * SWING_ANGLE,
+						0,
+						math.sin(t * SWING_SPEED * 0.73 + p * 1.3) * SWING_ANGLE * 0.6
+					)
+			)
+		elseif part and anim.Size then
+			local p = anim.Phase
+			if anim.Kind == "Flicker" then
+				-- Two out-of-step waves read as a candle flame, not a blink.
+				local wave = math.sin(t * FLICKER_SPEED + p) * 0.5 + math.sin(t * FLICKER_SPEED * 1.7 + p * 2.3) * 0.5
+				part.Transparency = math.clamp(anim.Transparency + 0.15 + wave * 0.15, 0, 1)
+				part.Size = anim.Size * Vector3.new(1, 1 + wave * 0.18, 1)
+			elseif anim.Kind == "Pulse" then
+				part.Transparency = math.clamp(anim.Transparency + (0.5 + 0.5 * math.sin(t * PULSE_SPEED + p)) * PULSE_DEPTH, 0, 1)
+			elseif anim.Kind == "Twinkle" then
+				-- Mostly bright, with a short dip now and then.
+				local dip = math.max(0, math.sin(t * TWINKLE_SPEED + p)) ^ 6
+				part.Transparency = math.clamp(anim.Transparency + dip * 0.7, 0, 1)
+				part.Size = anim.Size * (1 - dip * 0.3)
+			end
+		end
+	end
+end
 
 local function plotsFolder(): Instance?
 	local map = workspace:FindFirstChild("Map")
@@ -42,7 +108,7 @@ end
 
 local function setDetail(entry: Entry, on: boolean)
 	for _, descendant in entry.Display:GetDescendants() do
-		if descendant:IsA("PointLight") then
+		if descendant:IsA("PointLight") or descendant:IsA("ParticleEmitter") then
 			descendant.Enabled = on
 		end
 	end
@@ -101,7 +167,7 @@ function ShowcaseLOD.Start()
 			seen[display] = true
 			local entry = entries[display]
 			if not entry then
-				entry = { Display = display, Angle = 0, Effects = {} }
+				entry = { Display = display, Effects = {}, Anims = {} }
 				entries[display] = entry
 				local prompt = display:FindFirstChild("PosePrompt", true)
 				if prompt and prompt:IsA("ProximityPrompt") then
@@ -110,6 +176,7 @@ function ShowcaseLOD.Start()
 				local ornaments = display:FindFirstChild("Ornaments")
 				if ornaments and ornaments:IsA("Model") then
 					entry.Origin = ornaments:GetPivot()
+					entry.Anims = collectAnims(ornaments)
 				end
 				local orrery = display:FindFirstChild("Orrery")
 				if orrery and orrery:IsA("Model") then
@@ -146,6 +213,7 @@ function ShowcaseLOD.Start()
 		for _, entry in entries do
 			local ornaments = entry.Display:FindFirstChild("Ornaments")
 			if entry.Near and not entry.Low and entry.Origin and ornaments and ornaments:IsA("Model") then
+				stepAnims(entry.Anims, os.clock())
 				if ornaments:GetAttribute("Sway") then
 					-- Seal slips along the dais front: a slow sway and bob, not an orbit.
 					local t = os.clock()
@@ -154,9 +222,6 @@ function ShowcaseLOD.Start()
 							* CFrame.new(0, math.sin(t * SWAY_BOB_SPEED) * SWAY_BOB, 0)
 							* CFrame.Angles(0, math.sin(t * SWAY_SPEED) * SWAY_ANGLE, 0)
 					)
-				else
-					entry.Angle = (entry.Angle + ORBIT_SPEED * dt) % (2 * math.pi)
-					ornaments:PivotTo(entry.Origin * CFrame.Angles(0, entry.Angle, 0))
 				end
 			end
 			local orrery = entry.Display:FindFirstChild("Orrery")

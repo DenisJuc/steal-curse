@@ -27,7 +27,30 @@ end
 
 type Item = { Id: string, Mutation: string?, Income: number }
 
-local function rollInventory(seed: number, rolls: number, luck: number): { Item }
+-- `protect`: duplicate protection. A roll that lands on a relic you already own `c` copies of is
+-- re-drawn inside the same tier (by weight) with chance 1 - protect^c (nil = off, today's game).
+local byTier: { [string]: { any } } = {}
+for _, relic in RelicConfig.Relics do
+	byTier[relic.Tier] = byTier[relic.Tier] or {}
+	table.insert(byTier[relic.Tier], relic)
+end
+local function drawInTier(tier: string, nextNumber: () -> number): any
+	local list = byTier[tier]
+	local total = 0
+	for _, relic in list do
+		total += relic.Weight
+	end
+	local pick = nextNumber() * total
+	for _, relic in list do
+		pick -= relic.Weight
+		if pick <= 0 then
+			return relic
+		end
+	end
+	return list[#list]
+end
+
+local function rollInventory(seed: number, rolls: number, luck: number, protect: number?): { Item }
 	-- Park-Miller generator, like tests/lib/economySim (Lune has no Random).
 	local state = (seed * 7919 + 12345) % 2147483647
 	local function nextNumber(): number
@@ -36,8 +59,16 @@ local function rollInventory(seed: number, rolls: number, luck: number): { Item 
 	end
 	local ctx = RollMath.contextFor(rules, { FullLuck = luck })
 	local items = {}
+	local copiesOwned: { [string]: number } = {}
 	for _ = 1, rolls do
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
+		if protect then
+			local owned = copiesOwned[relic.Id] or 0
+			if owned > 0 and nextNumber() > protect ^ owned then
+				relic = drawInTier(relic.Tier, nextNumber)
+			end
+		end
+		copiesOwned[relic.Id] = (copiesOwned[relic.Id] or 0) + 1
 		table.insert(items, { Id = relic.Id, Mutation = mutation, Income = relicIncome.of(relic.Id, mutation) })
 	end
 	table.sort(items, function(a, b)
@@ -233,6 +264,93 @@ for _, stage in STAGES do
 				distinctC / SEEDS,
 				share.D / SEEDS * 100,
 				table.concat(names, ", ")
+			)
+		)
+	end
+end
+
+-- Options that keep Equip Best honest (it still picks the most income) and add no variety bonus
+-- (Denis, Dec 5): copies stack on one pedestal, and duplicate protection on rolls.
+
+-- Stacking: up to `stack` copies of one relic (same mutation) share a pedestal, shown once with a
+-- count; each extra copy earns `share` of its income. Equip Best = the true best plan: rank each
+-- relic by what its pedestal would earn (best copy + stacked extras) and take the top P.
+local function stackPlan(items: { Item }, slots: number, stack: number, share: number): (number, number)
+	local groups: { [string]: { number } } = {}
+	local ids: { [string]: string } = {}
+	for _, item in items do
+		local key = `{item.Id}|{item.Mutation or ""}`
+		groups[key] = groups[key] or {}
+		ids[key] = item.Id
+		table.insert(groups[key], item.Income)
+	end
+	local values = {}
+	for key, incomes in groups do
+		table.sort(incomes, function(a, b)
+			return a > b
+		end)
+		local value = incomes[1]
+		for index = 2, math.min(stack, #incomes) do
+			value += incomes[index] * share
+		end
+		table.insert(values, { Key = key, Value = value })
+	end
+	table.sort(values, function(a, b)
+		return a.Value > b.Value
+	end)
+	local total, seen, distinctIds = 0, {}, 0
+	for index = 1, math.min(slots, #values) do
+		total += values[index].Value
+		local id = ids[values[index].Key]
+		if not seen[id] then
+			seen[id] = true
+			distinctIds += 1
+		end
+	end
+	return total, distinctIds
+end
+
+print("Honest options (Equip Best still maximizes income, no variety bonus); income as % of today")
+for _, stage in STAGES do
+	for _, slots in PEDESTALS do
+		local base, distinctToday = 0, 0
+		local s3full, s3half, s3quarter, s3tenth, d3 = 0, 0, 0, 0, 0
+		local prot, dProt, protStack, dProtStack = 0, 0, 0, 0
+		for seed = 1, SEEDS do
+			local inventorySeed = seed * 7919 + slots
+			local items = rollInventory(inventorySeed, stage.Rolls, stage.Luck)
+			local today = income(best(items, slots))
+			base += today
+			distinctToday += distinct(best(items, slots))
+			local full, dFull = stackPlan(items, slots, 3, 1)
+			s3full += full / today
+			d3 += dFull
+			s3half += (stackPlan(items, slots, 3, 0.5)) / today
+			s3quarter += (stackPlan(items, slots, 3, 0.25)) / today
+			s3tenth += (stackPlan(items, slots, 3, 0.1)) / today
+			local protected = rollInventory(inventorySeed, stage.Rolls, stage.Luck, 0.5)
+			local plan = best(protected, slots)
+			prot += income(plan) / today
+			dProt += distinct(plan)
+			local ps, dps = stackPlan(protected, slots, 3, 0.5)
+			protStack += ps / today
+			dProtStack += dps
+		end
+		print(
+			string.format(
+				"%-5s %d ped | today distinct %.1f | STACK x3 pay 100%% %5.1f%% 50%% %5.1f%% 25%% %5.1f%% 10%% %5.1f%% (distinct %.1f) | DUPE PROTECTION %5.1f%% (distinct %.1f) | BOTH (half pay) %5.1f%% (distinct %.1f)",
+				stage.Name,
+				slots,
+				distinctToday / SEEDS,
+				s3full / SEEDS * 100,
+				s3half / SEEDS * 100,
+				s3quarter / SEEDS * 100,
+				s3tenth / SEEDS * 100,
+				d3 / SEEDS,
+				prot / SEEDS * 100,
+				dProt / SEEDS,
+				protStack / SEEDS * 100,
+				dProtStack / SEEDS
 			)
 		)
 	end

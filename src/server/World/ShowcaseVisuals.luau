@@ -2,8 +2,10 @@
 -- Every Showcase has its own set piece (binding circle, cursed throne, guardian statue, sacred
 -- tree, village bell, star orrery) and its own premade effects from the VFX pack.
 --   Level 1: the bare set piece.   Level 2: + segment aura ring and light (and the orrery).
---   Level 3: + three seal slips and the main premade effect.   Level 4: seven slips and a second
---   effect layer. Effects only arrive near the top so every level up shows a clear step.
+--   Level 3: + the Showcase's own front piece (seal slips, cursed candles, incense, spirit
+--   mushrooms, wind chimes, a constellation) and the main premade effect.   Level 4: a fuller front
+--   piece and a second effect layer. Effects only arrive near the top so every level up shows a
+--   clear step.
 -- Effects are only anchors here ("ShowcaseVfx" attribute = an Aura_* template); each client
 -- builds them near the podium (ShowcaseLOD). Unlocked accessories are added on top (cosmetic
 -- only). Podium local -Z faces the hub.
@@ -564,20 +566,361 @@ local ACCESSORY_BUILDERS: { [string]: (Model, At) -> () } = {
 	end,
 }
 
+-- Front pieces (Dec 5): from level 3 every Showcase gets its own piece along the open front edge of
+-- the dais (podium -Z, toward the street), low enough to frame the set piece instead of covering
+-- it. Every set piece stands in the back half. Degrees from the podium's +X; 270 is straight
+-- toward the hub. Level 4 makes the piece fuller. The client animates parts by their "Anim"
+-- attribute (Flicker, Pulse, Twinkle; Swing on a model) and sways a "Sway" Ornaments model
+-- (ShowcaseLOD).
+type Front = (ornaments: Model, at: At, level: number, accent: Color3) -> ()
+
+local function arc(radius: number, degrees: number): (number, number)
+	local angle = math.rad(degrees)
+	return math.cos(angle) * radius, math.sin(angle) * radius
+end
+
+local function animate(part: Instance, kind: string, phase: number): Instance
+	part:SetAttribute("Anim", kind)
+	part:SetAttribute("Phase", phase)
+	return part
+end
+
+-- Binding Circle: a low barrier of seal slips (the intro's ofuda), between the two front posts
+-- (225 and 315 degrees). Three at level 3, a row of seven at level 4, alternating height and a
+-- slight lean so they look hand-placed; the whole row sways.
 local SLIP_SIZE = Vector3.new(1, 2.1, 0.05)
--- The slips stand as a low barrier along the open front edge of the dais (podium -Z, toward the
--- street), at knee-to-waist height, so they frame the set piece instead of covering it. Every set
--- piece stands in the back half; the arc stays between the Binding Circle's two front posts (225
--- and 315 degrees) and inside the Bell's lanterns. They used to orbit straight through the throne,
--- lion, tree and bell posts. Degrees from the podium's +X; 270 is straight toward the hub.
-local SLIP_RADIUS = 7
-local SLIP_HEIGHT = 1.6
 local SLIP_ANGLES = {
 	[3] = { 255, 270, 285 },
 	[4] = { 240, 250, 260, 270, 280, 290, 300 },
 }
+local function frontSlips(ornaments: Model, at: At, level: number)
+	ornaments:SetAttribute("Sway", true)
+	for index, degrees in SLIP_ANGLES[if level >= 4 then 4 else 3] do
+		local x, z = arc(7, degrees)
+		local y = 1.6 + (index % 2) * 0.6
+		local lean = CFrame.Angles(0, 0, math.rad(if index % 2 == 0 then 6 else -6))
+		slip(ornaments, "Ornament", SLIP_SIZE, CFrame.lookAt(at(x, y, z).Position, at(0, y, 0).Position) * lean)
+	end
+end
 
-local function buildLevelEffects(model: Model, at: At, level: number, accent: Color3)
+-- Cursed throne: clusters of black altar candles with flickering violet flames, a melted wax pool
+-- under each. Not red wax: under the violet light it turned hot pink (Dec 5), and no own light,
+-- which tinted the throne pink too.
+local CANDLE_WAX = Color3.fromRGB(62, 54, 68)
+local WAX_POOL = Color3.fromRGB(44, 38, 50)
+local CANDLE_ANGLES = { [3] = { 250, 270, 290 }, [4] = { 236, 253, 270, 287, 304 } }
+local CANDLES = { { -0.45, 2, 0.15 }, { 0.4, 1.4, -0.15 }, { 0.02, 0.9, -0.56 } }
+-- Deeper than the accent: a pale violet flame blooms to white at night.
+local FLAME = Color3.fromRGB(168, 118, 240)
+local function frontCandles(ornaments: Model, at: At, level: number)
+	local angles = CANDLE_ANGLES[if level >= 4 then 4 else 3]
+	for index, degrees in angles do
+		local x, z = arc(6.6, degrees)
+		-- Each cluster faces the throne so its tallest candle stands at the back.
+		local base = CFrame.lookAt(at(x, 0, z).Position, at(0, 0, 0).Position)
+		BuildUtil.decor(BuildUtil.cylinder(ornaments, base * CFrame.new(0, 0.03, 0), 0.06, 1.8, {
+			Name = "WaxPool",
+			Material = Enum.Material.SmoothPlastic,
+			Color = WAX_POOL,
+		}))
+		for candleIndex, candle in CANDLES do
+			local dx, height, dz = candle[1], candle[2], candle[3]
+			BuildUtil.decor(BuildUtil.cylinder(ornaments, base * CFrame.new(dx, height / 2, -dz), height, 0.42, {
+				Name = "Candle",
+				Material = Enum.Material.SmoothPlastic,
+				Color = CANDLE_WAX,
+			}))
+			local flame = neon(ornaments, "Flame", Vector3.new(0.2, 0.46, 0.2), base * CFrame.new(dx, height + 0.28, -dz), FLAME, 0.2)
+			animate(flame, "Flicker", index * 1.7 + candleIndex)
+		end
+	end
+end
+
+-- Golden guardian: an incense offering before the lion. A gold censer on three legs with three
+-- glowing incense sticks and a thin rising smoke; level 4 adds two offering stands with gold coins.
+local GOLD = Color3.fromRGB(196, 158, 88)
+-- The censer is darker bronze so it doesn't melt into the gold lion behind it.
+local BRONZE = Color3.fromRGB(96, 72, 44)
+local function frontIncense(ornaments: Model, at: At, level: number, accent: Color3)
+	local z = -5.6
+	for index = 0, 2 do
+		local x, dz = arc(0.55, 90 + index * 120)
+		BuildUtil.decor(BuildUtil.cylinder(ornaments, at(x, 0.25, z + dz), 0.5, 0.2, {
+			Name = "CenserLeg",
+			Material = Enum.Material.Metal,
+			Color = BRONZE,
+		}))
+	end
+	BuildUtil.decor(BuildUtil.cylinder(ornaments, at(0, 0.9, z), 0.8, 1.6, {
+		Name = "Censer",
+		Material = Enum.Material.Metal,
+		Color = BRONZE,
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(ornaments, at(0, 1.33, z), 0.12, 1.85, {
+		Name = "CenserRim",
+		Material = Enum.Material.Metal,
+		Color = BRONZE,
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(ornaments, at(0, 1.36, z), 0.04, 1.5, {
+		Name = "Ash",
+		Material = Enum.Material.Sand,
+		Color = Color3.fromRGB(92, 88, 84),
+	}))
+	for index, dx in { -0.28, 0, 0.28 } do
+		local stick = at(dx, 2.1, z) * CFrame.Angles(0, 0, math.rad(-dx * 18))
+		BuildUtil.decor(BuildUtil.part(ornaments, {
+			Name = "Incense",
+			Size = Vector3.new(0.06, 1.5, 0.06),
+			CFrame = stick,
+			Color = Color3.fromRGB(120, 84, 60),
+		}))
+		animate(neon(ornaments, "IncenseTip", Vector3.new(0.09, 0.12, 0.09), stick * CFrame.new(0, 0.8, 0), accent, 0), "Pulse", index * 2)
+	end
+	local smokeAnchor = BuildUtil.decor(BuildUtil.part(ornaments, {
+		Name = "SmokeAnchor",
+		Size = Vector3.new(0.6, 0.1, 0.2),
+		CFrame = at(0, 2.9, z),
+		Transparency = 1,
+	}))
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "IncenseSmoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(240, 230, 214))
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.12, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Size = NumberSequence.new(0.5, 2.6)
+	smoke.Lifetime = NumberRange.new(3.5, 5)
+	smoke.Rate = if level >= 4 then 9 else 6
+	smoke.Speed = NumberRange.new(0.8, 1.2)
+	smoke.SpreadAngle = Vector2.new(8, 8)
+	smoke.Acceleration = Vector3.new(0.15, 0.2, 0)
+	smoke.RotSpeed = NumberRange.new(-20, 20)
+	-- Self-lit: lit smoke went near black at night and vanished against the sky (Dec 5).
+	smoke.LightInfluence = 0
+	smoke.LightEmission = 0.2
+	smoke.Parent = smokeAnchor
+	if level < 4 then
+		return
+	end
+	for _, degrees in { 238, 302 } do
+		local x, sz = arc(6.3, degrees)
+		BuildUtil.decor(BuildUtil.part(ornaments, {
+			Name = "OfferingStand",
+			Size = Vector3.new(1.4, 0.7, 1.4),
+			CFrame = at(x, 0.35, sz),
+			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(52, 36, 30),
+		}))
+		for stack, offset in { { -0.3, 5 }, { 0.32, 3 } } do
+			for coin = 1, offset[2] do
+				local jitter = ((coin * 37 + stack * 11) % 7 - 3) * 0.015
+				BuildUtil.decor(BuildUtil.cylinder(ornaments, at(x + offset[1] + jitter, 0.76 + (coin - 1) * 0.13, sz + jitter), 0.12, 0.55, {
+					Name = "Coin",
+					Material = Enum.Material.Metal,
+					Color = GOLD,
+				}))
+			end
+		end
+	end
+end
+
+-- Sacred tree: clusters of glowing spirit mushrooms whose gills pulse, and fireflies drifting over
+-- them (more at level 4).
+local MUSHROOM_ANGLES = { [3] = { 248, 270, 292 }, [4] = { 232, 251, 270, 289, 308 } }
+local MUSHROOMS = { { 0, 0.9, 1, 0.1 }, { -0.55, 0.6, 0.7, -0.25 }, { 0.5, 0.4, 0.5, -0.35 } }
+local function frontMushrooms(ornaments: Model, at: At, level: number, accent: Color3)
+	for index, degrees in MUSHROOM_ANGLES[if level >= 4 then 4 else 3] do
+		local x, z = arc(6.4, degrees)
+		local base = CFrame.lookAt(at(x, 0, z).Position, at(0, 0, 0).Position)
+		for mushroomIndex, mushroom in MUSHROOMS do
+			local dx, height, cap, dz = mushroom[1], mushroom[2], mushroom[3], mushroom[4]
+			local foot = base * CFrame.new(dx, 0, -dz) * CFrame.Angles(0, 0, math.rad(dx * 14))
+			BuildUtil.decor(BuildUtil.cylinder(ornaments, foot * CFrame.new(0, height / 2, 0), height, cap * 0.24, {
+				Name = "MushroomStem",
+				Color = Color3.fromRGB(222, 210, 188),
+			}))
+			animate(BuildUtil.decor(BuildUtil.cylinder(ornaments, foot * CFrame.new(0, height - 0.02, 0), 0.05, cap * 0.85, {
+				Name = "MushroomGlow",
+				Material = Enum.Material.Neon,
+				Color = accent,
+				Transparency = 0.15,
+			})), "Pulse", index * 1.3 + mushroomIndex)
+			-- A domed cap: a half-buried sphere mesh, darker than the stem so the glow under it shows.
+			local capPart = BuildUtil.decor(BuildUtil.part(ornaments, {
+				Name = "MushroomCap",
+				Size = Vector3.new(cap, cap * 0.5, cap),
+				CFrame = foot * CFrame.new(0, height + 0.08, 0),
+				Color = Color3.fromRGB(150, 86, 62),
+			}))
+			local dome = Instance.new("SpecialMesh")
+			dome.MeshType = Enum.MeshType.Sphere
+			dome.Parent = capPart
+		end
+	end
+	local field = BuildUtil.decor(BuildUtil.part(ornaments, {
+		Name = "FireflyField",
+		Size = Vector3.new(12, 3, 3.5),
+		CFrame = at(0, 2.2, -5.2),
+		Transparency = 1,
+	}))
+	local flies = Instance.new("ParticleEmitter")
+	flies.Name = "Fireflies"
+	flies.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	flies.Shape = Enum.ParticleEmitterShape.Box
+	flies.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	flies.Color = ColorSequence.new(Color3.fromRGB(255, 214, 140))
+	flies.LightEmission = 1
+	flies.LightInfluence = 0
+	flies.Brightness = 3
+	-- Big enough to read from the street (0.22 studs vanished at 20 studs, Dec 5).
+	flies.Size = NumberSequence.new(0.5)
+	flies.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.1),
+		NumberSequenceKeypoint.new(0.7, 0.1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	flies.Lifetime = NumberRange.new(3, 5)
+	flies.Rate = if level >= 4 then 12 else 6
+	flies.Speed = NumberRange.new(0.2, 0.5)
+	flies.SpreadAngle = Vector2.new(180, 180)
+	flies.Parent = field
+end
+
+-- Bell watch: glass wind chimes (furin) with paper strips, hung from a low bamboo rail across the
+-- front; each swings on its own. Three at level 3, five on a longer rail at level 4.
+local BAMBOO = Color3.fromRGB(100, 92, 60)
+local function frontChimes(ornaments: Model, at: At, level: number)
+	local count = if level >= 4 then 5 else 3
+	local half = if level >= 4 then 4.2 else 2.6
+	local z, railY = -6.3, 3.6
+	for _, side in { -1, 1 } do
+		BuildUtil.decor(BuildUtil.cylinder(ornaments, at(side * (half + 0.3), railY / 2 + 0.1, z), railY + 0.2, 0.22, {
+			Name = "ChimePost",
+			Material = Enum.Material.Wood,
+			Color = BAMBOO,
+		}))
+	end
+	BuildUtil.decor(BuildUtil.cylinder(ornaments, at(0, railY, z) * CFrame.Angles(0, 0, math.rad(-90)), half * 2 + 0.9, 0.18, {
+		Name = "ChimeRail",
+		Material = Enum.Material.Wood,
+		Color = BAMBOO,
+	}))
+	for index = 1, count do
+		local x = -half + (index - 0.5) * (half * 2 / count)
+		local chime = Instance.new("Model")
+		chime.Name = "Chime"
+		local hook = BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "Hook",
+			Size = Vector3.one * 0.1,
+			CFrame = at(x, railY - 0.1, z),
+			Transparency = 1,
+		}))
+		chime.PrimaryPart = hook
+		BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "ChimeCord",
+			Size = Vector3.new(0.04, 0.45, 0.04),
+			CFrame = at(x, railY - 0.32, z),
+			Material = Enum.Material.Fabric,
+			Color = ROPE,
+		}))
+		BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "ChimeGlass",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 0.66,
+			CFrame = at(x, railY - 0.8, z),
+			Material = Enum.Material.Glass,
+			Color = Color3.fromRGB(236, 222, 196),
+			Transparency = 0.25,
+		}))
+		BuildUtil.decor(BuildUtil.cylinder(chime, at(x, railY - 1.08, z), 0.06, 0.5, {
+			Name = "ChimeLip",
+			Material = Enum.Material.Metal,
+			Color = GOLD,
+		}))
+		BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "ChimeString",
+			Size = Vector3.new(0.03, 0.4, 0.03),
+			CFrame = at(x, railY - 1.3, z),
+			Material = Enum.Material.Fabric,
+			Color = ROPE,
+		}))
+		BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "ChimeStrip",
+			Size = Vector3.new(0.34, 1, 0.03),
+			CFrame = at(x, railY - 2, z),
+			Material = Enum.Material.Fabric,
+			Color = PAPER,
+		}))
+		BuildUtil.decor(BuildUtil.part(chime, {
+			Name = "ChimeStripBand",
+			Size = Vector3.new(0.35, 0.1, 0.035),
+			CFrame = at(x, railY - 1.6, z),
+			Color = SLIP_RED,
+		}))
+		animate(chime, "Swing", index * 1.9)
+		chime.Parent = ornaments
+	end
+end
+
+-- Star circle: fallen stars. Twinkling stars hover low over the front edge, joined by a star-chart
+-- line on the floor (three stars at level 3, the seven-star dipper at level 4); the whole chart
+-- bobs. Placed low and outside the dial so the orrery rings behind don't swallow it.
+local STAR_WHITE = Color3.fromRGB(240, 235, 255)
+-- { radius, degrees } on the dais.
+local CONSTELLATIONS = {
+	[3] = {
+		Stars = { { 6.6, 245 }, { 5.6, 270 }, { 6.6, 295 } },
+		Lines = { { 1, 2 }, { 2, 3 } },
+	},
+	[4] = {
+		Stars = { { 6.6, 218 }, { 7, 233 }, { 6.6, 248 }, { 7, 263 }, { 5.5, 278 }, { 5.8, 302 }, { 7.2, 292 } },
+		Lines = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 } },
+	},
+}
+local function frontStars(ornaments: Model, at: At, level: number, accent: Color3)
+	ornaments:SetAttribute("Sway", true)
+	local sky = CONSTELLATIONS[if level >= 4 then 4 else 3]
+	local floor = {}
+	for index, star in sky.Stars do
+		local x, z = arc(star[1], star[2])
+		floor[index] = at(x, 0.07, z).Position
+		local big = index % 3 == 1
+		local height = 1.3 + (index % 2) * 0.35
+		local position = at(x, height, z).Position
+		local facing = CFrame.lookAt(position, at(0, height, 0).Position)
+		local core = neon(ornaments, "StarCore", Vector3.one * (if big then 0.46 else 0.34), facing * CFrame.Angles(0, 0, math.rad(45)), STAR_WHITE, 0)
+		animate(core, "Twinkle", index * 1.1)
+		local spike = if big then 1.6 else 1.15
+		animate(neon(ornaments, "StarSpike", Vector3.new(0.06, spike, 0.06), facing, STAR_WHITE, 0.2), "Twinkle", index * 1.1)
+		animate(neon(ornaments, "StarSpike", Vector3.new(spike, 0.06, 0.06), facing, STAR_WHITE, 0.2), "Twinkle", index * 1.1)
+		-- A faint pool of light on the floor under each star.
+		BuildUtil.decor(BuildUtil.cylinder(ornaments, at(x, 0.06, z), 0.04, if big then 1.1 else 0.8, {
+			Name = "StarPool",
+			Material = Enum.Material.Neon,
+			Color = accent,
+			Transparency = 0.7,
+		}))
+	end
+	for _, line in sky.Lines do
+		local a, b = floor[line[1]], floor[line[2]]
+		neon(ornaments, "StarLine", Vector3.new(0.12, 0.04, (b - a).Magnitude - 0.6), CFrame.lookAt((a + b) / 2, b), accent, 0.3)
+	end
+end
+
+local FRONTS: { [string]: Front } = {
+	Stance = frontSlips,
+	Throne = frontCandles,
+	Guardian = frontIncense,
+	Grove = frontMushrooms,
+	Bell = frontChimes,
+	Star = frontStars,
+}
+
+local function buildLevelEffects(model: Model, at: At, level: number, accent: Color3, style: string)
 	if level < 2 then
 		return
 	end
@@ -594,25 +937,17 @@ local function buildLevelEffects(model: Model, at: At, level: number, accent: Co
 	if level < 3 then
 		return
 	end
-	-- Seal slips: three at level 3, a row of seven at level 4, alternating height and a slight lean
-	-- so they look hand-placed. ShowcaseLOD sways the Ornaments model gently ("Sway"), no orbit.
+	-- This Showcase's own front piece (see FRONTS); the Ornaments model pivots on the dais centre.
 	local ornaments = Instance.new("Model")
 	ornaments.Name = "Ornaments"
-	ornaments:SetAttribute("Sway", true)
 	local center = BuildUtil.decor(BuildUtil.part(ornaments, {
 		Name = "Center",
 		Size = Vector3.new(0.2, 0.2, 0.2),
-		CFrame = at(0, SLIP_HEIGHT, 0),
+		CFrame = at(0, 1.6, 0),
 		Transparency = 1,
 	}))
 	ornaments.PrimaryPart = center
-	for index, degrees in SLIP_ANGLES[if level >= 4 then 4 else 3] do
-		local angle = math.rad(degrees)
-		local y = SLIP_HEIGHT + (index % 2) * 0.6
-		local position = at(math.cos(angle) * SLIP_RADIUS, y, math.sin(angle) * SLIP_RADIUS).Position
-		local lean = CFrame.Angles(0, 0, math.rad(if index % 2 == 0 then 6 else -6))
-		slip(ornaments, "Ornament", SLIP_SIZE, CFrame.lookAt(position, at(0, y, 0).Position) * lean)
-	end
+	;(FRONTS[style] or frontSlips)(ornaments, at, level, accent)
 	ornaments.Parent = model
 end
 
@@ -663,7 +998,7 @@ function ShowcaseVisuals.Apply(plot: Model?, view: View?, ownerUserId: number?, 
 		Star = buildStar,
 	}
 	;(builders[showcase.Style] or buildStance)(model, at, accent, view.Level)
-	buildLevelEffects(model, at, view.Level, accent)
+	buildLevelEffects(model, at, view.Level, accent, showcase.Style)
 	for index, vfx in VFX[showcase.Id] or {} do
 		if view.Level >= vfx.Level then
 			local anchor = BuildUtil.decor(BuildUtil.part(model, {
@@ -757,7 +1092,7 @@ function ShowcaseVisuals.BuildPreviews()
 				Color = Color3.fromRGB(30, 27, 36),
 			})
 			;(builders[showcase.Style] or buildStance)(model, at, accent, level)
-			buildLevelEffects(model, at, level, accent)
+			buildLevelEffects(model, at, level, accent, showcase.Style)
 			for _, accessory in showcase.Accessories do
 				local build = ACCESSORY_BUILDERS[accessory.Id]
 				if build then
@@ -765,7 +1100,7 @@ function ShowcaseVisuals.BuildPreviews()
 				end
 			end
 			for _, light in model:GetDescendants() do
-				if light:IsA("Light") or light:IsA("ProximityPrompt") or light:IsA("Script") then
+				if light:IsA("Light") or light:IsA("ProximityPrompt") or light:IsA("Script") or light:IsA("ParticleEmitter") then
 					light:Destroy()
 				end
 			end
