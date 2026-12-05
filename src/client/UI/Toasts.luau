@@ -215,6 +215,10 @@ function Toasts.Start(screen: ScreenGui)
 		if type(text) ~= "string" then
 			return
 		end
+		if kind == "EquipBest" then
+			-- The Backpack shows this one as a pop over its Equip Best button (InventoryPanel).
+			return
+		end
 		if kind == "Milestone" then
 			-- Meaningful beats get a banner instead (one message, not two).
 			local title = "PROGRESS"

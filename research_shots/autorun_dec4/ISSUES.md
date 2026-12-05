@@ -39,6 +39,20 @@ Fresh Studio player, intro played (not skipped) so the tutorials run. Shots in `
 14. **Rebirth unlocks within ~50 rolls** ("Rebirth unlocks in 8 rolls" at minute 6): very early to
     show a Rebirth button to someone who just started. Maybe intended; worth a look.
 
+## Denis's calls (Dec 5) and what shipped
+- 4: roll tutorial at home first, then the wild. Spirit Sight unlocks once the intro and roll tutorial are done (or at 50 rolls).
+- 5: tip bubbles move to the side, and the roll reel lifts when a bubble would cover it.
+- 6: Auto Roll no longer drops the Backpack/Upgrades buttons.
+- 7: no change (selling already needs a double tap).
+- 8: Bounties have icon tiles, difficulty pills, a one-line "how" hint and a progress bar; "x1.3 streak" moved from Easy to Medium.
+- 9: Codex icons fill most of the card.
+- 10: Equip Best shows an "Equipped N relics +X/s" pop above the button, or "already equipped".
+- 11: the footer moved into a dark pill with the Codex icon, below the papers, next to Skip.
+- 12: wisps and pedestal spirit glow are violet; zone lines deep red; the teal cap is gold; Haste potion is blue.
+- 13: the Gifts panel fits its grid.
+- 14: **kept for later** (Rebirth still unlocks early).
+- Also: Items tab redesigned (one big card per potion), chain textures preload, Spirit Sight sits above the timer stack, the intro glade is dark past its edge.
+
 ## Tool notes (not game bugs)
 - The Studio MCP resets the camera to Scriptable if a long `execute_luau` spans a camera change
   (the intro end). Looks like a stuck camera; it isn't the game.

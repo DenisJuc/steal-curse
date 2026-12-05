@@ -21,7 +21,8 @@ local WildLife = {}
 local WISPS = 10
 local WISPS_LOW = 4
 local WISP_LIGHTS = 5
-local WISP_COLOR = Color3.fromRGB(120, 190, 255)
+-- Palette violet (docs/ART_STYLE.md; Dec 5: was sky cyan, the "cyan dots" over the forest).
+local WISP_COLOR = Color3.fromRGB(190, 150, 240)
 local WISP_NEAR = { 40, 100 }
 local WISP_FAR = 140
 local WISP_FLEE = 14
@@ -98,7 +99,7 @@ local function makeWisp(folder: Instance): Wisp
 	light.Parent = ball
 	local flame = Instance.new("ParticleEmitter")
 	flame.Texture = HuntFX.FIRE
-	flame.Color = ColorSequence.new(WISP_COLOR, Color3.fromRGB(60, 90, 255))
+	flame.Color = ColorSequence.new(WISP_COLOR, Color3.fromRGB(110, 70, 190))
 	flame.LightEmission = 1
 	flame.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
 	flame.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })

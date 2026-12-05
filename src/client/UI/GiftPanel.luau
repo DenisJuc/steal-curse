@@ -83,7 +83,10 @@ function GiftPanel.Start(
 	onBounties: () -> ()
 ): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local colors = UIKit.Colors
-	local panel, content = UIKit.modal(screen, "GiftsMenu", "FREE GIFTS", colors.Gold, Vector2.new(560, 520))
+	-- Sized to the grid (Dec 5: a fixed 520 px left ~150 px empty under the two rows), with the gift
+	-- icon in the header like the other menus.
+	local gridRows = math.ceil(#Config.PlaytimeGifts / COLUMNS)
+	local panel, content = UIKit.modal(screen, "GiftsMenu", "FREE GIFTS", colors.Gold, Vector2.new(560, 70 + gridRows * (TILE_HEIGHT + 10)), "Gift")
 	local list = UIKit.scrollList(content, 8)
 	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icon: ImageLabel? } } = {}
 	-- skinButton "Gold" darkens the text and "Dark" doesn't undo it; only restyle on a change.

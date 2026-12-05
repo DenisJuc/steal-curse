@@ -14,6 +14,7 @@ local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local ReelStrip = require(ReplicatedStorage.Shared.ReelStrip)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local Settings = require(script.Parent.Parent.Settings)
+local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local RelicViewport = require(script.Parent.RelicViewport)
 local RollKit = require(script.Parent.RollStyles.RollKit)
@@ -115,7 +116,8 @@ local function build(screen: ScreenGui): Ui
 	local root = UIKit.create("Frame", {
 		Name = "HuntRolls",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
+		-- A little above center, so the papers and the summary under them clear the player's head.
+		Position = UDim2.fromScale(0.5, 0.38),
 		Size = UDim2.fromOffset(width, PAPER_SIZE.Y + 92),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -159,23 +161,55 @@ local function build(screen: ScreenGui): Ui
 			Padding = UDim.new(0, GAP),
 		}),
 	})
+	-- The summary line ("4 new to your Codex") sits in a dark pill right under the papers, level
+	-- with Skip (Dec 5: bare white text at the bottom of the panel landed on the player's head).
+	local footerY = 52 + PAPER_SIZE.Y + 10
+	local footerPill = UIKit.create("Frame", {
+		Name = "FooterPill",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, footerY),
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromRGB(24, 18, 34),
+		BackgroundTransparency = 0.15,
+		Visible = false,
+		ZIndex = 21,
+		Parent = root,
+	}, {
+		UIKit.corner(14),
+		UIKit.stroke(colors.Gold, 1.5, 0.45),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 12) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+	})
+	local footerIcon = Icons.image(footerPill, "Codex", 20)
+	if footerIcon then
+		footerIcon.LayoutOrder = 1
+		footerIcon.ZIndex = 22
+	end
 	local footer = UIKit.label({
 		Name = "Footer",
 		TextSize = 15,
-		TextStrokeTransparency = 0.4,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 18),
-		ZIndex = 21,
-		Parent = root,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 22),
+		LayoutOrder = 2,
+		ZIndex = 22,
+		Parent = footerPill,
 	})
+	footer:GetPropertyChangedSignal("Text"):Connect(function()
+		footerPill.Visible = footer.Text ~= ""
+	end)
 	local skip = UIKit.button({
 		Name = "Skip",
 		Text = "Skip",
 		TextSize = 14,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.fromScale(1, 1),
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, footerY + 1),
 		Size = UDim2.fromOffset(70, 26),
 		ZIndex = 22,
 		Parent = root,

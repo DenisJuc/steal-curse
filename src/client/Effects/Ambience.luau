@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local IntroLayout = require(ReplicatedStorage.Shared.IntroLayout)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
@@ -19,6 +20,12 @@ local Sounds = require(script.Parent.Parent.Sounds)
 local Ambience = {}
 
 local CHECK_SECONDS = 0.25
+-- The intro glade (IntroLayout) sits on its own far out past the wild: thick dark fog closes it in
+-- so the edge of the ground and the main map 2,000 studs away never show (Dec 5 playtest). Pulses
+-- don't thin it there. Studs from the glade's origin that count as inside it.
+local GLADE_RADIUS = 420
+local GLADE_LOOK = { Density = 0.72, Color = { 26, 22, 36 }, Decay = { 12, 10, 18 } }
+local gladeWeight = 0
 
 type Preset = typeof(Config.Ambience.Town)
 type Look = {
@@ -294,6 +301,15 @@ function Ambience.Start()
 		end
 		target = mixed or target
 
+		-- The intro glade: closed in by dark fog (see GLADE_LOOK).
+		local fromGlade = (Vector3.new(position.X, 0, position.Z) - IntroLayout.Origin.Position * Vector3.new(1, 0, 1)).Magnitude
+		gladeWeight = if fromGlade < GLADE_RADIUS then 1 else 0
+		if gladeWeight > 0 then
+			target = overlay(target, GLADE_LOOK, gladeWeight)
+			target.Offset = 0
+			target.Haze = 0
+		end
+
 		-- An active zone event recolours its area (by how much you stand in it).
 		local eventId = workspace:GetAttribute("ZoneEvent")
 		local eventArea = workspace:GetAttribute("ZoneEventArea")
@@ -354,8 +370,8 @@ function Ambience.Start()
 		current = look
 		local now = os.clock()
 		local reveal = Config.Ambience.Reveal
-		local lift = revealAmount(now) * look.Wild
-		local flash = lightningAmount(now - strikeAt) * look.Wild
+		local lift = revealAmount(now) * look.Wild * (1 - gladeWeight)
+		local flash = lightningAmount(now - strikeAt) * look.Wild * (1 - gladeWeight)
 		if atmosphere and atmosphere.Parent then
 			local density = lerp(look.Density, reveal.Density, lift)
 			atmosphere.Density = lerp(density, storm.Density, flash * 0.5)

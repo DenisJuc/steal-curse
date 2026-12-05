@@ -21,7 +21,10 @@ local FILL = { Normal = 0.72, Huge = 0.95, Titanic = 1.2 }
 local function frame(viewport: ViewportFrame, part: BasePart, fill: number?)
 	local camera = viewport.CurrentCamera or Instance.new("Camera")
 	camera.FieldOfView = 30
-	local size = part.Size.Magnitude
+	-- Halfway between the box's diagonal (always fits, but leaves squat relics small) and its longest
+	-- side (fills the frame): relics read bigger without clipping their corners.
+	local extent = part.Size
+	local size = (extent.Magnitude + math.max(extent.X, extent.Y, extent.Z)) / 2
 	local distance = size / (2 * math.tan(math.rad(camera.FieldOfView / 2))) * 1.05 * 0.95 / (fill or FILL.Normal)
 	camera.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, size * 0.12, distance), part.Position)
 	camera.Parent = viewport

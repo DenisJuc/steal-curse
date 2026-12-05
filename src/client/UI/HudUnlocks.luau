@@ -3,8 +3,10 @@
 -- appears with one short banner. Purely client-side display: no new save fields. It reads stats
 -- the server already saves and mirrors (TotalScans, DiscoveredCount, Rebirths, Skill_CoreLuck)
 -- so veterans (75+ lifetime rolls or a rebirth) see everything as before, with no banners.
--- Spirit Sight (gate "Hunt") opens when the intro hunt ends (the "IntroDone" attribute), not at a
--- roll count, so a new player can hunt right away.
+-- Spirit Sight (gate "Hunt") opens once the intro hunt has ended (the "IntroDone" attribute) AND the
+-- roll tutorial at home is done (Hints no longer "On": finished, skipped or turned off), so a new
+-- player learns roll, Backpack and collect at home before being sent to the wild. 50 rolls opens it
+-- regardless.
 -- Finishing or skipping the tutorial does NOT unlock everything: a new player keeps the
 -- roll-only start and earns each entry at its milestone.
 -- An entry the tutorial points at (the "TutorialTarget" attribute Onboarding sets locally)
@@ -24,7 +26,7 @@ local HudUnlocks = {}
 -- next-unlock chip (top center) and locked world prompts. Before Start everything counts as unlocked.
 local started = false
 local unlockedState: { [string]: boolean } = {}
-local latest = { Scans = 0, Discovered = 0, CoreLuck = 0, IntroDone = false }
+local latest = { Scans = 0, Discovered = 0, CoreLuck = 0, IntroDone = false, RollTutorialDone = false }
 local changedEvent = Instance.new("BindableEvent")
 HudUnlocks.Changed = changedEvent.Event
 -- (gateId, announced): announced = opened by its milestone now (not on join / unlock-all).
@@ -34,7 +36,7 @@ HudUnlocks.Unlocked = unlockedEvent.Event
 -- Everything unlocks at this many lifetime rolls (~5 minutes of Auto Roll at 4 s a roll).
 local ALL_SCANS = 75
 
-type Stats = { Scans: number, Discovered: number, CoreLuck: number, IntroDone: boolean }
+type Stats = { Scans: number, Discovered: number, CoreLuck: number, IntroDone: boolean, RollTutorialDone: boolean }
 
 type Gate = {
 	Id: string,
@@ -109,10 +111,10 @@ local GATES: { Gate } = {
 		Text = "Hunt signals in the wild",
 		Names = { "SpiritSightSlot", "HubSlot", "ShrinesSlot" },
 		Targets = { "SpiritSight" },
-		-- Open as soon as the intro hunt ends (finished or skipped), so the hunt the intro sells
-		-- carries straight on. 50 rolls stays the route when the intro is turned off.
+		-- Open after the intro hunt AND the roll tutorial at home (Dec 5: the base loop first, then
+		-- the wild). 50 rolls stays the route when the intro is turned off.
 		When = function(s)
-			return s.IntroDone or s.Scans >= 50
+			return (s.IntroDone and s.RollTutorialDone) or s.Scans >= 50
 		end,
 	},
 	{
@@ -128,6 +130,13 @@ local GATES: { Gate } = {
 		end,
 	},
 }
+
+-- The roll tutorial counts as done once Hints is saved as anything but "On" (Onboarding's finish
+-- sets "Unlocks", Skip sets "Off"). Unknown until the saved setting has loaded.
+local function rollTutorialDone(player: Player): boolean
+	local hints = player:GetAttribute("Setting_Hints")
+	return hints ~= nil and hints ~= "On"
+end
 
 local function number(player: Player, name: string): number
 	local value = player:GetAttribute(name)
@@ -368,6 +377,7 @@ function HudUnlocks.Start(screen: ScreenGui)
 			Discovered = number(player, "DiscoveredCount"),
 			CoreLuck = number(player, "Skill_CoreLuck"),
 			IntroDone = player:GetAttribute("IntroDone") == true,
+			RollTutorialDone = rollTutorialDone(player),
 		}
 		latest = stats
 		local target = player:GetAttribute("TutorialTarget")

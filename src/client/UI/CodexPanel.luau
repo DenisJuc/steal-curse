@@ -43,10 +43,12 @@ local CARD_SIZE = Vector2.new(106, 104)
 -- Render box (px) and how much of it the relic fills, per size tab. Huge and Titanic get taller
 -- cards and bigger boxes so the relic reads about 1.7x and 2.4x the Normal one (2026-11-09:
 -- framing alone was clipped by the fixed 56 px box and the jump was hard to see).
+-- Dec 5: Normal was 56 px at 0.72 fill (~40 px of relic in a 106 px card: Kunai and Headband barely
+-- read). Now the relic is about twice that; Huge and Titanic stay a step bigger again.
 local RENDER_BOX = {
-	Normal = { Box = 56, Fill = 0.72 },
-	Huge = { Box = 76, Fill = 0.9 },
-	Titanic = { Box = 98, Fill = 0.98 },
+	Normal = { Box = 80, Fill = 0.92 },
+	Huge = { Box = 92, Fill = 0.98 },
+	Titanic = { Box = 104, Fill = 1.05 },
 }
 local function cardHeight(sizeId: string?): number
 	return CARD_SIZE.Y - 56 + RENDER_BOX[sizeId or "Normal"].Box

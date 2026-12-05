@@ -3,6 +3,7 @@
 -- scaled so its longest side is `size`. Callers fall back to primitives when a model is missing.
 -- Optional attributes on a model: DisplayScale (number) and DisplayRotation (Vector3, degrees).
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HuntModels = {}
@@ -104,5 +105,16 @@ function HuntModels.build(name: string, size: number, alignAxes: boolean?): Buil
 	end
 	return { Part = part, Turn = turn }
 end
+
+-- Fetch every hunt mesh and texture as soon as the client starts (Dec 5: the first bind in the
+-- intro showed grey, untextured chain links that popped in a moment later).
+task.spawn(function()
+	local folder = ReplicatedStorage:WaitForChild("HuntModels", 30)
+	if folder then
+		pcall(function()
+			ContentProvider:PreloadAsync({ folder, "rbxasset://textures/particles/sparkles_main.dds" })
+		end)
+	end
+end)
 
 return HuntModels

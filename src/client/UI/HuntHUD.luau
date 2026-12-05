@@ -91,6 +91,35 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		}),
 	})
 	UIKit.scaler(buttons)
+	-- The potion and event timers (BuffTimers) stack up from the bottom right corner: the hunt
+	-- buttons ride above the top one, so Spirit Sight never covers a timer (Dec 5: with three
+	-- potions and an event running, Spirit Sight sat on the Luck x2 pill).
+	local BASE_BOTTOM = 170
+	local liftCheck = 0
+	RunService.Heartbeat:Connect(function(dt)
+		liftCheck += dt
+		if liftCheck < 0.2 then
+			return
+		end
+		liftCheck = 0
+		local timers = screen:FindFirstChild("BuffTimers")
+		local top = math.huge
+		if timers and timers:IsA("GuiObject") and timers.Visible then
+			for _, slot in timers:GetChildren() do
+				if slot:IsA("GuiObject") and slot.Visible then
+					top = math.min(top, slot.AbsolutePosition.Y)
+				end
+			end
+		end
+		local bottom = BASE_BOTTOM
+		if top < math.huge then
+			local fromBottom = screen.AbsoluteSize.Y - (top - screen.AbsolutePosition.Y)
+			bottom = math.max(BASE_BOTTOM, math.ceil(fromBottom + 10))
+		end
+		if buttons.Position.Y.Offset ~= -bottom then
+			buttons.Position = UDim2.new(1, -16, 1, -bottom)
+		end
+	end)
 
 	local iconRoom = if Icons.has("Bind") then 30 else 0
 	local bindButton, bindSlot =

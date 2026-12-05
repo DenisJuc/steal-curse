@@ -27,7 +27,8 @@ local WHITE = Color3.fromRGB(245, 240, 255)
 local GREY = Color3.fromRGB(182, 170, 158)
 local GOLD = Color3.fromRGB(240, 194, 104)
 local INK = Color3.fromRGB(17, 13, 24)
-local SPIRIT = Color3.fromRGB(170, 110, 255)
+-- Palette violet #BE96F0 (Dec 5: 170/110/255 bloomed magenta on the brighter levels).
+local SPIRIT = Color3.fromRGB(190, 150, 240)
 -- Relics on pedestals show larger than their base display size so they fill the 7.5-stud stand.
 local DISPLAY_SCALE = 1.7
 local RIM_COLOR = Color3.fromRGB(190, 215, 255)

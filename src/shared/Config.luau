@@ -749,7 +749,7 @@ Config.Bounties = {
 		{ Id = "Forest4", Difficulty = "Easy", Text = "Capture 4 spirits in the Haunted Forest", Event = "Captured", Goal = 4, Filter = { Area = "HauntedForest" } },
 		{ Id = "Village4", Difficulty = "Easy", Text = "Capture 4 spirits in the Abandoned Village", Event = "Captured", Goal = 4, Filter = { Area = "AbandonedVillage" } },
 		{ Id = "Ruins4", Difficulty = "Easy", Text = "Capture 4 spirits in the Ancient Ruins", Event = "Captured", Goal = 4, Filter = { Area = "AncientRuins" } },
-		{ Id = "Streak13", Difficulty = "Easy", Text = "Reach a x1.3 Hunt Streak", Event = "Captured", Goal = 1, Filter = { MinStreak = 1.3 } },
+		{ Id = "Streak13", Difficulty = "Medium", Text = "Reach a x1.3 Hunt Streak", Event = "Captured", Goal = 1, Filter = { MinStreak = 1.3 } },
 		{ Id = "Deep6", Difficulty = "Medium", Text = "Capture 6 blue or red spirits", Event = "Captured", Goal = 6, Filter = { MinBand = "Deep" } },
 		{ Id = "Struck1", Difficulty = "Medium", Text = "Capture a lightning-struck spirit", Event = "Captured", Goal = 1, Filter = { Struck = true } },
 		{ Id = "Offering1", Difficulty = "Medium", Text = "Find and open a lost offering box", Event = "OfferingOpened", Goal = 1 },
@@ -765,6 +765,18 @@ Config.Bounties = {
 		{ Id = "Offering3", Difficulty = "Weekly", Text = "Open 3 lost offering boxes", Event = "OfferingOpened", Goal = 3 },
 		{ Id = "BloodMoon10", Difficulty = "Weekly", Text = "Capture 10 spirits during a Blood Moon", Event = "Captured", Goal = 10, Filter = { Event = "BloodMoon" } },
 		{ Id = "LostOne3", Difficulty = "Weekly", Text = "Follow the Lost One to its gift 3 times", Event = "LostOneCaught", Goal = 3 },
+	},
+	-- One short "how" line under a bounty in the menu (BountyPanel), for goals the game has not
+	-- explained by the time they show up. Keyed by Event, or by a Filter key (checked first).
+	Hints = {
+		OfferingOpened = "Boxes hide in the wild: follow the chime, then walk up and open it.",
+		LostOneCaught = "A pale Watcher appears in the wild: walk after it until it leaves a gift. Don't pulse at it!",
+		ShrineCleansed = "Cursed Shrines sit in the wild under dark chains: hold the prompt to cleanse one.",
+		MinStreak = "Each capture raises your Hunt Streak. Keep capturing: 90 s without one resets it.",
+		Struck = "Lightning strikes in the wild: capture a spirit near the strike before it fades.",
+		MinBand = "Spirits turn blue in The Deep and red in the Heart of the Wild, farther from town.",
+		Event = "Zone events show at the bottom right of the screen while they run.",
+		MinSize = "Huge relics are rare rolls: more Luck helps.",
 	},
 }
 
@@ -1179,8 +1191,8 @@ Config.ZoneGates = {
 	StuckDistance = 120,
 	-- Seconds between "Needs xN LUCK" messages for one player.
 	MessageGap = 2.5,
-	-- Warm warning red (art pass Dec 4: was a hot pink that clashed with everything).
-	LineColor = { 220, 100, 90 },
+	-- Deep vermilion, torii red (Dec 5: 220/100/90 still bloomed salmon-pink as Neon).
+	LineColor = { 190, 55, 25 },
 }
 
 return Config

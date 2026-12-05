@@ -134,7 +134,7 @@ builders.Mushrooms = function(model, base, size, rng)
 		local height = size.Y * (0.5 + index * 0.15)
 		local stem = block(model, "Stem", Vector3.new(0.4, height, 0.4), base * CFrame.new(x, height / 2, z), Enum.Material.SmoothPlastic, Color3.fromRGB(220, 215, 200))
 		BuildUtil.decor(stem)
-		local cap = BuildUtil.cylinder(model, base * CFrame.new(x, height, z), 0.4, size.X * 0.35, { Name = "Cap", Material = Enum.Material.Neon, Color = Color3.fromRGB(120, 235, 210) })
+		local cap = BuildUtil.cylinder(model, base * CFrame.new(x, height, z), 0.4, size.X * 0.35, { Name = "Cap", Material = Enum.Material.Neon, Color = Color3.fromRGB(240, 194, 104) })
 		BuildUtil.decor(cap)
 	end
 end

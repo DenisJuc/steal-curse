@@ -233,12 +233,15 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	local wasAuto: boolean? = nil
 	local function refreshAuto()
 		local on = isAuto()
-		local middleSize = if on then Vector2.new(ROLL_SIZE + 24, SIDE_SIZE) else Vector2.new(ROLL_SIZE, ROLL_SIZE + 30)
+		-- The bar keeps its height either way: shrinking it to the side buttons' height dropped
+		-- Backpack and Upgrades ~65 px and pushed their captions onto the screen's bottom edge.
+		-- With Auto Roll on, the switch sits level with the side buttons' centers.
+		local middleSize = if on then Vector2.new(ROLL_SIZE + 24, ROLL_SIZE + 30) else Vector2.new(ROLL_SIZE, ROLL_SIZE + 30)
 		middle.Size = UDim2.fromOffset(middleSize.X, middleSize.Y)
 		bar.Size = UDim2.fromOffset(SIDE_SIZE * 2 + middleSize.X + 40, middleSize.Y)
 		roll.Visible = not on
 		auto.AnchorPoint = Vector2.new(0.5, 0.5)
-		auto.Position = if on then UDim2.fromScale(0.5, 0.5) else UDim2.new(0.5, 0, 1, -13)
+		auto.Position = if on then UDim2.fromOffset(middleSize.X / 2, SIDE_SIZE / 2) else UDim2.new(0.5, 0, 1, -13)
 		auto.Size = if on then UDim2.fromOffset(ROLL_SIZE + 24, 36) else UDim2.fromOffset(ROLL_SIZE, 26)
 		autoFill.Visible = on
 		autoLabel.Text = if on then "AUTO ROLL" else "Auto Roll: OFF"

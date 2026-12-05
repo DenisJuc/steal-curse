@@ -1,6 +1,8 @@
--- Backpack "Items" tab (Slice 12): one row per potion with how many you own, the active timer and
--- a Use button. Counts and timers come from the Item_<id> / BuffEnds_<id> attributes; using one is
--- an ItemAction request the server validates.
+-- Backpack "Items" tab (Slice 12; redesigned Dec 5): one big card per potion, side by side, like the
+-- Shop's cards: the potion large on a soft glow with its count in a badge, the effect in a few big
+-- words, a bar for the time left while it's active and a big Use button. A strip at the bottom says
+-- where potions come from (or what the last Use did). Counts and timers come from the Item_<id> /
+-- BuffEnds_<id> attributes; using one is an ItemAction request the server validates.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,11 +18,17 @@ local ItemAction = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ItemA
 
 local ItemsTab = {}
 
-local ROW_HEIGHT = 88
+local ICON_SIZE = 128
+local STRIP_HEIGHT = 40
+local IDLE_TEXT = "Potions drop from spirit hunts, Gifts, Bounties and Codex rewards."
 
-type Row = {
+type Card = {
 	Item: ItemConfig.Item,
+	Frame: Frame,
 	Count: TextLabel,
+	Badge: Frame,
+	Icon: GuiObject?,
+	Fill: Frame,
 	Timer: TextLabel,
 	Use: TextButton,
 }
@@ -29,24 +37,93 @@ local function rgb(values: { number }): Color3
 	return Color3.fromRGB(values[1], values[2], values[3])
 end
 
+-- What the effect means in play (the headline already gives the number and the time).
+local BLURBS = {
+	Luck = "Better odds of rare relics on every roll.",
+	Haste = "Rolls come faster: 1 extra for every 3.",
+	Fortune = "Your pedestals earn more Cursed Energy.",
+}
+
+-- The effect in a few big words (the full sentence sits under it).
+local function headline(item: ItemConfig.Item): string
+	if item.Effect == "Luck" then
+		return `x{item.Value} Luck`
+	elseif item.Effect == "Haste" then
+		return `+{math.round((1 / item.Value - 1) * 100)}% rolls`
+	end
+	return `+{math.round(item.Value * 100)}% CE`
+end
+
 function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 	local player = Players.LocalPlayer
 	local colors = UIKit.Colors
 
+	local grid = UIKit.create("Frame", {
+		Name = "Cards",
+		Size = UDim2.new(1, 0, 1, -(STRIP_HEIGHT + 10)),
+		BackgroundTransparency = 1,
+		Parent = page,
+	}, {
+		UIKit.create("UIGridLayout", {
+			-- Cards fill the page down to the strip (the full sentence fills the middle).
+			CellSize = UDim2.new(1 / #ItemConfig.Items, -12, 1, -2),
+			CellPadding = UDim2.fromOffset(14, 14),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+
+	-- Bottom strip: where potions come from, or the result of the last Use for a few seconds.
+	local strip = UIKit.create("Frame", {
+		Name = "Strip",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.new(1, -8, 0, STRIP_HEIGHT),
+		BackgroundColor3 = Color3.fromRGB(24, 18, 34),
+		BackgroundTransparency = 0.1,
+		Parent = page,
+	}, {
+		UIKit.corner(STRIP_HEIGHT // 2),
+		UIKit.stroke(colors.Trim, 1.5, 0.5),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 16) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+	})
+	local stripIcon = Icons.image(strip, "Info", 24)
+	if stripIcon then
+		stripIcon.LayoutOrder = 1
+	end
 	local status = UIKit.label({
 		Name = "Status",
-		Text = "Potions drop from hunts and Codex rewards.",
+		Text = IDLE_TEXT,
 		TextColor3 = colors.SubText,
-		TextSize = 18,
-		TextWrapped = true,
-		Size = UDim2.new(1, 0, 0, 36),
-		Parent = page,
+		TextSize = 16,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 24),
+		LayoutOrder = 2,
+		Parent = strip,
 	})
-	local list = UIKit.scrollList(page, 8)
-	list.Position = UDim2.fromOffset(0, 42)
-	list.Size = UDim2.new(1, 0, 1, -42)
+	local statusTicket = 0
+	local function say(text: string, color: Color3)
+		statusTicket += 1
+		local ticket = statusTicket
+		status.Text = text
+		status.TextColor3 = color
+		Motion.pop(strip, 0, 0.3)
+		task.delay(5, function()
+			if statusTicket == ticket then
+				status.Text = IDLE_TEXT
+				status.TextColor3 = colors.SubText
+			end
+		end)
+	end
 
-	local rows: { Row } = {}
+	local cards: { Card } = {}
 	local busy = false
 
 	local function countOf(id: string): number
@@ -59,21 +136,32 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		return if type(ends) == "number" then math.max(0, ends - workspace:GetServerTimeNow()) else 0
 	end
 
-	local function refreshRow(row: Row)
-		local id = row.Item.Id
-		local count = countOf(id)
-		local left = leftOf(id)
-		row.Count.Text = `x{count}`
-		row.Timer.Text = if left > 0 then ItemConfig.formatTime(left) else ""
+	local function refreshCard(card: Card)
+		local item = card.Item
+		local count = countOf(item.Id)
+		local left = leftOf(item.Id)
+		local color = rgb(item.Color)
+		card.Count.Text = `x{count}`
+		card.Badge.Visible = true
+		card.Badge.BackgroundColor3 = if count > 0 then colors.Gold else Color3.fromRGB(60, 52, 72)
+		card.Count.TextColor3 = if count > 0 then colors.Panel else colors.SubText
+		if card.Icon and card.Icon:IsA("ImageLabel") then
+			(card.Icon :: ImageLabel).ImageTransparency = if count > 0 or left > 0 then 0 else 0.45
+		end
+		-- Time left as a bar out of the one-hour cap, with the clock on it.
+		card.Fill.Size = UDim2.fromScale(math.clamp(left / ItemConfig.MaxBuffSeconds, 0, 1), 1)
+		card.Fill.BackgroundColor3 = color
+		card.Timer.Text = if left > 0 then `Active  {ItemConfig.formatTime(left)}` else "Not active"
+		card.Timer.TextColor3 = if left > 0 then colors.Text else colors.SubText
 		local full = left >= ItemConfig.MaxBuffSeconds - 1
 		local usable = count > 0 and not full
-		row.Use.Text = if full then "Max" else "Use"
-		UIKit.skinButton(row.Use, if usable then "Gold" else "Dark")
+		card.Use.Text = if full then "Maxed" elseif count == 0 then "None left" else "Use"
+		UIKit.skinButton(card.Use, if usable then "Gold" else "Dark")
 		if usable then
-			row.Use.BackgroundColor3 = rgb(row.Item.Color)
+			card.Use.BackgroundColor3 = color
 		end
-		row.Use.TextColor3 = if usable then colors.Panel else colors.SubText
-		Motion.setDisabled(row.Use, not usable)
+		card.Use.TextColor3 = if usable then colors.Panel else colors.SubText
+		Motion.setDisabled(card.Use, not usable)
 	end
 
 	for index, item in ItemConfig.Items do
@@ -81,81 +169,154 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		local frame = UIKit.create("Frame", {
 			Name = item.Id,
 			LayoutOrder = index,
-			BackgroundColor3 = colors.Card,
-			Size = UDim2.new(1, -8, 0, ROW_HEIGHT),
-			Parent = list,
-		}, { UIKit.corner(10), UIKit.stroke(color, 2, 0.4) })
-		UIKit.skinCard(frame)
-		local image = Icons.image(frame, `Potion{item.Effect}`, 62)
-		if image then
-			image.AnchorPoint = Vector2.new(0, 0.5)
-			image.Position = UDim2.new(0, 10, 0.5, 0)
-		else
-			UIKit.create("Frame", {
-				Name = "Icon",
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, 12, 0.5, 0),
-				Size = UDim2.fromOffset(44, 44),
-				BackgroundColor3 = color,
-				Parent = frame,
-			}, {
-				UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-				UIKit.create("UIGradient", {
-					Rotation = 90,
-					Transparency = NumberSequence.new(0, 0.5),
+		}, { UIKit.corner(14) })
+		UIKit.skinTintCard(frame, color, 0.42)
+		frame.Parent = grid
+
+		-- The potion, big, on a soft glow of its colour.
+		local glow = UIKit.create("Frame", {
+			Name = "Glow",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 14),
+			Size = UDim2.fromOffset(ICON_SIZE + 26, ICON_SIZE + 26),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0.55,
+			Parent = frame,
+		}, {
+			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			UIKit.create("UIGradient", {
+				Rotation = 90,
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.35),
+					NumberSequenceKeypoint.new(0.6, 0.75),
+					NumberSequenceKeypoint.new(1, 1),
 				}),
-			})
-		end
-		UIKit.label({
-			Name = "Title",
-			Text = item.Name,
-			TextSize = 22,
-			TextColor3 = color,
-			Position = UDim2.fromOffset(84, 10),
-			Size = UDim2.new(1, -230, 0, 26),
-			Parent = frame,
+			}),
 		})
-		UIKit.label({
-			Name = "Description",
-			Text = item.Description,
-			TextSize = 18,
-			TextColor3 = colors.Text,
-			TextScaled = true,
-			Position = UDim2.fromOffset(84, 40),
-			Size = UDim2.new(1, -230, 0, 22),
+		local icon: GuiObject? = Icons.image(frame, `Potion{item.Effect}`, ICON_SIZE)
+		if icon then
+			icon.AnchorPoint = Vector2.new(0.5, 0.5)
+			icon.Position = UDim2.new(0.5, 0, 0, 14 + (ICON_SIZE + 26) / 2)
+			icon.ZIndex = glow.ZIndex + 1
+		end
+		-- Count badge on the glow's top right.
+		local badge = UIKit.create("Frame", {
+			Name = "Badge",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, ICON_SIZE / 2 + 6, 0, 26),
+			Size = UDim2.fromOffset(0, 30),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundColor3 = colors.Gold,
+			ZIndex = glow.ZIndex + 2,
 			Parent = frame,
+		}, {
+			UIKit.corner(15),
+			UIKit.stroke(colors.Panel, 2, 0),
+			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
 		})
 		local count = UIKit.label({
 			Name = "Count",
-			TextSize = 20,
-			TextColor3 = colors.Gold,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -146, 0, 10),
-			Size = UDim2.fromOffset(70, 26),
+			FontFace = UIKit.TitleFont,
+			TextSize = 18,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			ZIndex = glow.ZIndex + 3,
+			Parent = badge,
+		})
+
+		local y = ICON_SIZE + 52
+		UIKit.label({
+			Name = "Title",
+			Text = item.Name,
+			FontFace = UIKit.TitleFont,
+			TextSize = 22,
+			TextColor3 = color,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(0, y),
+			Size = UDim2.new(1, 0, 0, 26),
 			Parent = frame,
 		})
+		UIKit.label({
+			Name = "Headline",
+			Text = headline(item),
+			FontFace = UIKit.TitleFont,
+			TextSize = 26,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(0, y + 28),
+			Size = UDim2.new(1, 0, 0, 30),
+			Parent = frame,
+		})
+		UIKit.label({
+			Name = "Minutes",
+			Text = `for {math.round(item.DurationSeconds / 60)} minutes`,
+			TextSize = 14,
+			TextColor3 = colors.SubText,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(0, y + 58),
+			Size = UDim2.new(1, 0, 0, 18),
+			Parent = frame,
+		})
+
+		UIKit.label({
+			Name = "Description",
+			Text = BLURBS[item.Effect] or item.Description,
+			TextSize = 14,
+			TextWrapped = true,
+			TextColor3 = colors.SubText,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Position = UDim2.fromOffset(16, y + 86),
+			Size = UDim2.new(1, -32, 0, 40),
+			Parent = frame,
+		})
+
+		-- Time left bar.
+		local track = UIKit.create("Frame", {
+			Name = "TimeBar",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -66),
+			Size = UDim2.new(1, -28, 0, 20),
+			BackgroundColor3 = Color3.fromRGB(14, 10, 20),
+			BackgroundTransparency = 0.2,
+			ClipsDescendants = true,
+			Parent = frame,
+		}, { UIKit.corner(10) })
+		local fill = UIKit.create("Frame", {
+			Name = "Fill",
+			Size = UDim2.fromScale(0, 1),
+			BackgroundColor3 = color,
+			Parent = track,
+		}, { UIKit.corner(10) })
 		local timer = UIKit.label({
 			Name = "Timer",
-			TextSize = 18,
-			TextColor3 = color,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -146, 0, 44),
-			Size = UDim2.fromOffset(160, 22),
-			Parent = frame,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = fill.ZIndex + 1,
+			Parent = track,
 		})
+
 		local useButton = UIKit.button({
 			Name = "Use",
 			Text = "Use",
 			TextSize = 22,
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -12, 0.5, 0),
-			Size = UDim2.fromOffset(120, 56),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -12),
+			Size = UDim2.new(1, -28, 0, 44),
 			Parent = frame,
 		})
-		local row = { Item = item, Count = count, Timer = timer, Use = useButton }
-		table.insert(rows, row)
+		local card: Card = {
+			Item = item,
+			Frame = frame,
+			Count = count,
+			Badge = badge,
+			Icon = icon,
+			Fill = fill,
+			Timer = timer,
+			Use = useButton,
+		}
+		table.insert(cards, card)
 
 		useButton.Activated:Connect(function()
 			if busy or countOf(item.Id) <= 0 or useButton:GetAttribute("Disabled") then
@@ -167,26 +328,28 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			end)
 			busy = false
 			if ok and type(result) == "table" and type(result.Message) == "string" then
-				status.Text = result.Message
-				status.TextColor3 = if result.Ok then color else colors.Red
+				say(result.Message, if result.Ok then color else colors.Red)
 				if result.Ok then
 					Motion.flash(frame, color, 0.5)
 					Motion.punch(useButton, 2.5)
+					if icon then
+						Motion.punch(icon, 3)
+					end
 					Sounds.Play("Shine", nil, 1.1)
 				else
 					Motion.deny(useButton)
 				end
 			end
-			refreshRow(row)
+			refreshCard(card)
 		end)
 
 		player:GetAttributeChangedSignal(`Item_{item.Id}`):Connect(function()
-			refreshRow(row)
+			refreshCard(card)
 		end)
 		player:GetAttributeChangedSignal(`BuffEnds_{item.Id}`):Connect(function()
-			refreshRow(row)
+			refreshCard(card)
 		end)
-		refreshRow(row)
+		refreshCard(card)
 	end
 
 	local elapsed = 0
@@ -196,15 +359,15 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			return
 		end
 		elapsed = 0
-		for _, row in rows do
-			refreshRow(row)
+		for _, card in cards do
+			refreshCard(card)
 		end
 	end)
 
 	return {
 		Refresh = function()
-			for _, row in rows do
-				refreshRow(row)
+			for _, card in cards do
+				refreshCard(card)
 			end
 		end,
 	}

@@ -37,7 +37,8 @@ ItemConfig.Items = {
 		Effect = "Haste",
 		Value = 0.75,
 		DurationSeconds = 600,
-		Color = { 120, 200, 255 },
+		-- Periwinkle (Dec 5: was sky cyan, which docs/ART_STYLE.md rules out).
+		Color = { 130, 160, 255 },
 	},
 	{
 		Id = "FortunePotion",

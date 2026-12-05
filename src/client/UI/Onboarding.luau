@@ -15,8 +15,8 @@
 -- top and lay glowing arrows on the ground (Effects/GroundGuide). Before Spirit Sight, a player's
 -- first walk into the wild gets one tip: no hunting yet, look for Lost Ones and offering boxes.
 --
--- Spirit hunt tutorial: when Spirit Sight unlocks (right after the intro hunt ends, or at 50 rolls
--- when the intro is off; never on join) everything stops
+-- Spirit hunt tutorial: when Spirit Sight unlocks (once the intro hunt and then this roll tutorial
+-- at home are done, or at 50 rolls when the intro is off; never on join) everything stops
 -- for it: menus close, the HUD except travel and the hunt buttons is hidden (rolling carries on in
 -- the background) and it walks through: go to the wild (ground arrows), fast travel exists, F for
 -- Spirit Sight, Q to pulse, arrows to the nearest spirit, hold to bind. It plays even with Hints
@@ -259,8 +259,9 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
+		-- Left of the button: above it the bubble covered the roll card (the last find).
 		Target = "BackpackButton",
-		Side = "Above",
+		Side = "Left",
 		Text = "Your finds fill empty pedestals and earn CE. Open your Backpack to see them all.",
 		Done = function(player)
 			local ui = player:FindFirstChildOfClass("PlayerGui")
@@ -269,18 +270,19 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
+		-- Left of the button: above it the bubble covered the relic cards it talks about.
 		Target = "RelicsMenu/EquipBest",
-		Side = "Above",
+		Side = "Left",
 		Text = "Equip Best swaps your best relics onto your pedestals. Tap it now!",
 		Press = true,
 		Done = function()
 			return pressed
 		end,
-		Fallback = { Target = "BackpackButton", Side = "Above", Text = "Open your Backpack and press Equip Best." },
+		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Open your Backpack and press Equip Best." },
 	},
 	{
 		Target = "RelicsMenu/EquipBest",
-		Side = "Above",
+		Side = "Left",
 		Text = "Nice! Tap anywhere outside the menu to close it.",
 		Done = function()
 			return not menuShown("RelicsMenu")
@@ -848,13 +850,26 @@ function Onboarding.Start(screen: ScreenGui)
 		local scale = math.max(bubbleSize.X / BUBBLE_WIDTH, 0.01)
 		arrow.Position -= UDim2.fromOffset(shiftX / scale, shiftY / scale)
 		bubble.Visible = true
-		-- Roll steps: lift the reel so its bottom clears the bubble's top.
-		local reel = step.LiftReel and screen:FindFirstChild("RollReel")
+		-- Roll steps lift the reel so its bottom clears the bubble's top. Any other bubble that would
+		-- sit on the roll card (the last find) lifts it the same way, so a tip never hides a roll.
+		local reel = screen:FindFirstChild("RollReel")
 		if reel and reel:IsA("GuiObject") then
 			local current = screen:GetAttribute("ReelLift")
-			local reelBottom = reel.AbsolutePosition.Y + reel.AbsoluteSize.Y + (if type(current) == "number" then current else 0)
+			local lifted = if type(current) == "number" then current else 0
+			local reelTop = reel.AbsolutePosition.Y + lifted
+			local reelBottom = reelTop + reel.AbsoluteSize.Y
+			local bubbleLeft = point.X + shiftX - bubble.AnchorPoint.X * bubbleSize.X
 			local bubbleTop = point.Y + shiftY - bubble.AnchorPoint.Y * bubbleSize.Y
-			screen:SetAttribute("ReelLift", math.max(0, reelBottom - (bubbleTop - 6)))
+			local overlaps = reel.Visible
+				and bubbleLeft < reel.AbsolutePosition.X + reel.AbsoluteSize.X
+				and bubbleLeft + bubbleSize.X > reel.AbsolutePosition.X
+				and bubbleTop < reelBottom
+				and bubbleTop + bubbleSize.Y > reelTop
+			if step.LiftReel or overlaps then
+				screen:SetAttribute("ReelLift", math.max(0, reelBottom - (bubbleTop - 6)))
+			elseif current ~= nil then
+				screen:SetAttribute("ReelLift", nil)
+			end
 		end
 	end)
 
@@ -981,14 +996,20 @@ function Onboarding.Start(screen: ScreenGui)
 			startTips()
 		end
 	end
-	-- First walk into the wild while Spirit Sight is still locked (once a session). Never around the
-	-- intro hunt: its glade counts as wild, and Spirit Sight opens as the intro ends (IntroDone is set
-	-- a moment before the unlock lands, so it is checked too, not only the unlock).
+	-- First walk into the wild while Spirit Sight is still locked (once a session). Never during the
+	-- intro hunt: its glade counts as wild, so after the intro it waits until the player has been
+	-- sent home (out of the wild once) before it can fire.
 	task.spawn(function()
+		local beenHome = false
 		while not triggered.WildEntry do
 			task.wait(1)
-			local intro = player:GetAttribute("IntroPending") == true or player:GetAttribute("IntroDone") == true
-			if not intro and HudUnlocks.IsReady() and not HudUnlocks.IsUnlocked("Hunt") and Ambience.WildWeight() >= WILD_AT then
+			local wild = Ambience.WildWeight() >= WILD_AT
+			if player:GetAttribute("IntroPending") == true then
+				beenHome = false
+			elseif not wild then
+				beenHome = true
+			end
+			if beenHome and HudUnlocks.IsReady() and not HudUnlocks.IsUnlocked("Hunt") and wild then
 				fire("WildEntry")
 			elseif HudUnlocks.IsReady() and HudUnlocks.IsUnlocked("Hunt") then
 				-- Spirit Sight is open: the sealing tutorial covers the wild from here.

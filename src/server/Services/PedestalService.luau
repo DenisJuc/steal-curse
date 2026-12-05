@@ -300,12 +300,12 @@ end
 
 -- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
 -- best relic on the highest-level pedestal. Locked pedestals and their relics are never touched.
--- Returns the CE/sec gained.
-function PedestalService.EquipBest(player: Player): number
+-- Returns the CE/sec gained and how many pedestals changed relic.
+function PedestalService.EquipBest(player: Player): (number, number)
 	local data = DataService.Get(player)
 	local cache = displayed[player]
 	if not data or not cache then
-		return 0
+		return 0, 0
 	end
 	local before = EconomyService.GetIncomePerSec(player)
 	local views, lockedUids = {}, {}
@@ -327,13 +327,17 @@ function PedestalService.EquipBest(player: Player): number
 		end
 	end
 	local plan = Economy.equipBest(views, candidates)
+	local changed = 0
 	for slot, pedestal in data.Pedestals do
 		if not pedestal.Locked then
 			local uid = plan[slot]
+			if pedestal.Uid ~= uid then
+				changed += 1
+			end
 			setDisplay(player, slot, if uid then byUid[uid] else nil)
 		end
 	end
-	return EconomyService.GetIncomePerSec(player) - before
+	return EconomyService.GetIncomePerSec(player) - before, changed
 end
 
 -- Free for everyone: an EMPTY unlocked pedestal takes the best of this batch's NEW finds, so income
@@ -400,7 +404,7 @@ function PedestalService.AutoEquip(player: Player): number
 	if not PedestalService.AutoEquipOn(player) then
 		return 0
 	end
-	return PedestalService.EquipBest(player)
+	return (PedestalService.EquipBest(player))
 end
 
 local function validSlot(data: any, slot: any): number?
@@ -641,10 +645,13 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 	end,
 
 	EquipBest = function(player, _data)
-		local gained = PedestalService.EquipBest(player)
-		-- Only the no-op gets a message; a real equip shows on the pedestals themselves.
-		if gained <= 1e-9 then
+		local gained, changed = PedestalService.EquipBest(player)
+		if gained <= 1e-9 and changed == 0 then
 			Notify:FireClient(player, "Your best relics are already equipped.")
+		else
+			-- Kind "EquipBest": the Backpack shows it as a pop over the button, not a toast (Dec 5:
+			-- the cards just reshuffled, with no sign anything happened).
+			Notify:FireClient(player, `Equipped {changed} relic{if changed == 1 then "" else "s"}|{Format.rate(math.max(gained, 0))}`, "EquipBest")
 		end
 	end,
 
