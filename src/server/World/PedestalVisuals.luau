@@ -137,6 +137,10 @@ local function textLabel(name: string, parent: Instance, color: Color3): TextLab
 	return label
 end
 
+-- Label range: owned pedestals only when you're close, the next one to buy from further away.
+local NEAR_INFO_DISTANCE = 42
+local FAR_INFO_DISTANCE = 70
+
 -- The billboard over a pedestal (sizes are in studs): relic name in its tier color, then
 -- coin + income per second and a level chip, then a small tag line (locked / how to unlock).
 local function buildInfo(top: BasePart): BillboardGui
@@ -256,6 +260,8 @@ local function updateInfo(top: BasePart, state: SlotState)
 		-- Only the next pedestal to buy shows a label (2026-11-09: every sealed slot showing its
 		-- price crowded a new player's view).
 		gui.Enabled = state.Price ~= nil and isNext
+		-- The next pedestal to buy stays readable from across the plot.
+		gui.MaxDistance = FAR_INFO_DISTANCE
 		stats.Visible = true
 		name.Text = if isNext then `Pedestal {state.Slot}` else "Sealed pedestal"
 		name.TextColor3 = if isNext then WHITE else GREY
@@ -266,8 +272,10 @@ local function updateInfo(top: BasePart, state: SlotState)
 		return
 	end
 	amount.TextColor3 = GOLD
-	gui.Enabled = true
-	-- An empty pedestal just says so (no "0/s" and level chips).
+	-- Owned pedestals label themselves only up close, and an empty one shows nothing (Dec 5
+	-- review: a dozen floating names, rates and "Empty pedestal" tags read as label soup).
+	gui.Enabled = state.Id ~= nil
+	gui.MaxDistance = NEAR_INFO_DISTANCE
 	stats.Visible = state.Id ~= nil
 	if state.Id then
 		name.Text, name.TextColor3 = relicLook(state)

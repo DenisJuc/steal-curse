@@ -4,9 +4,11 @@
 -- slowing, with a rising tick; rare teasers often flash by just before the end) until the result
 -- sticks and a seal in its tier color stamps down.
 --
--- Look: a dark talisman card in the HUD's style (the old cream paper looked like another game): the
--- frame and odds take the relic's tier color, the relic turns slowly on a glow of that color, and
--- the name is in the HUD font.
+-- Look (Dec 5 review): a cream talisman paper with dark ink, the same stock as the spirit hunt's
+-- seal papers (HuntRolls), so every reward in the game arrives on one recognisable kind of paper.
+-- The frame and odds take the relic's tier color, the relic turns on a glow of that color, and a
+-- tier seal stamps down at the end. (Nov: a dark lacquer card was tried here; next to the cream
+-- seal papers it made rolls and hunts look like two different games.)
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -22,8 +24,8 @@ local Omikuji = {}
 
 -- Big enough that the relic model reads at a glance (it was a 72 px thumbnail).
 local PAPER_WIDTH = 330
-local PAPER_HEIGHT = 112
-local ART_SIZE = 96
+local PAPER_HEIGHT = 120
+local ART_SIZE = 104
 local BOX_SIZE = Vector2.new(66, 86)
 local SHAKES = 3
 -- The draw (rattle, slip, unroll) before the flicker starts; shorter on fast rolls.
@@ -36,18 +38,18 @@ local LAUNCHER_LIFT = 4
 -- The slip grows out of the top of the ROLL button's box up to the paper.
 local LAUNCH_SLIP = UDim2.fromOffset(10, 40)
 
--- The card: near-black lacquer like the HUD panels, slightly lighter at the top.
-local PAPER = Color3.fromRGB(24, 18, 34)
-local PAPER_TOP = Color3.fromRGB(40, 30, 56)
-local INK = Color3.fromRGB(12, 8, 18)
-local WOOD = Color3.fromRGB(58, 40, 78)
+-- The card: cream paper (HuntRolls' stock), a touch lighter at the top, dark brown ink, wood rods.
+local PAPER = Color3.fromRGB(236, 224, 198)
+local PAPER_TOP = Color3.fromRGB(248, 240, 222)
+local INK = Color3.fromRGB(48, 32, 28)
+local WOOD = Color3.fromRGB(70, 44, 30)
 local WHITE = Color3.new(1, 1, 1)
 -- Radians per second the relic turns on the card.
 local SPIN = 1.4
 
--- A tier color made a little brighter, readable on the dark card.
+-- A tier color pulled toward the ink, readable on cream paper.
 local function ink(color: Color3): Color3
-	return color:Lerp(WHITE, 0.18)
+	return color:Lerp(INK, 0.35)
 end
 
 -- The slip that grows out of the top of the ROLL button's box (made once per box).
@@ -200,7 +202,7 @@ function Omikuji.new(holder: GuiObject): RollKit.Style
 		Name = "RelicName",
 		FontFace = UIKit.TitleFont,
 		TextSize = 21,
-		TextColor3 = colors.Text,
+		TextColor3 = INK,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		Position = UDim2.fromOffset(ART_SIZE + 28, 12),

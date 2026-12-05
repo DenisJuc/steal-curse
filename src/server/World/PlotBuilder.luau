@@ -675,8 +675,9 @@ local function buildSealCircle(parent: Instance, at: (number, number, number) ->
 	-- the outer ring is a gold inlay, not neon, and the violet glow is fainter; all-neon magenta
 	-- read as a placeholder next to the relic models.
 	ring("SealRing", 31, 44, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = PAD_GOLD })
-	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.74, 0.2)
-	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.6, 0.28)
+	-- Dec 5 review: still the loudest thing on the plot under bloom; dimmer again.
+	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.86, 0.2)
+	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.78, 0.28)
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)

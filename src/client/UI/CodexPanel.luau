@@ -331,6 +331,10 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		render.Size = UDim2.fromOffset(box.Box, box.Box)
 		local below = box.Box - 56
 		render.ImageColor3 = if known then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
+		if known then
+			local glow = UIKit.rarityGlow(card, tierColor, math.floor(box.Box * 0.9))
+			glow.Position = UDim2.new(0.5, 0, 0, 4 + box.Box / 2)
+		end
 		render.Parent = card
 		if known and sizeId then
 			UIKit.label({

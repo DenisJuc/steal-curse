@@ -230,7 +230,7 @@ local function setSight(on: boolean)
 	options.SetManagementVisible(not on)
 	-- The spirit hunt tutorial says the same thing in its own bubble.
 	if on and player:GetAttribute("HuntTutorial") ~= true then
-		hud.ShowHint("Pulse to sense your signals. Get close, then hold to bind.", 4)
+		hud.ShowHint("Pulse to find spirits. Get close, then hold to bind.", 4)
 	end
 end
 
@@ -421,11 +421,13 @@ local function step(dt: number)
 	local count = player:GetAttribute("SignalCount") or 0
 	local max = player:GetAttribute("SignalMax") or Config.Signals.MaxCount
 	local nextAt = player:GetAttribute("NextSignalAt")
-	local regen = if type(nextAt) == "number"
-		then `next in {formatCountdown(nextAt - workspace:GetServerTimeNow())}`
-		else "full"
+	-- Plain words (Dec 5 review: "signals 5/5 | full" read like a debug readout).
+	local spirits = `{count} spirit{if count == 1 then "" else "s"}`
+	local regen = if type(nextAt) == "number" and count < max
+		then `, next in {formatCountdown(nextAt - workspace:GetServerTimeNow())}`
+		else ""
 	local area = AREA_NAMES[player:GetAttribute("SignalArea") :: string] or "?"
-	hud.SetSignalInfo(`{area}: signals {count}/{max}  |  {regen}`)
+	hud.SetSignalInfo(`{area}: {spirits} nearby{regen}`)
 	hud.SetPulseCooldown(pulseCooldown() - (os.clock() - lastPulse))
 	hud.SetBindAvailable(state ~= "Idle" or nearestInRange() ~= nil)
 

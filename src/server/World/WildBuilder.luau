@@ -573,7 +573,7 @@ local function buildTown(folder: Instance)
 			CFrame = CFrame.lookAt(center, center + along) * CFrame.Angles(0, math.rad(45), 0),
 			Material = Enum.Material.Neon,
 			Color = PATH_GLOW,
-			Transparency = 0.25,
+			Transparency = 0.5, -- dimmer since the Dec 5 review (glow only where it matters)
 		}))
 	end
 	for _, side in { -1, 1 } do
@@ -585,7 +585,7 @@ local function buildTown(folder: Instance)
 			CFrame = CFrame.lookAt(center, center + along),
 			Material = Enum.Material.Neon,
 			Color = PATH_GLOW,
-			Transparency = 0.45,
+			Transparency = 0.72,
 		}))
 	end
 

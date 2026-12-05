@@ -36,9 +36,12 @@ function RelicViewport.new(relicId: string, props: { [string]: any }?, sizeId: s
 	local viewport = UIKit.create("ViewportFrame", {
 		Name = "Render",
 		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(190, 190, 205),
-		LightColor = Color3.new(1, 1, 1),
-		LightDirection = Vector3.new(-1, -1, -1),
+		-- Bright, slightly warm key light from the front-top-left plus a high ambient: dark relics
+		-- (rings, masks, headbands) used to vanish on dark cards (Dec 5 review).
+		Ambient = Color3.fromRGB(228, 224, 236),
+		LightColor = Color3.fromRGB(255, 246, 232),
+		LightDirection = Vector3.new(0.6, -1, -0.8),
+		ZIndex = 2,
 		Size = UDim2.fromScale(1, 1),
 	})
 	for key, value in props or {} do

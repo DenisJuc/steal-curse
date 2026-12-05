@@ -12,7 +12,8 @@ local RunService = game:GetService("RunService")
 
 local GroundGuide = {}
 
-local COUNT = 9
+-- Five small, half-see-through chevrons (Dec 5 review: nine big solid ones read as debug markers).
+local COUNT = 5
 local SPACING = 5
 -- First chevron this far ahead of the player, so it never sits under their feet.
 local START = 4
@@ -21,7 +22,9 @@ local SCROLL = 6
 -- Hide when the target is this close: the player is there.
 local ARRIVED = 3
 local REPATH_SECONDS = 1.2
-local COLOR = Color3.fromRGB(255, 215, 120)
+local COLOR = Color3.fromRGB(240, 200, 130)
+-- Most opaque a chevron gets (mid-route); it fades to invisible at both ends.
+local MIN_TRANSPARENCY = 0.4
 
 local folder: Folder? = nil
 local chevrons: { Model } = {}
@@ -45,8 +48,8 @@ local function makeChevron(parent: Instance): Model
 		arm.CastShadow = false
 		arm.Material = Enum.Material.Neon
 		arm.Color = COLOR
-		-- Big enough to read from the default camera distance.
-		arm.Size = Vector3.new(0.8, 0.15, 3.4)
+		-- Readable from the default camera distance without shouting.
+		arm.Size = Vector3.new(0.5, 0.12, 2.4)
 		arm:SetAttribute("Side", side)
 		arm.Parent = model
 	end
@@ -204,8 +207,8 @@ local function update()
 			local part = arm :: BasePart
 			local side = part:GetAttribute("Side") :: number
 			-- Two arms meeting at the front: a ">" pointing along the route.
-			part.CFrame = base * CFrame.new(side * 1.05, 0, 0.6) * CFrame.Angles(0, math.rad(side * 40), 0)
-			part.Transparency = 0.15 + 0.85 * (1 - math.clamp(fade, 0, 1))
+			part.CFrame = base * CFrame.new(side * 0.75, 0, 0.45) * CFrame.Angles(0, math.rad(side * 40), 0)
+			part.Transparency = MIN_TRANSPARENCY + (1 - MIN_TRANSPARENCY) * (1 - math.clamp(fade, 0, 1))
 		end
 	end
 end

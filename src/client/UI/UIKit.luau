@@ -489,6 +489,34 @@ function UIKit.tween(instance: Instance, seconds: number, goal: Props, style: En
 	return tween
 end
 
+-- A soft round glow in `color` behind a relic render (cards in the Backpack, Codex and roll
+-- results): the relic reads as lit by its rarity instead of sitting on a flat dark tile (Dec 5
+-- review). Centered in `parent`, `size` px across, ZIndex below the render.
+function UIKit.rarityGlow(parent: Instance, color: Color3, size: number): Frame
+	return UIKit.create("Frame", {
+		Name = "RarityGlow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = color,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+		Active = false,
+		Parent = parent,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.25),
+				NumberSequenceKeypoint.new(0.55, 0.6),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+end
+
 function UIKit.tierColor(tierId: string): Color3
 	local tier = RarityConfig.Get(tierId)
 	return if tier then Color3.fromHex(tier.Color) else UIKit.Colors.Text

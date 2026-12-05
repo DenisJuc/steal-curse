@@ -108,7 +108,7 @@ local GATES: { Gate } = {
 		Label = "Spirit Sight",
 		Rule = { Stat = "Scans", At = 50 },
 		Title = "SPIRIT SIGHT UNLOCKED",
-		Text = "Hunt signals in the wild",
+		Text = "Hunt spirits in the wild",
 		Names = { "SpiritSightSlot", "HubSlot", "ShrinesSlot" },
 		Targets = { "SpiritSight" },
 		-- Open after the intro hunt AND the roll tutorial at home (Dec 5: the base loop first, then

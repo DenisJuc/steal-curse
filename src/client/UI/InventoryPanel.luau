@@ -745,14 +745,15 @@ function InventoryPanel.Start(
 		local card = UIKit.create("TextButton", {
 			Name = "Card",
 			Text = "",
-			BackgroundColor3 = colors.Card,
+			-- White so the gradient's colours show as they are (Card on Card multiplied to near-black).
+			BackgroundColor3 = Color3.new(1, 1, 1),
 			Parent = cell,
 		}, {
 			UIKit.corner(10),
 			UIKit.stroke(if selected then colors.Gold else strokeColor, if selected or sizeId then 3 else 2, if selected then 0 else 0.35),
 			UIKit.create("UIGradient", {
 				Rotation = 90,
-				Color = ColorSequence.new(colors.Card, strokeColor:Lerp(colors.Card, 0.7)),
+				Color = ColorSequence.new(strokeColor:Lerp(colors.Card, 0.8), colors.Card),
 			}),
 		})
 		UIKit.fill(card)
@@ -765,13 +766,14 @@ function InventoryPanel.Start(
 		card.Activated:Connect(function()
 			onCardClicked(group)
 		end)
-		UIKit.create("Frame", {
+		local renderSlot = UIKit.create("Frame", {
 			Name = "RenderSlot",
 			BackgroundTransparency = 1,
 			Position = UDim2.fromOffset(4, 4),
 			Size = UDim2.new(1, -8, 0, 70),
 			Parent = card,
 		})
+		UIKit.rarityGlow(renderSlot, color, 66)
 		local nameLabel = UIKit.label({
 			Name = "RelicName",
 			Text = Odds.displayName(group.Id, group.Mutation, sizeId),
