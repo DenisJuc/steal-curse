@@ -20,6 +20,10 @@ local ItemsTab = {}
 
 local ICON_SIZE = 128
 local STRIP_HEIGHT = 40
+-- Icon block: glow + title, headline, minutes and blurb (see the card builder).
+local BODY_HEIGHT = ICON_SIZE + 52 + 126
+-- Time bar and Use button along the card's bottom.
+local BOTTOM_HEIGHT = 80
 local IDLE_TEXT = "Potions drop from spirit hunts, Gifts, Bounties and Codex rewards."
 
 type Card = {
@@ -151,7 +155,10 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		-- Time left as a bar out of the one-hour cap, with the clock on it.
 		card.Fill.Size = UDim2.fromScale(math.clamp(left / ItemConfig.MaxBuffSeconds, 0, 1), 1)
 		card.Fill.BackgroundColor3 = color
-		card.Timer.Text = if left > 0 then `Active  {ItemConfig.formatTime(left)}` else "Not active"
+		-- The time bar only shows while the potion is running.
+		local bar = card.Fill.Parent :: GuiObject
+		bar.Visible = left > 0
+		card.Timer.Text = `Active  {ItemConfig.formatTime(left)}`
 		card.Timer.TextColor3 = if left > 0 then colors.Text else colors.SubText
 		local full = left >= ItemConfig.MaxBuffSeconds - 1
 		local usable = count > 0 and not full
@@ -173,6 +180,31 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		UIKit.skinTintCard(frame, color, 0.42)
 		frame.Parent = grid
 
+		-- Icon and text sit in one block centred in the space above the bar and button, so a card
+		-- has no empty middle on tall screens (Dec 5 review).
+		local body = UIKit.create("Frame", {
+			Name = "Body",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, -BOTTOM_HEIGHT / 2),
+			Size = UDim2.new(1, 0, 0, BODY_HEIGHT),
+			Parent = frame,
+		})
+		-- Grow the block with the card (up to 1.35x) so tall screens get a bigger potion, not a gap.
+		local bodyScale = UIKit.create("UIScale", { Parent = body })
+		local function fitBody()
+			-- AbsoluteSize includes the menu's own UIScale; measure it from the body to stay in offsets.
+			local outer = body.AbsoluteSize.Y / math.max(BODY_HEIGHT * bodyScale.Scale, 1)
+			if outer <= 0 then
+				return
+			end
+			local room = frame.AbsoluteSize.Y / outer - BOTTOM_HEIGHT - 16
+			local scale = math.clamp(room / BODY_HEIGHT, 0.75, 1.35)
+			bodyScale.Scale = scale
+			body.Size = UDim2.new(1 / scale, 0, 0, BODY_HEIGHT)
+		end
+		frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBody)
+		task.defer(fitBody)
 		-- The potion, big, on a soft glow of its colour.
 		local glow = UIKit.create("Frame", {
 			Name = "Glow",
@@ -181,7 +213,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Size = UDim2.fromOffset(ICON_SIZE + 26, ICON_SIZE + 26),
 			BackgroundColor3 = color,
 			BackgroundTransparency = 0.55,
-			Parent = frame,
+			Parent = body,
 		}, {
 			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
 			UIKit.create("UIGradient", {
@@ -193,7 +225,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 				}),
 			}),
 		})
-		local icon: GuiObject? = Icons.image(frame, `Potion{item.Effect}`, ICON_SIZE)
+		local icon: GuiObject? = Icons.image(body, `Potion{item.Effect}`, ICON_SIZE)
 		if icon then
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
 			icon.Position = UDim2.new(0.5, 0, 0, 14 + (ICON_SIZE + 26) / 2)
@@ -208,7 +240,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = colors.Gold,
 			ZIndex = glow.ZIndex + 2,
-			Parent = frame,
+			Parent = body,
 		}, {
 			UIKit.corner(15),
 			UIKit.stroke(colors.Panel, 2, 0),
@@ -235,7 +267,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.fromOffset(0, y),
 			Size = UDim2.new(1, 0, 0, 26),
-			Parent = frame,
+			Parent = body,
 		})
 		UIKit.label({
 			Name = "Headline",
@@ -245,7 +277,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.fromOffset(0, y + 28),
 			Size = UDim2.new(1, 0, 0, 30),
-			Parent = frame,
+			Parent = body,
 		})
 		UIKit.label({
 			Name = "Minutes",
@@ -255,7 +287,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.fromOffset(0, y + 58),
 			Size = UDim2.new(1, 0, 0, 18),
-			Parent = frame,
+			Parent = body,
 		})
 
 		UIKit.label({
@@ -268,7 +300,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(16, y + 86),
 			Size = UDim2.new(1, -32, 0, 40),
-			Parent = frame,
+			Parent = body,
 		})
 
 		-- Time left bar.

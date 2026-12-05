@@ -39,7 +39,7 @@ local KIND_HEADINGS = {
 }
 local REFRESH_SECONDS = 1
 local DONE_COLOR = Color3.fromRGB(120, 230, 140)
-local CARD_SIZE = Vector2.new(106, 104)
+local CARD_SIZE = Vector2.new(106, 116)
 -- Render box (px) and how much of it the relic fills, per size tab. Huge and Titanic get taller
 -- cards and bigger boxes so the relic reads about 1.7x and 2.4x the Normal one (2026-11-09:
 -- framing alone was clipped by the fixed 56 px box and the jump was hard to see).
@@ -343,24 +343,26 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				Parent = card,
 			})
 		end
-		-- Name on one line that shrinks to fit, then "1 in N" at your current luck.
+		-- Name on up to two lines at 12-15 px, then "1 in N" at your current luck.
 		local name = UIKit.label({
 			Text = if known then relic.Name else "???",
-			TextSize = 16,
+			TextSize = 15,
 			TextScaled = true,
+			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
 			TextColor3 = if known then tierColor else colors.SubText,
-			Position = UDim2.fromOffset(4, 62 + below),
-			Size = UDim2.new(1, -8, 0, 18),
+			Position = UDim2.fromOffset(4, 60 + below),
+			Size = UDim2.new(1, -8, 0, 32),
 			Parent = card,
 		})
-		UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 9, Parent = name })
+		UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 12, Parent = name })
 		UIKit.label({
 			Text = Format.odds(Odds.item(relicId)),
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = if known then colors.Text else colors.SubText,
-			Position = UDim2.fromOffset(4, 82 + below),
+			Position = UDim2.fromOffset(4, 94 + below),
 			Size = UDim2.new(1, -8, 0, 18),
 			Parent = card,
 		})

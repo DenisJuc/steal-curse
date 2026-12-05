@@ -56,7 +56,7 @@ local SELL_ALL_WIDTH = 250
 local CONFIRM_SECONDS = 4
 local FOOTER_HEIGHT = 48
 local SIDE_WIDTH = 270
-local CELL = Vector2.new(100, 126)
+local CELL = Vector2.new(100, 136)
 local MAX_LIVE_RENDERS = 36
 local RENDER_SHARE = 0.4
 local NAME_HEIGHT = 30
@@ -154,10 +154,15 @@ function InventoryPanel.Start(
 
 	local tabButtons: { [string]: TextButton } = {}
 	local currentTab = "Relics"
+	-- Built below; "Sell all" only makes sense on the Relics tab.
+	local sellAll: TextButton
 	local function showTab(name: string)
 		currentTab = name
 		relicsPage.Visible = name == "Relics"
 		itemsPage.Visible = name == "Items"
+		if sellAll then
+			sellAll.Visible = name == "Relics" and pickSlot == nil
+		end
 		for tabName, button in tabButtons do
 			UIKit.skinTab(button, tabName == name)
 		end
@@ -187,7 +192,6 @@ function InventoryPanel.Start(
 
 	-- Header right: "Sell all" (tap, then tap again within CONFIRM_SECONDS) and a link to the
 	-- auto-sell rules.
-	local sellAll: TextButton
 	local confirmUntil = 0
 	local refreshSellAll: () -> ()
 	sellAll = UIKit.button({
@@ -771,16 +775,18 @@ function InventoryPanel.Start(
 		local nameLabel = UIKit.label({
 			Name = "RelicName",
 			Text = Odds.displayName(group.Id, group.Mutation, sizeId),
-			TextSize = 16,
-			-- One line that shrinks to fit, never cut off with "...".
+			TextSize = 15,
+			-- Up to two lines at 12-15 px (Dec 5 review: one shrinking line made long names ~8 px,
+			-- so every card had a different text size). Only very long names go below 15.
 			TextScaled = true,
+			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextColor3 = strokeColor,
-			Position = UDim2.fromOffset(3, 78),
-			Size = UDim2.new(1, -6, 0, 20),
+			Position = UDim2.fromOffset(3, 76),
+			Size = UDim2.new(1, -6, 0, 32),
 			Parent = card,
 		})
-		UIKit.create("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 9, Parent = nameLabel })
+		UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 12, Parent = nameLabel })
 		UIKit.label({
 			Name = "Income",
 			Text = `+{Format.rate(group.IncomePerSec)}`,
@@ -862,6 +868,12 @@ function InventoryPanel.Start(
 		refreshSellAll()
 		if not selectedGroup() then
 			selectedKey = nil
+			-- Nothing picked: show the best relic (first card) instead of an empty pane (Dec 5
+			-- review). A status message (e.g. what a sale earned) keeps the pane until the next tap.
+			local first = newState.Groups[1]
+			if first and statusText == "" and pickSlot == nil then
+				selectedKey = groupKey(first)
+			end
 		end
 		refreshDetail()
 		emptyLabel.Visible = #newState.Groups == 0
@@ -886,7 +898,7 @@ function InventoryPanel.Start(
 		countLabel.Visible = slot == nil
 		equipBest.Visible = slot == nil
 		autoSell.Visible = slot == nil
-		sellAll.Visible = slot == nil
+		sellAll.Visible = slot == nil and currentTab == "Relics"
 		emptyPedestal.Visible = slot ~= nil
 		backButton.Visible = slot ~= nil
 		if slot then

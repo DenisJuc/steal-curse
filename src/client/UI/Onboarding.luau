@@ -81,6 +81,9 @@ local STEP_SECONDS = 9
 local GAP = 16
 local ROLLS_TO_LEARN = 3
 local BUBBLE_WIDTH = 320
+-- Short tips get a narrower bubble (Dec 5 review: a 320 px box for four words dwarfed the button
+-- it pointed at). Wide enough for the step count and Skip.
+local BUBBLE_MIN_WIDTH = 230
 -- One line of text plus the Next/Skip row; longer tips grow (setText).
 local BUBBLE_MIN_HEIGHT = 72
 -- Padding (10 top + 10 bottom) plus the Next/Skip row under the text.
@@ -229,7 +232,7 @@ local STEPS: { Step } = {
 		Target = "RollButton",
 		Side = "Above",
 		LiftReel = true,
-		Text = "Tap ROLL to draw another cursed relic!",
+		Text = "Draw another relic!",
 		Done = function(player)
 			return number(player, "TotalScans") >= startScans + 1
 		end,
@@ -253,7 +256,7 @@ local STEPS: { Step } = {
 		-- covered half the Backpack button, so it keeps clear of the Backpack slot.
 		Side = "Left",
 		Clear = "BackpackButtonSlot",
-		Text = "Now let it roll for you: turn on Auto Roll.",
+		Text = "Let it roll for you: turn on Auto Roll.",
 		Done = function(player)
 			return player:GetAttribute("AutoRoll") ~= false
 		end,
@@ -262,7 +265,7 @@ local STEPS: { Step } = {
 		-- Left of the button: above it the bubble covered the roll card (the last find).
 		Target = "BackpackButton",
 		Side = "Left",
-		Text = "Your finds fill empty pedestals and earn CE. Open your Backpack to see them all.",
+		Text = "Your relics earn CE on pedestals. Open your Backpack.",
 		Done = function(player)
 			local ui = player:FindFirstChildOfClass("PlayerGui")
 			local menu = ui and ui:FindFirstChild("RelicsMenu", true)
@@ -273,7 +276,7 @@ local STEPS: { Step } = {
 		-- Left of the button: above it the bubble covered the relic cards it talks about.
 		Target = "RelicsMenu/EquipBest",
 		Side = "Left",
-		Text = "Equip Best swaps your best relics onto your pedestals. Tap it now!",
+		Text = "Put your best relics on pedestals.",
 		Press = true,
 		Done = function()
 			return pressed
@@ -283,7 +286,7 @@ local STEPS: { Step } = {
 	{
 		Target = "RelicsMenu/EquipBest",
 		Side = "Left",
-		Text = "Nice! Tap anywhere outside the menu to close it.",
+		Text = "Nice! Tap outside to close.",
 		Done = function()
 			return not menuShown("RelicsMenu")
 		end,
@@ -308,7 +311,7 @@ local STEPS: { Step } = {
 		Target = "ShrineButton",
 		Gate = "Pedestals",
 		Side = "Right",
-		Text = "Your relics earn Cursed Energy (CE). Open Pedestals to spend it.",
+		Text = "Spend your CE on Pedestals.",
 		Done = function(player)
 			local ui = player:FindFirstChildOfClass("PlayerGui")
 			local menu = ui and ui:FindFirstChild("ShrineMenu", true)
@@ -319,16 +322,16 @@ local STEPS: { Step } = {
 		Target = "ShrineMenu/Upgrade",
 		Gate = "Pedestals",
 		Side = "Below",
-		Text = "Upgrade a pedestal: it earns more CE every second. Save up if you can't afford it yet.",
+		Text = "Upgrade a pedestal to earn more CE.",
 		Done = function()
 			return spent
 		end,
-		Fallback = { Target = "ShrineButton", Side = "Right", Text = "When you have enough CE, open Pedestals and upgrade one." },
+		Fallback = { Target = "ShrineButton", Side = "Right", Text = "Save up CE, then upgrade a pedestal." },
 	},
 	{
 		Target = "UpgradesButton",
 		Side = "Above",
-		Text = "Upgrades is your skill tree. Core Luck finds rarer relics: tap a node, then buy.",
+		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
 		Done = function(player)
 			local ui = player:FindFirstChildOfClass("PlayerGui")
 			local menu = ui and ui:FindFirstChild("SkillsMenu", true)
@@ -339,13 +342,13 @@ local STEPS: { Step } = {
 		Target = "GiftButton",
 		Gate = "Gifts",
 		Side = "Left",
-		Text = "Free gifts unlock while you play, even when you're AFK. Claim them here.",
+		Text = "Free gifts while you play, even AFK. Claim them here.",
 	},
 	{
 		Target = "CodexButton",
 		Gate = "Codex",
 		Side = "Right",
-		Text = "The Codex tracks every relic you find. Milestones give permanent Luck and income.",
+		Text = "Every relic you find goes here. Milestones give Luck.",
 		Done = function()
 			return menuShown("CodexMenu")
 		end,
@@ -354,7 +357,7 @@ local STEPS: { Step } = {
 		Target = "CollectionButton",
 		Gate = "Codex",
 		Side = "Right",
-		Text = "Fusion: collect 3 copies of one relic, open Collection, tap it, and Fuse.",
+		Text = "3 copies of one relic? Fuse them here.",
 		Skip = BalanceTrials.coreLoopPresentation(),
 	},
 	-- First walk into the wild before Spirit Sight: no hunting yet, but there is plenty to find.
@@ -362,7 +365,7 @@ local STEPS: { Step } = {
 		Target = "NextUnlockChip",
 		Trigger = "WildEntry",
 		Side = "Below",
-		Text = "The spirits here stay hidden until Spirit Sight unlocks. For now, follow the Lost Ones and listen for chiming offering boxes!",
+		Text = "Spirits stay hidden until Spirit Sight unlocks. For now, find Lost Ones and chiming offering boxes.",
 	},
 }
 
@@ -374,7 +377,7 @@ local HUNT_STEPS: { Step } = {
 		Hunt = true,
 		Target = "TravelBar",
 		Side = "Below",
-		Text = "Spirit Sight unlocked! More spirits hide in the wild: tap Wild to fast-travel there.",
+		Text = "Spirit Sight unlocked! Tap Wild to hunt spirits.",
 		Guide = wildSpot,
 		Done = function()
 			return inWild()
@@ -385,7 +388,7 @@ local HUNT_STEPS: { Step } = {
 		Target = "SpiritSight",
 		Side = "Left",
 		Text = function()
-			return pick("Press F to enter the spirit world.", "Tap Spirit Sight to enter the spirit world.")
+			return pick("Press F for Spirit Sight.", "Tap Spirit Sight.")
 		end,
 		Done = function()
 			return SpiritSight.IsEnabled()
@@ -396,7 +399,7 @@ local HUNT_STEPS: { Step } = {
 		Target = "Pulse",
 		Side = "Left",
 		Text = function()
-			return pick("Like in the forest: press Q to pulse, then follow the arrows to a spirit.", "Like in the forest: tap Pulse, then follow the arrows to a spirit.")
+			return pick("Press Q to find a spirit, then follow the arrows.", "Tap Pulse to find a spirit, then follow the arrows.")
 		end,
 		Guide = nearestSpirit,
 		Done = function()
@@ -406,7 +409,7 @@ local HUNT_STEPS: { Step } = {
 			Target = "SpiritSight",
 			Side = "Left",
 			Text = function()
-				return pick("Press F to go back into the spirit world.", "Tap Spirit Sight to go back into the spirit world.")
+				return pick("Press F for Spirit Sight again.", "Tap Spirit Sight again.")
 			end,
 		},
 	},
@@ -415,7 +418,7 @@ local HUNT_STEPS: { Step } = {
 		Target = "Bind",
 		Side = "Left",
 		Text = function()
-			return pick("Hold E to bind it, like the fox!", "Hold Bind to bind it, like the fox!")
+			return pick("Hold E to bind it!", "Hold Bind to bind it!")
 		end,
 		Guide = nearestSpirit,
 		Done = function()
@@ -430,7 +433,7 @@ local HUNT_STEPS: { Step } = {
 		Target = "SpiritSight",
 		Side = "Left",
 		Text = function()
-			return pick("Sealed! Every seal gives that relic plus bonus rolls. Press F to leave the spirit world.", "Sealed! Every seal gives that relic plus bonus rolls. Tap Leave Sight to leave the spirit world.")
+			return pick("Sealed! Every seal gives bonus rolls. Press F to leave.", "Sealed! Every seal gives bonus rolls. Tap Leave Sight.")
 		end,
 		Done = function()
 			return not SpiritSight.IsEnabled()
@@ -587,8 +590,10 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 		fittedText = text
 		textLabel.Text = text
-		local bounds = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(BUBBLE_WIDTH - 20, 1000))
-		bubble.Size = UDim2.fromOffset(BUBBLE_WIDTH, math.max(BUBBLE_MIN_HEIGHT, math.ceil(bounds.Y) + BUBBLE_CHROME + 4))
+		local line = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(10000, 1000))
+		local width = math.clamp(math.ceil(line.X) + 24, BUBBLE_MIN_WIDTH, BUBBLE_WIDTH)
+		local bounds = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(width - 20, 1000))
+		bubble.Size = UDim2.fromOffset(width, math.max(BUBBLE_MIN_HEIGHT, math.ceil(bounds.Y) + BUBBLE_CHROME + 4))
 	end
 
 	local index = 0
@@ -847,7 +852,7 @@ function Onboarding.Start(screen: ScreenGui)
 		bubble.Position = UDim2.fromOffset(point.X + shiftX, point.Y + shiftY)
 		-- The arrow stays level with the target when the bubble had to slide. Its offsets are inside
 		-- the bubble's UIScale, so screen pixels are divided by that scale.
-		local scale = math.max(bubbleSize.X / BUBBLE_WIDTH, 0.01)
+		local scale = math.max(bubbleSize.X / math.max(bubble.Size.X.Offset, 1), 0.01)
 		arrow.Position -= UDim2.fromOffset(shiftX / scale, shiftY / scale)
 		bubble.Visible = true
 		-- Roll steps lift the reel so its bottom clears the bubble's top. Any other bubble that would

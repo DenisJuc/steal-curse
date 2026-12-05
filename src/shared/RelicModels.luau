@@ -26,6 +26,13 @@ local NEON_FROM_TIER = RarityConfig.IndexById.Epic
 -- happens last, around the vertical). A Z turn tilts the model sideways as seen from the front
 -- (swords and rods look better on a diagonal than bolt upright).
 local SWORD_TILT = { 0, 0, -35 }
+-- Per-relic SurfaceAppearance tint {R, G, B} for textures that break the palette (no cyan, teal,
+-- magenta or pink; surfaces under 60% saturation). Applied in linear light, so values near 255
+-- barely change a channel and lower values cut it hard.
+RelicModels.Tint = {
+	RiskieDice = { 186, 236, 218 }, -- Hisoka's Cards: hot pink to muted plum (Dec 5 review)
+} :: { [string]: { number } }
+
 -- stylua: ignore
 RelicModels.DisplayTurn = {
 	SlaughterDaemon = { 0, 0, 180 }, -- Nobara's hammer came in upside down
@@ -152,6 +159,14 @@ local function fromAsset(relic: RelicConfig.Relic, asset: Instance, at: CFrame, 
 		turn = CFrame.fromEulerAnglesYXZ(math.rad(fix[1]), math.rad(fix[2]), math.rad(fix[3])) * turn
 	end
 	part.CFrame = at * turn
+	local tint = RelicModels.Tint[relic.Id]
+	if tint and not spectral then
+		for _, child in part:GetChildren() do
+			if child:IsA("SurfaceAppearance") then
+				child.Color = Color3.fromRGB(tint[1], tint[2], tint[3])
+			end
+		end
+	end
 	if spectral then
 		for _, child in part:GetChildren() do
 			if child:IsA("SurfaceAppearance") then
