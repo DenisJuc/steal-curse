@@ -160,6 +160,9 @@ local function menuShown(name: string): boolean
 	return menu ~= nil and menu:IsA("GuiObject") and menu.Visible
 end
 
+-- Further than this from the collect pad (studs), the tip says to tap Home instead of walking.
+local FAR_FROM_PAD = 300
+
 -- The collect pad to walk to: one of your pedestals with coins waiting (brightest glow), nearest.
 local function collectPad(): Vector3?
 	local position = rootPosition()
@@ -286,7 +289,14 @@ local STEPS: { Step } = {
 	{
 		Target = TOP,
 		Side = "Below",
-		Text = "Your pedestals fill up with coins (CE). Follow the arrows and walk over the glowing pad to collect them!",
+		-- The spirit tutorial ends in the wild, far from home: walking the arrows back is a trek.
+		Text = function()
+			local position, pad = rootPosition(), collectPad()
+			if position and pad and (position - pad).Magnitude > FAR_FROM_PAD then
+				return "Your pedestals fill up with coins (CE). Tap Home, then walk over the glowing pad to collect them!"
+			end
+			return "Your pedestals fill up with coins (CE). Follow the arrows and walk over the glowing pad to collect them!"
+		end,
 		Guide = collectPad,
 		Done = function(player)
 			return number(player, "CE") > startCE + 0.001
@@ -437,6 +447,13 @@ local HUNT_KEEP = {
 	-- The seal's results (the papers) are the payoff of the tutorial's capture. Hiding them meant
 	-- they were never seen, and endHunt then "restored" the finished, empty panel (stuck header).
 	HuntRolls = true,
+	-- Spirit Sight's own HUD lines (signal count, quarry, streak, capture summary) are what the hunt
+	-- tutorial teaches. They show only in Sight; hiding them here meant endHunt "restored" a line
+	-- that Sight had since switched off (the signal line stuck on screen at home).
+	SignalInfo = true,
+	QuarryInfo = true,
+	HuntStreak = true,
+	CaptureSummary = true,
 	TravelBar = true,
 	HuntButtons = true,
 	[TOP] = true,
