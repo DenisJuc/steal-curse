@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
@@ -185,6 +186,7 @@ function ShrinePanel.Start(
 		ShrineAction:FireServer("EquipBest")
 	end)
 	UIKit.skinButton(equipBest, "Equip")
+	EquipFlourish.Register(equipBest)
 	-- Auto-equip: a label and a switch, shown only with the game pass.
 	local autoEquip = UIKit.create("Frame", {
 		Name = "AutoEquip",

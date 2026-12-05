@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local MapPropConfig = require(ReplicatedStorage.Shared.MapPropConfig)
 local BuildUtil = require(script.Parent.BuildUtil)
 local MapProps = require(script.Parent.MapProps)
+local ResonatorMonument = require(script.Parent.ResonatorMonument)
 local PedestalVisuals = require(script.Parent.PedestalVisuals)
 
 local PlotBuilder = {}
@@ -219,46 +220,11 @@ local function buildPedestal(parent: Instance, at: (number, number, number) -> C
 	model.Parent = parent
 end
 
+-- The Spirit Resonator monument: tier 1, asleep, until an owner claims the shrine (BaseDecorService
+-- then rebuilds it for their Rebirths). Dec 5: replaces the imported prop every base shared.
 local function buildResonator(parent: Instance, at: (number, number, number) -> CFrame, floorY: number)
 	local offset = Config.Plots.ResonatorOffset
-	local x, z = offset[1], offset[2]
-	local model = Instance.new("Model")
-	model.Name = "SpiritResonator"
-	if MapProps.has("SpiritResonator") then
-		MapProps.build(model, "SpiritResonator", at(x, floorY, z))
-		model.Parent = parent
-		return
-	end
-
-	BuildUtil.part(model, {
-		Name = "Base",
-		Size = Vector3.new(8, 2, 8),
-		CFrame = at(x, floorY + 1, z),
-		Material = Enum.Material.Slate,
-		Color = STONE,
-	})
-	BuildUtil.cylinder(model, at(x, floorY + 6, z), 8, 3, {
-		Name = "Column",
-		Material = Enum.Material.Basalt,
-		Color = Color3.fromRGB(40, 36, 52),
-	})
-	local core = BuildUtil.part(model, {
-		Name = "ResonatorCore",
-		Size = Vector3.new(2.6, 4, 2.6),
-		CFrame = at(x, floorY + 12, z) * CFrame.Angles(0, math.rad(45), 0),
-		Material = Enum.Material.Neon,
-		Color = SPIRIT,
-	})
-	BuildUtil.decor(core)
-	BuildUtil.light(core, SPIRIT, 18, 2)
-	BuildUtil.sparkles(core, SPIRIT, 6)
-	BuildUtil.decor(BuildUtil.cylinder(model, at(x, floorY + 12, z) * CFrame.Angles(math.rad(20), 0, 0), 0.3, 7, {
-		Name = "Ring",
-		Material = Enum.Material.Neon,
-		Color = SPIRIT,
-		Transparency = 0.35,
-	}))
-	model.Parent = parent
+	ResonatorMonument.Build(parent, at(offset[1], floorY, offset[2]), 1, false)
 end
 
 local function buildShowcasePodium(parent: Instance, at: (number, number, number) -> CFrame)

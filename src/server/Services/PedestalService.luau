@@ -61,9 +61,11 @@ local function relicIncome(item: any): number
 end
 PedestalService.RelicIncome = relicIncome
 
--- Copies that stack together: same relic and mutation (a Huge copy stacks with plain ones).
+-- Copies that stack together: same relic, mutation and size. Huge and Titanic copies stack only
+-- with copies of their own size, never with Normal ones (Dec 5, Denis).
 local function groupOf(item: any): string
-	return `{item.Id}|{item.Mutation or ""}`
+	local size = if item.Size == "Huge" or item.Size == "Titanic" then item.Size else ""
+	return `{item.Id}|{item.Mutation or ""}|{size}`
 end
 PedestalService.GroupOf = groupOf
 
@@ -416,11 +418,11 @@ end
 -- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
 -- best relic on the highest-level pedestal. Locked pedestals and their relics are never touched.
 -- Returns the CE/sec gained and how many pedestals changed relic.
-function PedestalService.EquipBest(player: Player): (number, number)
+function PedestalService.EquipBest(player: Player): (number, number, { number })
 	local data = DataService.Get(player)
 	local cache = displayed[player]
 	if not data or not cache then
-		return 0, 0
+		return 0, 0, {}
 	end
 	local before = EconomyService.GetIncomePerSec(player)
 	-- Locked pedestals keep their relic; copies of a locked relic top up that pedestal's stack
@@ -458,6 +460,8 @@ function PedestalService.EquipBest(player: Player): (number, number)
 	end
 	local plan, stacks = Economy.equipBest(views, candidates, { Max = stackMax(), Share = stackShare() })
 	local changed = 0
+	-- The slots whose relic or stack changed (the client lights each one up).
+	local changedSlots = {}
 	for slot, pedestal in data.Pedestals do
 		local extras = {}
 		if pedestal.Locked then
@@ -469,6 +473,7 @@ function PedestalService.EquipBest(player: Player): (number, number)
 				end
 				if #extras ~= #extrasOf(player, slot) then
 					changed += 1
+					table.insert(changedSlots, slot)
 				end
 				setDisplay(player, slot, main, extras)
 			end
@@ -479,11 +484,12 @@ function PedestalService.EquipBest(player: Player): (number, number)
 			end
 			if pedestal.Uid ~= uid or #extras ~= #extrasOf(player, slot) then
 				changed += 1
+				table.insert(changedSlots, slot)
 			end
 			setDisplay(player, slot, if uid then byUid[uid] else nil, extras)
 		end
 	end
-	return EconomyService.GetIncomePerSec(player) - before, changed
+	return EconomyService.GetIncomePerSec(player) - before, changed, changedSlots
 end
 
 -- Free for everyone: an EMPTY unlocked pedestal takes the best of this batch's NEW finds, so income
@@ -831,13 +837,20 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 	end,
 
 	EquipBest = function(player, _data)
-		local gained, changed = PedestalService.EquipBest(player)
+		local gained, changed, slots = PedestalService.EquipBest(player)
+		-- No toast either way (Dec 5, Denis: "i dont like those toasts at all"). The client's
+		-- EquipFlourish lights up each changed pedestal and the button; with nothing to change the
+		-- button just nods. Kind "EquipBest" text: "<slot,slot,...>|<gain>".
 		if gained <= 1e-9 and changed == 0 then
-			Notify:FireClient(player, "Your best relics are already equipped.")
+			Notify:FireClient(player, "", "EquipBestNone")
 		else
-			-- Kind "EquipBest": the Backpack shows it as a pop over the button, not a toast (Dec 5:
-			-- the cards just reshuffled, with no sign anything happened).
-			Notify:FireClient(player, `Equipped {changed} relic{if changed == 1 then "" else "s"}|{Format.rate(math.max(gained, 0))}`, "EquipBest")
+			local list = {}
+			for _, slot in slots do
+				table.insert(list, tostring(slot))
+			end
+			-- No gain (only stacks reshuffled): the pillars play but no "+0/s" rises.
+			local gain = if gained > 1e-9 then Format.rate(gained) else ""
+			Notify:FireClient(player, `{table.concat(list, ",")}|{gain}`, "EquipBest")
 		end
 	end,
 

@@ -79,6 +79,30 @@ function BaseDecor.stageFor(tierIndex: number): number
 	return BaseDecor.StageFromTier[math.clamp(tierIndex, 1, #BaseDecor.StageFromTier)]
 end
 
+-- The Spirit Resonator monument on the back terrace grows with the owner's Rebirths (Dec 5, Denis:
+-- "everyone has it ... according to what tier u have it looks better and better"). Each tier keeps
+-- everything below it and adds a layer; unclaimed shrines show tier 1 asleep.
+export type ResonatorTier = { Name: string, Rebirths: number }
+
+BaseDecor.ResonatorTiers = {
+	{ Name = "Dormant Stone", Rebirths = 0 }, -- plinth, roped pillar, a small crystal in a wood cradle
+	{ Name = "Awakened", Rebirths = 1 }, -- bigger crystal, a gold ring turning round it, lanterns
+	{ Name = "Consecrated", Rebirths = 3 }, -- a vermilion torii frames it, ofuda circle it, 2 rings
+	{ Name = "Radiant", Rebirths = 5 }, -- gold lotus seat, crystal cluster, a halo of gold rays
+	{ Name = "Celestial", Rebirths = 8 }, -- grand dais, a beam of light, twin crystals in orbit
+} :: { ResonatorTier }
+
+-- The tier index (1..#ResonatorTiers) for `rebirths` Rebirths.
+function BaseDecor.resonatorTierFor(rebirths: number): number
+	local best = 1
+	for index, tier in BaseDecor.ResonatorTiers do
+		if rebirths >= tier.Rebirths then
+			best = index
+		end
+	end
+	return best
+end
+
 -- Garden theme for `userId`: its own pick from the UserId, or the next one not in `taken`
 -- (themes already used by other owners in the server). With more owners than themes, repeats.
 function BaseDecor.gardenFor(userId: number, taken: { [string]: boolean }): Garden

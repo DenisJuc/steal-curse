@@ -215,8 +215,8 @@ function Toasts.Start(screen: ScreenGui)
 		if type(text) ~= "string" then
 			return
 		end
-		if kind == "EquipBest" then
-			-- The Backpack shows this one as a pop over its Equip Best button (InventoryPanel).
+		if kind == "EquipBest" or kind == "EquipBestNone" then
+			-- Shown in the world and on the button instead (EquipFlourish).
 			return
 		end
 		if kind == "Milestone" then

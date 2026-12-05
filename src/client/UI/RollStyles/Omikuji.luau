@@ -1,8 +1,8 @@
 -- "Omikuji" roll (the default): a shrine fortune box rattles, a slip shoots out and a talisman card
 -- unrolls, all in about a third of a second. The box is the ROLL button's own (OmikujiBox launcher)
--- when it is showing; with Auto Roll on the roll draws its own. Then relics flicker on the paper (quick at first,
--- slowing, with a rising tick; rare teasers often flash by just before the end) until the result
--- sticks and a seal in its tier color stamps down.
+-- when it is showing, else the AUTO ROLL switch, so the roll always rises out of the bottom bar.
+-- Then relics flicker on the paper (quick at first, slowing, with a rising tick; rare teasers often
+-- flash by just before the end) until the result sticks and a seal in its tier color stamps down.
 --
 -- Look (Dec 5 review): a cream talisman paper with dark ink, the same stock as the spirit hunt's
 -- seal papers (HuntRolls), so every reward in the game arrives on one recognisable kind of paper.

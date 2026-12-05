@@ -102,4 +102,18 @@ return {
 			expect.truthy(plots.AltarOffset[2] > 0 and plots.GardenOffset[2] > 0, "altar and garden at the back")
 		end,
 	},
+	{
+		Name = "resonator monument tier climbs with rebirths and never skips",
+		Run = function()
+			local tiers = BaseDecor.ResonatorTiers
+			expect.equal(tiers[1].Rebirths, 0, "tier 1 needs nothing")
+			for index = 2, #tiers do
+				expect.truthy(tiers[index].Rebirths > tiers[index - 1].Rebirths, "thresholds rise")
+			end
+			expect.equal(BaseDecor.resonatorTierFor(0), 1, "fresh player: tier 1")
+			expect.equal(BaseDecor.resonatorTierFor(1), 2, "first rebirth: tier 2")
+			expect.equal(BaseDecor.resonatorTierFor(4), 3, "between thresholds keeps the lower tier")
+			expect.equal(BaseDecor.resonatorTierFor(999), #tiers, "caps at the top tier")
+		end,
+	},
 }

@@ -129,7 +129,6 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	})
 	local box = OmikujiBox.draw(roll, BOX_SIZE, 1, "TextButton") :: TextButton
 	Motion.button(box)
-	OmikujiBox.SetLauncher(box)
 	local rollStroke = box:FindFirstChildOfClass("UIStroke") :: UIStroke
 	local charge = UIKit.create("Frame", {
 		Name = "Charge",
@@ -149,6 +148,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 		Text = "",
 		Parent = middle,
 	})
+	OmikujiBox.SetLauncher(box, auto)
 	local autoFill = UIKit.create("Frame", {
 		Name = "Charge",
 		Size = UDim2.fromScale(0, 1),

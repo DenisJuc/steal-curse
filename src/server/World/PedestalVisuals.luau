@@ -58,6 +58,11 @@ export type SlotState = {
 -- Stack rings: radius and height above the stand's top face, one per extra copy.
 local STACK_RINGS = { { Radius = 2.9, Lift = 0.45 }, { Radius = 2.4, Lift = 1.05 } }
 local STACK_SEGMENTS = 48
+-- Stacked copies: this much of the main relic's size, circling this far from its center, floating
+-- this far over the stand's face.
+local STACK_COPY_SCALE = 0.5
+local STACK_COPY_RADIUS = 1.9
+local STACK_COPY_HOVER = 0.35
 
 -- A spot on an attachment of the pedestal `top` (the relic turns and bobs on clients, so the
 -- lights stay on the stand), placed at `offset` in the plot's axes and aimed at the relic.
@@ -127,18 +132,24 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 	end
 end
 
--- Gold seal rings around the relic's foot, one per extra copy (none for a single relic).
-local function showStack(pedestal: Model, top: BasePart, copies: number)
-	local shown = pedestal:GetAttribute("StackShown")
-	if shown == copies then
+-- A stacked pedestal shows its copies: each extra copy is a small model of the same relic circling
+-- the main one low over the stand (the client's PedestalFloat turns them; Dec 5, Denis: "show them
+-- on the pedestal as 2 or 3"), plus a gold seal ring per copy around the relic's foot.
+local function showStack(pedestal: Model, top: BasePart, state: SlotState?, copies: number)
+	local key = if state and state.Id and copies > 1
+		then `{state.Id}|{state.Mutation or ""}|{state.Size or ""}|{copies}`
+		else ""
+	if pedestal:GetAttribute("StackShown") == key then
 		return
 	end
-	pedestal:SetAttribute("StackShown", copies)
-	local old = pedestal:FindFirstChild("StackRings")
-	if old then
-		old:Destroy()
+	pedestal:SetAttribute("StackShown", key)
+	for _, name in { "StackRings", "StackCopies" } do
+		local old = pedestal:FindFirstChild(name)
+		if old then
+			old:Destroy()
+		end
 	end
-	if copies < 2 then
+	if key == "" or not state or not state.Id then
 		return
 	end
 	local rings = Instance.new("Model")
@@ -147,22 +158,49 @@ local function showStack(pedestal: Model, top: BasePart, copies: number)
 	local face = top.Position.Y + top.Size.X / 2
 	for index = 1, math.min(copies - 1, #STACK_RINGS) do
 		local ring = STACK_RINGS[index]
-		local length = 2 * math.pi * ring.Radius / STACK_SEGMENTS - 0.05
+		local length = 2 * math.pi * ring.Radius / STACK_SEGMENTS + 0.02
 		for i = 1, STACK_SEGMENTS do
 			local angle = (i - 0.5) / STACK_SEGMENTS * math.pi * 2
 			local offset = Vector3.new(math.cos(angle) * ring.Radius, face + ring.Lift - top.Position.Y, math.sin(angle) * ring.Radius)
 			BuildUtil.decor(BuildUtil.part(rings, {
 				Name = "StackRing",
-				Size = Vector3.new(length, 0.08, 0.12),
+				Size = Vector3.new(length, 0.05, 0.07),
 				CFrame = CFrame.new(top.Position + offset) * CFrame.Angles(0, -angle + math.pi / 2, 0),
 				Color = GOLD,
 				Material = Enum.Material.Neon,
 				-- The top copy's ring is the brighter one.
-				Transparency = if index == copies - 1 then 0.35 else 0.6,
+				Transparency = if index == copies - 1 then 0.5 else 0.72,
 			}))
 		end
 	end
 	rings.Parent = pedestal
+
+	local holder = Instance.new("Model")
+	holder.Name = "StackCopies"
+	local scale = SizeConfig.scaleOf(state.Size) * DISPLAY_SCALE * STACK_COPY_SCALE
+	local extra = copies - 1
+	for index = 1, extra do
+		local part = RelicModels.build(state.Id, CFrame.new(top.Position), scale)
+		if not part then
+			continue
+		end
+		-- Resting low over the stand, its bottom just above the face.
+		local center = Vector3.new(top.Position.X, face + STACK_COPY_HOVER + part.Size.Y / 2, top.Position.Z)
+		local phase = (index - 1) / extra * math.pi * 2
+		part.Name = "StackCopy"
+		part.CFrame = CFrame.new(center + Vector3.new(math.cos(phase), 0, math.sin(phase)) * STACK_COPY_RADIUS)
+			* part.CFrame.Rotation
+		-- Read by the client's PedestalFloat, which circles the copy around the main relic.
+		part:SetAttribute("OrbitCenter", center)
+		part:SetAttribute("OrbitRadius", STACK_COPY_RADIUS)
+		part:SetAttribute("OrbitPhase", phase)
+		local mutation = state.Mutation and MutationConfig.ById[state.Mutation]
+		if mutation then
+			BuildUtil.sparkles(part, Color3.fromHex(mutation.Color), 4)
+		end
+		part.Parent = holder
+	end
+	holder.Parent = pedestal
 end
 
 local function round(instance: GuiObject, radius: UDim)
@@ -539,7 +577,7 @@ function PedestalVisuals.Apply(plot: Model?, slots: { SlotState })
 				buildDisplay(pedestal, top, state.Id, state.Mutation, state.Size)
 			end
 		end
-		showStack(pedestal, top, if state.Owned and state.Id then state.Stack or 1 else 0)
+		showStack(pedestal, top, if state.Owned then state else nil, if state.Owned and state.Id then state.Stack or 1 else 0)
 
 		updateInfo(top, state)
 		showStored(pedestal, state.Owned, if state.Owned then state.Stored or 0 else 0)

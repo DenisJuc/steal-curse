@@ -201,12 +201,24 @@ return {
 			local main = Economy.stackIncome(100, { 100, 100 }, 0.2)
 			expect.near(main, 140, 1e-9, "main + 20% of each stacked copy")
 
-			-- A Huge copy (more income) becomes the main relic of its stack.
+			-- Inside a group the best copy (e.g. a Golden one rolled better) is on top.
 			local mixed = Economy.equipBest({ { Locked = false, Multiplier = 1 } }, {
-				{ Key = 1, Income = 100, Group = "Cap|" },
-				{ Key = 2, Income = 250, Group = "Cap|" },
+				{ Key = 1, Income = 100, Group = "Cap||Huge" },
+				{ Key = 2, Income = 250, Group = "Cap||Huge" },
 			}, rule)
 			expect.equal(mixed[1], 2, "the best copy is on top")
+
+			-- A Huge copy is its own group: it never stacks with a Normal one.
+			local sized, sizedStacks = Economy.equipBest({
+				{ Locked = false, Multiplier = 1 },
+				{ Locked = false, Multiplier = 1 },
+			}, {
+				{ Key = 1, Income = 100, Group = "Cap||" },
+				{ Key = 2, Income = 250, Group = "Cap||Huge" },
+			}, rule)
+			expect.equal(sized[1], 2, "the Huge Cap takes the best pedestal")
+			expect.equal(sized[2], 1, "the Normal Cap takes its own pedestal")
+			expect.equal(#sizedStacks[1], 0, "nothing stacked on the Huge copy")
 
 			-- Without a rule (or Group) every copy is its own relic, as before.
 			local flat = Economy.equipBest(slots, candidates)

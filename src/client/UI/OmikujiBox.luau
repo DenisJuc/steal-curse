@@ -11,16 +11,20 @@ local BASE = Vector2.new(66, 86)
 OmikujiBox.Lacquer = Color3.fromRGB(120, 36, 30)
 
 -- The ROLL button's box (set by RollBar). While it is on screen the Omikuji roll shoots its slip
--- out of it instead of drawing a box of its own.
+-- out of it instead of drawing a box of its own. With Auto Roll on the box is hidden and the AUTO
+-- ROLL switch (the fallback) launches instead, so the roll still comes out of the bottom bar (Dec 5:
+-- a box of the roll's own floated mid-screen, well above the bar).
 local launcher: GuiObject? = nil
+local fallback: GuiObject? = nil
 
-function OmikujiBox.SetLauncher(box: GuiObject?)
+function OmikujiBox.SetLauncher(box: GuiObject?, autoSwitch: GuiObject?)
 	launcher = box
+	fallback = autoSwitch
 end
 
--- The launcher box if it is showing right now (Auto Roll hides it), else nil.
-function OmikujiBox.Launcher(): GuiObject?
-	local current: Instance? = launcher
+-- `item` if it is on screen right now, else nil.
+local function shown(item: GuiObject?): GuiObject?
+	local current: Instance? = item
 	if not current or not current:IsDescendantOf(game) then
 		return nil
 	end
@@ -28,11 +32,16 @@ function OmikujiBox.Launcher(): GuiObject?
 		if current:IsA("GuiObject") and not current.Visible then
 			return nil
 		elseif current:IsA("ScreenGui") then
-			return if current.Enabled then launcher else nil
+			return if current.Enabled then item else nil
 		end
 		current = current.Parent
 	end
 	return nil
+end
+
+-- The launcher box if it is showing, else the AUTO ROLL switch if that is, else nil.
+function OmikujiBox.Launcher(): GuiObject?
+	return shown(launcher) or shown(fallback)
 end
 
 -- A box `size` pixels big in `parent`; its parts sit one ZIndex above `zIndex`. The caller sets

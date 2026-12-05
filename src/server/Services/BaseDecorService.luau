@@ -1,6 +1,7 @@
 -- Owner-driven base interior (BaseDecor rules): the Seal Shrine plaque (name + seal rank), the
 -- owner's garden in the back-left corner (theme from the UserId, grows with seal rank) and the
--- Great Altar showing their best Huge or Titanic relic. Unclaimed shrines are bare: no garden,
+-- Great Altar showing their best Huge or Titanic relic, and the Spirit Resonator monument, which
+-- grows with their Rebirths (ResonatorMonument). Unclaimed shrines are bare: no garden,
 -- "Unclaimed" plaque, sealed stone on the altar.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +16,7 @@ local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
 local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local BuildUtil = require(script.Parent.Parent.World.BuildUtil)
 local MapProps = require(script.Parent.Parent.World.MapProps)
+local ResonatorMonument = require(script.Parent.Parent.World.ResonatorMonument)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 local PlotService = require(script.Parent.PlotService)
@@ -186,6 +188,23 @@ local function refreshRank(player: Player, plot: Model)
 	buildGarden(plot, garden, BaseDecor.stageFor(index))
 end
 
+-- The resonator monument on the back terrace: its tier follows the owner's Rebirths (asleep tier 1
+-- when unclaimed). Rebuilt only when the tier or awake state changes.
+local function refreshResonator(plot: Model, player: Player?)
+	local current = plot:FindFirstChild("SpiritResonator")
+	local anchor = current and current:GetAttribute("Anchor")
+	if typeof(anchor) ~= "CFrame" then
+		return
+	end
+	local rebirths = if player then player:GetAttribute("Rebirths") else 0
+	local tier = if player then BaseDecor.resonatorTierFor(if type(rebirths) == "number" then rebirths else 0) else 1
+	local awake = player ~= nil
+	if current:GetAttribute("Tier") == tier and current:GetAttribute("Awake") == awake then
+		return
+	end
+	ResonatorMonument.Build(plot, anchor, tier, awake)
+end
+
 local watching: { [Player]: { RBXScriptConnection } } = {}
 local pendingAltar: { [Player]: boolean } = {}
 
@@ -216,8 +235,15 @@ function BaseDecorService.Init()
 	GameEvents.On("PlotAssigned", function(player: Player, plot: Model)
 		refreshRank(player, plot)
 		refreshAltar(player, plot)
+		refreshResonator(plot, player)
 		unwatch(player)
 		watching[player] = {
+			player:GetAttributeChangedSignal("Rebirths"):Connect(function()
+				local current = PlotService.GetPlot(player)
+				if current then
+					refreshResonator(current, player)
+				end
+			end),
 			player:GetAttributeChangedSignal("LastingLuck"):Connect(function()
 				local current = PlotService.GetPlot(player)
 				if current then
@@ -237,6 +263,7 @@ function BaseDecorService.Init()
 		unwatch(player)
 		clearGarden(plot)
 		resetAltar(plot)
+		refreshResonator(plot, nil)
 		setPlaque(plot, "Unclaimed", "", PLAQUE_TEXT)
 	end)
 	GameEvents.On("CollectionChanged", function(player: Player)

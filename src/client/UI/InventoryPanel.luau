@@ -12,7 +12,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -20,12 +19,12 @@ local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
 local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
+local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
 local Icons = require(script.Parent.Icons)
 local ItemsTab = require(script.Parent.ItemsTab)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
 local RelicViewport = require(script.Parent.RelicViewport)
-local Toasts = require(script.Parent.Toasts)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -315,92 +314,9 @@ function InventoryPanel.Start(
 		ShrineAction:FireServer("EquipBest")
 	end)
 	UIKit.skinButton(equipBest, "Equip")
-	-- "Equipped 5 relics  +12.4/s" rises over the button after a real equip (the server's Notify,
-	-- kind "EquipBest", text "<what>|<gain>"); with the menu closed it falls back to a toast.
-	local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
-	local equipPop: Frame? = nil
-	Notify.OnClientEvent:Connect(function(text: string, kind: string?)
-		if kind ~= "EquipBest" or type(text) ~= "string" then
-			return
-		end
-		local what, gain = string.match(text, "^(.-)|(.*)$")
-		what = what or text
-		if not equipBest:IsDescendantOf(game) or not equipBest.Visible or not panel.Visible then
-			Toasts.Show(if gain then `{what}: +{gain} CE` else what)
-			return
-		end
-		if equipPop then
-			equipPop:Destroy()
-		end
-		local pop = UIKit.create("Frame", {
-			Name = "EquipPop",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 0, -6),
-			Size = UDim2.fromOffset(0, 40),
-			AutomaticSize = Enum.AutomaticSize.X,
-			BackgroundColor3 = Color3.fromRGB(28, 22, 40),
-			ZIndex = 40,
-			Parent = equipBest,
-		}, {
-			UIKit.corner(12),
-			UIKit.stroke(Color3.fromRGB(120, 230, 140), 2, 0.1),
-			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 12) }),
-			UIKit.create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 6),
-			}),
-		})
-		equipPop = pop
-		local icon = Icons.image(pop, "Pedestals", 30)
-		if icon then
-			icon.LayoutOrder = 1
-			icon.ZIndex = 41
-		end
-		UIKit.label({
-			Text = what,
-			TextSize = 16,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, 30),
-			LayoutOrder = 2,
-			ZIndex = 41,
-			Parent = pop,
-		})
-		if gain then
-			UIKit.label({
-				Text = `+{gain}`,
-				TextSize = 16,
-				TextColor3 = Color3.fromRGB(120, 230, 140),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, 30),
-				LayoutOrder = 3,
-				ZIndex = 41,
-				Parent = pop,
-			})
-		end
-		Motion.pop(pop, 0, 0.4)
-		task.delay(1.6, function()
-			if equipPop ~= pop or not pop.Parent then
-				return
-			end
-			local info = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			TweenService:Create(pop, info, { Position = UDim2.new(0.5, 0, 0, -36), BackgroundTransparency = 1 }):Play()
-			for _, child in pop:GetDescendants() do
-				if child:IsA("TextLabel") then
-					TweenService:Create(child, info, { TextTransparency = 1 }):Play()
-				elseif child:IsA("ImageLabel") then
-					TweenService:Create(child, info, { ImageTransparency = 1 }):Play()
-				elseif child:IsA("UIStroke") then
-					TweenService:Create(child, info, { Transparency = 1 }):Play()
-				end
-			end
-			task.wait(0.55)
-			if pop.Parent then
-				pop:Destroy()
-			end
-		end)
-	end)
+	-- Equip Best feedback (pillars on the changed pedestals, a shine and the gain on this button)
+	-- is EquipFlourish's; Dec 5 it replaced the "Equipped 5 relics" pop and its toast.
+	EquipFlourish.Register(equipBest)
 	-- Auto-sell: name on top, the current rule under it in its rarity colour ("Off" grey).
 	local autoSell = UIKit.button({
 		Name = "AutoSell",
