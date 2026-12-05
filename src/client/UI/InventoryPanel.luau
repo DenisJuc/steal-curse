@@ -720,35 +720,15 @@ function InventoryPanel.Start(
 		card.Activated:Connect(function()
 			onCardClicked(group)
 		end)
-		local renderSlot = UIKit.create("Frame", {
+		UIKit.create("Frame", {
 			Name = "RenderSlot",
 			BackgroundTransparency = 1,
 			Position = UDim2.fromOffset(4, 4),
 			Size = UDim2.new(1, -8, 0, 70),
 			Parent = card,
 		})
-		-- A soft pool of rarity light under the relic, fading out at the sides.
-		UIKit.create("Frame", {
-			Name = "LightPool",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 1, -6),
-			Size = UDim2.fromOffset(70, 12),
-			BackgroundColor3 = color,
-			BackgroundTransparency = 0.5,
-			BorderSizePixel = 0,
-			ZIndex = 1,
-			Active = false,
-			Parent = renderSlot,
-		}, {
-			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-			UIKit.create("UIGradient", {
-				Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 1),
-					NumberSequenceKeypoint.new(0.5, 0.35),
-					NumberSequenceKeypoint.new(1, 1),
-				}),
-			}),
-		})
+		-- (Dec 5: a soft "pool of light" bar under the relic was removed; with the model floating above
+		-- it, it read as an empty loading bar.)
 		local nameLabel = UIKit.label({
 			Name = "RelicName",
 			Text = Odds.displayName(group.Id, group.Mutation, sizeId),

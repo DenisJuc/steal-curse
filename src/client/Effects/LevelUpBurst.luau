@@ -176,6 +176,16 @@ local function watchPlayer(player: Player)
 		if type(before) ~= "number" or type(now) ~= "number" or now <= before then
 			return
 		end
+		-- Your own rebirth: wait for the Rebirth menu (it covers your character) to close first.
+		if player == Players.LocalPlayer then
+			local gui = player:FindFirstChildOfClass("PlayerGui")
+			local menu = gui and gui:FindFirstChild("RebirthMenu", true)
+			local deadline = os.clock() + 3
+			while menu and menu:IsA("GuiObject") and menu.Visible and os.clock() < deadline do
+				task.wait(0.05)
+			end
+			task.wait(0.15)
+		end
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then

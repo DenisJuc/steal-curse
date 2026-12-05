@@ -141,8 +141,8 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	local gradient = UIKit.create("UIGradient", { Rotation = -90, Parent = charge })
 	local rollLabel = UIKit.iconCaption(box, "ROLL", 20)
 
-	-- With Auto Roll on this pill is all that shows between Backpack and Upgrades: it fills up as
-	-- the next roll charges. With it off it sits under the ROLL button.
+	-- The Auto Roll switch, under the ROLL box: with Auto Roll on it fills up as the next roll
+	-- charges; off, it reads "Auto Roll: OFF".
 	local auto = UIKit.button({
 		Name = "AutoRoll",
 		Text = "",
@@ -233,22 +233,22 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	local wasAuto: boolean? = nil
 	local function refreshAuto()
 		local on = isAuto()
-		-- The bar keeps its height either way: shrinking it to the side buttons' height dropped
-		-- Backpack and Upgrades ~65 px and pushed their captions onto the screen's bottom edge.
-		-- With Auto Roll on, the switch sits level with the side buttons' centers.
-		local middleSize = if on then Vector2.new(ROLL_SIZE + 24, ROLL_SIZE + 30) else Vector2.new(ROLL_SIZE, ROLL_SIZE + 30)
+		-- Dec 5 (Denis): the omikuji box stays in the bar with Auto Roll on too, so every roll still
+		-- shoots up out of it; the switch sits under the box either way and fills up as the next
+		-- roll charges. (Before, Auto Roll hid the box and left only a wide switch.)
+		local middleSize = Vector2.new(ROLL_SIZE, ROLL_SIZE + 30)
 		middle.Size = UDim2.fromOffset(middleSize.X, middleSize.Y)
 		bar.Size = UDim2.fromOffset(SIDE_SIZE * 2 + middleSize.X + 40, middleSize.Y)
-		roll.Visible = not on
+		roll.Visible = true
 		auto.AnchorPoint = Vector2.new(0.5, 0.5)
-		auto.Position = if on then UDim2.fromOffset(middleSize.X / 2, SIDE_SIZE / 2) else UDim2.new(0.5, 0, 1, -13)
-		auto.Size = if on then UDim2.fromOffset(ROLL_SIZE + 24, 36) else UDim2.fromOffset(ROLL_SIZE, 26)
+		auto.Position = UDim2.new(0.5, 0, 1, -13)
+		auto.Size = UDim2.fromOffset(ROLL_SIZE, 26)
 		autoFill.Visible = on
 		autoLabel.Text = if on then "AUTO ROLL" else "Auto Roll: OFF"
-		autoLabel.TextSize = if on then 15 else 14
+		autoLabel.TextSize = 14
 		UIKit.skinButton(auto, "Dark")
 		if wasAuto ~= nil and on ~= wasAuto then
-			Motion.pop(if on then auto else roll, 0, 0.4)
+			Motion.pop(auto, 0, 0.4)
 		end
 		wasAuto = on
 	end
@@ -317,7 +317,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 			autoFill.Size = UDim2.fromScale(fraction, 1)
 			autoFill.BackgroundColor3 = if paused then colors.Red else colors.Accent
 			autoLabel.Text = if paused then "FULL: sell relics" else "AUTO ROLL"
-			return
+			-- The box below shows the same charge (fill and timer).
 		end
 		if player:GetAttribute("ScanPaused") == true then
 			gradient.Transparency = fillSequence(1)

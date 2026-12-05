@@ -286,6 +286,12 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 				status.TextColor3 = if result.Ok then colors.Jade else colors.Red
 				if result.Ok then
 					Motion.purchased(panel)
+					-- The menu sits over the character, so it closes for the rebirth burst (LevelUpBurst
+					-- waits for it). Dec 5, Denis: "the menu is literally hiding it".
+					task.delay(0.3, function()
+						panel.Visible = false
+						confirming = false
+					end)
 					if model == "BPlus" and not BalanceTrials.coreLoopPresentation() then
 						status.Text ..= " Open Collection to pick a Resonance."
 					elseif model == "BPlus" then
