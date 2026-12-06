@@ -23,11 +23,15 @@ SizeConfig.Scale = {
 	Titanic = 2.2,
 }
 
--- Pedestal income multiplier for that instance. Bounded prestige — not a Common→Cosmic ladder.
--- Power is shared across size profiles (availability experiment does not retune income).
+-- Pedestal income multiplier for that instance. Power is shared across size profiles.
+-- Dec 5 (Denis: "you never really equip them"): was x1.5 / x2.5, less than the income spread
+-- inside one tier (rarer relics of the same tier earn ~4x more) and far under the next tier
+-- (Epic -> Legendary is ~10x), and a Huge shows up long after the first finds of its tier, so a
+-- normal relic always beat it. Now a Huge tops its own tier and a Titanic usually beats the
+-- next tier's first finds: worth placing (Equip Best picks them by income).
 SizeConfig.IncomeMult = {
-	Huge = 1.5,
-	Titanic = 2.5,
+	Huge = 5,
+	Titanic = 15,
 }
 
 -- Original SoftCap Studio rates (size control).

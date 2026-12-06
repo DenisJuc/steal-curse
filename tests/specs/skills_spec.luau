@@ -44,19 +44,24 @@ return {
 			for rank = 0, nodes.CoreLuck.MaxRank - 1 do
 				expect.equal(SkillConfig.cost(nodes.CoreLuck, rank), Formulas.coreLuckCost(rank), `Core Luck rank {rank}`)
 			end
+			-- Listed prices x CostScale (Dec 5), x RebirthGrowth more per Rebirth.
+			local k = SkillConfig.CostScale
 			local merchant = { 2000, 5000, 12500, 31250, 78125 }
 			for rank, cost in merchant do
-				expect.equal(SkillConfig.cost(nodes.SpiritMerchant, rank - 1), cost, `Spirit Merchant rank {rank}`)
+				expect.equal(SkillConfig.cost(nodes.SpiritMerchant, rank - 1), cost * k, `Spirit Merchant rank {rank}`)
 			end
 			local focus = { 20000, 60000, 180000, 540000, 1600000 }
 			for rank, cost in focus do
-				expect.equal(SkillConfig.cost(nodes.FrequencyFocus, rank - 1), cost, `Frequency Focus rank {rank}`)
+				expect.equal(SkillConfig.cost(nodes.FrequencyFocus, rank - 1), cost * k, `Frequency Focus rank {rank}`)
 			end
-			expect.equal(SkillConfig.cost(nodes.ScanSpeed, 0), 250, "Scan Speed first rank")
-			expect.equal(SkillConfig.cost(nodes.EnergyConduction, 0), 500, "Energy Conduction first rank")
-			expect.equal(SkillConfig.cost(nodes.PedestalMastery, 0), 180000, "Pedestal Mastery first rank")
-			expect.equal(SkillConfig.cost(nodes.SpiritReservoir, 0), 1000000, "Spirit Reservoir rank 1")
-			expect.equal(SkillConfig.cost(nodes.SpiritReservoir, 1), 50000000, "Spirit Reservoir rank 2")
+			expect.equal(SkillConfig.cost(nodes.ScanSpeed, 0), 250 * k, "Scan Speed first rank")
+			expect.equal(SkillConfig.cost(nodes.EnergyConduction, 0), 500 * k, "Energy Conduction first rank")
+			expect.equal(SkillConfig.cost(nodes.PedestalMastery, 0), 180000 * k, "Pedestal Mastery first rank")
+			expect.equal(SkillConfig.cost(nodes.SpiritReservoir, 0), 1000000 * k, "Spirit Reservoir rank 1")
+			expect.equal(SkillConfig.cost(nodes.SpiritReservoir, 1), 50000000 * k, "Spirit Reservoir rank 2")
+			expect.equal(SkillConfig.cost(nodes.ScanSpeed, 0, nil, 2), math.ceil(250 * k * SkillConfig.RebirthGrowth ^ 2), "2 Rebirths")
+			expect.equal(SkillConfig.cost(nodes.CoreLuck, 0, nil, 3), 100, "Core Luck ignores Rebirths")
+			expect.equal(SkillConfig.cost(nodes.MutationResonance, 0, nil, 3), 250000, "Mutation Resonance unscaled")
 			expect.equal(SkillConfig.cost(nodes.CoreLuck, 0), 100, "Core Luck first rank")
 			expect.equal(SkillConfig.cost(nodes.CoreLuck, 10), math.ceil(100 * 1.6 ^ 10 - 1e-9), "Core Luck rank 11")
 			-- Costs never go down from one rank to the next.
@@ -127,7 +132,7 @@ return {
 			ranks, total = SkillConfig.affordable(node, node.MaxRank, math.huge, 10)
 			expect.equal(ranks, 0, "maxed buys nothing")
 			expect.equal(total, 0, "maxed spends nothing")
-			ranks = SkillConfig.affordable(nodes.SpiritReservoir, 0, 1000000 + 49999999, 2)
+			ranks = SkillConfig.affordable(nodes.SpiritReservoir, 0, (1000000 + 49999999) * SkillConfig.CostScale, 2)
 			expect.equal(ranks, 1, "no partial purchase")
 		end,
 	},

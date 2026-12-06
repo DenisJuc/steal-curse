@@ -124,9 +124,9 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 	-- Bulk buy must not cross the trial cap.
 	limit = math.min(limit, maxRank - rank)
 	local costOverride = if node.Id == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
-	local ranks, cost = SkillConfig.affordable(node, rank, data.CE, limit, costOverride)
+	local ranks, cost = SkillConfig.affordable(node, rank, data.CE, limit, costOverride, rebirths)
 	if ranks == 0 then
-		local nextCost = SkillConfig.cost(node, rank, costOverride) or 0
+		local nextCost = SkillConfig.cost(node, rank, costOverride, rebirths) or 0
 		local msg = `{node.Name} rank {rank + 1} costs {Format.number(nextCost)} CE.`
 		Analytics.RecordPurchase(player, {
 			System = "Skill",

@@ -45,7 +45,7 @@ local function affordableShopBuys(player: Player, data: any): number
 			continue
 		end
 		local override = if node.Id == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
-		local n = SkillConfig.affordable(node, rank, budget, 1, override)
+		local n = SkillConfig.affordable(node, rank, budget, 1, override, rebirths)
 		if n > 0 then
 			buys += 1
 		end

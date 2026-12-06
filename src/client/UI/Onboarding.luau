@@ -367,10 +367,12 @@ local STEPS: { Step } = {
 local HUNT_STEPS: { Step } = {
 	{
 		Hunt = true,
-		Target = "TravelBar",
+		-- The Wild button itself (pointing at the whole bar put the arrow under its middle, Home/Hub).
+		Target = "WildTravel",
 		Side = "Below",
 		Text = "Spirit Sight unlocked! Tap Wild to hunt spirits.",
 		Guide = wildSpot,
+		Fallback = { Target = "TravelBar", Side = "Below", Text = "Spirit Sight unlocked! Tap Wild to hunt spirits." },
 		Done = function()
 			return inWild()
 		end,

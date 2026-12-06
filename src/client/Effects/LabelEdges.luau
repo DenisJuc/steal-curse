@@ -18,7 +18,7 @@ local HIDDEN_DISTANCE = 0.001
 -- Original MaxDistance of a label this module hid.
 local ORIGINAL = "EdgeMaxDistance"
 -- Top HUD panels a label must not run under (paths from the main ScreenGui).
-local BLOCKERS = { { "TravelBar" }, { "NextUnlockChip" }, { "LeftColumn", "CursedEnergySlot" } }
+local BLOCKERS = { { "TravelBar" }, { "NextUnlockChip" }, { "EventZoneChip" }, { "LeftColumn", "CursedEnergySlot" } }
 
 local function anchorPosition(gui: BillboardGui): Vector3?
 	local adornee = gui.Adornee or gui.Parent

@@ -222,8 +222,8 @@ return {
 			expect.near(SizeConfig.ChanceByTier.Common.Huge, 1 / 1000, 1e-12, "common huge")
 			expect.equal(SizeConfig.ChanceByTier.Common.Titanic, 0, "no common tit")
 			expect.near(SizeConfig.ChanceByTier.Uncommon.Titanic, 1 / 4000, 1e-12, "unc tit")
-			expect.equal(SizeConfig.IncomeMult.Huge, 1.5, "income huge")
-			expect.equal(SizeConfig.IncomeMult.Titanic, 2.5, "income tit")
+			expect.equal(SizeConfig.IncomeMult.Huge, 5, "income huge")
+			expect.equal(SizeConfig.IncomeMult.Titanic, 15, "income tit")
 			SoftCapRarity.setProfile("Default")
 			SizeConfig.setProfile("Baseline")
 			BalanceTrials.AllowNonStudioActive = prevAllow

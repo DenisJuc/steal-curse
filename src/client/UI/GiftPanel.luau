@@ -135,7 +135,7 @@ function GiftPanel.Start(
 			return card:GetAttribute("Ready") == true
 		end)
 		UIKit.label({
-			Text = `{gift.Minutes} MIN`,
+			Text = if gift.Minutes <= 0 then "FREE" else `{gift.Minutes} MIN`,
 			FontFace = UIKit.TitleFont,
 			TextSize = 16,
 			TextColor3 = colors.Gold,

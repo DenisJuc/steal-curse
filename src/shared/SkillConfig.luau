@@ -247,12 +247,30 @@ export type CostOverride = {
 	SoftPower: number?,
 }
 
--- CE to buy rank `rank + 1`; nil when the node is maxed.
+-- Dec 5 rebalance (Denis: "about 20 min and almost everything maxed"; the whole tree minus Core
+-- Luck and late Mutation Resonance was ~146M CE, under an hour of early income). Every node but
+-- Core Luck (its own curve, tuned with the Rebirth pacing) and Mutation Resonance (already priced
+-- for the long game) costs CostScale x its listed price, and RebirthGrowth x more per Rebirth:
+-- ranks reset on Rebirth while relics and their income stay, so a flat price went trivial after
+-- one or two Rebirths.
+SkillConfig.CostScale = 5
+SkillConfig.RebirthGrowth = 2.5
+local UNSCALED = { CoreLuck = true, MutationResonance = true }
+
+function SkillConfig.priceScale(node: Node, rebirths: number?): number
+	if UNSCALED[node.Id] then
+		return 1
+	end
+	return SkillConfig.CostScale * SkillConfig.RebirthGrowth ^ math.max(0, rebirths or 0)
+end
+
+-- CE to buy rank `rank + 1`; nil when the node is maxed. rebirths: the buyer's Rebirth count.
 -- Optional costOverride (base, growth[, softK]) is used by balance trials for CoreLuck.
-function SkillConfig.cost(node: Node, rank: number, costOverride: CostOverride?): number?
+function SkillConfig.cost(node: Node, rank: number, costOverride: CostOverride?, rebirths: number?): number?
 	if rank >= node.MaxRank then
 		return nil
 	end
+	local scale = SkillConfig.priceScale(node, rebirths)
 	if costOverride and node.Id == "CoreLuck" then
 		local Formulas = if script ~= nil then require(script.Parent.Formulas) else require("./Formulas")
 		if costOverride.SoftK then
@@ -267,9 +285,9 @@ function SkillConfig.cost(node: Node, rank: number, costOverride: CostOverride?)
 		return Formulas.coreLuckCost(rank, costOverride.Base, costOverride.Growth)
 	end
 	if node.Costs then
-		return node.Costs[rank + 1]
+		return math.ceil(node.Costs[rank + 1] * scale - 1e-9)
 	end
-	return math.ceil((node.CostBase :: number) * (node.CostGrowth :: number) ^ rank - 1e-9)
+	return math.ceil((node.CostBase :: number) * (node.CostGrowth :: number) ^ rank * scale - 1e-9)
 end
 
 -- How many ranks `budget` buys from `rank` (at most `limit`), checking every intermediate cost.
@@ -278,11 +296,12 @@ function SkillConfig.affordable(
 	rank: number,
 	budget: number,
 	limit: number,
-	costOverride: CostOverride?
+	costOverride: CostOverride?,
+	rebirths: number?
 ): (number, number)
 	local bought, total = 0, 0
 	while bought < limit do
-		local nextCost = SkillConfig.cost(node, rank + bought, costOverride)
+		local nextCost = SkillConfig.cost(node, rank + bought, costOverride, rebirths)
 		if not nextCost or total + nextCost > budget + 1e-9 then
 			break
 		end

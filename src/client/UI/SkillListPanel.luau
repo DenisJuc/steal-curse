@@ -151,7 +151,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			local count, cost = 1, entry.OneCost
 			if buyMode ~= "One" then
 				local limit = if buyMode == "Ten" then math.min(10, entry.Remaining) else entry.Remaining
-				local bought, total = SkillConfig.affordable(entry.Node, entry.Rank, ce, limit, entry.Override)
+				local bought, total = SkillConfig.affordable(entry.Node, entry.Rank, ce, limit, entry.Override, player:GetAttribute("Rebirths") or 0)
 				if bought > 0 then
 					count, cost = bought, total
 				end
@@ -339,7 +339,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				continue
 			end
 			local costOverride = if nodeId == "CoreLuck" then coreLuckCostOverride() else nil
-			local oneCost = SkillConfig.cost(node, rank, costOverride) or 0
+			local oneCost = SkillConfig.cost(node, rank, costOverride, player:GetAttribute("Rebirths") or 0) or 0
 			local upgrade: GuiButton
 			upgrade = UIKit.priceButton({
 				Name = "Upgrade",

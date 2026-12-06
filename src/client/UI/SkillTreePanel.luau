@@ -276,7 +276,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	-- What the price button buys now: always one rank (one tap = one upgrade).
 	local function quote(node: SkillConfig.Node): (number, number, boolean)
 		local rank = ranks[node.Id] or 0
-		local cost = SkillConfig.cost(node, rank, coreLuckCostOverride(node.Id)) or 0
+		local cost = SkillConfig.cost(node, rank, coreLuckCostOverride(node.Id), player:GetAttribute("Rebirths") or 0) or 0
 		local ce = player:GetAttribute("CE") or 0
 		return 1, cost, ce + 1e-9 >= cost
 	end

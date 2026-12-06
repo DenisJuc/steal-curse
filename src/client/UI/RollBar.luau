@@ -208,7 +208,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 				and ranks[node.Id] < BalanceTrials.skillMaxRank(node.Id, rebirths)
 			then
 				local override = if node.Id == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
-				local cost = SkillConfig.cost(node, ranks[node.Id], override)
+				local cost = SkillConfig.cost(node, ranks[node.Id], override, rebirths)
 				if cost and cost <= ce + 1e-9 then
 					any = true
 					break

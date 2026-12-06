@@ -331,13 +331,13 @@ Config.Offline = {
 -- (Engagement > Badges). 0 = not made yet: that badge is never awarded. Keys must match
 -- Badges.Rules (checked by a Lune test).
 Config.Badges = {
-	FirstSeal = 0, -- find your first relic
+	FirstSeal = 4265132551632805, -- find your first relic
 	Codex25 = 0, -- 25 relics in the Codex
-	FirstShowcase = 0, -- own a Showcase
-	HuntStreak2 = 0, -- reach a x2 hunt streak
-	FirstLegendary = 0, -- find a Legendary (or rarer)
+	FirstShowcase = 2828330325119257, -- own a Showcase
+	HuntStreak2 = 3140029763737873, -- reach a x2 hunt streak
+	FirstLegendary = 794644797383624, -- find a Legendary (or rarer)
 	Codex50 = 0,
-	FirstRebirth = 0,
+	FirstRebirth = 4114731774597939,
 	FirstMythic = 0, -- find a Mythic (or rarer)
 	Codex100 = 0, -- the whole Normal Codex
 	FirstCosmic = 0, -- find a Cosmic
@@ -346,24 +346,24 @@ Config.Badges = {
 -- Game passes: name -> pass id (0 = not on sale yet; ids come from the Creator Dashboard).
 Config.GamePasses = {
 	-- Auto-equip best after every find, purchase and upgrade (the Equip Best button stays free).
-	AutoEquip = 0,
+	AutoEquip = 2107670983,
 	-- x2 Luck, always (ShopService).
-	DoubleLuck = 0,
+	DoubleLuck = 2110538890,
 	-- Scans 25% faster (ShopService).
-	FasterSeal = 0,
+	FasterSeal = 2111396743,
 	-- +50% CE income (ShopService).
-	MoreIncome = 0,
+	MoreIncome = 2111152775,
 }
 
 -- Developer products (ShopService.ProcessReceipt): name -> product id (0 = not on sale yet).
 Config.DevProducts = {
-	LuckPotion = 0,
-	PotionBundle = 0,
-	ServerLuck = 0,
+	LuckPotion = 3740484624,
+	PotionBundle = 3740484734,
+	ServerLuck = 3740484831,
 	-- Start a zone event for the whole server right now (Config.ZoneEvents ids).
-	EventBloodMoon = 0,
-	EventSpiritStorm = 0,
-	EventStarFall = 0,
+	EventBloodMoon = 3740484923,
+	EventSpiritStorm = 3740485209,
+	EventStarFall = 3740485293,
 }
 
 -- Upgrades menu: the v0.1 skill tree (SkillTreePanel); false = the old list (SkillListPanel).
@@ -371,9 +371,10 @@ Config.SkillTreeUI = true
 
 -- Playtime gifts (PlaytimeService): one gift per step of today's play time (AFK counts, saved, so
 -- rejoining doesn't restart it), claimed from the gift button. Resets each UTC day.
--- CEMinutes = minutes of current income.
+-- CEMinutes = minutes of current income. The first gift is ready at once (Dec 5, Denis: the
+-- tutorial points at the gift button around minute 3 and you couldn't claim anything yet).
 Config.PlaytimeGifts = {
-	{ Minutes = 5, Potions = { LuckPotion = 1 } },
+	{ Minutes = 0, Potions = { LuckPotion = 1 } },
 	{ Minutes = 10, CEMinutes = 5 },
 	{ Minutes = 15, Potions = { HastePotion = 1 } },
 	{ Minutes = 25, CEMinutes = 10 },
@@ -729,16 +730,18 @@ Config.Curse = {
 Config.Bounties = {
 	MinCE = 2000,
 	Potions = { "LuckPotion", "HastePotion", "FortunePotion" },
+	-- Dec 5 (Denis: "40M from one bounty, upgraded everything"): CE cut to about a third (was 3 /
+	-- 6 / 12 / 40 minutes of income, chests 15 / 25 / 45); potions and rolls stay the exciting part.
 	Rewards = {
-		Easy = { CEMinutes = 3 },
-		Medium = { CEMinutes = 6, Potion = true },
-		Hard = { CEMinutes = 12, Rolls = 15 },
-		Weekly = { CEMinutes = 40, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
+		Easy = { CEMinutes = 1 },
+		Medium = { CEMinutes = 2, Potion = true },
+		Hard = { CEMinutes = 4, Rolls = 15 },
+		Weekly = { CEMinutes = 12, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
 	},
 	Chests = {
-		{ Day = 3, CEMinutes = 15, Potions = { LuckPotion = 1 } },
-		{ Day = 5, CEMinutes = 25, Potions = { LuckPotion = 1, FortunePotion = 1 } },
-		{ Day = 7, CEMinutes = 45, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 } },
+		{ Day = 3, CEMinutes = 5, Potions = { LuckPotion = 1 } },
+		{ Day = 5, CEMinutes = 8, Potions = { LuckPotion = 1, FortunePotion = 1 } },
+		{ Day = 7, CEMinutes = 15, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 } },
 	},
 	-- stylua: ignore
 	Pool = {

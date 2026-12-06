@@ -45,21 +45,21 @@ return {
 		end,
 	},
 	{
-		Name = "income mult stays ×1.5 / ×2.5 across size profiles",
+		Name = "income mult stays ×5 / ×15 across size profiles",
 		Run = function()
-			expect.equal(SizeConfig.IncomeMult.Huge, 1.5, "huge power")
-			expect.equal(SizeConfig.IncomeMult.Titanic, 2.5, "titanic power")
+			expect.equal(SizeConfig.IncomeMult.Huge, 5, "huge power")
+			expect.equal(SizeConfig.IncomeMult.Titanic, 15, "titanic power")
 			local relic = RelicConfig.Relics[1]
 			expect.truthy(relic ~= nil, "has relic")
 			local base = RelicIncome.of(relic.Id)
 			local huge = RelicIncome.of(relic.Id, nil, "Huge")
 			local titanic = RelicIncome.of(relic.Id, nil, "Titanic")
-			expect.near(huge / base, 1.5, 1e-9, "huge mult")
-			expect.near(titanic / base, 2.5, 1e-9, "titanic mult")
+			expect.near(huge / base, 5, 1e-9, "huge mult")
+			expect.near(titanic / base, 15, 1e-9, "titanic mult")
 			withTrial("SoftCap_P5_Size", true, function()
-				expect.equal(SizeConfig.IncomeMult.Huge, 1.5, "P5_Size huge power")
-				expect.equal(SizeConfig.IncomeMult.Titanic, 2.5, "P5_Size titanic power")
-				expect.near(RelicIncome.of(relic.Id, nil, "Huge") / base, 1.5, 1e-9, "P5_Size income")
+				expect.equal(SizeConfig.IncomeMult.Huge, 5, "P5_Size huge power")
+				expect.equal(SizeConfig.IncomeMult.Titanic, 15, "P5_Size titanic power")
+				expect.near(RelicIncome.of(relic.Id, nil, "Huge") / base, 5, 1e-9, "P5_Size income")
 			end)
 		end,
 	},
@@ -195,8 +195,8 @@ return {
 			-- Grant/equip/save use Size string fields; normalize is the gate.
 			expect.equal(SizeConfig.normalize("Huge"), "Huge", "huge persist")
 			expect.equal(SizeConfig.normalize("Titanic"), "Titanic", "tit persist")
-			expect.equal(SizeConfig.incomeMult("Huge"), 1.5, "equip income huge")
-			expect.equal(SizeConfig.incomeMult("Titanic"), 2.5, "equip income tit")
+			expect.equal(SizeConfig.incomeMult("Huge"), 5, "equip income huge")
+			expect.equal(SizeConfig.incomeMult("Titanic"), 15, "equip income tit")
 			expect.equal(SizeConfig.scaleOf("Huge"), SizeConfig.Scale.Huge, "display scale")
 		end,
 	},

@@ -179,7 +179,7 @@ function EconomySim.run(options: Options): Result
 			})
 		end
 		for id in skills do
-			local cost = SkillConfig.cost(nodes[id], skills[id])
+			local cost = SkillConfig.cost(nodes[id], skills[id], nil, rebirths)
 			if cost then
 				table.insert(list, {
 					Cost = cost,

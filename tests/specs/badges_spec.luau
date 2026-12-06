@@ -118,7 +118,11 @@ return {
 			local out = Badges.toAward(earned, ids, { FirstRebirth = true })
 			expect.equal(#out, 1, "count")
 			expect.equal(out[1], "FirstSeal", "id 0 and already awarded skipped")
-			expect.equal(#Badges.toAward(earned, Config.Badges :: any, {}), 0, "all ids 0 today: nothing")
+			local none = {}
+			for key in Config.Badges do
+				none[key] = 0
+			end
+			expect.equal(#Badges.toAward(earned, none :: any, {}), 0, "all ids 0: nothing")
 		end,
 	},
 }
