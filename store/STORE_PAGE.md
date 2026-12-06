@@ -35,7 +35,7 @@ Like and favorite to hear about the next update!
 
 ## Icon (512 × 512)
 
-`store/game_icon.png`: one relic on a glow, no text.
+`store/game_icon.png`: a torii gate before a full moon with two talismans, no text (tools/brand_art.py; replaced the Fox Mask render, which had see-through eye holes and an anime-IP risk).
 
 ## Thumbnails (1920 × 1080)
 
