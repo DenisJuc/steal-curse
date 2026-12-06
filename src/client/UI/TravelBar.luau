@@ -2,6 +2,9 @@
 -- of the wild ring) and Shrines (a list of the Cursed Shrines you cleansed). The server picks the spot, applies the cooldown and refuses during a bind;
 -- this only sends Teleport and greys the buttons while the cooldown runs (TravelReadyAt). Pressing
 -- a greyed button shakes it and says when travel is ready.
+-- Phones (UIKit.isCompact): bigger square buttons, an icon and a short caption each, like the
+-- other phone tiles (Dec 6 playtest: "mobile no tp buttons"; the desktop pills shrank to 22 px with
+-- 10 px text and read as nothing). The tile row below sits under them (HudTile COMPACT_TOP).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +27,9 @@ local DESTINATIONS = {
 	{ Id = "Wild", Label = "Wild" },
 }
 local BUTTON_HEIGHT = 34
+-- Phone squares (before the bar's UIScale, which is 0.65 on most phones).
+local SQUARE = 56
+local SQUARE_GAP = 8
 
 function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 	local player = Players.LocalPlayer
@@ -52,7 +58,33 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 		return if type(readyAt) == "number" then readyAt - workspace:GetServerTimeNow() else 0
 	end
 
+	-- Each destination has a desktop pill and a phone square; only one shows.
 	local buttons = {}
+	local squares: { TextButton } = {}
+	local slots: { Frame } = {}
+	local function square(slot: Frame, id: string, iconKey: string, caption: string, onClick: () -> ()): TextButton
+		local made = UIKit.button({
+			Name = id .. "Square",
+			Text = "",
+			Visible = false,
+			Parent = slot,
+		}, onClick)
+		UIKit.fill(made)
+		UIKit.skinButton(made, "Dark")
+		made.BackgroundColor3 = colors.Panel
+		Icons.draw(made, iconKey)
+		UIKit.iconCaption(made, caption, 15)
+		table.insert(squares, made)
+		table.insert(buttons, made)
+		return made
+	end
+	local function tellCooldown(button: GuiObject)
+		local left = readyIn()
+		if button:GetAttribute("Disabled") and left > 0 then
+			Toasts.Show(`Travel ready in {math.ceil(left)}s`)
+		end
+	end
+
 	for index, destination in DESTINATIONS do
 		local slot = UIKit.slot(bar, destination.Id .. "Slot", UDim2.fromOffset(width, BUTTON_HEIGHT), index)
 		local button = UIKit.button({
@@ -68,12 +100,16 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 		button.BackgroundColor3 = colors.Panel
 		Icons.inline(button, destination.Id, 22)
 		button.Activated:Connect(function()
-			local left = readyIn()
-			if button:GetAttribute("Disabled") and left > 0 then
-				Toasts.Show(`Travel ready in {math.ceil(left)}s`)
-			end
+			tellCooldown(button)
 		end)
 		table.insert(buttons, button)
+		local phone = square(slot, destination.Id, destination.Id, destination.Label, function()
+			Teleport:FireServer(destination.Id)
+		end)
+		phone.Activated:Connect(function()
+			tellCooldown(phone)
+		end)
+		table.insert(slots, slot)
 	end
 
 	-- Shrines: a drop-down of the Cursed Shrines this player has cleansed.
@@ -127,24 +163,55 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 			UIKit.skinButton(item, "Dark")
 		end
 	end
-	local shrineButton = UIKit.button({
-		Name = "ShrinesTravel",
-		Text = "Shrines",
-		TextSize = 14,
-		Parent = shrineSlot,
-	}, function()
+	local function toggleShrines()
 		if #cleansedIds() == 0 then
 			Toasts.Show("Cleanse a Cursed Shrine in the wild to travel to it.")
 			return
 		end
 		fillMenu()
 		menu.Visible = not menu.Visible
-	end)
+	end
+	local shrineButton = UIKit.button({
+		Name = "ShrinesTravel",
+		Text = "Shrines",
+		TextSize = 14,
+		Parent = shrineSlot,
+	}, toggleShrines)
 	UIKit.fill(shrineButton)
 	UIKit.skinButton(shrineButton, "Dark")
 	shrineButton.BackgroundColor3 = colors.Panel
 	Icons.inline(shrineButton, "Shrine", 22)
 	table.insert(buttons, shrineButton)
+	square(shrineSlot, "Shrines", "Shrine", "Shrines", toggleShrines)
+	table.insert(slots, shrineSlot)
+	local pills: { TextButton } = {}
+	for _, button in buttons do
+		if not table.find(squares, button) then
+			table.insert(pills, button)
+		end
+	end
+
+	local desktopSize = bar.Size
+	UIKit.watchCompact(function(compact: boolean)
+		for _, slot in slots do
+			slot.Size = if compact then UDim2.fromOffset(SQUARE, SQUARE) else UDim2.fromOffset(width, BUTTON_HEIGHT)
+		end
+		for _, pill in pills do
+			pill.Visible = not compact
+		end
+		for _, made in squares do
+			made.Visible = compact
+		end
+		local layout = bar:FindFirstChildOfClass("UIListLayout")
+		if layout then
+			layout.Padding = UDim.new(0, if compact then SQUARE_GAP else 6)
+		end
+		bar.Size = if compact
+			then UDim2.fromOffset(SQUARE * #slots + SQUARE_GAP * (#slots - 1), SQUARE)
+			else desktopSize
+		-- The square's caption hangs below it: the drop-down starts under the caption.
+		menu.Position = UDim2.new(1, 0, 1, if compact then 16 else 6)
+	end)
 	player:GetAttributeChangedSignal("Cleansed"):Connect(function()
 		if menu.Visible then
 			fillMenu()

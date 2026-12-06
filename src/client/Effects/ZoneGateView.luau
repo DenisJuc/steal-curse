@@ -85,9 +85,9 @@ local function bumped(border: ZoneGates.Border)
 	end
 	lastBump = now
 	local luck = Players.LocalPlayer:GetAttribute("GateLuck")
-	local have = if type(luck) == "number" then ` (you: x{Format.number(luck)})` else ""
+	local have = if type(luck) == "number" then ` (you: x{Format.numberDown(luck)})` else ""
 	Toasts.Show(
-		`{areaNames[border.Area] or border.Area} {BAND_NAMES[border.Band]} needs x{Format.number(border.Required)} LUCK{have}`,
+		`{areaNames[border.Area] or border.Area} {BAND_NAMES[border.Band]} needs x{Format.numberUp(border.Required)} LUCK{have}`,
 		"Error"
 	)
 end
@@ -203,7 +203,7 @@ local function sign(at: Vector3, border: ZoneGates.Border, parent: Instance)
 	title.TextScaled = true
 	title.TextColor3 = Color3.fromRGB(240, 130, 115)
 	title.TextStrokeTransparency = 0
-	title.Text = `NEEDS x{Format.number(border.Required)} LUCK`
+	title.Text = `NEEDS x{Format.numberUp(border.Required)} LUCK`
 	title.Parent = gui
 	local sub = Instance.new("TextLabel")
 	sub.BackgroundTransparency = 1

@@ -159,38 +159,21 @@ export type Copy = {
 	Locked: boolean,
 	Favorite: boolean,
 	Floating: boolean,
-	-- SoftCap Studio Huge/Titanic stamp.
+	-- Huge/Titanic stamp and identity key (favoriteKey); kept for callers, sellAll ignores them.
 	Sized: boolean?,
-	-- Identity key for keep-1 sized overflow (favoriteKey).
 	IdentityKey: string?,
 }
 
--- The Backpack's "Sell all": every unprotected copy except locked, favorite and floating. Sized stamps keep one per identity; excess sized copies sell.
--- Relics on pedestals aren't in the backpack (they still count as the kept identity via Displayed).
+-- The Backpack's "Sell all": every copy in the backpack except locked, favorite and floating ones,
+-- Huge and Titanic included (Dec 6 playtest: "sell all not selling huge/titanic at all"; it used
+-- to keep one of each, which for one-off sized finds meant it never sold them). Lock or favorite
+-- a relic to keep it. Relics on pedestals aren't in the backpack.
 function AutoSell.sellAll(copies: { Copy }): { number }
-	local sizedKept: { [string]: boolean } = {}
-	-- Prefer keeping a displayed/locked/favorite/floating sized copy as the "one".
-	for _, copy in copies do
-		if copy.Sized and copy.IdentityKey then
-			if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating then
-				sizedKept[copy.IdentityKey] = true
-			end
-		end
-	end
 	local sell = {}
 	for _, copy in copies do
-		if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating then
-			continue
+		if not (copy.Displayed or copy.Locked or copy.Favorite or copy.Floating) then
+			table.insert(sell, copy.Uid)
 		end
-		if copy.Sized and copy.IdentityKey then
-			if sizedKept[copy.IdentityKey] then
-				table.insert(sell, copy.Uid)
-			else
-				sizedKept[copy.IdentityKey] = true
-			end
-			continue
-		end
-		table.insert(sell, copy.Uid)
 	end
 	return sell
 end

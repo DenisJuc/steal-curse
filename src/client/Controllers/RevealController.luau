@@ -1,8 +1,9 @@
 -- Reveal presentation (GDD 3.2). Every reward is already granted and saved by the server; this
 -- only shows it. Small finds: spectral projection + soft tick (the feed line is DiscoveryFeed).
 -- Medium/Large finds: an overlay card with the relic model, rarity flash and sound; Large adds a
--- dim backdrop, light rays and a camera zoom. Any click or tap skips the reveal on screen. A mutation is revealed as a
--- second stage after the base relic. Overlays queue in arrival order (Presentation queue); extra
+-- dim backdrop, light rays and a camera zoom. Any click or tap skips the reveal on screen. A mutation shows from
+-- the first frame (Dec 6 playtest: the base relic first, then "+ MUTATION", read as a normal find
+-- that changed its mind); it gets the longer hold. Overlays queue in arrival order (Presentation queue); extra
 -- ones are coalesced into "+N more rare finds". Nothing here touches scanning or movement.
 -- Legendary and rarer finds always get the overlay (unless Reveals is Off), with a full-width band
 -- behind the card (rarity name, "1 in N") that grows with the tier, and the world dimmed. These have
@@ -515,12 +516,28 @@ local function play(entry: Presentation.Entry, dropped: number)
 	setModel(relic.Id, sizeId)
 	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
 	ui.TierLabel.TextColor3 = accent
-	ui.NameLabel.Text = prefix .. Odds.displayName(relic.Id, nil, sizeId)
+	ui.NameLabel.Text = prefix .. Odds.displayName(relic.Id, mutation, sizeId)
 	ui.NameLabel.TextColor3 = accent
 	ui.OddsLabel.Text = `Base odds {Odds.describe(relic.Id, nil)}`
 	ui.MutationLabel.Visible = false
 	layoutLines(false)
 	ui.Stroke.Color = accent
+	-- The mutation is part of the find from the start: its line, colour and look on the model.
+	local mutationColor: Color3? = nil
+	if mutation then
+		local mutationInfo = MutationConfig.ById[mutation]
+		mutationColor = MutationVFX.Color(mutation) or accent
+		ui.MutationLabel.Text = `+ {string.upper(mutation)} MUTATION`
+			.. (if mutationInfo then `  (x{mutationInfo.IncomeMultiplier} income)` else "")
+		ui.MutationLabel.TextColor3 = mutationColor
+		ui.MutationLabel.Visible = true
+		layoutLines(true)
+		ui.NameLabel.TextColor3 = mutationColor
+		ui.Stroke.Color = mutationColor
+		if model then
+			MutationVFX.Apply(model, mutation, { Highlight = false, Particles = false })
+		end
+	end
 	local worth = RewardPresentation.worthKeeping(result, relic.Tier)
 	local note = worth
 	if note == "" then
@@ -624,6 +641,12 @@ local function play(entry: Presentation.Entry, dropped: number)
 		RelicProjection.Spawn(relic.Id, mutation, category, baseSeconds + mutationSeconds, low, sizeId)
 	end
 	Sounds.PlayReveal(if large then "RevealLarge" else "RevealMedium")
+	if mutationColor then
+		Sounds.PlayReveal("Mutation")
+		if not instant then
+			task.delay(0.15, flash, mutationColor, if large then 0.45 else 0.75, 0.5)
+		end
+	end
 
 	local camera = workspace.CurrentCamera
 	local baseFov = CameraFov.Rest()
@@ -632,27 +655,8 @@ local function play(entry: Presentation.Entry, dropped: number)
 		UIKit.tween(camera, 0.35, { FieldOfView = baseFov - CAMERA_ZOOM_FOV })
 	end
 
-	local finished = waitUnlessSkipped(baseSeconds)
-	if finished and mutation then
-		local mutationInfo = MutationConfig.ById[mutation]
-		local color = MutationVFX.Color(mutation) or accent
-		ui.MutationLabel.Text = `+ {string.upper(mutation)} MUTATION`
-			.. (if mutationInfo then `  (x{mutationInfo.IncomeMultiplier} income)` else "")
-		ui.MutationLabel.TextColor3 = color
-		ui.MutationLabel.Visible = true
-		layoutLines(true)
-		ui.NameLabel.Text = prefix .. Odds.displayName(relic.Id, mutation, sizeId)
-		ui.NameLabel.TextColor3 = color
-		ui.Stroke.Color = color
-		if model then
-			MutationVFX.Apply(model, mutation, { Highlight = false, Particles = false })
-		end
-		if not instant then
-			flash(color, if large then 0.45 else 0.75, 0.5)
-		end
-		Sounds.PlayReveal("Mutation")
-		waitUnlessSkipped(mutationSeconds)
-	elseif finished and sizeId and not mutation then
+	local finished = waitUnlessSkipped(baseSeconds + mutationSeconds)
+	if finished and sizeId and not mutation then
 		ui.MutationLabel.Text = `+ {string.upper(sizeId)} SIZE  (×{SizeConfig.incomeMult(sizeId)} income)`
 		ui.MutationLabel.TextColor3 = accent
 		ui.MutationLabel.Visible = true

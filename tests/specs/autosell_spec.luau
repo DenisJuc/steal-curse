@@ -195,18 +195,19 @@ return {
 		end,
 	},
 	{
-		Name = "sellAll keeps one sized identity and sells extras",
+		Name = "sellAll sells Huge and Titanic too unless protected",
 		Run = function()
 			local uids = AutoSell.sellAll({
 				{ Uid = 1, Displayed = false, Locked = false, Favorite = false, Floating = false, Sized = true, IdentityKey = "A|Huge" },
 				{ Uid = 2, Displayed = false, Locked = false, Favorite = false, Floating = false, Sized = true, IdentityKey = "A|Huge" },
 				{ Uid = 3, Displayed = false, Locked = false, Favorite = false, Floating = false, Sized = true, IdentityKey = "B|Titanic" },
 				{ Uid = 4, Displayed = false, Locked = false, Favorite = false, Floating = false, Sized = false, IdentityKey = "C" },
+				{ Uid = 5, Displayed = false, Locked = true, Favorite = false, Floating = false, Sized = true, IdentityKey = "D|Titanic" },
+				{ Uid = 6, Displayed = false, Locked = false, Favorite = true, Floating = false, Sized = true, IdentityKey = "E|Huge" },
 			})
 			table.sort(uids)
-			expect.equal(#uids, 2, "one excess Huge + one Normal")
-			expect.equal(uids[1], 2, "second Huge sold")
-			expect.equal(uids[2], 4, "normal sold")
+			expect.equal(#uids, 4, "both Huge, the Titanic and the Normal")
+			expect.equal(table.concat(uids, ","), "1,2,3,4", "locked and favorite sized copies kept")
 		end,
 	},
 }

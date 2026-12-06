@@ -373,7 +373,7 @@ local function updateInfo(top: BasePart, state: SlotState)
 		amount.Text = Format.number(state.Price or 0)
 		amount.TextColor3 = if isNext then GOLD else GREY
 		level.Visible = false
-		tag.Text = if isNext then "Unlock it at the Seal Shrine" else ""
+		tag.Text = if isNext then "Buy it in the Pedestals menu" else ""
 		return
 	end
 	amount.TextColor3 = GOLD

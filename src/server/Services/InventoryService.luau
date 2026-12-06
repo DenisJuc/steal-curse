@@ -63,19 +63,23 @@ local function sellAllUids(player: Player, data: any): { number }
 end
 
 -- Preview for the button: how many copies it sells and for how much CE.
-local function sellAllPreview(player: Player, data: any): { Count: number, Value: number }
+-- Sized: how many of them are Huge or Titanic (the confirm tap names them).
+local function sellAllPreview(player: Player, data: any): { Count: number, Value: number, Sized: number }
 	local sell = {}
 	for _, uid in sellAllUids(player, data) do
 		sell[uid] = true
 	end
-	local count, value = 0, 0
+	local count, value, sized = 0, 0, 0
 	for _, item in data.Inventory do
 		if sell[item.Uid] then
 			count += 1
 			value += SellService.SellValue(player, item)
+			if item.Size == "Huge" or item.Size == "Titanic" then
+				sized += 1
+			end
 		end
 	end
-	return { Count = count, Value = value }
+	return { Count = count, Value = value, Sized = sized }
 end
 
 function InventoryService.Groups(player: Player): { Group }
@@ -114,16 +118,7 @@ function InventoryService.Groups(player: Player): { Group }
 		if CosmeticEquipService.IsFloating(player, item.Uid) then
 			group.Floating = true
 		elseif not item.Locked then
-			-- Sized groups keep one copy; extras are sellable.
 			group.Sellable += 1
-		end
-	end
-	for _, group in list do
-		local sized = group.Size == "Huge" or group.Size == "Titanic"
-		if sized and group.Sellable > 0 then
-			-- Reserve one owned copy (floating counts as the keep).
-			local reserve = if group.Floating then 0 else 1
-			group.Sellable = math.max(0, group.Sellable - reserve)
 		end
 	end
 	table.sort(list, function(a, b)
@@ -226,19 +221,10 @@ local ACTIONS: { [string]: (Player, any, ...any) -> string? } = {
 		local sold, earned = SellService.SellWhere(player, function(item)
 			return sell[item.Uid] == true
 		end)
-		-- Sell all keeps one copy of each Huge/Titanic on purpose (AutoSell rule 5); say so, so a
-		-- leftover Huge card doesn't look like a failed sale.
-		local keptSized = 0
-		for _, item in data.Inventory do
-			if (item.Size == "Huge" or item.Size == "Titanic") and not PedestalService.IsDisplayed(player, item.Uid) then
-				keptSized += 1
-			end
-		end
-		local kept = if keptSized > 0 then ` Kept your Huge/Titanic (one of each).` else ""
 		if sold == 0 then
-			return `Nothing to sell (locked, favorite and floating relics are kept).{kept}`
+			return "Nothing to sell (locked, favorite and floating relics are kept)."
 		end
-		return `Sold {sold} relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE.{kept}`
+		return `Sold {sold} relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE.`
 	end,
 
 	SetAutoSell = function(player, _data, rules)

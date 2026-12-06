@@ -398,6 +398,8 @@ local function onComplete(player: Player, signalId: any)
 
 	if struck then
 		-- Lightning rolls nothing: the whole reward is Lightning Luck on every roll for a while.
+		-- The bolt is spent: the other spirits it struck turn back to normal.
+		SignalService.EndStrike(player, struckUntil :: number)
 		local factor, untilTime = LightningService.Charge(player)
 		GameEvents.Fire("Captured", player, info)
 		reply(player, { Ok = true, Struck = true, LuckFactor = factor, LuckUntil = untilTime })

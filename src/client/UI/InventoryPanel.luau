@@ -41,7 +41,7 @@ export type State = {
 	Capacity: number,
 	AutoSell: any,
 	-- What "Sell all" sells right now.
-	SellAll: { Count: number, Value: number }?,
+	SellAll: { Count: number, Value: number, Sized: number? }?,
 }
 
 export type Hooks = {
@@ -234,7 +234,11 @@ function InventoryPanel.Start(
 		local preview = state and state.SellAll
 		local count = if preview then preview.Count else 0
 		local confirming = count > 0 and os.clock() < confirmUntil
-		if confirming then
+		local sized = if preview then preview.Sized or 0 else 0
+		if confirming and sized > 0 then
+			-- Huge and Titanic sell too now: say so before the second tap.
+			sellAll.Text = `Tap again ({sized} Huge/Titanic)`
+		elseif confirming then
 			sellAll.Text = `Tap again: sell {count} (+{Format.ce(preview.Value)})`
 		elseif count > 0 then
 			sellAll.Text = `Sell all {count} (+{Format.ce(preview.Value)})`

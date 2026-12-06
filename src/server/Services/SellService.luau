@@ -78,20 +78,7 @@ function SellService.Sell(
 	if count <= 0 then
 		return 0, 0
 	end
-	local data = DataService.Get(player)
-	if not data then
-		return 0, 0
-	end
-	local sized = sizeId == "Huge" or sizeId == "Titanic"
-	-- Keep at least one owned copy of each sized identity (backpack + pedestal).
-	local owned = 0
-	if sized then
-		for _, item in data.Inventory do
-			if item.Id == relicId and item.Mutation == mutationId and sizeMatch(item.Size, sizeId) then
-				owned += 1
-			end
-		end
-	end
+	-- Huge and Titanic sell like any other copy (Dec 6 playtest); lock or favorite one to keep it.
 	local remaining = count
 	local sold, earned = SellService.SellWhere(player, function(item)
 		if
@@ -100,12 +87,6 @@ function SellService.Sell(
 			and item.Mutation == mutationId
 			and sizeMatch(item.Size, sizeId)
 		then
-			if sized then
-				if owned <= 1 then
-					return false
-				end
-				owned -= 1
-			end
 			remaining -= 1
 			return true
 		end

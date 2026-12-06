@@ -12,8 +12,9 @@ local HudTile = {}
 local SIZE = 72
 local DESKTOP_TOP = 116
 local DESKTOP_STEP = 118
--- Under the travel bar, with room for a tile's timer chip poking above its top edge.
-local COMPACT_TOP = 46
+-- Under the travel bar's phone squares and their captions (TravelBar), with room for a tile's
+-- timer chip poking above its top edge.
+local COMPACT_TOP = 62
 local COMPACT_STEP = 84
 
 export type Tile = { Holder: Frame, Button: TextButton, Dot: Frame, Chip: TextLabel, Caption: TextLabel }

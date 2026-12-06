@@ -53,4 +53,18 @@ return {
 			expect.equal(Format.ce(1500.7), "1.5K")
 		end,
 	},
+	{
+		Name = "luck you have rounds down, a requirement rounds up",
+		Run = function()
+			expect.equal(Format.number(199.6), "200")
+			expect.equal(Format.numberDown(199.6), "199")
+			expect.equal(Format.numberDown(200), "200")
+			expect.equal(Format.numberDown(2.3), "2.3")
+			expect.equal(Format.numberDown(9.999), "9.99")
+			expect.equal(Format.numberDown(1999.9), "1.99K")
+			expect.equal(Format.numberUp(199.2), "200")
+			expect.equal(Format.numberUp(200), "200")
+			expect.equal(Format.numberUp(2.3), "2.3")
+		end,
+	},
 }

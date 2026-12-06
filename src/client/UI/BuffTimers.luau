@@ -26,7 +26,7 @@ local PILL_WIDTH = 196
 local COMPACT_WIDTH = 104
 local COMPACT_PER_ROW = 3
 -- Level with the tile row under the travel bar (HudTile COMPACT_TOP), nudged left of centre.
-local COMPACT_TOP = 46
+local COMPACT_TOP = 62
 local COMPACT_SHIFT = -24
 local PILL_HEIGHT = 30
 -- On touch screens the jump button owns the bottom-right corner (the -56 clears the SFX button).

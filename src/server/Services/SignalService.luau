@@ -527,6 +527,26 @@ function SignalService.Strike(player: Player, ground: Vector3, radius: number, u
 	return struck
 end
 
+-- A struck spirit was sealed: the rest of that strike (signals struck until the same time) goes
+-- back to normal, so one bolt pays out once (Dec 6 playtest: "lightning spirits stay after
+-- sealing"). The client's auras and the scorch fade with the update.
+function SignalService.EndStrike(player: Player, untilTime: number)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local changed = false
+	for _, signal in state.Signals do
+		if signal.StruckUntil == untilTime then
+			signal.StruckUntil = nil
+			changed = true
+		end
+	end
+	if changed then
+		push(player, state)
+	end
+end
+
 -- Debug: spawn a signal at a given position, ignoring the cap.
 function SignalService.SpawnAt(player: Player, position: Vector3): Signal?
 	local state = states[player]

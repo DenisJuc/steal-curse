@@ -31,7 +31,10 @@ export type Info = {
 	Name: string,
 	TierName: string,
 	TierIndex: number,
+	-- Always the rarity's colour (Dec 6 playtest: a Golden Common sealed with a yellow COMMON
+	-- stamp read as "common is yellow"). The mutation keeps its own colour for the name.
 	Color: Color3,
+	MutationColor: Color3?,
 	Odds: string,
 }
 
@@ -57,16 +60,14 @@ RollKit.TierCount = #RarityConfig.Tiers
 function RollKit.info(relicId: string, mutation: string?): Info
 	local relic = RelicConfig.ById[relicId]
 	local tier = relic and RarityConfig.Get(relic.Tier)
-	local color = if mutation
-		then UIKit.mutationColor(mutation)
-		elseif relic then UIKit.tierColor(relic.Tier)
-		else UIKit.Colors.Text
+	local color = if relic then UIKit.tierColor(relic.Tier) else UIKit.Colors.Text
 	return {
 		Id = relicId,
 		Name = Odds.displayName(relicId, mutation),
 		TierName = if tier then tier.Name else "",
 		TierIndex = if relic then RarityConfig.IndexById[relic.Tier] or 1 else 1,
 		Color = color,
+		MutationColor = if mutation then UIKit.mutationColor(mutation) else nil,
 		Odds = Odds.describe(relicId, mutation),
 	}
 end

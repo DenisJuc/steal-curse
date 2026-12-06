@@ -359,6 +359,7 @@ end
 local function write(paper: Paper, slot: number, info: RollKit.Info, detail: string)
 	showRelic(paper.Art, slot, info.Id)
 	paper.Name.Text = info.Name
+	paper.Name.TextColor3 = if info.MutationColor then info.MutationColor:Lerp(BLACK, 0.5) else INK
 	paper.Detail.Text = detail
 	paper.Detail.TextColor3 = ink(info.Color)
 	paper.Border.Color = ink(info.Color)

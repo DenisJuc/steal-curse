@@ -148,7 +148,7 @@ local function check(player: Player)
 			Luck = luck,
 			Area = areaNames[area] or area,
 			Band = band,
-			Text = `needs x{Format.number(required)} LUCK (you: x{Format.number(luck)})`,
+			Text = `needs x{Format.numberUp(required)} LUCK (you: x{Format.numberDown(luck)})`,
 		})
 	end
 end

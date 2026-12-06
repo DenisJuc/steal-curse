@@ -92,6 +92,10 @@ local function bolt(ground: Vector3)
 	end
 end
 
+-- Scorch marks still glowing, by the strike's struck-until time (its id): one fades as soon as
+-- no spirit is struck by that bolt any more (sealed, or moved away), not only when time runs out.
+local scorches: { [number]: Part } = {}
+
 local function scorch(ground: Vector3, untilTime: number, low: boolean)
 	local glow = part({
 		Name = "Scorch",
@@ -123,8 +127,12 @@ local function scorch(ground: Vector3, untilTime: number, low: boolean)
 		embers.Rate = 18
 		embers.Parent = glow
 	end
+	scorches[untilTime] = glow
 	task.delay(math.max(2, untilTime - workspace:GetServerTimeNow()), function()
-		fadeOut(glow, 1)
+		if scorches[untilTime] == glow then
+			scorches[untilTime] = nil
+			fadeOut(glow, 1)
+		end
 	end)
 end
 
@@ -1102,6 +1110,20 @@ function WildFinds.Start()
 		for id in struck do
 			if not seen[id] then
 				clearStruck(id)
+			end
+		end
+		-- A bolt with no struck spirit left: its scorch fades now (the strike's own update comes
+		-- before its Strike payload, so a fresh scorch is never caught here).
+		local live: { [number]: boolean } = {}
+		for _, signal in list do
+			if type(signal) == "table" and type(signal.StruckUntil) == "number" then
+				live[signal.StruckUntil] = true
+			end
+		end
+		for untilTime, glow in scorches do
+			if not live[untilTime] then
+				scorches[untilTime] = nil
+				fadeOut(glow, 1)
 			end
 		end
 	end)

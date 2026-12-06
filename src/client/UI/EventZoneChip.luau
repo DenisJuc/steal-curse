@@ -195,7 +195,7 @@ function EventZoneChip.Start(screen: ScreenGui)
 	local function place()
 		local origin = screen.AbsolutePosition
 		if UIKit.isCompact() then
-			local top = 46
+			local top = 62
 			local timers = screen:FindFirstChild("BuffTimers")
 			if timers then
 				for _, slot in timers:GetChildren() do
