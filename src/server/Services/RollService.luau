@@ -83,12 +83,6 @@ end
 export type RollOptions = {
 	LuckFactor: number?,
 	MutationFactor: number?,
-	-- Phase 2 Hunt Charm: hunt-only family weight (does not change AFK Frequency Focus).
-	HuntFamily: string?,
-	HuntFamilyBonus: number?,
-	-- SoftCap_P4 Hunt Quarry: exact relic SoftCap bias (binds only).
-	HuntQuarryId: string?,
-	HuntQuarryMult: number?,
 }
 
 function RollService.BuildContext(player: Player, options: RollOptions?): RollMath.Context
@@ -116,17 +110,6 @@ function RollService.BuildContext(player: Player, options: RollOptions?): RollMa
 	if options and options.MutationFactor then
 		ctx.MutationChance = math.min(1, ctx.MutationChance * options.MutationFactor)
 	end
-	if options and options.HuntFamily and (options.HuntFamilyBonus or 0) > 0 then
-		-- Distinct from Frequency Focus: only applied when BindService requests hunt rolls.
-		if not ctx.Frequency or ctx.Frequency == "All" or ctx.Frequency == options.HuntFamily then
-			ctx.Frequency = options.HuntFamily
-			ctx.FrequencyMultiplier = (ctx.FrequencyMultiplier or 1) + (options.HuntFamilyBonus or 0)
-		end
-	end
-	if options and options.HuntQuarryId and (options.HuntQuarryMult or 0) > 1 then
-		ctx.HuntQuarryId = options.HuntQuarryId
-		ctx.HuntQuarryMult = options.HuntQuarryMult
-	end
 	return ctx
 end
 
@@ -144,11 +127,8 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
 		local size = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
 		results[index] = { Id = relic.Id, Mutation = mutation, Size = size }
-		-- Attune / Mutation Focus consume per AFK scan; hunt batches use HuntFamily instead.
-		if not options or not options.HuntFamily then
-			CollectionService.ConsumeAttuneScan(player)
-			CollectionService.ConsumeMutationFocus(player)
-		end
+		CollectionService.ConsumeAttuneScan(player)
+		CollectionService.ConsumeMutationFocus(player)
 	end
 	return results
 end

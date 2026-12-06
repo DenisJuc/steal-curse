@@ -80,6 +80,11 @@ local function buildCenter(hub: Model)
 		Material = Enum.Material.Neon,
 		Color = SPIRIT,
 	})
+	if MapProps.has("HubTemple") then
+		-- Over the pagoda the neon block read as a plain white cube floating off the spire (Dec 5
+		-- audit): only its glow, sparkles and the name stay, at the spire tip.
+		crystal.Transparency = 1
+	end
 	BuildUtil.decor(crystal)
 	BuildUtil.light(crystal, SPIRIT, 40, 3)
 	BuildUtil.sparkles(crystal, SPIRIT, 10)

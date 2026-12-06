@@ -250,7 +250,10 @@ local function buildShowcasePodium(parent: Instance, at: (number, number, number
 		Material = Enum.Material.Basalt,
 		Color = WALL_PILLAR,
 	}))
-	BuildUtil.billboard(dais, "Showcase", 8, 1.6, 3, Color3.fromRGB(255, 210, 140))
+	-- Only up close (Dec 5 audit: all 8 plots' podium labels showed from 400 studs at home).
+	local podiumLabel = BuildUtil.billboard(dais, "Showcase", 8, 1.6, 3, Color3.fromRGB(255, 210, 140))
+	local podiumGui = podiumLabel.Parent :: BillboardGui
+	podiumGui.MaxDistance = 45
 	-- Binding chains laid on the rim at the four diagonals (clear of the set pieces at front/back).
 	if MapProps.has("IronChain") then
 		for k = 0, 3 do
@@ -861,7 +864,10 @@ local function buildAltar(parent: Instance, at: (number, number, number) -> CFra
 		Material = Enum.Material.Slate,
 		Color = STONE_DARK,
 	})
-	BuildUtil.billboard(anchor, "Huge & Titanic finds rest here", 12, 1.4, 6, Color3.fromRGB(255, 215, 150))
+	-- Only up close: from afar all 8 altars' signs piled over the pedestal labels (Dec 5 audit).
+	local altarLabel = BuildUtil.billboard(anchor, "Huge & Titanic finds rest here", 12, 1.4, 6, Color3.fromRGB(255, 215, 150))
+	local altarGui = altarLabel.Parent :: BillboardGui
+	altarGui.MaxDistance = 35
 	-- A low gold glow on the plinth top, lit or empty.
 	BuildUtil.light(anchor, Color3.fromRGB(255, 205, 120), 14, 1.2)
 	stone.CanCollide = false

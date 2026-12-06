@@ -1,5 +1,6 @@
 -- World labels at the screen edge (2026-12-04, release review S8). A BillboardGui whose top runs
--- off the top of the screen, or under the travel bar (top right), was cut in half ("Empty pedest…").
+-- off the top of the screen, or under a top HUD panel (travel bar top right, CE panel top left,
+-- next-unlock chip top centre), was cut in half ("Empty pedest…").
 -- This hides such a label on this client until it is clear again, with a little slack so it does
 -- not flicker. It hides by MaxDistance, which no code changes after building a label, so it never
 -- fights the scripts that switch labels on and off with Enabled.
@@ -16,6 +17,8 @@ local FAR = 1000
 local HIDDEN_DISTANCE = 0.001
 -- Original MaxDistance of a label this module hid.
 local ORIGINAL = "EdgeMaxDistance"
+-- Top HUD panels a label must not run under (paths from the main ScreenGui).
+local BLOCKERS = { { "TravelBar" }, { "NextUnlockChip" }, { "LeftColumn", "CursedEnergySlot" } }
 
 local function anchorPosition(gui: BillboardGui): Vector3?
 	local adornee = gui.Adornee or gui.Parent
@@ -93,15 +96,21 @@ function LabelEdges.Start(screen: ScreenGui)
 			if not camera then
 				continue
 			end
-			-- The travel bar's bottom edge and span (it can be hidden, e.g. in the hunt tutorial).
-			local bar = screen:FindFirstChild("TravelBar")
-			local barOn = bar ~= nil and bar:IsA("GuiObject") and bar.Visible
-			local barBottom, barLeft, barRight = 0, 0, 0
-			if barOn then
-				local guiBar = bar :: GuiObject
-				barBottom = guiBar.AbsolutePosition.Y + guiBar.AbsoluteSize.Y
-				barLeft = guiBar.AbsolutePosition.X
-				barRight = barLeft + guiBar.AbsoluteSize.X
+			-- Each showing top panel's bottom edge and span (any can be hidden, e.g. in the hunt tutorial).
+			local blocks = {}
+			for _, path in BLOCKERS do
+				local item: Instance? = screen
+				for _, name in path do
+					item = item and item:FindFirstChild(name)
+				end
+				if item and item:IsA("GuiObject") and item.Visible then
+					local left = item.AbsolutePosition.X
+					table.insert(blocks, {
+						Bottom = item.AbsolutePosition.Y + item.AbsoluteSize.Y,
+						Left = left,
+						Right = left + item.AbsoluteSize.X,
+					})
+				end
 			end
 			for gui in labels do
 				local original = gui:GetAttribute(ORIGINAL)
@@ -116,8 +125,10 @@ function LabelEdges.Start(screen: ScreenGui)
 				end
 				-- Screen points start below Roblox's top bar: 0 is its bottom edge.
 				local line = 0
-				if barOn and right > barLeft and left < barRight then
-					line = barBottom
+				for _, block in blocks do
+					if right > block.Left and left < block.Right then
+						line = math.max(line, block.Bottom)
+					end
 				end
 				if top < line then
 					hide(gui)

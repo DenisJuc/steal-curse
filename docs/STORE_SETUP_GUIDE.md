@@ -1,0 +1,79 @@
+# Passes, products, badges and the group: how to make them
+
+Everything below lives in the **Creator Hub** (create.roblox.com → Creations). When each one is
+made, copy its **ID** (the number in its page URL, or "Copy Asset ID" in its ⋯ menu) and paste
+them all to Claude in one message. Claude puts them in `src/shared/Config.luau` and tests a
+purchase of each kind in Studio.
+
+## 0. The game has to exist on Roblox first
+
+Passes, products and badges belong to an experience. If the game isn't on Roblox yet:
+Studio → File → **Publish to Roblox As…** → new experience, then in the Creator Hub keep it
+**Private** (Experience → Configure → Audience / Privacy) until release. Only you publish.
+
+## 1. Game passes (4): one-time buys
+
+Creator Hub → your experience → **Monetization → Passes** → **Create a Pass**. Upload a 512×512
+image (any placeholder works now; Claude can make proper icons), give the name and description,
+Create. Then open the pass → **Sales** → turn on **Item for Sale** → set the price → Save.
+
+| Config key | Name | Description | Suggested price |
+|---|---|---|---|
+| `DoubleLuck` | 2x Luck | Double luck on every roll, forever | 399 |
+| `FasterSeal` | Faster Rolls | 33% more rolls, forever | 249 |
+| `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 299 |
+| `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 99 |
+
+## 2. Developer products (6): buy again and again
+
+Creator Hub → your experience → **Monetization → Developer Products** → **Create a Developer
+Product**. Image (optional), name, description, price → Save.
+
+| Config key | Name | Description | Suggested price |
+|---|---|---|---|
+| `LuckPotion` | Luck Potion | x2 Luck for 10 minutes | 39 |
+| `PotionBundle` | Potion Bundle | Luck, Haste and Fortune potions | 99 |
+| `ServerLuck` | Server Luck x2 | x2 Luck for everyone in the server for 15 minutes | 199 |
+| `EventBloodMoon` | Blood Moon | Start a Blood Moon for the whole server | 149 |
+| `EventSpiritStorm` | Spirit Storm | Start a Spirit Storm for the whole server | 149 |
+| `EventStarFall` | Star Fall | Start a Star Fall for the whole server | 149 |
+
+Prices are a starting point; the shop reads the real price from Roblox, so you can change them
+any time without a code change.
+
+## 3. Badges (10)
+
+Creator Hub → your experience → **Engagement → Badges** → **Create a Badge** (or the experience's
+⋯ menu → Create Badge). Name, description, a 512×512 icon, Enabled on → Create.
+**5 badges are free per game per day (GMT); more that day cost 100 Robux each**, so make 5 today
+and 5 tomorrow to pay nothing.
+
+| Config key | Name | Description |
+|---|---|---|
+| `FirstSeal` | First Seal | Seal your first relic |
+| `FirstShowcase` | Showcase Owner | Own a Showcase |
+| `HuntStreak2` | On the Hunt | Reach a x2 hunt streak |
+| `FirstLegendary` | Legendary Find | Find a Legendary relic |
+| `Codex25` | Collector | 25 relics in the Codex |
+| `Codex50` | Archivist | 50 relics in the Codex |
+| `FirstRebirth` | Reborn | Rebirth for the first time |
+| `FirstMythic` | Mythic Find | Find a Mythic relic |
+| `FirstCosmic` | Cosmic Find | Find a Cosmic relic |
+| `Codex100` | Keeper of Curses | Complete the Normal Codex |
+
+## 4. The group (optional, gives members 3 Luck Potions once)
+
+roblox.com → Communities → **Create Community** (costs 100 Robux). Send Claude the community id
+(the number in its URL).
+
+## What to send back
+
+```
+DoubleLuck = …, FasterSeal = …, MoreIncome = …, AutoEquip = …
+LuckPotion = …, PotionBundle = …, ServerLuck = …, EventBloodMoon = …, EventSpiritStorm = …, EventStarFall = …
+FirstSeal = …, FirstShowcase = …, … (badges)
+GroupId = …
+```
+
+Sources: [Roblox Badges docs](https://create.roblox.com/docs/production/publishing/badges),
+[Free badge announcement](https://devforum.roblox.com/t/announcing-free-badge-creations/1680515).
