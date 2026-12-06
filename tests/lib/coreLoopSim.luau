@@ -1,17 +1,23 @@
--- End-to-end Core Loop simulator: Seal → Index → Equip → Luck/Income → Rebirth.
--- SoftCap_P5_Size. No Fusion / Charms / Hunt Quarry. Calibrated to scan-heavy playtest behavior.
--- Uses shared SoftCap, Economy, SkillConfig, Rebirth, SizeConfig, MutationConfig.
-
+-- End-to-end Core Loop simulator: Seal -> Index -> Equip -> Luck/Income -> Rebirth.
+-- SoftCap_P5_Size (the live ShipTrial). Mirrors the live economy (Dec 6 baseline,
+-- docs/ECONOMY_PLAN_DEC6.md step 1): skill prices with the per-Rebirth growth, every skill node,
+-- Codex and Showcase bonuses, pedestal copy stacks, playtime gifts, daily bounties and streak
+-- chests, potions, offline pay between sessions, passes and a simple hunt (captures, bonus rolls,
+-- lightning luck, offering boxes). Cohorts: "Scan" (F2P, scans only), "Hunt" (F2P, hunts a share
+-- of the time), "Pass" (scans only, owns 2x Luck, Faster Rolls and +50% Income).
+-- Not modelled: friends, zone events, Server Luck, the Attune craft, Signal Frequency.
 local BalanceTrials = require("../../src/shared/BalanceTrials")
 local CodexConfig = require("../../src/shared/CodexConfig")
 local Config = require("../../src/shared/Config")
 local Economy = require("../../src/shared/Economy")
 local Formulas = require("../../src/shared/Formulas")
+local ItemConfig = require("../../src/shared/ItemConfig")
 local MutationConfig = require("../../src/shared/MutationConfig")
 local RarityConfig = require("../../src/shared/RarityConfig")
 local Rebirth = require("../../src/shared/Rebirth")
 local RelicConfig = require("../../src/shared/RelicConfig")
 local ShowcaseConfig = require("../../src/shared/ShowcaseConfig")
+local Showcases = require("../../src/shared/Showcases")
 local SizeConfig = require("../../src/shared/SizeConfig")
 local SkillConfig = require("../../src/shared/SkillConfig")
 local SoftCapRarity = require("./softCapRarity")
@@ -53,6 +59,47 @@ export type Result = {
 	CodexFrac: number,
 	GoalsLeft: string, -- human summary of remaining chase
 	Evidence: "SIMULATION",
+	-- Dec 6 baseline additions (nil from aggregate()).
+	Cohort: string?,
+	CEBySource: { [string]: number }?,
+	FirstTierMin: { [string]: number }?,
+	-- Minutes between worthwhile purchases, including the open gap from the last one to the end.
+	PurchaseGaps: { number }?,
+	MaxPurchaseGapMin: number?,
+	-- First minute every sink except Rebirth was maxed out, and total minutes spent that way.
+	ShopEmptyMin: number?,
+	ShopEmptyTotalMin: number?,
+	CoreLuckCapMin: number?,
+	Rolls: number?,
+	Captures: number?,
+	Snapshots: { Snapshot }?,
+}
+
+export type Snapshot = {
+	Min: number,
+	Luck: number,
+	Income: number,
+	CE: number,
+	Rebirths: number,
+	Unique: number,
+	CoreLuck: number,
+	Sources: { [string]: number },
+}
+
+export type Cohort = "Scan" | "Hunt" | "Pass"
+
+export type Options = {
+	Minutes: number,
+	Seed: number,
+	Cohort: Cohort?,
+	-- Play this long, then a "day" passes: offline pay, new gifts and dailies. Default 120.
+	SessionMinutes: number?,
+	-- Joined the Roblox group (3 Luck Potions at the start). Default true.
+	Group: boolean?,
+	-- Hunt cohort: share of each 30-minute block spent hunting. Default 0.3.
+	HuntShare: number?,
+	-- Snapshot every this many minutes (0 = none). Default 0.
+	SnapshotEvery: number?,
 }
 
 local TIER_I = RarityConfig.IndexById
@@ -83,17 +130,6 @@ local function mulberry32(seed: number): () -> number
 	end
 end
 
-local function codexLuck(essentialUnique: number): number
-	local frac = essentialUnique / math.max(1, essentialPool)
-	local luck = 0
-	for _, entry in CodexConfig.Essential do
-		if frac + 1e-12 >= entry.Fraction then
-			luck += entry.Luck
-		end
-	end
-	return math.min(luck, Config.Luck.CodexMaxBonus)
-end
-
 local function pickRelic(sampler, rng): (string, string)
 	local target = rng() * sampler.Total
 	local id, tier = sampler.Ids[#sampler.Ids], sampler.Tiers[#sampler.Tiers]
@@ -118,7 +154,44 @@ local function pRarePlus(luck: number): number
 	return p
 end
 
-function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
+local SHOP = Config.Shop
+local POTIONS = { "LuckPotion", "HastePotion", "FortunePotion" }
+local SEAL_EVENTS = { Sealed = true }
+
+-- Weighted pick from a { [key]: weight } map with a fixed key order.
+local function pickWeighted(keys: { string }, weights: { [string]: number }, rng: () -> number): string
+	local total = 0
+	for _, key in keys do
+		total += weights[key] or 0
+	end
+	local target = rng() * total
+	for _, key in keys do
+		target -= weights[key] or 0
+		if target < 0 then
+			return key
+		end
+	end
+	return keys[#keys]
+end
+
+local function percentileOf(list: { number }, q: number): number
+	if #list == 0 then
+		return 0
+	end
+	local sorted = table.clone(list)
+	table.sort(sorted)
+	local index = math.clamp(math.ceil(q * #sorted), 1, #sorted)
+	return sorted[index]
+end
+CoreLoop.percentile = percentileOf
+
+local bountyPool: { [string]: { any } } = {}
+for _, entry in Config.Bounties.Pool do
+	bountyPool[entry.Difficulty] = bountyPool[entry.Difficulty] or {}
+	table.insert(bountyPool[entry.Difficulty], entry)
+end
+
+function CoreLoop.run(options: Options): Result
 	BalanceTrials.AllowNonStudioActive = true
 	BalanceTrials.Active = "SoftCap_P5_Size"
 	BalanceTrials.CollectionPrototype = true
@@ -128,18 +201,21 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 	SizeConfig.syncFromTrials()
 	relicIncome.syncFromTrials()
 
+	local cohort: Cohort = options.Cohort or "Scan"
+	local hunts = cohort == "Hunt"
+	local pass = cohort == "Pass"
+	local sessionSec = (options.SessionMinutes or 120) * 60
+	local huntShare = if hunts then (options.HuntShare or 0.3) else 0
+	local snapEvery = (options.SnapshotEvery or 0) * 60
+
 	local minutes = options.Minutes
 	local duration = minutes * 60
 	local rng = mulberry32(options.Seed * 7919 + minutes * 13 + 42)
 
-	local skills = {
-		CoreLuck = 0,
-		ScanSpeed = 0,
-		EnergyConduction = 0,
-		PedestalMastery = 0,
-		SpiritMerchant = 0,
-		MutationResonance = 0,
-	}
+	local skills: { [string]: number } = {}
+	for _, node in SkillConfig.Nodes do
+		skills[node.Id] = 0
+	end
 	local rebirths = 0
 	local ce = 0.0
 	local slots = Config.Plots.StartingPedestals
@@ -147,6 +223,13 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 	local pedRelic: { string? } = { nil, nil, nil, nil, nil, nil }
 	local pedMut: { string? } = { nil, nil, nil, nil, nil, nil }
 	local pedSize: { string? } = { nil, nil, nil, nil, nil, nil }
+	local pedStack = { 0, 0, 0, 0, 0, 0 }
+	local stackMax = math.max(1, ECO.PedestalStackMax or 1)
+	local stackShare = ECO.PedestalStackShare or 0
+	local showcaseLevel = 0 -- 0 = none unlocked yet
+
+	local buffs: { [string]: number } = {}
+	local lightningLeft = 0
 
 	local discovered: { [string]: boolean } = {}
 	local uniqueByTier: { [string]: number } = {}
@@ -160,10 +243,24 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 	local equipGaps = 0
 	local lastEquipSec = 0
 	local hugeN, titanicN, mutN = 0, 0, 0
-	local firstTier: { [string]: boolean } = {}
+	local firstTier: { [string]: number } = {}
 	local minToR1: number? = nil
 	local rebirthTimes: { number } = {}
 	local saving = false
+	local rolls, captures = 0, 0
+	local ceBySource: { [string]: number } = {
+		Pedestal = 0,
+		Sell = 0,
+		Offline = 0,
+		Gifts = 0,
+		Bounties = 0,
+		Offerings = 0,
+	}
+	local purchaseTimes: { number } = {}
+	local shopEmptyAt: number? = nil
+	local shopEmptySec = 0
+	local clCapAt: number? = nil
+	local snapshots: { Snapshot } = {}
 
 	local luckDiv = 12
 	do
@@ -173,77 +270,157 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 		end
 	end
 
+	local function addPotion(id: string)
+		local item = ItemConfig.ById[id]
+		if item then
+			buffs[item.Effect] = (ItemConfig.addTime(buffs[item.Effect] or 0, item.DurationSeconds, ItemConfig.MaxBuffSeconds))
+		end
+	end
+	local function addPotions(map: { [string]: number }?)
+		for id, count in map or {} do
+			for _ = 1, count do
+				addPotion(id)
+			end
+		end
+	end
+
+	local function codexBonuses(): (number, number)
+		local frac = essentialUnique / math.max(1, essentialPool)
+		local luck, income = 0, 0
+		for _, entry in CodexConfig.Essential do
+			if frac + 1e-12 >= entry.Fraction then
+				luck += entry.Luck
+				income += entry.Income or 0
+			end
+		end
+		return math.min(luck, Config.Luck.CodexMaxBonus), income
+	end
+
+	local function showcaseStats(): (number, number)
+		local stats = ShowcaseConfig.Levels[showcaseLevel]
+		if not stats then
+			return 0, 0
+		end
+		return stats.Income, stats.Luck
+	end
+
 	local function fullLuck(): number
 		local core = Formulas.coreLuck(skills.CoreLuck, luckDiv)
 		local reb = Rebirth.luckMultiplier(REBIRTH_SETTINGS, rebirths)
-		local codex = 1 + codexLuck(essentialUnique)
-		-- Light showcase proxy as index fills (not perfect knowledge).
-		local show = 1 + math.min(ShowcaseConfig.Levels[#ShowcaseConfig.Levels].Luck or 0.1, unique / 80 * 0.1)
-		return core * reb * codex * show
+		local codexLuckBonus = codexBonuses()
+		local _, showLuck = showcaseStats()
+		local potion = if (buffs.Luck or 0) > 0 then math.min(Config.Luck.MaxConsumable, 2) else 1
+		local passLuck = if pass then SHOP.DoubleLuckFactor else 1
+		local lightning = if lightningLeft > 0 then Config.WildFinds.Strike.Luck else 1
+		return core * reb * (1 + codexLuckBonus) * (1 + showLuck) * potion * passLuck * lightning
+	end
+
+	local function scanInterval(): number
+		local interval = SkillConfig.scanInterval(skills.ScanSpeed)
+		if (buffs.Haste or 0) > 0 then
+			interval *= ItemConfig.ById.HastePotion.Value
+		end
+		if pass then
+			interval *= SHOP.FasterSealFactor
+		end
+		return interval
 	end
 
 	local function relicRate(id: string, mut: string?, size: string?): number
 		return relicIncome.of(id, mut, size)
 	end
 
-	local function incomePerSec(): number
-		local sum = 0
-		local cond = 1 + SkillConfig.incomeBonus(skills.EnergyConduction)
-		local mastery = BalanceTrials.pedestalMasteryIncomeMult(skills.PedestalMastery)
-		local reb = Rebirth.incomeMultiplier(REBIRTH_SETTINGS, rebirths)
-		for i = 1, slots do
-			local id = pedRelic[i]
-			if id then
-				local base = relicRate(id, pedMut[i], pedSize[i])
-				local ped = Economy.pedestalMultiplier(ECO, pedLevels[i])
-				sum += base * ped
-			end
+	local function pedestalRate(i: number): number
+		local id = pedRelic[i]
+		if not id then
+			return 0
 		end
-		return sum * cond * mastery * reb
+		local base = relicRate(id, pedMut[i], pedSize[i])
+		local stack = 1 + stackShare * math.max(0, pedStack[i] - 1)
+		return base * stack * Economy.pedestalMultiplier(ECO, pedLevels[i])
 	end
 
-	local function tryEquip(id: string, tier: string, mut: string?, size: string?, sec: number)
-		local rate = relicRate(id, mut, size)
-		-- Prefer empty slot
+	-- Live: Income additive stack (Energy, Codex, Showcase, pass, Fortune) x Rebirth; mastery is per pedestal.
+	local function incomePerSec(withFortune: boolean?): number
+		local sum = 0
 		for i = 1, slots do
-			if not pedRelic[i] then
-				pedRelic[i] = id
-				pedMut[i] = mut
-				pedSize[i] = size
-				equipUps += 1
-				if lastEquipSec > 0 then
-					equipGaps += (sec - lastEquipSec)
+			sum += pedestalRate(i)
+		end
+		local _, codexIncome = codexBonuses()
+		local showIncome = showcaseStats()
+		local additive = 1
+			+ SkillConfig.incomeBonus(skills.EnergyConduction)
+			+ codexIncome
+			+ showIncome
+			+ (if pass then SHOP.MoreIncomeBonus else 0)
+			+ (if withFortune ~= false and (buffs.Fortune or 0) > 0 then ItemConfig.ById.FortunePotion.Value else 0)
+		local mastery = BalanceTrials.pedestalMasteryIncomeMult(skills.PedestalMastery)
+		local reb = Rebirth.incomeMultiplier(REBIRTH_SETTINGS, rebirths)
+		return sum * additive * mastery * reb
+	end
+
+	-- "N minutes of income" rewards leave the Fortune potion out (EconomyService.GetRewardIncomePerSec).
+	local function payMinutes(source: string, cemin: number, minCE: number?)
+		local amount = math.max(minCE or 0, incomePerSec(false) * 60 * cemin)
+		ce += amount
+		ceBySource[source] += amount
+	end
+
+	local function notePurchase(sec: number, cost: number, always: boolean?)
+		if always or cost >= incomePerSec() * 30 then
+			table.insert(purchaseTimes, sec)
+		end
+	end
+
+	local function equipAt(i: number, id: string, mut: string?, size: string?, sec: number)
+		pedRelic[i] = id
+		pedMut[i] = mut
+		pedSize[i] = size
+		pedStack[i] = 1
+		equipUps += 1
+		if lastEquipSec > 0 then
+			equipGaps += (sec - lastEquipSec)
+		end
+		lastEquipSec = sec
+	end
+
+	-- Returns true when the find went onto a pedestal (shown or stacked) and should not be sold.
+	local function tryEquip(id: string, mut: string?, size: string?, sec: number): boolean
+		for i = 1, slots do
+			if pedRelic[i] == id and pedMut[i] == mut and pedSize[i] == size then
+				if pedStack[i] < stackMax then
+					pedStack[i] += 1
+					return true
 				end
-				lastEquipSec = sec
-				return
+				return false
 			end
 		end
-		-- Replace weakest if clearly better (~15% — imperfect player)
+		for i = 1, slots do
+			if not pedRelic[i] then
+				equipAt(i, id, mut, size, sec)
+				return true
+			end
+		end
+		-- Replace weakest if clearly better (~15%: imperfect player)
 		local weakI, weakR = 1, math.huge
 		for i = 1, slots do
-			local r = relicRate(pedRelic[i] :: string, pedMut[i], pedSize[i])
-				* Economy.pedestalMultiplier(ECO, pedLevels[i])
+			local r = pedestalRate(i)
 			if r < weakR then
 				weakR = r
 				weakI = i
 			end
 		end
-		local newR = rate * Economy.pedestalMultiplier(ECO, pedLevels[weakI])
+		local newR = relicRate(id, mut, size) * Economy.pedestalMultiplier(ECO, pedLevels[weakI])
 		if newR > weakR * 1.15 then
-			pedRelic[weakI] = id
-			pedMut[weakI] = mut
-			pedSize[weakI] = size
-			equipUps += 1
-			if lastEquipSec > 0 then
-				equipGaps += (sec - lastEquipSec)
-			end
-			lastEquipSec = sec
+			equipAt(weakI, id, mut, size, sec)
+			return true
 		end
+		return false
 	end
 
 	local function skillCost(id: string, rank: number): number?
 		local node = SkillConfig.ById[id]
-		if not node then
+		if not node or not BalanceTrials.skillNodeEnabled(id) then
 			return nil
 		end
 		local maxR = BalanceTrials.skillMaxRank(id, rebirths)
@@ -251,10 +428,10 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 			return nil
 		end
 		local override = if id == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
-		return SkillConfig.cost(node, rank, override)
+		return SkillConfig.cost(node, rank, override, rebirths)
 	end
 
-	local function buySkill(id: string, maxSpendFrac: number): boolean
+	local function buySkill(id: string, maxSpendFrac: number, sec: number): boolean
 		local rank = skills[id] or 0
 		local cost = skillCost(id, rank)
 		if not cost or cost > ce then
@@ -265,10 +442,14 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 		end
 		ce -= cost
 		skills[id] = rank + 1
+		notePurchase(sec, cost, id == "CoreLuck")
+		if id == "CoreLuck" and not clCapAt and skills.CoreLuck >= BalanceTrials.skillMaxRank("CoreLuck", 99) then
+			clCapAt = sec / 60
+		end
 		return true
 	end
 
-	local function buyPedestalUpgrades(budgetFrac: number)
+	local function buyPedestalUpgrades(budgetFrac: number, sec: number)
 		local budget = ce * budgetFrac
 		local spent = 0
 		-- Greedy cheapest next level (playtest dumps into pedestals)
@@ -290,9 +471,12 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 			spent += bestCost
 			pedLevels[bestI] += 1
 		end
+		if spent > 0 then
+			notePurchase(sec, spent)
+		end
 	end
 
-	local function maybeBuySlot()
+	local function maybeBuySlot(sec: number)
 		local nextSlot = slots + 1
 		local price = ECO.SlotPrices[nextSlot]
 		if price and ce >= price and nextSlot <= 6 then
@@ -300,8 +484,58 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 			if nextSlot == 4 or (nextSlot == 5 and incomePerSec() > 5000) or (nextSlot == 6 and incomePerSec() > 5e5) then
 				ce -= price
 				slots = nextSlot
+				notePurchase(sec, price, true)
 			end
 		end
+	end
+
+	local function maybeBuyShowcase(sec: number)
+		if showcaseLevel == 0 then
+			-- Free unlock at Codex Essential60 (Bastion), or buy the CE one (Trickster, 500K) when cheap.
+			if essentialUnique / math.max(1, essentialPool) >= 0.6 then
+				showcaseLevel = 1
+			elseif ce >= 500000 * 4 then
+				ce -= 500000
+				showcaseLevel = 1
+				notePurchase(sec, 500000, true)
+			end
+			return
+		end
+		local cost = Showcases.upgradeCost(ShowcaseConfig.Levels, showcaseLevel)
+		if cost and ce >= cost * 3 then
+			ce -= cost
+			showcaseLevel += 1
+			notePurchase(sec, cost, true)
+		end
+	end
+
+	local CORE_NODES = {
+		CoreLuck = true,
+		EnergyConduction = true,
+		ScanSpeed = true,
+		PedestalMastery = true,
+		SpiritMerchant = true,
+		MutationResonance = true,
+	}
+
+	local function shopIsEmpty(): boolean
+		if slots < 6 then
+			return false
+		end
+		for i = 1, 6 do
+			if pedLevels[i] < ECO.PedestalMaxLevel then
+				return false
+			end
+		end
+		if showcaseLevel < #ShowcaseConfig.Levels then
+			return false
+		end
+		for _, node in SkillConfig.Nodes do
+			if skillCost(node.Id, skills[node.Id]) then
+				return false
+			end
+		end
+		return true
 	end
 
 	local function shopTick(sec: number)
@@ -318,6 +552,7 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 			ce = 0
 			saving = false
 			table.insert(rebirthTimes, sec / 60)
+			table.insert(purchaseTimes, sec)
 			if not minToR1 then
 				minToR1 = sec / 60
 			end
@@ -325,33 +560,297 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 		end
 		if saving then
 			-- Only cheap pedestal top-ups while saving
-			buyPedestalUpgrades(0.05)
+			buyPedestalUpgrades(0.05, sec)
 			return
 		end
-		-- Playtest-like priority: CL → Energy → pedestals → slots → ScanSpeed → Mastery
+		-- Playtest-like priority: CL -> Energy -> pedestals -> slots -> ScanSpeed -> Mastery -> rest
 		for _ = 1, 8 do
-			if not buySkill("CoreLuck", 0.55) then
+			if not buySkill("CoreLuck", 0.55, sec) then
 				break
 			end
 		end
 		for _ = 1, 4 do
-			if not buySkill("EnergyConduction", 0.4) then
+			if not buySkill("EnergyConduction", 0.4, sec) then
 				break
 			end
 		end
-		buyPedestalUpgrades(0.5)
-		maybeBuySlot()
-		buySkill("ScanSpeed", 0.35)
+		buyPedestalUpgrades(0.5, sec)
+		maybeBuySlot(sec)
+		buySkill("ScanSpeed", 0.35, sec)
 		if BalanceTrials.pedestalMasteryEnabled() then
-			buySkill("PedestalMastery", 0.25)
+			buySkill("PedestalMastery", 0.25, sec)
 		end
+		maybeBuyShowcase(sec)
 		-- Occasional merchant / mut res late
 		if skills.CoreLuck >= 12 then
-			buySkill("SpiritMerchant", 0.15)
+			buySkill("SpiritMerchant", 0.15, sec)
 		end
 		if skills.CoreLuck >= 14 and rate > 1e4 then
-			buySkill("MutationResonance", 0.1)
+			buySkill("MutationResonance", 0.1, sec)
 		end
+		-- Everything else in the tree, a rank at a time when it is cheap.
+		for _, node in SkillConfig.Nodes do
+			if not CORE_NODES[node.Id] then
+				buySkill(node.Id, 0.15, sec)
+			end
+		end
+	end
+
+	local function rollMutation(): string?
+		local mutRank = skills.MutationResonance
+		local mutChance = MutationConfig.ChanceAt(mutRank)
+		if mutRank <= 0 or mutChance <= 0 or rng() >= mutChance then
+			return nil
+		end
+		local ids, weights = {}, {}
+		for _, m in MutationConfig.Mutations do
+			if m.UnlockRank <= mutRank then
+				table.insert(ids, m.Id)
+				weights[m.Id] = m.Weight or 1
+			end
+		end
+		if #ids == 0 then
+			return nil
+		end
+		return pickWeighted(ids, weights, rng)
+	end
+
+	-- Bounty slots for the current "day": each { Entry, Progress, Done }.
+	local daily: { any } = {}
+	local weekly: any = nil
+	local bountyStreak = 0
+	local function pickBounty(difficulty: string, exclude: string?): any
+		local pool = bountyPool[difficulty] or {}
+		local list = {}
+		for _, entry in pool do
+			if entry.Id ~= exclude then
+				table.insert(list, entry)
+			end
+		end
+		return list[math.clamp(math.floor(rng() * #list) + 1, 1, #list)]
+	end
+	-- Can this cohort make progress on it? Scan-only players only finish "Sealed" bounties.
+	local function canDo(entry: any): boolean
+		return hunts or SEAL_EVENTS[entry.Event] == true
+	end
+	local function newDay(day: number)
+		daily = {}
+		local rerolled = false
+		for _, difficulty in { "Easy", "Medium", "Hard" } do
+			local entry = pickBounty(difficulty)
+			if not canDo(entry) and not rerolled then
+				rerolled = true
+				entry = pickBounty(difficulty, entry.Id)
+			end
+			table.insert(daily, { Entry = entry, Progress = 0, Done = false, Difficulty = difficulty })
+		end
+		if (day - 1) % 7 == 0 then
+			weekly = { Entry = pickBounty("Weekly"), Progress = 0, Done = false, Difficulty = "Weekly" }
+		end
+	end
+
+	local doRolls: (count: number, sec: number) -> ()
+
+	local function payBounty(slot: any, sec: number)
+		slot.Done = true
+		local reward = Config.Bounties.Rewards[slot.Difficulty]
+		payMinutes("Bounties", reward.CEMinutes or 0, Config.Bounties.MinCE)
+		if reward.Potion then
+			addPotion(POTIONS[math.clamp(math.floor(rng() * #POTIONS) + 1, 1, #POTIONS)])
+		end
+		addPotions(reward.Potions)
+		if reward.Rolls then
+			doRolls(reward.Rolls, sec)
+		end
+		if slot.Difficulty ~= "Weekly" then
+			local allDone = true
+			for _, other in daily do
+				allDone = allDone and other.Done
+			end
+			if allDone then
+				bountyStreak += 1
+				for _, chest in Config.Bounties.Chests do
+					if chest.Day == bountyStreak then
+						payMinutes("Bounties", chest.CEMinutes, Config.Bounties.MinCE)
+						addPotions(chest.Potions)
+					end
+				end
+				if bountyStreak >= Config.Bounties.Chests[#Config.Bounties.Chests].Day then
+					bountyStreak = 0
+				end
+			end
+		end
+	end
+
+	-- Hunters finish non-seal bounties as captures add up (a stand-in for each goal's own event).
+	local function bountyEvent(event: string, tier: string?, size: string?, sec: number)
+		local all = table.clone(daily)
+		if weekly then
+			table.insert(all, weekly)
+		end
+		for _, slot in all do
+			local entry = slot.Entry
+			if not slot.Done and canDo(entry) then
+				local counts = false
+				if event == "Sealed" and entry.Event == "Sealed" then
+					local filter = entry.Filter or {}
+					counts = true
+					if filter.MinTier and (TIER_I[tier or ""] or 0) < (TIER_I[filter.MinTier] or 0) then
+						counts = false
+					end
+					if filter.MinSize and size ~= "Huge" and size ~= "Titanic" then
+						counts = false
+					end
+				elseif event == "Captured" and entry.Event ~= "Sealed" then
+					counts = true
+				end
+				if counts then
+					slot.Progress += 1
+					local goal = if entry.Event == "Sealed" then entry.Goal else math.max(entry.Goal, 4)
+					if slot.Progress >= goal then
+						payBounty(slot, sec)
+					end
+				end
+			end
+		end
+	end
+
+	local function oneRoll(sec: number)
+		rolls += 1
+		local L = fullLuck()
+		local sampler = SoftCapRarity.samplerFor(L)
+		local id, tier = pickRelic(sampler, rng)
+		local size = SizeConfig.roll(
+			tier,
+			rng,
+			SkillConfig.hugeChanceMult(skills.HugeAttunement),
+			SkillConfig.titanicChanceMult(skills.TitanicAttunement)
+		)
+		local mut = rollMutation()
+		if mut then
+			mutN += 1
+		end
+		if size == "Huge" then
+			hugeN += 1
+		elseif size == "Titanic" then
+			titanicN += 1
+		end
+
+		local isNew = not discovered[id]
+		local tierIdx = TIER_I[tier] or 0
+		local valuableHit = false
+		if isNew then
+			discovered[id] = true
+			unique += 1
+			uniqueByTier[tier] = (uniqueByTier[tier] or 0) + 1
+			if tierIdx <= (TIER_I[CodexConfig.EssentialMaxTier] or 2) then
+				essentialUnique += 1
+			end
+			if not firstTier[tier] then
+				firstTier[tier] = sec / 60
+				valuableHit = true
+			end
+			if tierIdx >= RARE_I then
+				valuableHit = true
+			end
+		end
+		if size == "Huge" or size == "Titanic" then
+			valuableHit = true
+		end
+		local vkey = `{id}|{mut or "-"}|{size or "Normal"}`
+		if not variantKeys[vkey] then
+			variantKeys[vkey] = true
+			if mut or (size and size ~= "Normal") then
+				valuableHit = true
+			end
+		end
+		if valuableHit then
+			valuable += 1
+			if lastValuableSec > 0 then
+				valuableGaps += (sec - lastValuableSec)
+			end
+			lastValuableSec = sec
+		end
+
+		local kept = tryEquip(id, mut, size, sec)
+		-- Duplicates that don't reach a pedestal get sold (Sell All / auto-sell).
+		if not isNew and not kept then
+			local sell = relicRate(id, mut, size) * (ECO.SellSeconds or 30)
+			local merch = 1 + SkillConfig.sellBonus(skills.SpiritMerchant)
+			ce += sell * merch
+			ceBySource.Sell += sell * merch
+		end
+		bountyEvent("Sealed", tier, size, sec)
+	end
+
+	doRolls = function(count: number, sec: number)
+		for _ = 1, count do
+			oneRoll(sec)
+		end
+	end
+
+	-- Hunt state (Hunt cohort only).
+	local signals = Config.Signals.StartCount
+	local signalRegen = 0.0
+	local tripCaptures = 0
+	local huntSec = 0.0
+	local nextOfferingHunt = Config.WildFinds.Offering.FirstAfter
+	local function isHunting(sec: number): boolean
+		if not hunts or sec < 120 then
+			return false
+		end
+		return (sec % 1800) < 1800 * huntShare
+	end
+	local spiritKeys = Config.Spirits.Order
+	local spiritWeights = Config.Spirits.SpawnWeights[2].Weights
+
+	local function capture(sec: number)
+		captures += 1
+		signals -= 1
+		tripCaptures += 1
+		local kind = pickWeighted(spiritKeys, spiritWeights, rng)
+		local streak = math.min(Config.HuntStreak.Max, 1 + Config.Spirits.StreakGain * (tripCaptures - 1))
+		local mult = math.min(Config.Hunt.MaxBonusMultiplier, streak)
+		local bonus = math.min(Config.Spirits.MaxBonusRolls, math.floor(Config.Spirits.Types[kind].Bonus * mult + 0.5))
+		-- About one capture in six is near a lightning strike.
+		if rng() < 1 / 6 then
+			local strike = Config.WildFinds.Strike
+			lightningLeft = math.min(strike.LuckMaxSeconds, lightningLeft + strike.LuckSeconds)
+		end
+		doRolls(bonus, sec)
+		bountyEvent("Captured", nil, nil, sec)
+	end
+
+	local function openOffering(sec: number)
+		local o = Config.Offerings
+		local tierWeights, tierIds = {}, {}
+		for _, t in o.Tiers do
+			table.insert(tierIds, t.Id)
+			tierWeights[t.Id] = t.Weight
+		end
+		local tier = pickWeighted(tierIds, tierWeights, rng)
+		local rewards = o.Rewards[tier]
+		local keys, weights = {}, {}
+		for i, r in rewards do
+			keys[i] = tostring(i)
+			weights[tostring(i)] = r.Weight
+		end
+		local reward = rewards[tonumber(pickWeighted(keys, weights, rng)) :: number]
+		if reward.CE then
+			local lo, hi = reward.CE[1], reward.CE[2]
+			payMinutes("Offerings", lo + (hi - lo) * rng(), o.MinCE)
+		end
+		if reward.Rolls then
+			doRolls(math.floor(reward.Rolls[1] + (reward.Rolls[2] - reward.Rolls[1]) * rng()), sec)
+		end
+		if reward.Potion then
+			addPotion(reward.Potion[math.clamp(math.floor(rng() * #reward.Potion) + 1, 1, #reward.Potion)])
+		end
+		addPotions(reward.Bundle)
+	end
+
+	if options.Group ~= false then
+		addPotions(Config.Group.Reward)
 	end
 
 	local luckStart = fullLuck()
@@ -361,104 +860,146 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 	local sec = 0.0
 	local nextScan = 0.0
 	local nextShop = 2.0
-	local incomeAcc = 0.0
+	local nextCapture = math.huge
+	local nextSnap = if snapEvery > 0 then 0 else math.huge
+	local day = 1
+	local dayStart = 0.0
+	local giftIndex = 1
+	newDay(day)
 
 	while sec < duration do
-		-- Advance to next event
-		local scanIv = SkillConfig.scanInterval(skills.ScanSpeed)
-		local nextEvent = math.min(duration, nextScan, nextShop)
+		local hunting = isHunting(sec)
+		if hunting and nextCapture == math.huge then
+			nextCapture = sec + 25
+		elseif not hunting and nextCapture ~= math.huge then
+			nextCapture = math.huge
+			tripCaptures = 0
+		end
+		local gift = Config.PlaytimeGifts[giftIndex]
+		local nextGift = if gift then dayStart + gift.Minutes * 60 else math.huge
+		local nextDay = dayStart + sessionSec
+		local nextEvent = math.min(duration, nextScan, nextShop, nextCapture, nextGift, nextDay, nextSnap)
+		for _, left in buffs do
+			if left > 0 then
+				nextEvent = math.min(nextEvent, sec + left)
+			end
+		end
+		if lightningLeft > 0 then
+			nextEvent = math.min(nextEvent, sec + lightningLeft)
+		end
 		local dt = nextEvent - sec
 		if dt > 0 then
 			local inc = incomePerSec()
 			ce += inc * dt
-			incomeAcc += inc * dt
+			ceBySource.Pedestal += inc * dt
+			for effect, left in buffs do
+				local now = left - dt
+				buffs[effect] = if now > 1e-6 then now else 0
+			end
+			lightningLeft = if lightningLeft - dt > 1e-6 then lightningLeft - dt else 0
+			if shopEmptyAt then
+				shopEmptySec += dt
+			end
+			if signals < Config.Signals.MaxCount then
+				signalRegen += dt
+				while signalRegen >= Config.Signals.RegenSeconds and signals < Config.Signals.MaxCount do
+					signalRegen -= Config.Signals.RegenSeconds
+					signals += 1
+				end
+			else
+				signalRegen = 0
+			end
+			if hunting then
+				huntSec += dt
+			end
 			sec = nextEvent
 		end
 		if sec >= duration then
 			break
 		end
 
+		if sec + 1e-9 >= nextSnap then
+			table.insert(snapshots, {
+				Min = sec / 60,
+				Luck = fullLuck(),
+				Income = incomePerSec(),
+				CE = ce,
+				Rebirths = rebirths,
+				Unique = unique,
+				CoreLuck = skills.CoreLuck,
+				Sources = table.clone(ceBySource),
+			})
+			nextSnap = #snapshots * snapEvery
+		end
+
+		if sec + 1e-9 >= nextDay and nextDay < duration - 1e-6 then
+			-- Away until the next day: offline pay (capped), then fresh gifts, dailies and signals.
+			local offline = incomePerSec(false)
+				* Config.Offline.Rate
+				* SkillConfig.offlineCapSeconds(skills.SpiritReservoir or 0)
+			ce += offline
+			ceBySource.Offline += offline
+			day += 1
+			dayStart = sec
+			giftIndex = 1
+			signals = Config.Signals.StartCount
+			newDay(day)
+		end
+
+		if gift and sec + 1e-9 >= nextGift then
+			if gift.CEMinutes then
+				payMinutes("Gifts", gift.CEMinutes, Config.Bounties.MinCE)
+			end
+			addPotions(gift.Potions)
+			giftIndex += 1
+		end
+
 		if sec + 1e-9 >= nextShop then
 			shopTick(sec)
 			nextShop = sec + 8 -- imperfect: opens shop every ~8s of play, not every frame
+			if shopIsEmpty() then
+				shopEmptyAt = shopEmptyAt or sec / 60
+			end
+		end
+
+		if sec + 1e-9 >= nextCapture then
+			if signals >= 1 then
+				capture(sec)
+				nextCapture = sec + 25
+			else
+				nextCapture = sec + math.max(1, Config.Signals.RegenSeconds - signalRegen)
+			end
+			if huntSec >= nextOfferingHunt then
+				openOffering(sec)
+				local every = Config.WildFinds.Offering.Every
+				nextOfferingHunt = huntSec + every[1] + (every[2] - every[1]) * rng()
+			end
 		end
 
 		if sec + 1e-9 >= nextScan then
-			local L = fullLuck()
-			local sampler = SoftCapRarity.samplerFor(L)
-			local id, tier = pickRelic(sampler, rng)
-			local size = SizeConfig.roll(tier, rng)
-			local mut: string? = nil
-			local mutRank = skills.MutationResonance
-			local mutChance = MutationConfig.ChanceAt(mutRank)
-			if mutRank > 0 and mutChance > 0 and rng() < mutChance then
-				local unlocked = {}
-				for _, m in MutationConfig.Mutations do
-					if m.UnlockRank <= mutRank then
-						table.insert(unlocked, m)
-					end
-				end
-				if #unlocked > 0 then
-					mut = unlocked[math.clamp(math.floor(rng() * #unlocked) + 1, 1, #unlocked)].Id
-					mutN += 1
-				end
-			end
-			if size == "Huge" then
-				hugeN += 1
-			elseif size == "Titanic" then
-				titanicN += 1
-			end
-
-			local isNew = not discovered[id]
-			local tierIdx = TIER_I[tier] or 0
-			local valuableHit = false
-			if isNew then
-				discovered[id] = true
-				unique += 1
-				uniqueByTier[tier] = (uniqueByTier[tier] or 0) + 1
-				if tierIdx <= (TIER_I[CodexConfig.EssentialMaxTier] or 2) then
-					essentialUnique += 1
-				end
-				if not firstTier[tier] then
-					firstTier[tier] = true
-					valuableHit = true
-				end
-				if tierIdx >= RARE_I then
-					valuableHit = true
-				end
-			end
-			if size == "Huge" or size == "Titanic" then
-				valuableHit = true
-			end
-			local vkey = `{id}|{mut or "-"}|{size or "Normal"}`
-			if not variantKeys[vkey] then
-				variantKeys[vkey] = true
-				if mut or (size and size ~= "Normal") then
-					valuableHit = true
-				end
-			end
-			if valuableHit then
-				valuable += 1
-				if lastValuableSec > 0 then
-					valuableGaps += (sec - lastValuableSec)
-				end
-				lastValuableSec = sec
-			end
-
-			tryEquip(id, tier, mut, size, sec)
-			-- Sell dupe proxy: small CE from autosell
-			if not isNew then
-				local sell = relicRate(id, mut, size) * (ECO.SellSeconds or 30)
-				local merch = 1 + SkillConfig.sellBonus(skills.SpiritMerchant)
-				ce += sell * merch
-			end
-			nextScan = sec + scanIv
+			oneRoll(sec)
+			nextScan = sec + scanInterval()
 		end
 	end
 
 	-- Flush remaining income to end
 	if sec < duration then
-		ce += incomePerSec() * (duration - sec)
+		local inc = incomePerSec()
+		ce += inc * (duration - sec)
+		ceBySource.Pedestal += inc * (duration - sec)
+	end
+
+	if snapEvery > 0 then
+		table.insert(snapshots, {
+			Min = minutes,
+			Luck = fullLuck(),
+			Income = incomePerSec(),
+			CE = ce,
+			Rebirths = rebirths,
+			Unique = unique,
+			CoreLuck = skills.CoreLuck,
+			Sources = table.clone(ceBySource),
+		})
 	end
 
 	local luckEnd = fullLuck()
@@ -475,8 +1016,8 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 
 	local rCost = Rebirth.cost(REBIRTH_SETTINGS, rebirths)
 	local shopLeft = false
-	for _, id in { "CoreLuck", "EnergyConduction", "ScanSpeed", "PedestalMastery" } do
-		local c = skillCost(id, skills[id] or 0)
+	for _, node in SkillConfig.Nodes do
+		local c = skillCost(node.Id, skills[node.Id] or 0)
 		if c and c <= ce then
 			shopLeft = true
 			break
@@ -509,6 +1050,18 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 	end
 	if unique < #RelicConfig.Relics then
 		table.insert(goals, `{#RelicConfig.Relics - unique} Index left`)
+	end
+
+	local gaps = {}
+	local last = 0
+	for _, t in purchaseTimes do
+		table.insert(gaps, (t - last) / 60)
+		last = t
+	end
+	table.insert(gaps, (duration - last) / 60)
+	local maxGap = 0
+	for _, g in gaps do
+		maxGap = math.max(maxGap, g)
 	end
 
 	return {
@@ -545,6 +1098,17 @@ function CoreLoop.run(options: { Minutes: number, Seed: number }): Result
 		CodexFrac = unique / math.max(1, #RelicConfig.Relics),
 		GoalsLeft = table.concat(goals, "; "),
 		Evidence = "SIMULATION",
+		Cohort = cohort,
+		CEBySource = ceBySource,
+		FirstTierMin = firstTier,
+		PurchaseGaps = gaps,
+		MaxPurchaseGapMin = maxGap,
+		ShopEmptyMin = shopEmptyAt,
+		ShopEmptyTotalMin = shopEmptySec / 60,
+		CoreLuckCapMin = clCapAt,
+		Rolls = rolls,
+		Captures = captures,
+		Snapshots = snapshots,
 	}
 end
 
