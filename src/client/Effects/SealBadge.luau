@@ -1,7 +1,7 @@
 -- Seal on every character's back (Config.SealLadder by the replicated "LastingLuck" attribute):
 -- one thin disc welded behind the torso, its colour and glow growing by tier, plus one subtle
 -- particle emitter from Spirit Seal up. Built on this client for every character (cosmetic only).
--- Your own rank-up shows one banner ("New Seal: Jade Seal"); joining never does.
+-- Your own rank-up plays the seal banner (SealUpBanner); joining never does.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
-local Banner = require(script.Parent.Parent.UI.Banner)
+local SealUpBanner = require(script.Parent.Parent.UI.SealUpBanner)
 
 local SealBadge = {}
 
@@ -117,8 +117,7 @@ function SealBadge.Start()
 				if not ownTier then
 					quietUntil = os.clock() + 8
 				elseif index > ownTier and os.clock() > quietUntil then
-					local tier = Config.SealLadder[index]
-					Banner.Show("NEW SEAL", tier.Name, rgb(tier.Color))
+					SealUpBanner.Show(index)
 				end
 				ownTier = index
 			end

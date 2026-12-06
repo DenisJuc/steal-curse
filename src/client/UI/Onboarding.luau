@@ -739,11 +739,13 @@ function Onboarding.Start(screen: ScreenGui)
 	local pressConnection: RBXScriptConnection? = nil
 	local checkElapsed = 0
 	RunService.RenderStepped:Connect(function(dt)
-		if not running then
-			return
-		end
 		local step = activeSteps[index]
-		if not step then
+		if not running or not step then
+			-- No bubble up: never leave the roll lifted (Dec 5: a lift left behind by a skipped
+			-- step kept the auto-roll card floating mid-screen instead of on the ROLL box).
+			if screen:GetAttribute("ReelLift") ~= nil then
+				screen:SetAttribute("ReelLift", nil)
+			end
 			return
 		end
 		checkElapsed += dt
@@ -1026,6 +1028,9 @@ function Onboarding.Start(screen: ScreenGui)
 			elseif value == "Off" and running and mode ~= "hunt" then
 				running = false
 				bubble.Visible = false
+				screen:SetAttribute("ReelLift", nil)
+				GroundGuide.SetTarget(nil)
+				player:SetAttribute("TutorialTarget", nil)
 			end
 		end)
 	end)
