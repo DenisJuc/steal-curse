@@ -85,6 +85,9 @@
         "ClaimGroupReward": {
           "$className": "RemoteFunction"
         },
+        "SendFeedback": {
+          "$className": "RemoteFunction"
+        },
         "ServerLuckBought": {
           "$className": "RemoteEvent"
         },

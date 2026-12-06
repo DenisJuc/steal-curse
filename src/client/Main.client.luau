@@ -39,6 +39,7 @@ local WelcomeBack = require(script.Parent.UI.WelcomeBack)
 local ZoneLabel = require(script.Parent.UI.ZoneLabel)
 local EventZoneChip = require(script.Parent.UI.EventZoneChip)
 local GroupInvite = require(script.Parent.UI.GroupInvite)
+local FeedbackPanel = require(script.Parent.UI.FeedbackPanel)
 local SoundMixer = require(script.Parent.UI.SoundMixer)
 local Announcements = require(script.Parent.Announcements)
 local AfkController = require(script.Parent.Controllers.AfkController)
@@ -152,6 +153,7 @@ end, function()
 end)
 local rebirthPanel = RebirthPanel.Start(screen)
 local welcomeBack = WelcomeBack.Start(screen)
+local feedbackPanel = if Config.Feedback.Enabled then FeedbackPanel.Start(screen) else nil
 menus = {
 	shrinePanel,
 	rebirthPanel,
@@ -167,6 +169,9 @@ menus = {
 	giftPanel,
 	welcomeBack,
 }
+if feedbackPanel then
+	table.insert(menus, feedbackPanel)
+end
 MenuMotion.Start(screen)
 
 local function toggleOnly(menu: Menu & { Toggle: () -> () })
@@ -206,6 +211,9 @@ BuffTimers.Start(screen)
 ZoneLabel.Start(screen)
 EventZoneChip.Start(screen)
 GroupInvite.Start(screen)
+if feedbackPanel then
+	task.spawn(FeedbackPanel.Button, screen, toggleOnly(feedbackPanel))
+end
 KioskController.Start(openers)
 PedestalPrompts.Start()
 RollReel.Start(screen, rollBar.Frame)

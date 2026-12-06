@@ -233,6 +233,20 @@ Config.RemoteLimits = {
 	Afk = { Rate = 1, Burst = 4 },
 	WildFind = { Rate = 4, Burst = 8 },
 	Cleanse = { Rate = 4, Burst = 8 },
+	Feedback = { Rate = 0.2, Burst = 3 },
+}
+
+-- Tester notes (Dec 5, for the friends playtest): a "Notes" pill under the CE counter opens a box
+-- where players write feedback; each note is saved to the TesterFeedback data store with where they
+-- are and their progress. tools/fetch_feedback.py pulls them into docs/playtest/feedback/.
+-- Turn Enabled off before the public launch.
+Config.Feedback = {
+	Enabled = true,
+	StoreName = "TesterFeedback_v1",
+	MaxChars = 1000,
+	CooldownSeconds = 6,
+	MaxPerSession = 40,
+	Categories = { "Bug", "Confusing", "Idea", "Fun" },
 }
 
 -- Inventory (GDD 9.2, 9.3). The capacity is the backpack: relics on pedestals don't count.
@@ -848,11 +862,12 @@ Config.ZoneEvents = {
 			Luck = 1,
 			Bonus = 2,
 			Mutation = 1,
-			Color = { 120, 200, 255 },
-			Overlay = { Color = { 30, 44, 62 }, Decay = { 14, 22, 40 }, Tint = { 210, 230, 255 }, Density = 0.82 },
+			-- Violet (#BE96F0, the palette's glow colour); it was sky blue, off-palette (Dec 5).
+			Color = { 190, 150, 240 },
+			Overlay = { Color = { 40, 32, 60 }, Decay = { 22, 16, 40 }, Tint = { 228, 216, 250 }, Density = 0.82 },
 			StrikeEvery = { 15, 30 },
 			Particles = {
-				{ Name = "StormRain", Texture = "rbxasset://textures/particles/smoke_main.dds", Color = { 180, 200, 230 }, Rate = 700, Size = 0.1, Lifetime = 0.45, Speed = 70, LightEmission = 0.5, Transparency = 0.4, Fall = true, Squash = 3 },
+				{ Name = "StormRain", Texture = "rbxasset://textures/particles/smoke_main.dds", Color = { 200, 190, 232 }, Rate = 700, Size = 0.1, Lifetime = 0.45, Speed = 70, LightEmission = 0.5, Transparency = 0.4, Fall = true, Squash = 3 },
 			},
 		},
 		{
