@@ -1,15 +1,16 @@
 -- Short messages above the bottom bar: sent by the server through the Notify remote, or shown by
--- the client with Toasts.Show.
--- One message at a time, never overlapping: the others wait as a stack of cards peeking out under
--- the current one, with a skip arrow ("2 >") that jumps to the next. A message waiting in line
--- shortens the current one. The same text twice in a row is shown once. While a menu is open the
--- stack drops to the bottom edge, below the menu, so it never covers it.
+-- the client with Toasts.Show. One slim pill at a time: a small icon for its kind and the text; it
+-- rises in, holds, fades. Others wait their turn (each one shorter while more are waiting), the
+-- same text twice in a row is shown once, and empty messages are dropped. While a menu is open it
+-- sits at the bottom edge, below the menu. Dec 5 (Denis: the stacked cards with the "1 >" skip
+-- button looked bulky, and an empty one showed): no more stack or skip button.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Banner = require(script.Parent.Banner)
+local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local UIKit = require(script.Parent.UIKit)
 
@@ -25,17 +26,21 @@ local KIND_COLORS = {
 	Jade = UIKit.Colors.Jade,
 	Milestone = UIKit.Colors.Accent,
 }
+local KIND_ICONS = {
+	Error = "Warning",
+	Offline = "Clock",
+	Item = "Chest",
+	Jade = "AuraPurple",
+	Milestone = "Crown",
+}
 local MAX_WAITING = 6
-local MAX_WIDTH = 720
-local MIN_WIDTH = 320
-local TEXT_SIZE = 21
-local MIN_TEXT_SIZE = 16
-local TOAST_HEIGHT = 46
+local MAX_WIDTH = 640
+local TEXT_SIZE = 18
+local TOAST_HEIGHT = 36
 local SECONDS = { Offline = 8, Item = 4, Milestone = 4.5, Error = 3.5 }
 local DEFAULT_SECONDS = 3
 -- With more waiting, each message only stays this long.
 local BUSY_SECONDS = 1.8
-local GHOSTS = 2
 -- Above the bottom bar, the tutorial bubble and the wild's area label.
 local NORMAL_POSITION = UDim2.new(0.5, 0, 1, -400)
 local MENU_POSITION = UDim2.new(0.5, 0, 1, -10)
@@ -43,75 +48,84 @@ local MENU_POSITION = UDim2.new(0.5, 0, 1, -10)
 type Entry = { Text: string, Kind: string? }
 
 local queue: { Entry } = {}
-local holder: Frame? = nil
-local card: TextLabel? = nil
-local ghosts: { Frame } = {}
-local skip: TextButton? = nil
+local pill: Frame? = nil
+local textLabel: TextLabel? = nil
+local iconSlot: Frame? = nil
 local showing = false
 local token = 0
 local lastText: string? = nil
 local lastAt = 0
 
-local function refreshStack()
-	local waiting = #queue
-	for index, ghost in ghosts do
-		ghost.Visible = showing and waiting >= index
-	end
-	if skip then
-		skip.Visible = showing and waiting > 0
-		skip.Text = `{waiting} \u{25B6}`
-	end
-end
-
 local showNext: () -> ()
 
 local function hideCurrent(myToken: number)
-	local label = card
-	if not label or myToken ~= token then
+	local frame, label = pill, textLabel
+	if not frame or not label or myToken ~= token then
 		return
 	end
-	local fade = TweenInfo.new(0.25, Enum.EasingStyle.Quad)
-	TweenService:Create(label, fade, { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
-	task.wait(0.27)
+	local fade = TweenInfo.new(0.22, Enum.EasingStyle.Quad)
+	TweenService:Create(frame, fade, { BackgroundTransparency = 1, Position = UDim2.new(0.5, 0, 1, 8) }):Play()
+	TweenService:Create(label, fade, { TextTransparency = 1 }):Play()
+	local stroke = frame:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		TweenService:Create(stroke, fade, { Transparency = 1 }):Play()
+	end
+	local slot = iconSlot
+	if slot then
+		for _, child in slot:GetChildren() do
+			if child:IsA("ImageLabel") then
+				TweenService:Create(child, fade, { ImageTransparency = 1 }):Play()
+			end
+		end
+	end
+	task.wait(0.24)
 	if myToken ~= token then
 		return
 	end
 	showing = false
-	label.Visible = false
+	frame.Visible = false
 	showNext()
 end
 
 function showNext()
-	local label, frame = card, holder
-	if not label or not frame or showing then
-		refreshStack()
+	local frame, label, slot = pill, textLabel, iconSlot
+	if not frame or not label or not slot or showing then
 		return
 	end
 	local entry = table.remove(queue, 1)
 	if not entry then
-		refreshStack()
 		return
 	end
 	showing = true
 	token += 1
 	local myToken = token
 	local color = KIND_COLORS[entry.Kind or ""] or UIKit.Colors.Trim
-	local width = TextService:GetTextSize(entry.Text, TEXT_SIZE, UIKit.Font, Vector2.new(MAX_WIDTH, TOAST_HEIGHT)).X + 60
-	frame.Size = UDim2.fromOffset(math.clamp(width, MIN_WIDTH, MAX_WIDTH), TOAST_HEIGHT + 14)
 	label.Text = entry.Text
-	label.TextColor3 = if entry.Kind == "Error" then color else UIKit.Colors.Text
+	-- Sized from the measured text (AutomaticSize with truncation cut short lines off early).
+	local bounds = TextService:GetTextSize(entry.Text, TEXT_SIZE, UIKit.Font, Vector2.new(10000, TOAST_HEIGHT))
+	label.Size = UDim2.fromOffset(math.min(math.ceil(bounds.X) + 6, MAX_WIDTH - 60), TOAST_HEIGHT)
+	label.TextColor3 = if entry.Kind == "Error" then color:Lerp(Color3.new(1, 1, 1), 0.35) else UIKit.Colors.Text
 	label.TextTransparency = 0
-	label.BackgroundTransparency = 0.03
-	local stroke = label:FindFirstChildOfClass("UIStroke")
+	slot:ClearAllChildren()
+	local image = Icons.image(slot, KIND_ICONS[entry.Kind or ""] or "Info", 22)
+	if image then
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.Position = UDim2.fromScale(0.5, 0.5)
+	end
+	local stroke = frame:FindFirstChildOfClass("UIStroke")
 	if stroke then
 		stroke.Color = color
+		stroke.Transparency = 0.25
 	end
-	label.Visible = true
-	Motion.pop(label, 0, 0.5)
+	frame.BackgroundTransparency = 0.08
+	frame.Position = UDim2.new(0.5, 0, 1, 10)
+	frame.Visible = true
+	TweenService:Create(frame, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Position = UDim2.fromScale(0.5, 1) }):Play()
 	if entry.Kind == "Error" then
-		Motion.shake(label, 90)
+		task.delay(0.2, function()
+			Motion.shake(frame, 90)
+		end)
 	end
-	refreshStack()
 	local seconds = SECONDS[entry.Kind or ""] or DEFAULT_SECONDS
 	local started = os.clock()
 	task.spawn(function()
@@ -127,6 +141,9 @@ function showNext()
 end
 
 function Toasts.Show(text: string, kind: string?)
+	if type(text) ~= "string" or not string.find(text, "%S") then
+		return
+	end
 	if text == lastText and os.clock() - lastAt < 3 then
 		return
 	end
@@ -144,72 +161,59 @@ function Toasts.Start(screen: ScreenGui)
 		Name = "Toasts",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = NORMAL_POSITION,
-		Size = UDim2.fromOffset(MAX_WIDTH, TOAST_HEIGHT + 14),
+		Size = UDim2.fromOffset(MAX_WIDTH, TOAST_HEIGHT + 12),
 		BackgroundTransparency = 1,
 		ZIndex = 30,
 		Parent = screen,
 	})
 	UIKit.scaler(frame)
-	holder = frame
 	UIKit.watchMenus(screen, function(open)
 		frame.Position = if open then MENU_POSITION else NORMAL_POSITION
 	end)
 
-	-- Cards peeking out under the current one: one per waiting message (up to GHOSTS).
-	for index = GHOSTS, 1, -1 do
-		local ghost = UIKit.create("Frame", {
-			Name = `Waiting{index}`,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, index * 6),
-			Size = UDim2.new(1, -index * 24, 0, TOAST_HEIGHT),
-			BackgroundColor3 = colors.Panel,
-			BackgroundTransparency = 0.15 + index * 0.15,
-			Visible = false,
-			ZIndex = 30 - index,
-			Parent = frame,
-		}, {
-			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-			UIKit.create("UIStroke", { Color = colors.Trim, Thickness = 1.5, Transparency = 0.5 }),
-		})
-		ghosts[index] = ghost
-	end
-
-	local label = UIKit.label({
+	-- The pill sizes itself to its text (icon + label in a row).
+	local body = UIKit.create("Frame", {
 		Name = "Toast",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0),
-		Size = UDim2.new(1, 0, 0, TOAST_HEIGHT),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		-- Long messages shrink to fit the pill instead of being cut off.
-		TextScaled = true,
-		TextSize = TEXT_SIZE,
-		BackgroundTransparency = 0.03,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromScale(0.5, 1),
+		Size = UDim2.fromOffset(0, TOAST_HEIGHT),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromRGB(22, 16, 32),
+		BackgroundTransparency = 0.08,
 		Visible = false,
 		ZIndex = 31,
 		Parent = frame,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIStroke", { Color = colors.Trim, Thickness = 1.5, Transparency = 0.25 }),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 16) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+		UIKit.create("UISizeConstraint", { MaxSize = Vector2.new(MAX_WIDTH, TOAST_HEIGHT) }),
 	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = TEXT_SIZE, MinTextSize = MIN_TEXT_SIZE, Parent = label })
-	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 60), Parent = label })
-	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = label })
-	UIKit.skinPanel(label, colors.Trim)
-	card = label
-
-	-- Skip arrow: shows how many wait and jumps to the next one.
-	local skipButton = UIKit.button({
-		Name = "Skip",
-		Text = "",
-		TextSize = 16,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -8, 0, TOAST_HEIGHT / 2),
-		Size = UDim2.fromOffset(52, 32),
-		Visible = false,
-		ZIndex = 33,
-		Parent = frame,
-	}, function()
-		hideCurrent(token)
-	end)
-	UIKit.skinButton(skipButton, "Gold")
-	skip = skipButton
+	iconSlot = UIKit.create("Frame", {
+		Name = "Icon",
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+		LayoutOrder = 1,
+		ZIndex = 32,
+		Parent = body,
+	})
+	textLabel = UIKit.label({
+		Name = "Text",
+		TextSize = TEXT_SIZE,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Size = UDim2.fromOffset(0, TOAST_HEIGHT),
+		TextStrokeTransparency = 0.5,
+		LayoutOrder = 2,
+		ZIndex = 32,
+		Parent = body,
+	})
+	pill = body
 
 	Notify.OnClientEvent:Connect(function(text: string, kind: string?)
 		if type(text) ~= "string" then
@@ -221,13 +225,16 @@ function Toasts.Start(screen: ScreenGui)
 		end
 		if kind == "Milestone" then
 			-- Meaningful beats get a banner instead (one message, not two).
-			local title = "PROGRESS"
-			if string.find(text, "Rebirth", 1, true) then
-				title = "REBIRTH"
+			local title, icon, detail = "PROGRESS", "Crown", text
+			local rebirth, rest = string.match(text, "^Rebirth (%d+): (.+)$")
+			if rebirth then
+				title, icon, detail = `REBIRTH {rebirth}`, "Rebirth", rest
+			elseif string.find(text, "Rebirth", 1, true) then
+				title, icon = "REBIRTH", "Rebirth"
 			elseif string.find(text, "unlocked", 1, true) or string.find(text, "complete", 1, true) then
 				title = "GOAL"
 			end
-			Banner.Show(title, text, KIND_COLORS.Milestone, if title == "REBIRTH" then 2 else 1)
+			Banner.Show(title, detail, KIND_COLORS.Milestone, if icon == "Rebirth" then 2 else 1, icon)
 			return
 		end
 		Toasts.Show(text, kind)

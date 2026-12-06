@@ -130,7 +130,7 @@ function ZoneLabel.Start(screen: ScreenGui)
 		if lastBand and RANK[band] > RANK[lastBand] and BANNER_TEXT[band] then
 			if now - (bannerAt[band] or -math.huge) > BANNER_COOLDOWN then
 				bannerAt[band] = now
-				Banner.Show(string.upper(Config.HuntStreak.Bands[band].Name), BANNER_TEXT[band], bandColor(band))
+				Banner.Show(string.upper(Config.HuntStreak.Bands[band].Name), BANNER_TEXT[band], bandColor(band), 1, "Target")
 			end
 		end
 		lastBand = band

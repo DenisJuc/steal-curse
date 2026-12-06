@@ -251,8 +251,8 @@ export type CostOverride = {
 -- Luck and late Mutation Resonance was ~146M CE, under an hour of early income). Every node but
 -- Core Luck (its own curve, tuned with the Rebirth pacing) and Mutation Resonance (already priced
 -- for the long game) costs CostScale x its listed price, and RebirthGrowth x more per Rebirth:
--- ranks reset on Rebirth while relics and their income stay, so a flat price went trivial after
--- one or two Rebirths.
+-- every Rebirth raises income for good (and the shipped trial's Rebirth, BalanceTrials "BPlus",
+-- keeps skill ranks), so flat prices went trivial after one or two Rebirths.
 SkillConfig.CostScale = 5
 SkillConfig.RebirthGrowth = 2.5
 local UNSCALED = { CoreLuck = true, MutationResonance = true }

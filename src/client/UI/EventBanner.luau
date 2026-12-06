@@ -2,7 +2,8 @@
 -- on 2026-11-08: the event's colour floods in from the screen edges, a full-width band sweeps open
 -- across the upper middle, the event icon pops, a big title rises letter-spaced in, the area and
 -- effect sit under it, a light streak runs along the band, then everything folds away. Never blocks
--- clicks. Low effects: no streak, no edge flood.
+-- clicks. Low effects: no streak, no edge flood. Bought events stack (Dec 5), so two can start at
+-- once: banners then take turns instead of drawing over each other.
 
 local TweenService = game:GetService("TweenService")
 
@@ -27,7 +28,29 @@ function EventBanner.Start(screen: ScreenGui)
 	screenGui = screen
 end
 
+local queue: { { any } } = {}
+local busy = false
+local play: (string, string, Color3, string?) -> ()
+
+local function playNext()
+	local entry = table.remove(queue, 1)
+	if not entry then
+		busy = false
+		return
+	end
+	busy = true
+	play(entry[1], entry[2], entry[3], entry[4])
+	task.delay(HOLD + 0.45, playNext)
+end
+
 function EventBanner.Show(title: string, subtitle: string, color: Color3, iconKey: string?)
+	table.insert(queue, { title, subtitle, color, iconKey })
+	if not busy then
+		playNext()
+	end
+end
+
+function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 	local screen = screenGui
 	if not screen then
 		return

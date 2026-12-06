@@ -94,7 +94,11 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 	-- The potion and event timers (BuffTimers) stack up from the bottom right corner: the hunt
 	-- buttons ride above the top one, so Spirit Sight never covers a timer (Dec 5: with three
 	-- potions and an event running, Spirit Sight sat on the Luck x2 pill).
+	-- On phones the timers sit at the top (BuffTimers) and the buttons turn into one row of icon
+	-- squares with a caption, just above the jump button (Dec 5, Denis's phone screenshot: the tall
+	-- stack reached the Shop/Gifts/Bounties row under the travel bar).
 	local BASE_BOTTOM = 170
+	local COMPACT_BOTTOM = 118
 	local liftCheck = 0
 	RunService.Heartbeat:Connect(function(dt)
 		liftCheck += dt
@@ -112,7 +116,9 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 			end
 		end
 		local bottom = BASE_BOTTOM
-		if top < math.huge then
+		if UIKit.isCompact() then
+			bottom = COMPACT_BOTTOM
+		elseif top < math.huge then
 			local fromBottom = screen.AbsoluteSize.Y - (top - screen.AbsolutePosition.Y)
 			bottom = math.max(BASE_BOTTOM, math.ceil(fromBottom + 10))
 		end
@@ -131,6 +137,53 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 	pulseSlot.Visible = false
 	local sightButton =
 		makeButton(buttons, "SpiritSight", "Spirit Sight" .. keyHint("F"), Vector2.new(170 + iconRoom, 50), "Dark", 3)
+
+	local layout = buttons:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	local COMPACT_CAPTIONS = { ["Hold to Bind"] = "Bind", ["Spirit Sight"] = "Sight", ["Leave Sight"] = "Leave" }
+	local compactMode = false
+	local function shortText(text: string): string
+		local plain = string.gsub(text, " %[%a%]$", "")
+		return COMPACT_CAPTIONS[plain] or plain
+	end
+	local entries = {
+		{ Button = bindButton, Slot = bindSlot, Full = Vector2.new(200 + iconRoom, 64), Square = 62 },
+		{ Button = pulseButton, Slot = pulseSlot, Full = Vector2.new(150 + iconRoom, 46), Square = 54 },
+		{ Button = sightButton, Slot = sightButton.Parent :: Frame, Full = Vector2.new(170 + iconRoom, 50), Square = 54 },
+	}
+	for _, entry in entries do
+		local button = entry.Button
+		local caption = UIKit.iconCaption(button, shortText(button.Text), 13)
+		caption.Visible = false
+		entry.Caption = caption
+		button:GetPropertyChangedSignal("Text"):Connect(function()
+			caption.Text = shortText(button.Text)
+		end)
+		button:GetPropertyChangedSignal("TextTransparency"):Connect(function()
+			if compactMode and button.TextTransparency ~= 1 then
+				button.TextTransparency = 1
+			end
+		end)
+	end
+	UIKit.watchCompact(function(compact: boolean)
+		compactMode = compact
+		layout.FillDirection = if compact then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+		for _, entry in entries do
+			local button = entry.Button
+			local icon = button:FindFirstChild("InlineIcon") :: Frame?
+			local padding = button:FindFirstChildOfClass("UIPadding")
+			entry.Slot.Size = if compact
+				then UDim2.fromOffset(entry.Square, entry.Square)
+				else UDim2.fromOffset(entry.Full.X, entry.Full.Y)
+			entry.Caption.Visible = compact
+			button.TextTransparency = if compact then 1 else 0
+			if icon and padding then
+				local left = icon.Size.X.Offset + 14
+				padding.PaddingLeft = UDim.new(0, if compact then 0 else left)
+				icon.AnchorPoint = if compact then Vector2.new(0.5, 0.5) else Vector2.new(0, 0.5)
+				icon.Position = if compact then UDim2.new(0.5, 0, 0.5, -4) else UDim2.new(0, 8 - left, 0.5, 0)
+			end
+		end
+	end)
 
 	sightButton.Activated:Connect(callbacks.OnToggleSight)
 	pulseButton.Activated:Connect(function()
@@ -171,6 +224,10 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		Parent = statusScreen,
 	})
 	UIKit.scaler(bottom)
+	-- Phones: lower, so the hint line stays under the timer pills and the event chip.
+	UIKit.watchCompact(function(compact: boolean)
+		bottom.Position = UDim2.new(0.5, 0, 1, if compact then -128 else -165)
+	end)
 
 	local track = UIKit.create("Frame", {
 		Name = "BindTrack",

@@ -1,12 +1,15 @@
 -- Codes and the group-join reward (Config.Codes, Config.Group). Both are one-time per player and
 -- recorded in data.ItemRewards ("Code_<CODE>", "GroupJoin") like the other one-time rewards.
---   RedeemCode(code)    -> message string (typed in Settings)
---   ClaimGroupReward()  -> message string; also checked automatically when the profile loads.
+--   RedeemCode(code)    -> { Ok, Status, Text, CE? } (typed in Settings)
+--   ClaimGroupReward()  -> { Ok, Status, Text }; also checked automatically when the profile loads.
+-- The client shows the answer on the button itself (no toasts, Dec 5); Status is one of
+-- "Granted", "Used", "Unknown", "Empty", "NotMember", "Loading", "Closed". The player attribute
+-- GroupClaimed is set once the group reward is taken, so Settings and the join card can tell.
 
+local GroupService = game:GetService("GroupService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Format = require(ReplicatedStorage.Shared.Format)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local ItemService = require(script.Parent.ItemService)
@@ -26,60 +29,86 @@ local function inGroup(player: Player): boolean
 		return false
 	end
 	local ok, result = pcall(player.IsInGroup, player, groupId)
-	return ok and result == true
+	if ok and result == true then
+		return true
+	end
+	-- IsInGroup is cached for the session, so someone who joins from the in-game prompt still reads
+	-- as a non-member there; the group list is fetched fresh.
+	local fetched, groups = pcall(GroupService.GetGroupsAsync, GroupService, player.UserId)
+	if fetched and type(groups) == "table" then
+		for _, group in groups do
+			if type(group) == "table" and group.Id == groupId then
+				return true
+			end
+		end
+	end
+	return false
 end
 
-local function redeem(player: Player, raw: unknown): string
+type Answer = { Ok: boolean, Status: string, Text: string, CE: number? }
+
+local function answer(ok: boolean, status: string, text: string): Answer
+	return { Ok = ok, Status = status, Text = text }
+end
+
+local function redeem(player: Player, raw: unknown): Answer
 	if type(raw) ~= "string" then
-		return "Type a code first."
+		return answer(false, "Empty", "Type a code first")
 	end
 	local code = string.upper(string.gsub(string.sub(raw, 1, MAX_CODE_LENGTH), "%s", ""))
+	if code == "" then
+		return answer(false, "Empty", "Type a code first")
+	end
 	local reward = Config.Codes[code]
 	if not reward then
-		return "That code doesn't exist."
+		return answer(false, "Unknown", "Unknown code")
 	end
 	local data = DataService.Get(player)
 	if not data then
-		return "Your data is still loading."
+		return answer(false, "Loading", "Still loading")
 	end
 	local key = `Code_{code}`
 	if data.ItemRewards[key] then
-		return "You already used that code."
+		return answer(false, "Used", "Already used")
 	end
+	local result = answer(true, "Granted", "Redeemed!")
 	data.ItemRewards[key] = os.time()
 	local parts = {}
 	if reward.CEMinutes then
 		local amount =
 			math.max(Config.Bounties.MinCE, math.floor(reward.CEMinutes * 60 * EconomyService.GetRewardIncomePerSec(player)))
 		EconomyService.Add(player, amount)
-		table.insert(parts, `{Format.ce(amount)} CE`)
+		result.CE = amount
 	end
+	-- Potions show on the ItemPop reward pop by themselves.
 	if reward.Potions then
 		ItemService.Grant(player, reward.Potions, `code {code}`)
-		table.insert(parts, "potions")
 	end
 	DataService.RequestSave(player)
-	return `Code {code}: {table.concat(parts, " + ")}!`
+	return result
 end
 
-local function claimGroup(player: Player): string
+local function claimGroup(player: Player): Answer
 	if Config.Group.GroupId <= 0 then
-		return "The group reward isn't open yet."
+		return answer(false, "Closed", "Not open yet")
 	end
 	local data = DataService.Get(player)
 	if not data then
-		return "Your data is still loading."
+		return answer(false, "Loading", "Still loading")
 	end
 	if data.ItemRewards.GroupJoin then
-		return "You already claimed the group reward."
+		player:SetAttribute("GroupClaimed", true)
+		return answer(false, "Used", "Claimed")
 	end
 	if not inGroup(player) then
-		return "Join the group first, then claim."
+		return answer(false, "NotMember", "Join first")
 	end
 	data.ItemRewards.GroupJoin = os.time()
+	player:SetAttribute("GroupClaimed", true)
+	-- The potions show on the ItemPop reward pop.
 	ItemService.Grant(player, Config.Group.Reward, "group reward")
 	DataService.RequestSave(player)
-	return "Thanks for joining the group!"
+	return answer(true, "Granted", "Claimed!")
 end
 
 function CodeService.Init()
@@ -87,7 +116,9 @@ function CodeService.Init()
 	RemoteGuard.Function(ClaimGroupReward, claimGroup, "Settings")
 	DataService.OnPlayerLoaded(function(player: Player)
 		local data = DataService.Get(player)
-		if data and not data.ItemRewards.GroupJoin and inGroup(player) then
+		if data and data.ItemRewards.GroupJoin then
+			player:SetAttribute("GroupClaimed", true)
+		elseif data and inGroup(player) then
 			claimGroup(player)
 		end
 	end)

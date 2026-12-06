@@ -59,7 +59,8 @@ local grants: { [string]: (Player) -> () } = {
 	end,
 }
 
--- Event products: start that zone event for the whole server now (a running event is replaced).
+-- Event products: start that zone event for the whole server now, next to any running event;
+-- buying one that is running restarts its timer (ZoneEventService.Summon).
 for _, entry in SHOP.Events do
 	grants[entry.Name] = function(player)
 		local ZoneEventService = require(script.Parent.ZoneEventService)
@@ -67,7 +68,7 @@ for _, entry in SHOP.Events do
 		if not result then
 			error(`unknown zone event {entry.Event}`)
 		end
-		EventSummoned:FireAllClients(player.DisplayName, entry.Event, result == "Queued")
+		EventSummoned:FireAllClients(player.DisplayName, entry.Event, result == "Renewed")
 	end
 end
 

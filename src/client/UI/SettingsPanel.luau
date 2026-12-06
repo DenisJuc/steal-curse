@@ -13,13 +13,13 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Motion = require(script.Parent.Motion)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
-local Toasts = require(script.Parent.Toasts)
+local GroupInvite = require(script.Parent.GroupInvite)
+local RewardPop = require(script.Parent.RewardPop)
 local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RedeemCode = Remotes:WaitForChild("RedeemCode") :: RemoteFunction
-local ClaimGroupReward = Remotes:WaitForChild("ClaimGroupReward") :: RemoteFunction
 
 local SettingsPanel = {}
 
@@ -218,18 +218,23 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 	end
 
-	local function ask(remote: RemoteFunction, ...: any)
-		local ok, message = pcall(remote.InvokeServer, remote, ...)
-		Toasts.Show(if ok and type(message) == "string" then message else "Try again in a moment.")
-		if ok and type(message) == "string" and (string.find(message, "Code", 1, true) == 1 or string.find(message, "Thanks", 1, true) == 1) then
-			Sounds.Play("Collect")
+	-- Code and community rows answer on the button itself (Dec 5, Denis: no more toasts): it shows
+	-- the result for a moment ("Redeemed!", "Unknown code"), gold flash or red shake, then goes back.
+	-- Rewards show on the reward pop.
+	local function flashButton(button: TextButton, text: string, ok: boolean, restore: () -> ())
+		button.Text = text
+		if ok then
+			Motion.purchased(button)
+		else
+			Motion.deny(button)
 		end
+		task.delay(1.6, restore)
 	end
 
-	local codeRow = row(#ClientSettings.Schema + 1, "Code", 300)
+	local codeRow = row(#ClientSettings.Schema + 1, "Code", 330)
 	local codeBox = UIKit.create("TextBox", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -112, 0.5, 0),
+		Position = UDim2.new(1, -142, 0.5, 0),
 		Size = UDim2.fromOffset(186, 38),
 		BackgroundColor3 = colors.Panel,
 		Font = UIKit.Font,
@@ -240,32 +245,89 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		ClearTextOnFocus = false,
 		Parent = codeRow,
 	}, { UIKit.corner(8) })
-	local redeem = UIKit.button({
+	local codeStroke = UIKit.stroke(colors.Trim, 1.5, 0.3)
+	codeStroke.Parent = codeBox
+	local redeeming = false
+	local redeem: TextButton
+	redeem = UIKit.button({
 		Text = "Redeem",
-		TextSize = 18,
+		TextSize = 17,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
-		Size = UDim2.fromOffset(104, 38),
+		Size = UDim2.fromOffset(134, 38),
 		Parent = codeRow,
 	}, function()
-		ask(RedeemCode, codeBox.Text)
-		codeBox.Text = ""
+		if redeeming then
+			return
+		end
+		redeeming = true
+		redeem.Text = "..."
+		local ok, result = pcall(RedeemCode.InvokeServer, RedeemCode, codeBox.Text)
+		local answer = if ok and type(result) == "table" and type(result.Text) == "string" then result else nil
+		local good = answer ~= nil and answer.Ok == true
+		if good then
+			codeBox.Text = ""
+			if type(answer.CE) == "number" and answer.CE > 0 then
+				RewardPop.Show(RewardPop.entries({ CE = answer.CE }))
+			end
+		else
+			codeStroke.Color = colors.Red
+			Motion.shake(codeBox, 90)
+		end
+		flashButton(redeem, if answer then answer.Text else "Try again", good, function()
+			redeeming = false
+			redeem.Text = "Redeem"
+			codeStroke.Color = colors.Trim
+		end)
 	end)
 	UIKit.skinButton(redeem, "Gold")
 
 	if Config.Group.GroupId > 0 then
-		local groupRow = row(#ClientSettings.Schema + 2, "Group reward", 140)
-		local claim = UIKit.button({
-			Text = "Claim",
-			TextSize = 18,
+		-- Join (Roblox's prompt, then claim), Claim (already a member), or Claimed once taken.
+		local groupRow = row(#ClientSettings.Schema + 2, "Community reward", 150)
+		local claiming = false
+		local claim: TextButton
+		local function idle()
+			if GroupInvite.claimed() then
+				claim.Text = "Claimed"
+				Motion.setDisabled(claim, true)
+				UIKit.skinButton(claim, "Dark")
+			else
+				claim.Text = if GroupInvite.isMember() then "Claim" else "Join"
+				Motion.setDisabled(claim, false)
+				UIKit.skinButton(claim, "Gold")
+			end
+		end
+		claim = UIKit.button({
+			Text = "Join",
+			TextSize = 17,
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromScale(1, 0.5),
-			Size = UDim2.fromOffset(120, 38),
+			Size = UDim2.fromOffset(134, 38),
 			Parent = groupRow,
 		}, function()
-			ask(ClaimGroupReward)
+			if claiming or GroupInvite.claimed() then
+				return
+			end
+			claiming = true
+			claim.Text = "..."
+			local answer = GroupInvite.join()
+			if answer then
+				flashButton(claim, answer.Text, answer.Ok, function()
+					claiming = false
+					idle()
+				end)
+			else
+				claiming = false
+				idle()
+			end
 		end)
-		UIKit.skinButton(claim, "Gold")
+		idle()
+		player:GetAttributeChangedSignal("GroupClaimed"):Connect(function()
+			if not claiming then
+				idle()
+			end
+		end)
 	end
 
 	return {

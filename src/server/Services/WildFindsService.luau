@@ -148,8 +148,8 @@ end
 local function strikeGap(state: State, position: Vector3): number
 	local cfg = Config.WildFinds.Strike
 	local area = WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z)
-	local event = ZoneEventService.Active()
-	local every = if event and event.Area == area and event.StrikeEvery then event.StrikeEvery else cfg.Every
+	local event = ZoneEventService.ActiveIn(area)
+	local every = if event and event.StrikeEvery then event.StrikeEvery else cfg.Every
 	return between(state.Rng, every)
 end
 

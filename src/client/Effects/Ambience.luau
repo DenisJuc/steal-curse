@@ -310,13 +310,15 @@ function Ambience.Start()
 			target.Haze = 0
 		end
 
-		-- An active zone event recolours its area (by how much you stand in it).
-		local eventId = workspace:GetAttribute("ZoneEvent")
-		local eventArea = workspace:GetAttribute("ZoneEventArea")
-		local eventWeight = if type(eventArea) == "string" then weights[eventArea] or 0 else 0
+		-- Each running zone event recolours its own area (by how much you stand in it). Several can
+		-- run at once (bought events stack), each over a different area.
+		local eventWeights: { [string]: number } = {}
 		for _, event in Config.ZoneEvents.Events do
-			if event.Id == eventId and eventWeight > 0 then
-				target = overlay(target, event.Overlay, eventWeight)
+			local ends = workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)
+			local weight = if type(ends) == "number" then weights[event.Area] or 0 else 0
+			eventWeights[event.Id] = weight
+			if weight > 0 then
+				target = overlay(target, event.Overlay, weight)
 			end
 		end
 
@@ -337,7 +339,7 @@ function Ambience.Start()
 		for id, list in emitters do
 			local weight = weights[id] or 0
 			if string.sub(id, 1, 6) == "Event_" then
-				weight = if string.sub(id, 7) == eventId then eventWeight else 0
+				weight = eventWeights[string.sub(id, 7)] or 0
 			end
 			for _, entry in list do
 				entry.Emitter.Enabled = not low and weight > 0.01

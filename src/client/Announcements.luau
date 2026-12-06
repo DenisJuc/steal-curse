@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
@@ -26,11 +27,12 @@ end
 
 function Announcements.Start()
 	-- A bought event: one chat line (the event's own banner and beam come from ZoneBeacon).
-	EventSummoned.OnClientEvent:Connect(function(name: unknown, eventId: unknown, queued: unknown)
+	EventSummoned.OnClientEvent:Connect(function(name: unknown, eventId: unknown, renewed: unknown)
 		if type(name) ~= "string" or type(eventId) ~= "string" then
 			return
 		end
-		local suffix = if queued == true then " It starts when the current event ends." else ""
+		local minutes = math.floor(Config.ZoneEvents.Duration / 60)
+		local suffix = if renewed == true then ` Its timer is back to {minutes} minutes.` else ""
 		local channels = TextChatService:FindFirstChild("TextChannels")
 		local general = channels and channels:FindFirstChild("RBXGeneral")
 		if general and general:IsA("TextChannel") then
@@ -41,7 +43,7 @@ function Announcements.Start()
 		if type(name) ~= "string" or type(seconds) ~= "number" then
 			return
 		end
-		Banner.Show("SERVER LUCK!", `{name} boosted everyone's luck x2 for {Format.duration(seconds)}`, UIKit.Colors.Gold, 2)
+		Banner.Show("SERVER LUCK!", `{name} boosted everyone's luck x2 for {Format.duration(seconds)}`, UIKit.Colors.Gold, 2, "PotionLuck")
 	end)
 	Announce.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" or type(payload.Id) ~= "string" or type(payload.Name) ~= "string" then
@@ -67,7 +69,8 @@ function Announcements.Start()
 				`{string.upper(if tier then tier.Name else relic.Tier)} FIND!`,
 				`{payload.Name} sealed {Odds.displayName(relic.Id, mutation, size)}  ·  {Format.odds(Odds.baseItem(relic.Id))}`,
 				color,
-				2
+				2,
+				"Diamond"
 			)
 			-- A Cosmic find is heard by the whole server.
 			if relic.Tier == "Cosmic" then

@@ -1,8 +1,9 @@
 -- "You're in the event" chip (Dec 5, Denis: when you're in a Blood Moon / Spirit Storm / Star Fall
--- zone something on screen should say so, so the player knows the buffs apply). Shown in the right
--- column under the Shop button while you stand in the wild inside the active event's area (ZoneEventService's
--- workspace attributes ZoneEvent / ZoneEventArea / ZoneEventEndsAt; WorldLayout.areaAt is the same
--- area split the server uses). The event's icon glows in its colour, then the name, what it boosts
+-- zone something on screen should say so, so the player knows the buffs apply). Shown while you stand
+-- in the wild inside the area of a running event (ZoneEventService's ZoneEventEnds_<Id> workspace
+-- attributes; several events can run at once, each over its own area; WorldLayout.areaAt is the
+-- same area split the server uses). It sits just left of the Shop/Gifts/Bounties tiles, level with
+-- the Shop tile (under it, it covered the Gifts tile), so it never hides a button. The event's icon glows in its colour, then the name, what it boosts
 -- with an "ACTIVE" tag, and the time left. It pops in with a shine as you enter and its edge pulses
 -- while you stay; it slides away when you leave or the event ends.
 
@@ -23,8 +24,8 @@ local EventZoneChip = {}
 local CHECK_SECONDS = 0.25
 local WIDTH, HEIGHT = 250, 52
 local ICON = 34
--- Right column, under the Shop button (right under the travel bar it clipped the Shop).
-local TOP = 276
+local GAP = 12
+local TILES = { "ShopButton", "GiftButton", "BountyButton" }
 
 local function rgb(c: { number }): Color3
 	return Color3.fromRGB(c[1], c[2], c[3])
@@ -40,15 +41,6 @@ for _, entry in Config.Shop.Events do
 	iconOf[entry.Event] = entry.Icon
 end
 
-local function eventOf(id: any)
-	for _, event in Config.ZoneEvents.Events do
-		if event.Id == id then
-			return event
-		end
-	end
-	return nil
-end
-
 function EventZoneChip.Start(screen: ScreenGui)
 	local colors = UIKit.Colors
 	local player = Players.LocalPlayer
@@ -57,7 +49,7 @@ function EventZoneChip.Start(screen: ScreenGui)
 	local holder = UIKit.create("Frame", {
 		Name = "EventZoneChip",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, TOP),
+		Position = UDim2.new(1, -130, 0, 116),
 		Size = UDim2.fromOffset(WIDTH, HEIGHT),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -198,6 +190,40 @@ function EventZoneChip.Start(screen: ScreenGui)
 		tween:Play()
 	end
 
+	-- Desktop: left of the Shop tile, level with it. Phones: centred under the timer pills (the tile
+	-- row and the timers fill the band under the travel bar).
+	local function place()
+		local origin = screen.AbsolutePosition
+		if UIKit.isCompact() then
+			local top = 46
+			local timers = screen:FindFirstChild("BuffTimers")
+			if timers then
+				for _, slot in timers:GetChildren() do
+					if slot:IsA("GuiObject") and slot.Visible then
+						top = math.max(top, slot.AbsolutePosition.Y + slot.AbsoluteSize.Y - origin.Y + 6)
+					end
+				end
+			end
+			holder.AnchorPoint = Vector2.new(0.5, 0)
+			holder.Position = UDim2.new(0.5, -24, 0, top)
+			return
+		end
+		holder.AnchorPoint = Vector2.new(1, 0)
+		local shop = screen:FindFirstChild("ShopButton")
+		if not shop or not shop:IsA("GuiObject") then
+			return
+		end
+		local y = shop.AbsolutePosition.Y
+		local left = shop.AbsolutePosition.X
+		for _, name in TILES do
+			local tile = screen:FindFirstChild(name)
+			if tile and tile:IsA("GuiObject") and tile.Visible and math.abs(tile.AbsolutePosition.Y - y) < 12 then
+				left = math.min(left, tile.AbsolutePosition.X)
+			end
+		end
+		holder.Position = UDim2.fromOffset(left - origin.X - GAP, y - origin.Y)
+	end
+
 	RunService.Heartbeat:Connect(function(dt)
 		-- Edge and glow breathe while shown.
 		if holder.Visible then
@@ -210,18 +236,22 @@ function EventZoneChip.Start(screen: ScreenGui)
 			return
 		end
 		elapsed = 0
-		local event = eventOf(workspace:GetAttribute("ZoneEvent"))
-		local area = workspace:GetAttribute("ZoneEventArea")
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local position = if root and root:IsA("BasePart") then root.Position else nil
-		local now = event ~= nil
-			and position ~= nil
-			and WorldLayout.inWild(Config.World, position.X, position.Z)
-			and WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z) == area
-		if now and event then
-			local ends = workspace:GetAttribute("ZoneEventEndsAt")
-			timer.Text = if type(ends) == "number" then clock(ends - workspace:GetServerTimeNow()) else ""
+		local event, ends = nil, nil
+		if position and WorldLayout.inWild(Config.World, position.X, position.Z) then
+			local area = WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z)
+			for _, each in Config.ZoneEvents.Events do
+				local eachEnds = workspace:GetAttribute(`ZoneEventEnds_{each.Id}`)
+				if each.Area == area and type(eachEnds) == "number" then
+					event, ends = each, eachEnds
+				end
+			end
+		end
+		if event and ends then
+			place()
+			timer.Text = clock(ends - workspace:GetServerTimeNow())
 			if not inside or shownId ~= event.Id then
 				inside, shownId = true, event.Id
 				show(event)

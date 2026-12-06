@@ -3,6 +3,10 @@
 -- them offline) plus Lightning Luck from capturing lightning-struck spirits. Zone events get a pill
 -- too (workspace attributes from ZoneEventService): "<event> in m:ss" during the warning, then
 -- "<event> m:ss" while it runs, so players know when to head into the wild.
+-- On phones (UIKit compact) the right edge is full (travel bar, Shop/Gifts/Bounties, hunt buttons,
+-- jump button), so the timers become short icon + time pills in the free gap between the left
+-- buttons and the Shop/Gifts/Bounties row, three to a row (Dec 5, Denis's phone screenshot: the
+-- pills climbed over the Shop row).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +23,11 @@ local UIKit = require(script.Parent.UIKit)
 local BuffTimers = {}
 
 local PILL_WIDTH = 196
+local COMPACT_WIDTH = 104
+local COMPACT_PER_ROW = 3
+-- Level with the tile row under the travel bar (HudTile COMPACT_TOP), nudged left of centre.
+local COMPACT_TOP = 46
+local COMPACT_SHIFT = -24
 local PILL_HEIGHT = 30
 -- On touch screens the jump button owns the bottom-right corner (the -56 clears the SFX button).
 local TOUCH_LIFT = 150
@@ -86,8 +95,9 @@ local function buffList(): { Buff }
 				return if soon() then `{event.Name} in` else event.Name
 			end,
 			Ends = function()
-				if workspace:GetAttribute("ZoneEvent") == event.Id then
-					return workspace:GetAttribute("ZoneEventEndsAt")
+				local ends = workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)
+				if type(ends) == "number" then
+					return ends
 				end
 				return if soon() then workspace:GetAttribute("ZoneEventStartsAt") else nil
 			end,
@@ -117,6 +127,19 @@ function BuffTimers.Start(screen: ScreenGui)
 		}),
 	})
 	UIKit.scaler(holder)
+	local layout = holder:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	local compact = false
+	local function place()
+		if compact then
+			local top = screen:GetAttribute("TopChipHeight")
+			holder.AnchorPoint = Vector2.new(0.5, 0)
+			holder.Position = UDim2.new(0.5, COMPACT_SHIFT, 0, math.max(COMPACT_TOP, if type(top) == "number" then top else 0))
+		else
+			holder.AnchorPoint = Vector2.new(1, 1)
+			holder.Position = UDim2.new(1, -12, 1, -56 - lift)
+		end
+	end
+	screen:GetAttributeChangedSignal("TopChipHeight"):Connect(place)
 
 	local pills: { [string]: TextLabel } = {}
 	local slots: { [string]: Frame } = {}
@@ -152,6 +175,25 @@ function BuffTimers.Start(screen: ScreenGui)
 		pills[buff.Id] = pill
 	end
 
+	UIKit.watchCompact(function(now: boolean)
+		compact = now
+		local width = if now then COMPACT_WIDTH else PILL_WIDTH
+		layout.FillDirection = if now then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+		layout.Wraps = now
+		layout.HorizontalAlignment = if now then Enum.HorizontalAlignment.Center else Enum.HorizontalAlignment.Right
+		layout.VerticalAlignment = if now then Enum.VerticalAlignment.Top else Enum.VerticalAlignment.Bottom
+		holder.Size = if now
+			then UDim2.fromOffset((COMPACT_WIDTH + 6) * COMPACT_PER_ROW, (PILL_HEIGHT + 6) * math.ceil(#buffs / COMPACT_PER_ROW))
+			else UDim2.fromOffset(PILL_WIDTH, (PILL_HEIGHT + 6) * #buffs)
+		for _, slot in slots do
+			slot.Size = UDim2.fromOffset(width, PILL_HEIGHT)
+		end
+		for _, pill in pills do
+			pill.TextXAlignment = if now then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+		end
+		place()
+	end)
+
 	local elapsed = 1
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
@@ -171,7 +213,9 @@ function BuffTimers.Start(screen: ScreenGui)
 			end
 			slot.Visible = active
 			if active then
-				pill.Text = `{buff.Label(player)}  {ItemConfig.formatTime(left)}`
+				pill.Text = if compact
+					then ItemConfig.formatTime(left)
+					else `{buff.Label(player)}  {ItemConfig.formatTime(left)}`
 				local second = math.ceil(left)
 				if left < WARN_SECONDS and second ~= lastSecond[buff.Id] then
 					Motion.punch(pill, 1.5)

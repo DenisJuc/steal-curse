@@ -1,218 +1,297 @@
--- Big celebratory banner in the upper middle of the screen. Several at once never overlap: the
--- next ones wait as cards stacked under the current one, with a skip arrow that shows the count. While a menu is open it moves up to the
--- top edge, above the menu, so it never covers the menu's header or tabs. It never blocks
--- clicks. Banners queue: each one plays in full (pop in, hold, shrink away) before the next starts,
--- so zone-depth and reward banners never stack on top of each other. Banner.Play queues a custom
--- display (ZoneUnlockBanner) in the same line.
+-- Big announcement in the upper middle of the screen (Server Luck, other players' rare finds,
+-- Rebirth, Codex milestones, cleansed shrines, anti-AFK, depth bands). Banners queue: each plays in
+-- full (pops in, holds, shrinks away) before the next starts, and a banner with others waiting
+-- behind it is cut short, so nothing ever stacks. It never blocks clicks. Banner.Play queues a
+-- custom display (ZoneUnlockBanner, SealUpBanner) in the same line.
+--
+-- Dec 5 redesign (Denis: the plain text card "looks ugly"): built from BannerArt like the zone and
+-- seal banners. An emblem (the banner's icon, or a gold-rimmed gem in its colour) pops into a
+-- glowing halo with sparks, the title unfurls on a ribbon, and the details sit under it: a list
+-- ("+15% Luck, +5% CE income, ...") becomes wrapped reward chips, anything else one short line.
 
-local TweenService = game:GetService("TweenService")
-
-local Motion = require(script.Parent.Motion)
+local Sounds = require(script.Parent.Parent.Sounds)
+local BannerArt = require(script.Parent.BannerArt)
+local Icons = require(script.Parent.Icons)
 local Spring = require(script.Parent.Spring)
 local UIKit = require(script.Parent.UIKit)
 
 local Banner = {}
 
--- Two sizes. Important banners (priority 2: events, other players' rare finds, Server Luck,
--- rebirth, anti-AFK) are big and stay 4.5 s; everything else is a small strip for 2.2 s. Up to 4
--- wait in line (stacked, with a skip arrow); when full, the least important pending one is dropped.
-local STYLES = {
-	[1] = { Seconds = 2.2, Size = Vector2.new(460, 90), Title = 26, Text = 21, TextTop = 32 },
-	[2] = { Seconds = 4.5, Size = Vector2.new(680, 132), Title = 38, Text = 25, TextTop = 50 },
-}
-local HIDE_SECONDS = 0.25
+-- Important banners (priority 2: events, other players' rare finds, Server Luck, Rebirth,
+-- anti-AFK) hold longer. Up to 4 wait in line; when full, the least important one is dropped.
+local HOLD = { [1] = 2.6, [2] = 4.2 }
+-- With another banner waiting, the current one leaves after this long.
+local BUSY_HOLD = 1.5
 local MAX_QUEUE = 4
+local WIDTH = 600
+local EMBLEM = 64
+local GOLD = BannerArt.Gold
+local VIOLET = BannerArt.Violet
+local tween = BannerArt.tween
 
--- Play: a custom display that runs instead of the card and returns when it is done.
-type Entry = { Title: string, Text: string, Color: Color3, Priority: number, Play: (() -> ())? }
+type Entry = {
+	Key: string,
+	Text: string,
+	Color: Color3,
+	Priority: number,
+	Icon: string?,
+	Play: () -> (),
+}
 
-local holder: Frame? = nil
-local card: Frame? = nil
-local titleLabel: TextLabel? = nil
-local textLabel: TextLabel? = nil
+local screenGui: ScreenGui? = nil
 local queue: { Entry } = {}
-local playing = false
-local token = 0
-local skipButton: TextButton? = nil
-local ghosts: { Frame } = {}
+local playing: Entry? = nil
 
--- Waiting banners show as cards stacked under the current one, plus a skip arrow with the count.
-local function refreshStack()
-	for index, ghost in ghosts do
-		ghost.Visible = playing and #queue >= index
+-- The round emblem: the icon if there is one, else a gem in the banner's colour.
+local function emblem(parent: Instance, color: Color3, icon: string?): (Frame, UIScale)
+	local holder = UIKit.create("Frame", {
+		Name = "Medallion",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.52),
+		Size = UDim2.fromOffset(EMBLEM + 12, EMBLEM + 12),
+		BackgroundColor3 = GOLD,
+		BorderSizePixel = 0,
+		ZIndex = 46,
+		Parent = parent,
+	}, {
+		UIKit.corner(999),
+		UIKit.create("UIStroke", { Color = BannerArt.GoldDark, Thickness = 2.5 }),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.fromRGB(255, 236, 178), Color3.fromRGB(206, 150, 66)),
+		}),
+	})
+	local scale = UIKit.create("UIScale", { Scale = 0, Parent = holder })
+	local face = UIKit.create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(EMBLEM, EMBLEM),
+		BackgroundColor3 = Color3.fromRGB(26, 18, 38),
+		BorderSizePixel = 0,
+		ZIndex = 47,
+		Parent = holder,
+	}, {
+		UIKit.corner(999),
+		UIKit.create("UIStroke", { Color = color, Thickness = 2 }),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(color:Lerp(Color3.fromRGB(26, 18, 38), 0.55), Color3.fromRGB(20, 14, 30)),
+		}),
+	})
+	local image = if icon then Icons.image(face, icon, EMBLEM - 14) else nil
+	if image then
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.Position = UDim2.fromScale(0.5, 0.5)
+		image.ZIndex = 48
+	else
+		-- A cut gem: a diamond in the banner's colour with a light facet.
+		local gem = UIKit.create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(26, 26),
+			Rotation = 45,
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			ZIndex = 48,
+			Parent = face,
+		}, { UIKit.create("UIStroke", { Color = Color3.fromRGB(255, 246, 226), Thickness = 2 }) })
+		UIKit.create("Frame", {
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.fromOffset(8, 8),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.3,
+			BorderSizePixel = 0,
+			ZIndex = 49,
+			Parent = gem,
+		})
 	end
-	local button = skipButton
-	if button then
-		button.Visible = playing and #queue > 0
-		button.Text = `{#queue} \u{25B6}`
+	return holder, scale
+end
+
+-- "a, b, c" with several parts -> reward chips; otherwise nil.
+local function listParts(text: string): { string }?
+	if #text < 40 or not string.find(text, ", ", 1, true) then
+		return nil
 	end
+	local parts = {}
+	for part in string.gmatch(text, "[^,]+") do
+		local trimmed = string.match(part, "^%s*(.-)%s*$")
+		if trimmed and trimmed ~= "" then
+			table.insert(parts, trimmed)
+		end
+	end
+	return if #parts >= 3 then parts else nil
+end
+
+-- The details under the ribbon. Returns the frame and its text labels (faded in later).
+local function details(root: Frame, y: number, text: string, color: Color3): (Frame, { TextLabel })
+	local labels = {}
+	local box = UIKit.create("Frame", {
+		Name = "Details",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, y),
+		Size = UDim2.fromOffset(WIDTH - 80, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		ZIndex = 46,
+		Parent = root,
+	})
+	local parts = listParts(text)
+	if parts then
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Wraps = true,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+			Parent = box,
+		})
+		for index, part in parts do
+			local chip = UIKit.create("Frame", {
+				Size = UDim2.fromOffset(0, 26),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundColor3 = Color3.fromRGB(17, 13, 24),
+				BackgroundTransparency = 1,
+				LayoutOrder = index,
+				ZIndex = 46,
+				Parent = box,
+			}, {
+				UIKit.corner(13),
+				UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+				UIKit.create("UIStroke", { Color = color, Thickness = 1.5, Transparency = 1 }),
+			})
+			table.insert(
+				labels,
+				UIKit.label({
+					Text = part,
+					TextSize = 16,
+					FontFace = UIKit.TitleFont,
+					TextColor3 = if string.sub(part, 1, 1) == "+" then GOLD else Color3.fromRGB(240, 232, 250),
+					TextStrokeTransparency = 0.4,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+					TextTransparency = 1,
+					ZIndex = 47,
+					Parent = chip,
+				})
+			)
+		end
+	else
+		local pill = UIKit.create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = Color3.fromRGB(17, 13, 24),
+			BackgroundTransparency = 1,
+			ZIndex = 46,
+			Parent = box,
+		}, {
+			UIKit.corner(12),
+			UIKit.create("UIPadding", {
+				PaddingLeft = UDim.new(0, 14),
+				PaddingRight = UDim.new(0, 14),
+				PaddingTop = UDim.new(0, 5),
+				PaddingBottom = UDim.new(0, 5),
+			}),
+		})
+		table.insert(
+			labels,
+			UIKit.label({
+				Text = text,
+				TextSize = 18,
+				TextWrapped = true,
+				TextColor3 = Color3.fromRGB(240, 232, 250),
+				TextStrokeTransparency = 0.45,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				TextTransparency = 1,
+				ZIndex = 47,
+				Parent = pill,
+			})
+		)
+	end
+	return box, labels
+end
+
+local function playText(entry: Entry)
+	local screen = screenGui
+	if not screen then
+		return
+	end
+	local important = entry.Priority >= 2
+	local root, juice = BannerArt.root(screen, "Banner", Vector2.new(WIDTH, 210))
+	local halo = BannerArt.halo(root, 50, entry.Color)
+	local medal, medalScale = emblem(halo.Frame, entry.Color, entry.Icon)
+	local ribbon = BannerArt.ribbon(root, 120, if important then WIDTH - 70 else WIDTH - 130, entry.Key)
+	ribbon.Label.TextColor3 = entry.Color:Lerp(Color3.fromRGB(255, 250, 240), 0.55)
+	local box: Frame?, labels: { TextLabel } = nil, {}
+	if entry.Text ~= "" then
+		box, labels = details(root, 156, entry.Text, entry.Color)
+	end
+
+	task.delay(0.12, function()
+		Spring.target(medalScale, 4, 0.4, { Scale = 1 })
+		Spring.impulse(halo.Scale, 4, 0.35, { Scale = 2 })
+		BannerArt.sparks(halo.Frame, 0.52, { GOLD, entry.Color, VIOLET }, if important then 12 else 8)
+		Sounds.Play("Shine")
+		medal.Rotation = -12
+		tween(medal, 0.35, { Rotation = 0 }, Enum.EasingStyle.Back)
+	end)
+	task.delay(0.3, function()
+		ribbon.Unfurl()
+	end)
+	task.delay(0.55, function()
+		if not box then
+			return
+		end
+		for _, frame in box:GetDescendants() do
+			if frame:IsA("Frame") and frame.BackgroundTransparency == 1 and frame.Parent ~= root then
+				tween(frame, 0.3, { BackgroundTransparency = 0.25 })
+			elseif frame:IsA("UIStroke") then
+				tween(frame, 0.3, { Transparency = 0.35 })
+			end
+		end
+		for index, label in labels do
+			task.delay((index - 1) * 0.06, function()
+				tween(label, 0.25, { TextTransparency = 0 })
+			end)
+		end
+	end)
+
+	-- Hold, cut short once another banner is waiting.
+	local hold = HOLD[entry.Priority] or HOLD[1]
+	local waited = 0
+	while waited < hold do
+		task.wait(0.1)
+		waited += 0.1
+		if #queue > 0 and waited >= BUSY_HOLD then
+			break
+		end
+	end
+	BannerArt.finish(root, juice, 0, halo.Stop)
 end
 
 local playNext: () -> ()
 
-local function finish(myToken: number)
-	local frame, inner = holder, card
-	if myToken ~= token or not frame or not inner then
-		return
-	end
-	token += 1
-	local scale = inner:FindFirstChild("Juice") :: UIScale
-	Spring.stop(scale)
-	TweenService:Create(scale, TweenInfo.new(HIDE_SECONDS, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Scale = 0 })
-		:Play()
-	task.wait(HIDE_SECONDS + 0.05)
-	if #queue == 0 then
-		frame.Visible = false
-	end
-	playing = false
-	playNext()
-end
-
 function playNext()
 	if playing then
-		refreshStack()
-		return
-	end
-	local frame, inner, titleText, bodyText = holder, card, titleLabel, textLabel
-	if not frame or not inner or not titleText or not bodyText then
 		return
 	end
 	local entry = table.remove(queue, 1)
 	if not entry then
-		refreshStack()
 		return
 	end
-	playing = true
-	token += 1
-	local myToken = token
-
-	local custom = entry.Play
-	if custom then
-		frame.Visible = false
-		refreshStack()
-		task.spawn(function()
-			pcall(custom)
-			if myToken == token then
-				token += 1
-				playing = false
-				playNext()
-			end
-		end)
-		return
-	end
-
-	local style = STYLES[entry.Priority] or STYLES[1]
-	frame.Size = UDim2.fromOffset(style.Size.X, style.Size.Y)
-	titleText.TextSize = style.Title
-	titleText.Size = UDim2.new(1, 0, 0, style.Title + 6)
-	bodyText.Position = UDim2.fromOffset(0, style.TextTop)
-	bodyText.Size = UDim2.new(1, 0, 1, -style.TextTop)
-	local limit = bodyText:FindFirstChildOfClass("UITextSizeConstraint")
-	if limit then
-		limit.MaxTextSize = style.Text
-		limit.MinTextSize = math.min(limit.MinTextSize, style.Text)
-	end
-	titleText.Text = entry.Title
-	titleText.TextColor3 = entry.Color
-	bodyText.Text = entry.Text
-	local stroke = inner:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = entry.Color
-	end
-	local scale = inner:FindFirstChild("Juice") :: UIScale
-	Spring.stop(scale)
-	scale.Scale = 0.4
-	frame.Visible = true
-	Spring.target(scale, 3.4, 0.45, { Scale = 1 })
-	task.delay(0.15, function()
-		if frame.Visible and titleText.Text == entry.Title then
-			Motion.shine(inner, 0.8)
+	playing = entry
+	task.spawn(function()
+		local ok, err = pcall(entry.Play)
+		if not ok then
+			warn("[Banner]", err)
 		end
+		playing = nil
+		playNext()
 	end)
-
-	refreshStack()
-	task.delay(style.Seconds, function()
-		finish(myToken)
-	end)
-end
-
-function Banner.Start(screen: ScreenGui)
-	local colors = UIKit.Colors
-	local frame = UIKit.create("Frame", {
-		Name = "Banner",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.2),
-		Size = UDim2.fromOffset(680, 132),
-		BackgroundTransparency = 1,
-		Visible = false,
-		ZIndex = 40,
-		Parent = screen,
-	})
-	UIKit.scaler(frame)
-	UIKit.watchMenus(screen, function(open)
-		frame.AnchorPoint = if open then Vector2.new(0.5, 0) else Vector2.new(0.5, 0.5)
-		frame.Position = if open then UDim2.fromOffset(0, 2) + UDim2.fromScale(0.5, 0) else UDim2.fromScale(0.5, 0.2)
-	end)
-	local inner = UIKit.create("Frame", {
-		Name = "Card",
-		Active = false,
-		Parent = frame,
-	}, { UIKit.corner(14), UIKit.padding(10), UIKit.create("UIScale", { Name = "Juice" }) })
-	UIKit.fill(inner)
-	UIKit.skinPanel(inner, colors.Gold)
-	titleLabel = UIKit.label({
-		FontFace = UIKit.TitleFont,
-		TextSize = 38,
-		TextStrokeTransparency = 0.5,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 44),
-		Parent = inner,
-	})
-	textLabel = UIKit.label({
-		TextSize = 25,
-		TextWrapped = true,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(0, 50),
-		Size = UDim2.new(1, 0, 1, -50),
-		Parent = inner,
-	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = 25, MinTextSize = 14, Parent = textLabel })
-	-- Stacked cards for waiting banners, and the skip arrow (the only clickable part).
-	for index = 2, 1, -1 do
-		ghosts[index] = UIKit.create("Frame", {
-			Name = `Waiting{index}`,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, index * 8),
-			Size = UDim2.new(1, -index * 36, 1, 0),
-			BackgroundColor3 = colors.Panel,
-			BackgroundTransparency = 0.1 + index * 0.15,
-			Visible = false,
-			ZIndex = 0,
-			Parent = frame,
-		}, {
-			UIKit.corner(14),
-			UIKit.create("UIStroke", { Color = colors.Trim, Thickness = 1.5, Transparency = 0.4 }),
-		})
-	end
-	local button = UIKit.button({
-		Name = "Skip",
-		Text = "",
-		TextSize = 18,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -10, 1, -10),
-		Size = UDim2.fromOffset(60, 34),
-		Visible = false,
-		ZIndex = 45,
-		Parent = frame,
-	}, function()
-		task.spawn(finish, token)
-	end)
-	UIKit.skinButton(button, "Gold")
-	skipButton = button
-	holder = frame
-	card = inner
 end
 
 local function enqueue(entry: Entry)
@@ -229,28 +308,44 @@ local function enqueue(entry: Entry)
 	task.spawn(playNext)
 end
 
+function Banner.Start(screen: ScreenGui)
+	screenGui = screen
+end
+
 -- A custom display in the banner line: `play` runs when its turn comes and returns when done.
 -- `key` skips a duplicate already waiting.
 function Banner.Play(key: string, play: () -> (), priority: number?)
 	for _, entry in queue do
-		if entry.Play and entry.Title == key then
+		if entry.Key == key then
 			return
 		end
 	end
-	enqueue({ Title = key, Text = "", Color = Color3.new(1, 1, 1), Priority = priority or 1, Play = play })
+	enqueue({ Key = key, Text = "", Color = GOLD, Priority = priority or 1, Play = play })
 end
 
 -- priority: 1 = normal, 2 = important (rare finds, rebirth, events); low ones are dropped first.
-function Banner.Show(title: string, text: string, color: Color3, priority: number?)
+-- icon: an IconAssets.Color key for the emblem (a gem in `color` without one).
+function Banner.Show(title: string, text: string, color: Color3, priority: number?, icon: string?)
 	-- Skip a duplicate of what's already playing or last in the queue.
 	local last = queue[#queue]
-	if last and last.Title == title and last.Text == text then
+	if last and last.Key == title and last.Text == text then
 		return
 	end
-	if playing and titleLabel and titleLabel.Text == title and textLabel and textLabel.Text == text then
+	if playing and playing.Key == title and playing.Text == text then
 		return
 	end
-	enqueue({ Title = title, Text = text, Color = color, Priority = priority or 1 })
+	local entry: Entry
+	entry = {
+		Key = title,
+		Text = text,
+		Color = color,
+		Priority = priority or 1,
+		Icon = icon,
+		Play = function()
+			playText(entry)
+		end,
+	}
+	enqueue(entry)
 end
 
 return Banner

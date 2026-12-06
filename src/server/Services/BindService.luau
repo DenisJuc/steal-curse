@@ -311,8 +311,8 @@ local function bonusFactors(player: Player, area: string, streak: number, tags: 
 		table.insert(tags, `Streak x{Format.multiplier(streak)}`)
 	end
 	local eventId = nil
-	local event = ZoneEventService.Active()
-	if event and event.Area == area then
+	local event = ZoneEventService.ActiveIn(area)
+	if event then
 		eventId = event.Id
 		table.insert(tags, event.Name)
 	end

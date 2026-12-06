@@ -622,7 +622,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			if #milestones > 0 then
 				Sounds.Play("Shine")
 				local title = if #milestones == 1 then "MILESTONE CLAIMED!" else `{#milestones} MILESTONES CLAIMED!`
-				Banner.Show(title, Codex.combinedRewardText(milestones), colors.Gold)
+				Banner.Show(title, Codex.combinedRewardText(milestones), colors.Gold, 1, "Codex")
 			end
 		end)
 	end

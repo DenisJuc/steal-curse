@@ -1,6 +1,6 @@
 -- Zone events on the client (ZoneEventService publishes them on workspace attributes):
 --   a tall beam of the event's colour over its area, seen from anywhere (also over the town veil),
---   a warning toast and chat line a minute before, a banner when it starts and a line when it ends.
+--   a banner when it starts and a chat line when it ends; one of each per running event.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,15 +23,6 @@ type Event = typeof(Config.ZoneEvents.Events[1])
 
 local function rgb(values: { number }): Color3
 	return Color3.fromRGB(values[1], values[2], values[3])
-end
-
-local function eventOf(id: any): Event?
-	for _, event in Config.ZoneEvents.Events do
-		if event.Id == id then
-			return event
-		end
-	end
-	return nil
 end
 
 local function areaOf(id: string)
@@ -129,28 +120,16 @@ local function lockedNote(areaId: string): string
 end
 
 function ZoneBeacon.Start()
-	local beam: Part? = nil
-	local shownId: string? = nil
+	-- One beam per running event: bought events stack, so several can run at once, each over its
+	-- own area (ZoneEventEnds_<Id> is set while it runs).
+	local beams: { [string]: Part } = {}
+	local running: { [string]: boolean } = {}
 
-	local function refresh()
-		local id = workspace:GetAttribute("ZoneEvent")
-		local event = eventOf(id)
-		if (event and event.Id) == shownId then
-			return
-		end
+	local function started(event: Event)
+		local beam = buildBeam(event)
 		if beam then
-			beam:Destroy()
-			beam = nil
+			beams[event.Id] = beam
 		end
-		local previous = eventOf(shownId)
-		shownId = if event then event.Id else nil
-		if previous and not event then
-			chat(`The {previous.Name} fades.`, rgb(previous.Color))
-		end
-		if not event then
-			return
-		end
-		beam = buildBeam(event)
 		local area = areaOf(event.Area)
 		local where = if area then area.Name else event.Area
 		local color = rgb(event.Color)
@@ -170,13 +149,34 @@ function ZoneBeacon.Start()
 		Sounds.Play("EventStart")
 	end
 
-	workspace:GetAttributeChangedSignal("ZoneEvent"):Connect(refresh)
+	local function refresh()
+		for _, event in Config.ZoneEvents.Events do
+			local now = type(workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)) == "number"
+			if now and not running[event.Id] then
+				running[event.Id] = true
+				started(event)
+			elseif not now and running[event.Id] then
+				running[event.Id] = nil
+				local beam = beams[event.Id]
+				if beam then
+					beam:Destroy()
+					beams[event.Id] = nil
+				end
+				chat(`The {event.Name} fades.`, rgb(event.Color))
+			end
+		end
+	end
+
+	for _, event in Config.ZoneEvents.Events do
+		workspace:GetAttributeChangedSignal(`ZoneEventEnds_{event.Id}`):Connect(refresh)
+	end
 	refresh()
 
-	-- A slow shimmer so the beam reads as alive.
+	-- A slow shimmer so the beams read as alive.
 	RunService.Heartbeat:Connect(function()
-		if beam then
-			beam.Transparency = 0.55 + math.sin(os.clock() * 2) * 0.1
+		local alpha = 0.55 + math.sin(os.clock() * 2) * 0.1
+		for _, beam in beams do
+			beam.Transparency = alpha
 		end
 	end)
 end

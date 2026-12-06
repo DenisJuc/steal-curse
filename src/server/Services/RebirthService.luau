@@ -115,11 +115,14 @@ function RebirthService.TryRebirth(player: Player): (boolean, string)
 			Rebirth.luckMultiplier(s, n)
 		)}.{keepNote}`
 	local Notify = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notify") :: RemoteEvent
+	-- "Rebirth N: a, b, c" reaches the client as a REBIRTH N banner with one chip per part.
+	local income = Format.multiplier(Rebirth.incomeMultiplier(s, n))
+	local luck = Format.multiplier(Rebirth.luckMultiplier(s, n))
 	Notify:FireClient(
 		player,
 		if model == "BPlus"
-			then `Rebirth {n} — skills & pedestals kept, income & luck up.`
-			else `Rebirth {n} — permanent income & luck up.`,
+			then `Rebirth {n}: Income x{income}, Luck x{luck}, Skills and pedestals kept`
+			else `Rebirth {n}: Income x{income}, Luck x{luck}, Permanent boost`,
 		"Milestone"
 	)
 	return true, msg

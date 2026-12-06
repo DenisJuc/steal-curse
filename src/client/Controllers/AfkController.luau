@@ -69,7 +69,8 @@ function AfkController.Start(): Controller
 					`Moving you to a fresh server in {Config.Afk.HopWarningSeconds} s so you can keep AFKing. `
 						.. "Move to stay here.",
 					UIKit.Colors.Gold,
-					2
+					2,
+					"Clock"
 				)
 			end
 			if idle >= Config.Afk.HopAfterSeconds and os.clock() >= nextHopAttempt then
