@@ -54,8 +54,6 @@ export type Candidate = {
 	Phase3: Phase3Upgrade?,
 	-- nil / "Live" = production Rebirth reset; "BPlus" = SoftCap_P4 CE-only reset.
 	RebirthModel: RebirthModel?,
-	-- SoftCap_P4: Fusion income from Board (best rank), not per-pedestal.
-	BoardGlobalFusionIncome: boolean?,
 	-- SoftCap band profile id (SoftCapRarity). nil / omit = "Default" (P4 bands).
 	SoftCapProfile: string?,
 	-- SizeConfig probability profile. nil / omit = "Baseline".
@@ -88,8 +86,8 @@ BalanceTrials.StudioAutoDisabled = false
 -- saves stay Studio-only (they check RunService:IsStudio() themselves). Lune never ships it.
 BalanceTrials.ShipTrial = true
 
--- Studio Core Loop presentation: SoftCap rarity/size + Collection saves stay on, but Fusion Board,
--- Charms, Hunt Quarry objectives, Attune/Resonance/Pursuits are hidden from the player-facing UX.
+-- Studio Core Loop presentation: SoftCap rarity/size + Collection saves stay on, but
+-- Attune/Resonance/Pursuits are hidden from the player-facing UX (Fusion was removed Dec 5).
 -- Implementations remain; flip false to restore the full Collection Studio surface.
 BalanceTrials.StudioCoreLoopPresentation = true
 
@@ -118,7 +116,6 @@ local function softAcCandidate(
 	phase3: Phase3Upgrade?,
 	extras: {
 		RebirthModel: RebirthModel?,
-		BoardGlobalFusionIncome: boolean?,
 		SoftCapProfile: string?,
 		SizeProfile: string?,
 	}?
@@ -138,7 +135,6 @@ local function softAcCandidate(
 		Sampler = sampler,
 		Phase3 = phase3,
 		RebirthModel = if extras then extras.RebirthModel else nil,
-		BoardGlobalFusionIncome = if extras then extras.BoardGlobalFusionIncome else nil,
 		SoftCapProfile = if extras then extras.SoftCapProfile else nil,
 		SizeProfile = if extras then extras.SizeProfile else nil,
 	}
@@ -171,10 +167,10 @@ BalanceTrials.Candidates = {
 	),
 	SoftCap_P4 = softAcCandidate(
 		"SoftCap_P4",
-		"SoftCap + Phase3 + B+ Rebirth + board-global Fusion income — Studio control",
+		"SoftCap + Phase3 + B+ Rebirth — Studio control",
 		"SoftCap",
 		PHASE3,
-		{ RebirthModel = "BPlus", BoardGlobalFusionIncome = true, SizeProfile = "Baseline" }
+		{ RebirthModel = "BPlus", SizeProfile = "Baseline" }
 	),
 	SoftCap_P5_Bands = softAcCandidate(
 		"SoftCap_P5_Bands",
@@ -183,7 +179,6 @@ BalanceTrials.Candidates = {
 		PHASE3,
 		{
 			RebirthModel = "BPlus",
-			BoardGlobalFusionIncome = true,
 			SoftCapProfile = "SoftenD",
 			SizeProfile = "Baseline",
 		}
@@ -195,7 +190,6 @@ BalanceTrials.Candidates = {
 		PHASE3,
 		{
 			RebirthModel = "BPlus",
-			BoardGlobalFusionIncome = true,
 			SoftCapProfile = "SoftenD",
 			SizeProfile = "Balanced_Studio",
 		}
@@ -295,12 +289,6 @@ function BalanceTrials.rebirthModel(): RebirthModel
 		return "BPlus"
 	end
 	return "Live"
-end
-
--- SoftCap_P4: Fusion income from best Board rank (global). SoftCap_P3 keeps pedestal-only.
-function BalanceTrials.boardGlobalFusionIncome(): boolean
-	local trial = BalanceTrials.current()
-	return trial ~= nil and trial.BoardGlobalFusionIncome == true and BalanceTrials.collectionEnabled()
 end
 
 function BalanceTrials.collectionEnabled(): boolean
@@ -420,7 +408,7 @@ function BalanceTrials.rebirthSettings(live: {
 	if not trial or not trial.LuckGrowth or live.LuckStep then
 		return live
 	end
-	-- Phase 3/4: keep live BaseCost (400M) — do not cut from Fusion stub lifts.
+	-- Phase 3/4: keep live BaseCost (400M).
 	return {
 		BaseCost = live.BaseCost,
 		CostGrowth = live.CostGrowth,
@@ -501,9 +489,8 @@ function BalanceTrials.logStartup()
 	end
 	print(
 		string.format(
-			"[BalanceTrials] RebirthModel=%s | BoardGlobalFusionIncome=%s | CoreLoopPresentation=%s",
+			"[BalanceTrials] RebirthModel=%s | CoreLoopPresentation=%s",
 			BalanceTrials.rebirthModel(),
-			tostring(BalanceTrials.boardGlobalFusionIncome()),
 			tostring(BalanceTrials.coreLoopPresentation())
 		)
 	)

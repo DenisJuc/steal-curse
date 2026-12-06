@@ -19,7 +19,6 @@ local suites = {
 	{ Name = "autosell", Tests = require("./specs/autosell_spec") },
 	{ Name = "size", Tests = require("./specs/size_spec") },
 	{ Name = "collection", Tests = require("./specs/collection_spec") },
-	{ Name = "phase41_integration", Tests = require("./specs/phase41_integration_spec") },
 	{ Name = "progress_objective", Tests = require("./specs/progress_objective_spec") },
 	{ Name = "reward_presentation", Tests = require("./specs/reward_presentation_spec") },
 	{ Name = "balance_trials", Tests = require("./specs/balance_trials_spec") },

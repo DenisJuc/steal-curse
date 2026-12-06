@@ -5,7 +5,7 @@
 -- live since 2026-11-09) or geometric (IncomeGrowth / LuckGrowth ^ n, the older curve, still used by
 -- some sims). Reset behaviour depends on mode:
 --   "Live"  — production: CE=0, pedestal levels→1, skill ranks→0
---   "BPlus" — Studio SoftCap_P4: CE=0 only; skills, pedestals, Collection/Fusion kept
+--   "BPlus" — Studio SoftCap_P4: CE=0 only; skills, pedestals, Collection Essence kept
 
 local Rebirth = {}
 

@@ -11,8 +11,7 @@
 -- roll-only start and earns each entry at its milestone.
 -- An entry the tutorial points at (the "TutorialTarget" attribute Onboarding sets locally)
 -- unlocks right then, so an arrow never points at nothing. Unlocks never re-lock in a session.
--- Other code keeps toggling these entries' Visible (Spirit Sight hiding the HUD, the Collection
--- slot only in some modes...): while locked an entry is held hidden and the value the other code
+-- Other code keeps toggling these entries' Visible (Spirit Sight hiding the HUD...): while locked an entry is held hidden and the value the other code
 -- wanted is remembered and put back when it unlocks.
 
 local Players = game:GetService("Players")
@@ -85,8 +84,8 @@ local GATES: { Gate } = {
 		Rule = { Stat = "Discovered", At = 8 },
 		Title = "CODEX UNLOCKED",
 		Text = "Every relic you find, with milestone rewards",
-		Names = { "CodexButtonSlot", "CollectionButtonSlot" },
-		Targets = { "CodexButton", "CollectionButton" },
+		Names = { "CodexButtonSlot" },
+		Targets = { "CodexButton" },
 		When = function(s)
 			return s.Discovered >= 8
 		end,
@@ -161,7 +160,6 @@ end
 HudUnlocks.MenuGate = {
 	Shrine = "Pedestals",
 	Codex = "Codex",
-	Collection = "Codex",
 	Rebirth = "Rebirth",
 } :: { [string]: string }
 

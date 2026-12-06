@@ -4,17 +4,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HUD = require(script.Parent.UI.HUD)
 local AutoSellPanel = require(script.Parent.UI.AutoSellPanel)
 local EventBanner = require(script.Parent.UI.EventBanner)
 local Banner = require(script.Parent.UI.Banner)
+local ZoneUnlockBanner = require(script.Parent.UI.ZoneUnlockBanner)
 local BountyPanel = require(script.Parent.UI.BountyPanel)
 local BuffTimers = require(script.Parent.UI.BuffTimers)
 local CodexPanel = require(script.Parent.UI.CodexPanel)
-local CollectionPanel = require(script.Parent.UI.CollectionPanel)
 local InventoryPanel = require(script.Parent.UI.InventoryPanel)
 local MenuMotion = require(script.Parent.UI.MenuMotion)
 local Onboarding = require(script.Parent.UI.Onboarding)
@@ -81,7 +80,6 @@ local ZoneGateView = require(script.Parent.Effects.ZoneGateView)
 local HudUnlocks = require(script.Parent.UI.HudUnlocks)
 local NextUnlockChip = require(script.Parent.UI.NextUnlockChip)
 local CursedShrines = require(script.Parent.Effects.CursedShrines)
-local ShrineCharmPulse = require(script.Parent.Effects.ShrineCharmPulse)
 local RevealController = require(script.Parent.Controllers.RevealController)
 local HuntController = require(script.Parent.Hunt.HuntController)
 local Settings = require(script.Parent.Settings)
@@ -133,7 +131,6 @@ end, function()
 end)
 local skillPanel = if Config.SkillTreeUI then SkillTreePanel.Start(screen) else SkillListPanel.Start(screen)
 local codexPanel = CodexPanel.Start(screen)
-local collectionPanel = CollectionPanel.Start(screen)
 local bountyPanel = BountyPanel.Start(screen)
 local wardrobePanel = WardrobePanel.Start(screen)
 local settingsPanel = SettingsPanel.Start(screen)
@@ -160,7 +157,6 @@ menus = {
 	autoSellPanel,
 	skillPanel,
 	codexPanel,
-	collectionPanel,
 	bountyPanel,
 	wardrobePanel,
 	settingsPanel,
@@ -181,7 +177,6 @@ local openers = {
 	Shrine = toggleOnly(shrinePanel),
 	Relics = toggleOnly(inventoryPanel),
 	Skills = toggleOnly(skillPanel),
-	Collection = toggleOnly(collectionPanel),
 	Codex = toggleOnly(codexPanel),
 	Bounties = toggleOnly(bountyPanel),
 	Wardrobe = toggleOnly(wardrobePanel),
@@ -193,12 +188,9 @@ local openers = {
 for menu, open in openers do
 	openers[menu] = HudUnlocks.Guard(menu, open)
 end
-local coreLoop = BalanceTrials.coreLoopPresentation()
 local hud = HUD.Start(screen, {
 	OnShrine = openers.Shrine,
 	OnRebirth = openers.Rebirth,
-	-- Studio Core Loop: Collection / Fusion Board hidden (implementation kept).
-	OnCollection = if coreLoop then nil else openers.Collection,
 	OnCodex = openers.Codex,
 	OnSettings = openers.Settings,
 })
@@ -227,6 +219,7 @@ PedestalFloat.Start()
 Toasts.Start(screen)
 RewardPop.Start(screen)
 Banner.Start(screen)
+ZoneUnlockBanner.Start(screen)
 EventBanner.Start(screen)
 Announcements.Start()
 HuntController.Start(screen, {
@@ -248,7 +241,6 @@ HuntController.Start(screen, {
 		end
 	end,
 })
-ShrineCharmPulse.Start()
 GamepadController.Start(screen, function()
 	return screen:FindFirstChild("Buttons", true)
 end)

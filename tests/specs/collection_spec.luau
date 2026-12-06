@@ -1,7 +1,6 @@
--- Phase 2 collection pure math + AutoSell fusion reserve + migration v7.
+-- Phase 2 collection pure math (offline balance sims; Fusion is no longer in the game) + migration v7.
 -- Phase 3: real Fusion economy helpers (board / consume / pedestal income).
 
-local AutoSell = require("../../src/shared/AutoSell")
 local CollectionConfig = require("../../src/shared/CollectionConfig")
 local CollectionMath = require("../../src/shared/CollectionMath")
 local DataTemplate = require("../../src/server/Data/DataTemplate")
@@ -10,24 +9,6 @@ local RealFusion = require("../lib/realFusionEconomy")
 local expect = require("../lib/expect")
 
 return {
-	{
-		Name = "fusion reserve protects pinned copies from auto-sell",
-		Run = function()
-			local rules = AutoSell.defaults({ "Common", "Rare" })
-			rules.Tiers.Common = "SellDuplicates"
-			local sell, reason = AutoSell.decide(rules, {
-				Tier = "Common",
-				BaseOneIn = 2,
-				First = false,
-				Mutated = false,
-				Duplicate = true,
-				Favorite = false,
-				FusionReserve = true,
-			})
-			expect.equal(sell, false, "must keep")
-			expect.equal(reason, "FusionReserve", "reason")
-		end,
-	},
 	{
 		Name = "soft-pin targets closest Common for first fuse when board has room",
 		Run = function()
@@ -41,34 +22,6 @@ return {
 			expect.equal(CollectionMath.wouldBreachReserve("Knife", 1, state, false, soft), false, "other commons not reserved")
 			state.Fusion.Zabimaru = { Rank = 1, Charm = "Hunt" }
 			expect.equal(CollectionMath.softPinTarget(state, owned, tiers, 0), nil, "board full → no soft pin")
-		end,
-	},
-	{
-		Name = "Sell-all skips FusionReserve copies",
-		Run = function()
-			local uids = AutoSell.sellAll({
-				{ Uid = 1, Displayed = false, Locked = false, Favorite = false, Floating = false, FusionReserve = true },
-				{ Uid = 2, Displayed = false, Locked = false, Favorite = false, Floating = false, FusionReserve = false },
-			})
-			expect.equal(#uids, 1, "one sold")
-			expect.equal(uids[1], 2, "non-reserved")
-		end,
-	},
-	{
-		Name = "favourite still wins over fusion reserve",
-		Run = function()
-			local rules = AutoSell.defaults({ "Common" })
-			local sell, reason = AutoSell.decide(rules, {
-				Tier = "Common",
-				BaseOneIn = 2,
-				First = false,
-				Mutated = false,
-				Duplicate = true,
-				Favorite = true,
-				FusionReserve = true,
-			})
-			expect.equal(sell, false, "keep")
-			expect.equal(reason, "Favorite", "favourite first")
 		end,
 	},
 	{
@@ -417,7 +370,7 @@ return {
 		end,
 	},
 	{
-		Name = "AutoSell cannot burn Rank2 stockpile; Rank2 fuse succeeds after reserve holds",
+		Name = "Rank2 reserve covers the stockpile; Rank2 fuse succeeds after it holds",
 		Run = function()
 			local state = CollectionMath.defaults()
 			state.Essence = 200
@@ -436,26 +389,10 @@ return {
 			expect.equal(state.FusionPins[commonId], true, "auto-pinned")
 			-- Rebuild toward Rank2 while AutoSell would otherwise dump duplicates.
 			owned.Counts[commonId] = 5
-			local rules = AutoSell.defaults({ "Common" })
-			rules.Tiers.Common = "SellDuplicates"
 			local soft = RealFusion.softPin(state, owned, 0, { commonId })
 			for copies = 1, 8 do
 				local reserved = CollectionMath.wouldBreachReserve(commonId, copies, state, false, soft)
-				local sell, reason = AutoSell.decide(rules, {
-					Tier = "Common",
-					BaseOneIn = 2,
-					First = false,
-					Mutated = false,
-					Duplicate = true,
-					Favorite = false,
-					FusionReserve = reserved,
-				})
-				if copies <= CollectionMath.copiesForRank(2) then
-					expect.equal(sell, false, `must keep copy #{copies}`)
-					expect.equal(reason, "FusionReserve", `reason @{copies}`)
-				else
-					expect.equal(sell, true, `may sell copy #{copies}`)
-				end
+				expect.equal(reserved, copies <= CollectionMath.copiesForRank(2), `reserve @{copies}`)
 			end
 			-- Insufficient copies / essence still block Rank2.
 			owned.Counts[commonId] = 4

@@ -29,17 +29,9 @@ local LIVE_KEEPS = {
 	"Codex and titles",
 	"Showcases",
 	"Mastery and potions",
-	"Fusion progress",
 }
 local BPLUS_RESETS = { "CE" }
 local BPLUS_KEEPS = {
-	"Skill ranks",
-	"Pedestal levels",
-	"Relics and Codex",
-	"Fusion Board",
-	"Rebirth bonuses",
-}
-local CORE_BPLUS_KEEPS = {
 	"Skills and pedestals",
 	"Relics and Codex",
 	"Rebirth bonuses",
@@ -53,7 +45,6 @@ local LINE_ICONS = {
 	{ "Relics", "Backpack" },
 	{ "Codex", "Codex" },
 	{ "Showcase", "Pedestals" },
-	{ "Fusion", "Collection" },
 	{ "Zone mastery", "Streak" },
 	{ "Mastery", "Streak" },
 	{ "Rebirth", "Rebirth" },
@@ -69,9 +60,6 @@ end
 
 local function listsForModel(model: string): ({ string }, { string })
 	if model == "BPlus" then
-		if BalanceTrials.coreLoopPresentation() then
-			return BPLUS_RESETS, CORE_BPLUS_KEEPS
-		end
 		return BPLUS_RESETS, BPLUS_KEEPS
 	end
 	if BalanceTrials.coreLoopPresentation() then
@@ -292,9 +280,7 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 						panel.Visible = false
 						confirming = false
 					end)
-					if model == "BPlus" and not BalanceTrials.coreLoopPresentation() then
-						status.Text ..= " Open Collection to pick a Resonance."
-					elseif model == "BPlus" then
+					if model == "BPlus" then
 						status.Text ..= " Keep sealing — Luck and income are permanently higher."
 					end
 				end
@@ -342,9 +328,7 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 			if UIKit.toggle(panel) then
 				confirming = false
 				-- The Resets / You keep boxes already say what happens; only add what they don't.
-				status.Text = if model == "BPlus" and not BalanceTrials.coreLoopPresentation()
-					then "After Rebirth, pick a Resonance in Collection."
-					else ""
+				status.Text = ""
 				status.TextColor3 = colors.SubText
 				refresh()
 			end

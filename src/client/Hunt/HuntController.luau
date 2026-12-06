@@ -555,7 +555,7 @@ function HuntController.GetSignalPosition(id: number): Vector3?
 	return signals[id]
 end
 
--- Nearest signal by world distance (no bind LockRange). Used by Shrine Charm pulse.
+-- Nearest signal by world distance (no bind LockRange). Used by the hunt tutorial.
 function HuntController.GetNearestSignalAny(): (number?, Vector3?)
 	local rootPart = getRoot()
 	if not rootPart then

@@ -410,10 +410,7 @@ local function onComplete(player: Player, signalId: any)
 	info.Bonus = HuntStreak.combine(factors, Config.Hunt.MaxBonusMultiplier)
 	local breakdown = BindService.FinalizeBonus(player, info.Bonus, bind.SpiritType)
 	local bonusCount = breakdown.FinalBonus
-	local CollectionMath = require(ReplicatedStorage.Shared.CollectionMath)
 	local CollectionService = require(script.Parent.CollectionService)
-	local huntFamily, huntBonus = CollectionService.HuntFamilyBonus(player)
-	local huntQuarryId, huntQuarryMult = CollectionService.HuntQuarry(player)
 	print(
 		string.format(
 			"[BindService] capture %s | trial=%s floor=%.2f factor=%.2f refScan=%.2f (liveScan=%.2f) regen=%d formulaBase=%d harvest=r%d x%.2f → %d | streakZone=x%.2f beforeCap=%d MaxBonusRolls=%s finalBonus=%d totalRolls=%d huntLuck=x%.2f tags=%s",
@@ -449,10 +446,6 @@ local function onComplete(player: Player, signalId: any)
 	local rolls = RollService.RollMany(player, breakdown.TotalRolls, {
 		LuckFactor = eventFactors.Luck * breakdown.HuntLuck,
 		MutationFactor = eventFactors.Mutation,
-		HuntFamily = huntFamily,
-		HuntFamilyBonus = huntBonus,
-		HuntQuarryId = huntQuarryId,
-		HuntQuarryMult = huntQuarryMult,
 	})
 	if #rolls ~= breakdown.TotalRolls then
 		warn(`[BindService] RollMany returned {#rolls} rolls, expected {breakdown.TotalRolls}`)
@@ -469,57 +462,15 @@ local function onComplete(player: Player, signalId: any)
 			{ Id = rolls[index].Id, Mutation = rolls[index].Mutation, Size = rolls[index].Size, Source = "Bonus" }
 		)
 	end
-	-- Pre-grant: whether a Quarry hit advances Board/catalyst/Ascend (not mere Essence dupes).
-	local quarryNeed = if huntQuarryId then CollectionService.QuarryNeedFor(player, huntQuarryId) else nil
-	local quarryHits = 0
-	local quarryMutHits = 0
-	if huntQuarryId then
-		for _, entry in entries do
-			if entry.Id == huntQuarryId then
-				quarryHits += 1
-				if entry.Mutation then
-					quarryMutHits += 1
-				end
-			end
-		end
-	end
-	local quarryUseful = false
-	if quarryNeed and quarryHits > 0 then
-		quarryUseful = CollectionMath.quarryCaptureAdvances(quarryNeed, quarryMutHits > 0)
-	end
 	local results = DiscoveryPipeline.GrantBatch(player, entries)
 	local essenceBefore = player:GetAttribute("Essence")
-	local familyMatches = 0
-	if huntFamily then
-		for _, entry in entries do
-			local relic = RelicConfig.ById[entry.Id]
-			if relic and relic.Family == huntFamily then
-				familyMatches += 1
-			end
-		end
-	end
-	CollectionService.GrantHuntEssence(player, familyMatches)
+	CollectionService.GrantHuntEssence(player, 0)
 	GameEvents.Fire("Captured", player, info)
 
 	local summary = CaptureSummary.build(results, tierIndex, Config.Hunt.SummaryNotable)
 	if summary then
 		summary.BonusMultiplier = info.Bonus
 		summary.Tags = info.Tags
-		if huntQuarryId then
-			if quarryHits > 0 then
-				summary.Tags = summary.Tags or {}
-				local qRelic = RelicConfig.ById[huntQuarryId]
-				local qName = if qRelic then qRelic.Name else huntQuarryId
-				local tag = if quarryUseful
-					then (if quarryHits == 1 then `Quarry ✓ {qName}` else `Quarry ✓ {qName} ×{quarryHits}`)
-					else (if quarryHits == 1 then `Quarry dupe {qName}` else `Quarry dupe {qName} ×{quarryHits}`)
-				table.insert(summary.Tags, tag)
-			end
-			summary.HuntQuarryId = huntQuarryId
-			summary.HuntQuarryHits = quarryHits
-			summary.HuntQuarryUseful = quarryUseful
-			summary.HuntQuarryNeed = if quarryNeed then quarryNeed.Detail else nil
-		end
 		local essenceAfter = player:GetAttribute("Essence")
 		if type(essenceBefore) == "number" and type(essenceAfter) == "number" and essenceAfter > essenceBefore then
 			summary.CollectionEssence = essenceAfter - essenceBefore

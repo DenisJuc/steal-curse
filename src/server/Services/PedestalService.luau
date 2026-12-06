@@ -168,17 +168,12 @@ local function contributionsBySlot(player: Player): { [number]: number }
 	if not data or not cache then
 		return list
 	end
-	-- Lazy require avoids CollectionService ↔ PedestalService cycles.
-	local CollectionService = require(script.Parent.CollectionService)
 	local mastery = BalanceTrials.pedestalMasteryIncomeMult(data.Skills.PedestalMastery or 0)
 	for slot, pedestal in data.Pedestals do
 		local item = cache[slot]
 		if item then
-			-- SoftCap_P3: per-pedestal FusionIncomeMult. SoftCap_P4: returns 1 here;
-			-- board-global best-rank mult is applied once in EconomyService.GetIncomeMultiplier.
 			-- Mastery is Studio Phase 3+ only (×1 live).
-			local fusion = CollectionService.FusionIncomeMult(player, item.Id)
-			list[slot] = stackBase(player, slot, item) * multiplier(pedestal) * fusion * mastery
+			list[slot] = stackBase(player, slot, item) * multiplier(pedestal) * mastery
 		end
 	end
 	return list
@@ -277,7 +272,7 @@ function PedestalService.Refresh(player: Player)
 	PedestalVisuals.Apply(PlotService.GetPlot(player), snapshot.Slots)
 	EconomyService.Mirror(player)
 	DataService.MirrorAttributes(player)
-	-- Hunt / Shrine Charms gate on pedestal occupancy — refresh Collection attributes.
+	-- The next-goal line reads pedestal occupancy — refresh Collection attributes.
 	if BalanceTrials.collectionEnabled() then
 		GameEvents.Fire("CollectionChanged", player)
 	end

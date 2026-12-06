@@ -19,7 +19,6 @@ return {
 			expect.equal(BalanceTrials.Candidates.SoftCap_P3.Sampler, "SoftCap", "SoftCap Phase 3 control")
 			expect.equal(BalanceTrials.Candidates.SoftCap_P4.Sampler, "SoftCap", "SoftCap Phase 4 control")
 			expect.equal(BalanceTrials.Candidates.SoftCap_P4.RebirthModel, "BPlus", "B+ Rebirth")
-			expect.equal(BalanceTrials.Candidates.SoftCap_P4.BoardGlobalFusionIncome, true, "board-global Fusion")
 			expect.equal(BalanceTrials.Candidates.SoftCap_P4.SoftCapProfile, nil, "P4 keeps Default bands")
 			expect.equal(BalanceTrials.Candidates.SoftCap_P4.SizeProfile, "Baseline", "P4 baseline sizes")
 			expect.equal(BalanceTrials.Candidates.SoftCap_P5_Bands.Sampler, "SoftCap", "P5 SoftCap")
@@ -135,7 +134,6 @@ return {
 			BalanceTrials.CollectionPrototype = true
 			expect.equal(BalanceTrials.phase3() ~= nil, true, "phase3 present")
 			expect.equal(BalanceTrials.rebirthModel(), "Live", "P3 keeps Live Rebirth")
-			expect.equal(BalanceTrials.boardGlobalFusionIncome(), false, "P3 pedestal Fusion")
 			expect.equal(BalanceTrials.pedestalMasteryEnabled(), true, "mastery on")
 			expect.equal(BalanceTrials.skillNodeEnabled("PedestalMastery"), true, "node visible")
 			expect.equal(BalanceTrials.coreLuckMaxRank(0), 18, "CL pre-R1")
@@ -151,7 +149,7 @@ return {
 		end,
 	},
 	{
-		Name = "SoftCap_P4 BPlus and board-global Fusion; BaseCost stays 400M",
+		Name = "SoftCap_P4 BPlus; BaseCost stays 400M",
 		Run = function()
 			local prevAllow = BalanceTrials.AllowNonStudioActive
 			local prevActive = BalanceTrials.Active
@@ -160,7 +158,6 @@ return {
 			BalanceTrials.Active = "SoftCap_P4"
 			BalanceTrials.CollectionPrototype = true
 			expect.equal(BalanceTrials.rebirthModel(), "BPlus", "B+")
-			expect.equal(BalanceTrials.boardGlobalFusionIncome(), true, "board global")
 			expect.equal(BalanceTrials.softCapProfile(), "Default", "P4 Default bands")
 			expect.equal(BalanceTrials.coreLuckMaxRank(0), 18, "CL18 pre-R1")
 			expect.equal(BalanceTrials.coreLuckMaxRank(1), 25, "CL25 post-R1")
@@ -185,7 +182,6 @@ return {
 			SoftCapRarity.invalidateSampler()
 			SoftCapRarity.syncFromTrials()
 			expect.equal(BalanceTrials.rebirthModel(), "BPlus", "B+")
-			expect.equal(BalanceTrials.boardGlobalFusionIncome(), true, "board global")
 			expect.equal(BalanceTrials.softCapProfile(), "SoftenD", "SoftenD")
 			expect.equal(BalanceTrials.sizeProfile(), "Baseline", "size control")
 			expect.equal(SoftCapRarity.activeProfile(), "SoftenD", "sampler profile")
@@ -220,7 +216,6 @@ return {
 			SoftCapRarity.syncFromTrials()
 			SizeConfig.syncFromTrials()
 			expect.equal(BalanceTrials.rebirthModel(), "BPlus", "B+")
-			expect.equal(BalanceTrials.boardGlobalFusionIncome(), true, "board global")
 			expect.equal(BalanceTrials.softCapProfile(), "SoftenD", "SoftenD")
 			expect.equal(BalanceTrials.sizeProfile(), "Balanced_Studio", "balanced size")
 			expect.equal(SizeConfig.activeProfile(), "Balanced_Studio", "SizeConfig synced")

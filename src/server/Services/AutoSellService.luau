@@ -112,7 +112,6 @@ function AutoSellService.Apply(
 		local ikey = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
 		local sized = item.Size == "Huge" or item.Size == "Titanic"
 		local sizedDuplicate = sized and (identityHeld[ikey] or 0) >= 1
-		local CollectionService = require(script.Parent.CollectionService)
 		local sell, reason = AutoSell.decide(rules, {
 			Tier = if relic then relic.Tier else "Common",
 			BaseOneIn = AutoSellService.BaseOneIn(item.Id),
@@ -122,7 +121,6 @@ function AutoSellService.Apply(
 			SizedDuplicate = sizedDuplicate,
 			Duplicate = (bestHeld[item.Id] or -1) >= income or sizedDuplicate,
 			Favorite = data.Favorites[ikey] == true,
-			FusionReserve = CollectionService.IsFusionReserved(player, item.Id, item.Mutation),
 		})
 		local finalReason: string = reason
 		if

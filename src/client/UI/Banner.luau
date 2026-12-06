@@ -2,7 +2,8 @@
 -- next ones wait as cards stacked under the current one, with a skip arrow that shows the count. While a menu is open it moves up to the
 -- top edge, above the menu, so it never covers the menu's header or tabs. It never blocks
 -- clicks. Banners queue: each one plays in full (pop in, hold, shrink away) before the next starts,
--- so zone-depth and reward banners never stack on top of each other.
+-- so zone-depth and reward banners never stack on top of each other. Banner.Play queues a custom
+-- display (ZoneUnlockBanner) in the same line.
 
 local TweenService = game:GetService("TweenService")
 
@@ -22,7 +23,8 @@ local STYLES = {
 local HIDE_SECONDS = 0.25
 local MAX_QUEUE = 4
 
-type Entry = { Title: string, Text: string, Color: Color3, Priority: number }
+-- Play: a custom display that runs instead of the card and returns when it is done.
+type Entry = { Title: string, Text: string, Color: Color3, Priority: number, Play: (() -> ())? }
 
 local holder: Frame? = nil
 local card: Frame? = nil
@@ -83,6 +85,21 @@ function playNext()
 	playing = true
 	token += 1
 	local myToken = token
+
+	local custom = entry.Play
+	if custom then
+		frame.Visible = false
+		refreshStack()
+		task.spawn(function()
+			pcall(custom)
+			if myToken == token then
+				token += 1
+				playing = false
+				playNext()
+			end
+		end)
+		return
+	end
 
 	local style = STYLES[entry.Priority] or STYLES[1]
 	frame.Size = UDim2.fromOffset(style.Size.X, style.Size.Y)
@@ -198,6 +215,31 @@ function Banner.Start(screen: ScreenGui)
 	card = inner
 end
 
+local function enqueue(entry: Entry)
+	table.insert(queue, entry)
+	while #queue > MAX_QUEUE do
+		local drop = 1
+		for index, queued in queue do
+			if queued.Priority < queue[drop].Priority then
+				drop = index
+			end
+		end
+		table.remove(queue, drop)
+	end
+	task.spawn(playNext)
+end
+
+-- A custom display in the banner line: `play` runs when its turn comes and returns when done.
+-- `key` skips a duplicate already waiting.
+function Banner.Play(key: string, play: () -> (), priority: number?)
+	for _, entry in queue do
+		if entry.Play and entry.Title == key then
+			return
+		end
+	end
+	enqueue({ Title = key, Text = "", Color = Color3.new(1, 1, 1), Priority = priority or 1, Play = play })
+end
+
 -- priority: 1 = normal, 2 = important (rare finds, rebirth, events); low ones are dropped first.
 function Banner.Show(title: string, text: string, color: Color3, priority: number?)
 	-- Skip a duplicate of what's already playing or last in the queue.
@@ -208,17 +250,7 @@ function Banner.Show(title: string, text: string, color: Color3, priority: numbe
 	if playing and titleLabel and titleLabel.Text == title and textLabel and textLabel.Text == text then
 		return
 	end
-	table.insert(queue, { Title = title, Text = text, Color = color, Priority = priority or 1 })
-	while #queue > MAX_QUEUE do
-		local drop = 1
-		for index, entry in queue do
-			if entry.Priority < queue[drop].Priority then
-				drop = index
-			end
-		end
-		table.remove(queue, drop)
-	end
-	task.spawn(playNext)
+	enqueue({ Title = title, Text = text, Color = color, Priority = priority or 1 })
 end
 
 return Banner

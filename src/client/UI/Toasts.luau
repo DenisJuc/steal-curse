@@ -224,8 +224,6 @@ function Toasts.Start(screen: ScreenGui)
 			local title = "PROGRESS"
 			if string.find(text, "Rebirth", 1, true) then
 				title = "REBIRTH"
-			elseif string.find(text, "Fusion", 1, true) or string.find(text, "Fused", 1, true) then
-				title = "FUSION"
 			elseif string.find(text, "unlocked", 1, true) or string.find(text, "complete", 1, true) then
 				title = "GOAL"
 			end

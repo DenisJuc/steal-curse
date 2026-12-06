@@ -46,8 +46,6 @@ export type Group = {
 
 -- Uids the "Sell all" button would sell right now (AutoSell.sellAll).
 local function sellAllUids(player: Player, data: any): { number }
-	local CollectionService = require(script.Parent.CollectionService)
-	local reserved = CollectionService.FusionReserveByUid(player)
 	local copies = {}
 	for _, item in data.Inventory do
 		local key = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
@@ -57,7 +55,6 @@ local function sellAllUids(player: Player, data: any): { number }
 			Locked = item.Locked == true,
 			Favorite = data.Favorites[key] == true,
 			Floating = CosmeticEquipService.IsFloating(player, item.Uid),
-			FusionReserve = reserved[item.Uid] == true,
 			Sized = item.Size == "Huge" or item.Size == "Titanic",
 			IdentityKey = key,
 		})

@@ -2,7 +2,7 @@
 -- open and a locked cell (ZoneGates.borders for the replicated "GateLuck") gets a glowing seal line
 -- on the ground and big "NEEDS xN LUCK" signs, built only on this client, so other players see
 -- their own gates. When gate luck opens a cell its line flashes and sinks away and one banner says
--- "Abandoned Village Deep unlocked!" (none on join). The server's push-back message shows here.
+-- the new zone (ZoneUnlockBanner; none on join). The server's push-back message shows here.
 -- Each line also raises a seal wall: a shimmering, solid barrier (local to this player, so it only
 -- stops the players it applies to) that you walk into instead of being teleported back. Bumping it
 -- says what it needs. The server's push-back stays as the authority (spawns, teleports, exploits);
@@ -17,7 +17,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
-local Banner = require(script.Parent.Parent.UI.Banner)
+local ZoneUnlockBanner = require(script.Parent.Parent.UI.ZoneUnlockBanner)
 local Toasts = require(script.Parent.Parent.UI.Toasts)
 
 local ZoneGateView = {}
@@ -329,22 +329,13 @@ function ZoneGateView.Start()
 			end
 		end
 		if not first then
-			local cells = {}
+			-- A big jump in luck opens several at once: one banner, not a queue of them.
+			local zones = {}
 			for cell in opened do
-				table.insert(cells, cell)
+				local area, band = string.match(cell, "^(.-)|(.*)$")
+				table.insert(zones, { Name = areaNames[area :: string] or area :: string, Band = band :: string })
 			end
-			local gold = Color3.fromRGB(255, 215, 120)
-			if #cells == 1 then
-				local area, band = string.match(cells[1], "^(.-)|(.*)$")
-				Banner.Show(
-					"ZONE UNLOCKED",
-					`{areaNames[area :: string] or area} {BAND_NAMES[band :: string] or band} unlocked!`,
-					gold
-				)
-			elseif #cells > 1 then
-				-- A big jump in luck opens several at once: one banner, not a queue of them.
-				Banner.Show("ZONES UNLOCKED", `{#cells} new zones of the wild are open!`, gold)
-			end
+			ZoneUnlockBanner.Show(zones)
 		end
 		first = false
 	end

@@ -4,16 +4,15 @@
 --
 -- Precedence (first match wins):
 --   1. Favorite relic (relic + mutation + size)     -> keep
---   2. Fusion reserve (pinned / mid-fusion copies) -> keep
---   3. First discovery, if ProtectFirst is on       -> keep
---   4. Mutated, if ProtectMutated is on             -> keep
---   5. Sized stamp that is the only owned copy of   -> keep
+--   2. First discovery, if ProtectFirst is on       -> keep
+--   3. Mutated, if ProtectMutated is on             -> keep
+--   4. Sized stamp that is the only owned copy of   -> keep
 --      that (relic, mutation, size) identity
---   6. Rarity rule "Sell All"                       -> sell
---   7. Duplicate, with rarity rule "Sell Duplicates" or the global Sell All Duplicates toggle -> sell
+--   5. Rarity rule "Sell All"                       -> sell
+--   6. Duplicate, with rarity rule "Sell Duplicates" or the global Sell All Duplicates toggle -> sell
 --      (includes excess Huge/Titanic of the same identity)
---   8. Base odds more common than 1 in SellEasierThan -> sell
---   9. Otherwise                                     -> keep
+--   7. Base odds more common than 1 in SellEasierThan -> sell
+--   8. Otherwise                                     -> keep
 -- Displayed and locked items never reach decide(); the Codex records a find before this runs.
 -- CodexSizes is written at grant time and is never cleared by selling.
 
@@ -44,13 +43,10 @@ export type Facts = {
 	-- You already hold a copy of the same base relic that earns at least as much.
 	Duplicate: boolean,
 	Favorite: boolean,
-	-- Phase 2: selling would drop below the fusion / favourite reserve.
-	FusionReserve: boolean?,
 }
 
 export type Reason =
 	"Favorite"
-	| "FusionReserve"
 	| "FirstDiscovery"
 	| "Mutated"
 	| "Sized"
@@ -71,7 +67,6 @@ AutoSell.ThresholdPresets = { 0, 10, 100, 1000, 10000, 100000, 1000000 }
 
 AutoSell.ReasonText = {
 	Favorite = "favorite",
-	FusionReserve = "fusion reserve",
 	FirstDiscovery = "first discovery",
 	Mutated = "mutated",
 	Sized = "first huge/titanic",
@@ -129,9 +124,6 @@ function AutoSell.decide(rules: Rules, facts: Facts): (boolean, Reason)
 	if facts.Favorite then
 		return false, "Favorite"
 	end
-	if facts.FusionReserve then
-		return false, "FusionReserve"
-	end
 	if facts.First and rules.ProtectFirst then
 		return false, "FirstDiscovery"
 	end
@@ -167,30 +159,27 @@ export type Copy = {
 	Locked: boolean,
 	Favorite: boolean,
 	Floating: boolean,
-	-- Kept for Collection fusion progress (soft-pin / pin / mid-rank).
-	FusionReserve: boolean?,
 	-- SoftCap Studio Huge/Titanic stamp.
 	Sized: boolean?,
 	-- Identity key for keep-1 sized overflow (favoriteKey).
 	IdentityKey: string?,
 }
 
--- The Backpack's "Sell all": every unprotected copy except locked, favorite, floating,
--- fusion-reserved. Sized stamps keep one per identity; excess sized copies sell.
+-- The Backpack's "Sell all": every unprotected copy except locked, favorite and floating. Sized stamps keep one per identity; excess sized copies sell.
 -- Relics on pedestals aren't in the backpack (they still count as the kept identity via Displayed).
 function AutoSell.sellAll(copies: { Copy }): { number }
 	local sizedKept: { [string]: boolean } = {}
 	-- Prefer keeping a displayed/locked/favorite/floating sized copy as the "one".
 	for _, copy in copies do
 		if copy.Sized and copy.IdentityKey then
-			if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating or copy.FusionReserve then
+			if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating then
 				sizedKept[copy.IdentityKey] = true
 			end
 		end
 	end
 	local sell = {}
 	for _, copy in copies do
-		if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating or copy.FusionReserve then
+		if copy.Displayed or copy.Locked or copy.Favorite or copy.Floating then
 			continue
 		end
 		if copy.Sized and copy.IdentityKey then

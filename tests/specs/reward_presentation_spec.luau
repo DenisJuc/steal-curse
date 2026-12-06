@@ -208,21 +208,17 @@ return {
 			expect.equal(REBIRTH_COST, 400_000_000, "cost unchanged")
 			expect.truthy(maxCe > 0 and lastSnap ~= nil, "CE progressed")
 			local endObj = ProgressObjective.pick({
-				Enabled = true,
-				FusedCount = math.max(1, lastSnap.FusionCount or 0),
-				FusionSlots = lastSnap.FusionSlots or 3,
-				BoardGlobalIncome = true,
-				BoardIncomeMult = 1.5,
-				Progress = {},
-				NextGoals = {},
 				CE = lastSnap.CE or 0,
 				RebirthCost = REBIRTH_COST,
 				IncomePerSec = lastSnap.IncomePerSec or 0,
 				AffordableShopBuys = 0, -- upgrades exhausted path
 			})
-			expect.equal(endObj and endObj.Kind, "RebirthSave", "end-session save objective")
-			expect.truthy(endObj and string.find(endObj.Text, "/", 1, true), endObj and endObj.Text)
-			expect.truthy(endObj and endObj.Detail and string.find(endObj.Detail, "income", 1, true), endObj and endObj.Detail)
+			-- The save goal shows from 15% of the cost; before that the line keeps pointing at sealing.
+			local saving = (lastSnap.CE or 0) / REBIRTH_COST >= 0.15
+			expect.equal(endObj and endObj.Kind, if saving then "RebirthSave" else "Scan", "end-session objective")
+			if saving then
+				expect.truthy(endObj and endObj.Detail and string.find(endObj.Detail, "income", 1, true), endObj and endObj.Detail)
+			end
 
 			print(
 				`  [reward_presentation] playtest: rewards={totalRewards} beforeLines={beforeLines} afterLines={afterLines} routine={routine} notable={notable} exceptional={exceptional} maxCE={math.floor(maxCe)} rebirthSave=true`

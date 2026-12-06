@@ -1,7 +1,7 @@
 -- Rebirth (Shared/Rebirth, Config.Rebirth). Remote "Rebirth" (RemoteFunction): "Get" returns the
 -- state for the menu; "Rebirth" re-checks the cost on the server, then applies Rebirth.apply.
 -- Live (production): resets CE, pedestal levels, skill ranks; keeps relics/Codex/slots/etc.
--- SoftCap_P4 B+: resets CE only; keeps skills, pedestals, Collection/Fusion/Charms.
+-- SoftCap_P4 B+: resets CE only; keeps skills, pedestals and Collection Essence.
 -- Each Rebirth increments count once (permanent income/luck from formulas — no double-grant).
 -- Fires GameEvents "Rebirthed" so skills, pedestals and multipliers refresh; mirrors "Rebirths".
 
@@ -50,7 +50,6 @@ local function keepsFor(model: Rebirth.Model): { string }
 			"Skill ranks (Core Luck 19–25 & Mastery 3–5 unlock after R1)",
 			"Pedestal levels and investments",
 			"Relics, slots, and Codex",
-			"Fusion Board, Charms, Essence",
 			"Showcases, lanterns, zone mastery, potions",
 			"Permanent income & luck from prior Rebirths",
 		}
@@ -60,7 +59,6 @@ local function keepsFor(model: Rebirth.Model): { string }
 		"Codex, titles and bonuses",
 		"Showcases and lanterns",
 		"Zone mastery and potions",
-		"Collection Essence, fusions, Resonance (Studio)",
 	}
 end
 
@@ -110,7 +108,7 @@ function RebirthService.TryRebirth(player: Player): (boolean, string)
 	DataService.RequestSave(player)
 	local n = data.Rebirths
 	local keepNote = if model == "BPlus"
-		then " Skills, pedestals, and Fusion kept. Choose a Resonance in Collection."
+		then " Skills and pedestals kept."
 		else ""
 	local msg =
 		`Rebirth {n}! Income x{Format.multiplier(Rebirth.incomeMultiplier(s, n))}, luck x{Format.multiplier(
@@ -120,7 +118,7 @@ function RebirthService.TryRebirth(player: Player): (boolean, string)
 	Notify:FireClient(
 		player,
 		if model == "BPlus"
-			then `Rebirth {n} — skills & Fusion kept. Pick Resonance in Collection.`
+			then `Rebirth {n} — skills & pedestals kept, income & luck up.`
 			else `Rebirth {n} — permanent income & luck up.`,
 		"Milestone"
 	)

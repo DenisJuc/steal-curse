@@ -240,21 +240,6 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 	end
 	screen:GetAttributeChangedSignal("SealMoment"):Connect(refreshSignalInfo)
 
-	-- Active Hunt Quarry chase (server attributes) — visible in the wild without Collection menus.
-	local quarryInfo = UIKit.label({
-		Name = "QuarryInfo",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -268),
-		Size = UDim2.fromOffset(520, 26),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = 17,
-		TextColor3 = colors.Gold,
-		TextStrokeTransparency = 0.35,
-		Visible = false,
-		Parent = screen,
-	})
-	UIKit.scaler(quarryInfo)
-
 	-- Hunt Streak readout (top center while a streak is going): the multiplier and the time left
 	-- before it ends.
 	local streakBox = UIKit.create("Frame", {
@@ -482,23 +467,6 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		slot.Visible = visible
 	end
 
-	local function refreshQuarryInfo()
-		local name = player:GetAttribute("HuntQuarryName")
-		local useful = player:GetAttribute("HuntQuarryUseful") == true
-		local detail = player:GetAttribute("HuntQuarryNeedDetail")
-		if type(name) == "string" and name ~= "" and useful then
-			local why = if type(detail) == "string" and detail ~= "" then detail else "focused binds"
-			quarryInfo.Text = `Chase: {name} — {why}`
-			quarryInfo.Visible = sightOn
-		else
-			quarryInfo.Visible = false
-		end
-	end
-	player:GetAttributeChangedSignal("HuntQuarryName"):Connect(refreshQuarryInfo)
-	player:GetAttributeChangedSignal("HuntQuarryUseful"):Connect(refreshQuarryInfo)
-	player:GetAttributeChangedSignal("HuntQuarryNeedDetail"):Connect(refreshQuarryInfo)
-	refreshQuarryInfo()
-
 	function hud.SetSightMode(on: boolean)
 		if on ~= sightOn then
 			Motion.punch(sightButton, 1.5)
@@ -512,9 +480,6 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		refreshSignalInfo()
 		if not on then
 			bindSlot.Visible = false
-			quarryInfo.Visible = false
-		else
-			refreshQuarryInfo()
 		end
 	end
 

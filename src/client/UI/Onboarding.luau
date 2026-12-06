@@ -27,7 +27,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 
-local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
@@ -353,13 +352,6 @@ local STEPS: { Step } = {
 			return menuShown("CodexMenu")
 		end,
 	},
-	{
-		Target = "CollectionButton",
-		Gate = "Codex",
-		Side = "Right",
-		Text = "3 copies of one relic? Fuse them here.",
-		Skip = BalanceTrials.coreLoopPresentation(),
-	},
 	-- First walk into the wild before Spirit Sight: no hunting yet, but there is plenty to find.
 	{
 		Target = "NextUnlockChip",
@@ -452,11 +444,10 @@ local HUNT_KEEP = {
 	-- The seal's results (the papers) are the payoff of the tutorial's capture. Hiding them meant
 	-- they were never seen, and endHunt then "restored" the finished, empty panel (stuck header).
 	HuntRolls = true,
-	-- Spirit Sight's own HUD lines (signal count, quarry, streak, capture summary) are what the hunt
+	-- Spirit Sight's own HUD lines (signal count, streak, capture summary) are what the hunt
 	-- tutorial teaches. They show only in Sight; hiding them here meant endHunt "restored" a line
 	-- that Sight had since switched off (the signal line stuck on screen at home).
 	SignalInfo = true,
-	QuarryInfo = true,
 	HuntStreak = true,
 	CaptureSummary = true,
 	TravelBar = true,

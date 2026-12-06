@@ -46,19 +46,12 @@ function EconomyService.SetIncomeStore(store: (Player, number) -> ())
 	storeIncome = store
 end
 
--- Global income multiplier: additive Income stack × Rebirth × (SoftCap_P4 Board Fusion, once).
+-- Global income multiplier: additive Income stack × Rebirth.
 function EconomyService.GetIncomeMultiplier(player: Player): number
 	local data = DataService.Get(player)
 	local rebirths = if data then data.Rebirths or 0 else 0
-	local board = 1
-	if BalanceTrials.boardGlobalFusionIncome() then
-		-- Lazy require avoids CollectionService ↔ EconomyService init cycles.
-		local CollectionService = require(script.Parent.CollectionService)
-		board = CollectionService.BoardIncomeMult(player)
-	end
 	return MultiplierService.Get(player, "Income")
 		* Rebirth.incomeMultiplier(BalanceTrials.rebirthSettings(Config.Rebirth), rebirths)
-		* board
 end
 
 function EconomyService.GetIncomePerSec(player: Player): number

@@ -1,6 +1,5 @@
 -- Top-left column: the Spirit Resonator box (totals; the charge lives on the ROLL button), then
--- the Cursed Energy coin counter, then Pedestals, Luck, Rebirth, Collection (Essence chip;
--- fuse-ready badge; Studio prototype), Codex and Settings. Backpack and Upgrades sit in
+-- the Cursed Energy coin counter, then Pedestals, Luck, Rebirth, Codex and Settings. Backpack and Upgrades sit in
 -- the bottom RollBar. On small (phone) screens the buttons wrap into rows of three. Reads player
 -- attributes only; one UIScale keeps the whole column readable on phones.
 -- CE rolls up instead of jumping; a windfall (more than a few seconds of passive income at once,
@@ -24,7 +23,6 @@ local HUD = {}
 export type Callbacks = {
 	OnShrine: () -> (),
 	OnRebirth: () -> (),
-	OnCollection: (() -> ())?,
 	OnCodex: () -> (),
 	OnSettings: () -> (),
 }
@@ -313,70 +311,6 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	player:GetAttributeChangedSignal("CE"):Connect(refreshRebirth)
 	refreshRebirth()
 
-	-- Collection (Studio prototype): Essence chip + fuse-ready badge. Hidden when collection is off.
-	local collectionSlot: Frame? = nil
-	local collectionVisible = false
-	if callbacks.OnCollection then
-		local collectionButton, _, collectionChip = iconButton(buttons, "CollectionButton", 6, "Collection", "Collection")
-		collectionSlot = collectionButton.Parent :: Frame
-		collectionButton.Activated:Connect(callbacks.OnCollection)
-		collectionChip.Visible = true
-		collectionChip.Text = "—"
-		local fuseBadge = UIKit.label({
-			Name = "FuseBadge",
-			Text = "!",
-			TextSize = 18,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			BackgroundTransparency = 0,
-			BackgroundColor3 = colors.Accent,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -4, 0, 4),
-			Size = UDim2.fromOffset(24, 24),
-			ZIndex = 10,
-			Visible = false,
-			Parent = collectionButton,
-		})
-		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = fuseBadge })
-		UIKit.stroke(colors.Text, 2, 0).Parent = fuseBadge
-		Motion.badge(fuseBadge)
-		local collectionStroke = collectionButton:FindFirstChildOfClass("UIStroke")
-		local fuseReady = false
-		Motion.shineLoop(collectionButton, 2.5, function()
-			return fuseReady and collectionVisible
-		end)
-		local function refreshCollection()
-			local essence = player:GetAttribute("Essence")
-			collectionVisible = type(essence) == "number"
-			if collectionSlot then
-				collectionSlot.Visible = collectionVisible
-			end
-			if not collectionVisible then
-				fuseReady = false
-				fuseBadge.Visible = false
-				return
-			end
-			collectionChip.Text = Format.number(essence :: number)
-			local ready = (player:GetAttribute("FuseReadyCount") or 0) > 0
-				or (player:GetAttribute("CharmNeededCount") or 0) > 0
-			if ready and not fuseReady then
-				Motion.pop(fuseBadge, 0, 0.2)
-			end
-			fuseReady = ready
-			fuseBadge.Visible = ready
-			fuseBadge.Text = if (player:GetAttribute("CharmNeededCount") or 0) > 0 and (player:GetAttribute("FuseReadyCount") or 0) <= 0
-				then "★"
-				else "!"
-			if collectionStroke then
-				collectionStroke.Color = if ready then colors.Accent else colors.Trim
-				collectionStroke.Thickness = if ready then 3 else 2
-			end
-		end
-		player:GetAttributeChangedSignal("Essence"):Connect(refreshCollection)
-		player:GetAttributeChangedSignal("FuseReadyCount"):Connect(refreshCollection)
-		player:GetAttributeChangedSignal("CharmNeededCount"):Connect(refreshCollection)
-		refreshCollection()
-	end
-
 	local codexButton, _, codexChip = iconButton(buttons, "CodexButton", 7, "Codex", "Codex")
 	codexButton.Activated:Connect(function()
 		-- Opening the Codex clears the "new relics" badge (DiscoveryFeed counts them).
@@ -400,14 +334,11 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	end
 	settingsButton.Activated:Connect(callbacks.OnSettings)
 
-	-- Big tiles: Pedestals, Codex, Rebirth (+ Collection in the collection trial).
-	local function liveButtonCount(): number
-		return if collectionVisible then 4 else 3
-	end
+	-- Big tiles: Pedestals, Codex, Rebirth.
 	local function layoutButtons(compact: boolean)
-		local count = liveButtonCount()
-		-- Phones: one row of three tiles (2 x 2 with Collection).
-		local perRow = if not compact then 1 elseif count <= 3 then 3 else 2
+		local count = 3
+		-- Phones: one row of three tiles.
+		local perRow = if not compact then 1 else 3
 		local rows = math.ceil(count / perRow)
 		grid.FillDirectionMaxCells = perRow
 		buttons.Size = UDim2.fromOffset(
@@ -415,16 +346,7 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 			rows * ICON_BUTTON_SIZE + (rows - 1) * ROW_GAP + ROW_GAP / 2
 		)
 	end
-	local compactLayout = false
-	UIKit.watchCompact(function(compact: boolean)
-		compactLayout = compact
-		layoutButtons(compact)
-	end)
-	if callbacks.OnCollection then
-		player:GetAttributeChangedSignal("Essence"):Connect(function()
-			layoutButtons(compactLayout)
-		end)
-	end
+	UIKit.watchCompact(layoutButtons)
 	local function refreshCodex()
 		codexChip.Text = `{player:GetAttribute("DiscoveredCount") or 0}/{#CodexBook.AllIds}`
 	end
