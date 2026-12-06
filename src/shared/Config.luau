@@ -426,9 +426,10 @@ Config.Codes = {
 	SEALED = { CEMinutes = 10 },
 }
 
--- One-time reward for being in the Roblox group (GroupId 0 = off until the group exists).
+-- One-time reward for being in the Roblox group (GroupId 0 = off). Cursed Shrine Studios:
+-- roblox.com/communities/699486731.
 Config.Group = {
-	GroupId = 0,
+	GroupId = 699486731,
 	Reward = { LuckPotion = 3 },
 }
 
