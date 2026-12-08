@@ -116,8 +116,12 @@ Realistic players (`tests/playerPopulation`, 6,000 new players and 300 committed
 
 ## Still open
 
-1. **Rebirth 1 to 2 is a wall:** 28% of quits happen there. Rebirth 2 costs 410M (was 170M).
-   Options: a cheaper Rebirth 2, or a goal right after Rebirth 1.
+1. ~~**Rebirth 1 to 2 is a wall**~~ (fixed Dec 8): Rebirth 2 is pinned at 150M (fitted 410M; was
+   170M before step 7). Population re-run (work/pop7b, same seeds): quits stuck at Rebirth 1 fell
+   1382 -> 1198 (28.3% -> 24.6% of quits); some now stop at Rebirth 2 instead (368 -> 492), but
+   Rebirth 3 by day 30 rose 17.1 -> 18.1% and D1/D7/D30 went 20.0/9.2/5.6 -> 20.1/9.4/5.6%.
+   Regular calendar: Rebirth 2 on day 1 (was 1), Rebirth 5 on day 3 (was 4), day 7 / 14 unchanged
+   (8 / 13). Stages 1-5 still 15 purchases a Rebirth, 0% empty. The tuner keeps the pin.
 2. **Late game:** 49-64% of each Rebirth is still waiting, and Rebirths are 10-20 h apart from
    about Rebirth 20. That's acceptable as an idle endgame, but the Size Forge below would give
    those hours a goal.

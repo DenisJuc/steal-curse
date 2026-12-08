@@ -25,7 +25,7 @@ local SNAP = 5
 
 -- Target play hours of Rebirth n for the regular (1 h a day, so hours ~ days).
 local TARGET_H = {
-	0.25, 0.8, 1.4, 2.1, 3, 4, 5.4, 7, 8.3, 9.6,
+	0.25, 0.55, 1.4, 2.1, 3, 4, 5.4, 7, 8.3, 9.6,
 	11, 12.5, 14, 16, 18, 20.5, 23, 25.5, 28, 30,
 	38, 48, 60, 90, 125,
 }
@@ -181,6 +181,7 @@ for round = 1, ROUNDS do
 		newCosts[n] = math.clamp(newCosts[n], newCosts[n - 1] * 1.25, newCosts[n - 1] * (if n == 2 then 400 else 20))
 	end
 	newCosts[1] = 5e5
+	newCosts[2] = 1.5e8 -- pinned (Dec 8): a dearer Rebirth 2 was where most early quits happened
 	for n = FIT + 1, #costs do
 		newCosts[n] = newCosts[n - 1] * Config.Rebirth.CostGrowth
 	end

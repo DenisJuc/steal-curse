@@ -499,11 +499,12 @@ Config.Rebirth = {
 	BaseCost = 5e5,
 	-- Dec 8 economy step 7: Costs run to Rebirth 30 and later Rebirths are a gentler x1.32 each
 	-- (was x3 past 16), so the late game can loop Rebirths while the Huge/Titanic chase goes on.
+	-- Rebirth 2 is pinned at 150M (fitted 410M left 28% of all quits between Rebirths 1 and 2).
 	CostGrowth = 1.32,
 	IncomeStep = 0.25,
 	LuckStep = 0.1,
 	Costs = {
-		5e5, 4.1e8, 7.6e9, 4.3e10, 1.8e11, 2.3e11, 4.6e11, 8.6e11,
+		5e5, 1.5e8, 7.6e9, 4.3e10, 1.8e11, 2.3e11, 4.6e11, 8.6e11,
 		1.7e12, 2.2e12, 4.7e12, 1.3e13, 1.7e13, 4.7e13, 2.9e14, 2.3e15,
 		1.7e16, 2.2e16, 2.7e16, 3.4e16, 1.3e17, 2.7e17, 4.9e17, 1.4e18,
 		2.4e18, 3.1e18, 4.2e18, 5.5e18, 7.2e18, 9.6e18,
