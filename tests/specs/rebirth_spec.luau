@@ -87,7 +87,11 @@ return {
 		Name = "saved data starts with no Rebirths",
 		Run = function()
 			expect.equal(DataTemplate.Template.Rebirths, 0, "template")
-			expect.equal(Config.Save.StoreName, "PlayerData_v2", "fresh DataStore for the new economy")
+			expect.equal(DataTemplate.Template.CE, 0, "no CE")
+			expect.equal(Config.Save.StoreName, "PlayerData_v3", "launch wipe: fresh DataStore for the Dec 7 economy")
+			expect.equal(Config.Save.LeaderboardVersion, 2, "hub boards start empty with the wipe")
+			expect.equal(Config.Feedback.Enabled, false, "tester notes off for the launch")
+			expect.truthy(Config.Codes.EARLYSPIRIT ~= nil, "thank-you code for the early testers")
 		end,
 	},
 	{

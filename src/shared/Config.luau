@@ -239,9 +239,10 @@ Config.RemoteLimits = {
 -- Tester notes (Dec 5, for the friends playtest): a "Notes" pill under the CE counter opens a box
 -- where players write feedback; each note is saved to the TesterFeedback data store with where they
 -- are and their progress. tools/fetch_feedback.py pulls them into docs/playtest/feedback/.
--- Turn Enabled off before the public launch.
+-- Off for the public launch (Dec 7): no Notes pill and the server ignores notes. Turn it back on for
+-- a future playtest.
 Config.Feedback = {
-	Enabled = true,
+	Enabled = false,
 	StoreName = "TesterFeedback_v1",
 	MaxChars = 1000,
 	CooldownSeconds = 6,
@@ -269,8 +270,12 @@ Config.Debug = {
 -- Persistence (ProfileStore). Never one DataStore write per scan: ProfileStore autosaves every 5 min and
 -- on leave/shutdown; rare finds additionally request the next allowed save slot.
 Config.Save = {
-	-- Changing this name starts everyone with fresh data (v2: the per-second economy and Rebirth).
-	StoreName = "PlayerData_v2",
+	-- Changing this name starts everyone with fresh data (v2: the per-second economy and Rebirth;
+	-- v3: the Dec 7 economy rebalance launch, wiping the tester saves). Bump LeaderboardVersion with
+	-- it so the hub boards start empty too. Game passes are checked with Roblox on every join, so
+	-- they survive a wipe; unused potions bought with Robux do not.
+	StoreName = "PlayerData_v3",
+	LeaderboardVersion = 2,
 	MinSecondsBetweenSaves = 7,
 	-- A find at or above this tier requests an immediate (throttled) save.
 	PriorityTier = "Mythic",
@@ -458,6 +463,8 @@ Config.Shop = {
 Config.Codes = {
 	LAUNCH = { Potions = { LuckPotion = 1, HastePotion = 1 } },
 	SEALED = { CEMinutes = 10 },
+	-- Thank-you for the early testers, whose saves the launch wipe resets (Dec 7).
+	EARLYSPIRIT = { Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
 }
 
 -- One-time reward for being in the Roblox group (GroupId 0 = off). Cursed Shrine Studios:

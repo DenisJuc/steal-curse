@@ -249,7 +249,7 @@ local function buildBoards()
 	for _, def in defs do
 		local store: OrderedDataStore? = nil
 		if live then
-			local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, `Leaderboard_{def.Key}_v1`)
+			local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, `Leaderboard_{def.Key}_v{Config.Save.LeaderboardVersion or 1}`)
 			store = if ok then result else nil
 		end
 		local spot = spots[def.Key]

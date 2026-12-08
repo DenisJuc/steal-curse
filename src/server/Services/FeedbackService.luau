@@ -166,6 +166,10 @@ local function send(player: Player, rawCategory: unknown, rawText: unknown, rawD
 end
 
 function FeedbackService.Init()
+	-- Off for the public launch: no remote handler and no data store, so nothing can write notes.
+	if not options.Enabled then
+		return
+	end
 	if not isStudio then
 		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, options.StoreName)
 		if ok then
