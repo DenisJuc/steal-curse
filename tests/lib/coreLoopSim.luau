@@ -78,6 +78,11 @@ export type Result = {
 	Rolls: number?,
 	Captures: number?,
 	Snapshots: { Snapshot }?,
+	-- Schedule runs only (NextSession).
+	Moments: { Moment }?,
+	Sessions: number?,
+	CalSec: number?,
+	SlotTimes: { [number]: number }?,
 }
 
 export type Snapshot = {
@@ -107,6 +112,51 @@ export type Options = {
 	SnapshotEvery: number?,
 	-- Roblox friends in the same server (capped at Config.Friends.MaxFriends). Default 0.
 	Friends: number?,
+	-- Realistic-player hooks (tests/playerPopulation). All optional; leaving them out keeps the
+	-- efficient player above.
+	-- Seconds between shop visits while active, jittered x0.5-1.5 (default 8, no jitter).
+	ShopEvery: number?,
+	-- Chance a shop visit buys nothing even when something is affordable. Default 0.
+	SkipShop: number?,
+	-- Rebirth only once CE >= cost x this. Default 1.
+	RebirthHesitation: number?,
+	-- Scales every spend share in the shop (0.5 = thrifty, 1.5 = spends freely). Default 1.
+	BuyScale: number?,
+	-- Session schedule. Called before the first session and at the end of each one with the live
+	-- state; returns (seconds away before the next session, its length in seconds, AFK share at
+	-- its end) or nil to quit. While AFK rolls continue but nothing is bought or swapped; better
+	-- finds wait for Equip Best on return. Replaces SessionMinutes; Minutes stays the cap.
+	NextSession: ((state: LiveState) -> (number, number, number)?)?,
+	-- Called every 60 s of play; return false to leave the session early.
+	OnMinute: ((state: LiveState) -> boolean)?,
+	-- Single game passes (Cohort "Pass" owns Luck, Rolls and Income). AutoEquip swaps better finds
+	-- in while AFK too.
+	Passes: { Luck: boolean?, Rolls: boolean?, Income: boolean?, AutoEquip: boolean? }?,
+	-- Passes start working at this minute of play (bought mid-session). Default 0.
+	PassAtMinute: number?,
+}
+
+-- Reward moments, in order: T = play seconds, K = kind, V = tier index, Rebirth or slot number.
+-- Kinds: New (new relic), First (first relic of a tier), Huge / Titanic (first of that relic in
+-- that size), Variant (first with that mutation), Buy (worthwhile purchase), Slot, Rebirth,
+-- Bounty, Gift. Finds carry their tier index.
+export type Moment = { T: number, K: string, V: number }
+
+export type LiveState = {
+	PlaySec: number,
+	CalSec: number,
+	Session: number,
+	SessionStart: number,
+	SessionStartIncome: number,
+	Rebirths: number,
+	Unique: number,
+	Income: number,
+	CE: number,
+	RebirthCost: number,
+	Luck: number,
+	ShopEmpty: boolean,
+	Slots: number,
+	Moments: { Moment },
 }
 
 local TIER_I = RarityConfig.IndexById
@@ -211,10 +261,36 @@ function CoreLoop.run(options: Options): Result
 	local cohort: Cohort = options.Cohort or "Scan"
 	local hunts = cohort == "Hunt"
 	local pass = cohort == "Pass"
+	local passes = options.Passes or {}
+	local passLuckOn = pass or passes.Luck == true
+	local passRollsOn = pass or passes.Rolls == true
+	local passIncomeOn = pass or passes.Income == true
+	local autoEquip = passes.AutoEquip == true
+	local passAtSec = (options.PassAtMinute or 0) * 60
+	local passActive = passAtSec <= 0
 	local sessionSec = (options.SessionMinutes or 120) * 60
 	local huntShare = if hunts then (options.HuntShare or 0.3) else 0
 	local friendCount = math.clamp(options.Friends or 0, 0, Config.Friends.MaxFriends)
 	local snapEvery = (options.SnapshotEvery or 0) * 60
+	local nextSession = options.NextSession
+	local onMinute = options.OnMinute
+	local shopEvery = options.ShopEvery
+	local skipShop = options.SkipShop or 0
+	local hesitation = options.RebirthHesitation or 1
+	local buyScale = options.BuyScale or 1
+	local moments: { Moment } = {}
+	local slotTimes: { [number]: number } = {}
+	local afk = false
+	local sessionN = 0
+	local sessionStart = 0.0
+	local sessionStartIncome = 0
+	local calSec = 0.0
+	local pendingEquip: { { any } } = {}
+	local function moment(t: number, kind: string, v: number)
+		if nextSession then
+			table.insert(moments, { T = t, K = kind, V = v })
+		end
+	end
 
 	local minutes = options.Minutes
 	local duration = minutes * 60
@@ -320,7 +396,7 @@ function CoreLoop.run(options: Options): Result
 		local codexLuckBonus = codexBonuses()
 		local _, showLuck = showcaseStats()
 		local potion = if (buffs.Luck or 0) > 0 then math.min(Config.Luck.MaxConsumable, 2) else 1
-		local passLuck = if pass then SHOP.DoubleLuckFactor else 1
+		local passLuck = if passLuckOn and passActive then SHOP.DoubleLuckFactor else 1
 		local lightning = if lightningLeft > 0 then Config.WildFinds.Strike.Luck else 1
 		local perFriend = Config.Friends.LuckPerFriend + SkillConfig.kindredBonus(skills.Kindred or 0)
 		local friendLuck = 1 + friendCount * perFriend
@@ -332,7 +408,7 @@ function CoreLoop.run(options: Options): Result
 		if (buffs.Haste or 0) > 0 then
 			interval *= ItemConfig.ById.HastePotion.Value
 		end
-		if pass then
+		if passRollsOn and passActive then
 			interval *= SHOP.FasterSealFactor
 		end
 		return interval
@@ -364,7 +440,7 @@ function CoreLoop.run(options: Options): Result
 			+ SkillConfig.incomeBonus(skills.EnergyConduction)
 			+ codexIncome
 			+ showIncome
-			+ (if pass then SHOP.MoreIncomeBonus else 0)
+			+ (if passIncomeOn and passActive then SHOP.MoreIncomeBonus else 0)
 			+ (if withFortune ~= false and (buffs.Fortune or 0) > 0 then ItemConfig.ById.FortunePotion.Value else 0)
 		local mastery = BalanceTrials.pedestalMasteryIncomeMult(skills.PedestalMastery)
 		local reb = Rebirth.incomeMultiplier(REBIRTH_SETTINGS, rebirths)
@@ -382,6 +458,7 @@ function CoreLoop.run(options: Options): Result
 	local function notePurchase(sec: number, cost: number, always: boolean?)
 		if always or cost >= incomePerSec() * 30 then
 			table.insert(purchaseTimes, sec)
+			moment(sec, "Buy", 0)
 		end
 	end
 
@@ -450,6 +527,7 @@ function CoreLoop.run(options: Options): Result
 		if not cost or cost > ce then
 			return false
 		end
+		maxSpendFrac = math.min(1, maxSpendFrac * buyScale)
 		if cost > ce * maxSpendFrac and cost > incomePerSec() * 45 then
 			return false
 		end
@@ -477,7 +555,7 @@ function CoreLoop.run(options: Options): Result
 	end
 
 	local function buyPedestalUpgrades(budgetFrac: number, sec: number)
-		local budget = ce * budgetFrac
+		local budget = ce * math.min(1, budgetFrac * buyScale)
 		local spent = 0
 		-- Greedy cheapest next level (playtest dumps into pedestals)
 		local cap = Economy.maxLevel(ECO, rebirths)
@@ -513,6 +591,8 @@ function CoreLoop.run(options: Options): Result
 				ce -= price
 				slots = nextSlot
 				notePurchase(sec, price, true)
+				slotTimes[nextSlot] = sec / 60
+				moment(sec, "Slot", nextSlot)
 			end
 		end
 	end
@@ -575,13 +655,14 @@ function CoreLoop.run(options: Options): Result
 		if ce >= rCost * 0.45 and nextCL and nextCL > rCost * 0.2 then
 			saving = true
 		end
-		if ce >= rCost then
+		if ce >= rCost * hesitation then
 			-- SoftCap B+: CE=0 only; skills / pedestals / Index kept (Rebirth.apply BPlus).
 			rebirths += 1
 			ce = 0
 			saving = false
 			table.insert(rebirthTimes, sec / 60)
 			table.insert(purchaseTimes, sec)
+			moment(sec, "Rebirth", rebirths)
 			if not minToR1 then
 				minToR1 = sec / 60
 			end
@@ -682,6 +763,7 @@ function CoreLoop.run(options: Options): Result
 
 	local function payBounty(slot: any, sec: number)
 		slot.Done = true
+		moment(sec, "Bounty", 0)
 		local reward = Config.Bounties.Rewards[slot.Difficulty]
 		payMinutes("Bounties", reward.CEMinutes or 0, Config.Bounties.MinCE)
 		if reward.Potion then
@@ -781,10 +863,12 @@ function CoreLoop.run(options: Options): Result
 			if not firstTier[tier] then
 				firstTier[tier] = sec / 60
 				valuableHit = true
+				moment(sec, "First", tierIdx)
 			end
 			if tierIdx >= RARE_I then
 				valuableHit = true
 			end
+			moment(sec, "New", tierIdx)
 		end
 		if size == "Huge" or size == "Titanic" then
 			valuableHit = true
@@ -794,6 +878,8 @@ function CoreLoop.run(options: Options): Result
 			variantKeys[vkey] = true
 			if mut or (size and size ~= "Normal") then
 				valuableHit = true
+				-- First time this relic shows up in this size (or with this mutation).
+				moment(sec, if size == "Huge" or size == "Titanic" then size else "Variant", tierIdx)
 			end
 		end
 		if valuableHit then
@@ -804,7 +890,29 @@ function CoreLoop.run(options: Options): Result
 			lastValuableSec = sec
 		end
 
-		local kept = tryEquip(id, mut, size, sec)
+		local kept
+		if afk and not autoEquip then
+			-- AFK: only empty slots and stacks fill by themselves; a better find waits for Equip Best.
+			kept = false
+			for i = 1, slots do
+				if not pedRelic[i] or (pedRelic[i] == id and pedMut[i] == mut and pedSize[i] == size) then
+					kept = tryEquip(id, mut, size, sec)
+					break
+				end
+			end
+			if not kept and #pendingEquip < 60 then
+				local weak = math.huge
+				for i = 1, slots do
+					weak = math.min(weak, pedestalRate(i))
+				end
+				if relicRate(id, mut, size) > weak * 1.15 then
+					table.insert(pendingEquip, { id, mut, size, isNew })
+					kept = true -- held in the inventory, decided on return
+				end
+			end
+		else
+			kept = tryEquip(id, mut, size, sec)
+		end
 		-- Duplicates that don't reach a pedestal get sold (Sell All / auto-sell).
 		if not isNew and not kept then
 			local sell = relicRate(id, mut, size) * (ECO.SellSeconds or 30)
@@ -828,7 +936,7 @@ function CoreLoop.run(options: Options): Result
 	local huntSec = 0.0
 	local nextOfferingHunt = Config.WildFinds.Offering.FirstAfter
 	local function isHunting(sec: number): boolean
-		if not hunts or sec < 120 then
+		if not hunts or sec < 120 or afk then
 			return false
 		end
 		return (sec % 1800) < 1800 * huntShare
@@ -899,6 +1007,84 @@ function CoreLoop.run(options: Options): Result
 	local giftIndex = 1
 	newDay(day)
 
+	-- Schedule runs (NextSession): session end, AFK start and the per-minute check.
+	local sessionEnd = math.huge
+	local afkAt = math.huge
+	local nextMinute = math.huge
+
+	local function liveState(): LiveState
+		return {
+			PlaySec = sec,
+			CalSec = calSec,
+			Session = sessionN,
+			SessionStart = sessionStart,
+			SessionStartIncome = sessionStartIncome,
+			Rebirths = rebirths,
+			Unique = unique,
+			Income = incomePerSec(),
+			CE = ce,
+			RebirthCost = Rebirth.cost(REBIRTH_SETTINGS, rebirths),
+			Luck = fullLuck(),
+			ShopEmpty = shopIsEmpty(),
+			Slots = slots,
+			Moments = moments,
+		}
+	end
+
+	-- Equip Best on return from AFK: best held finds first; held duplicates that miss get sold.
+	local function equipPending(at: number)
+		if #pendingEquip == 0 then
+			return
+		end
+		table.sort(pendingEquip, function(a, b)
+			return relicRate(a[1], a[2], a[3]) > relicRate(b[1], b[2], b[3])
+		end)
+		for _, held in pendingEquip do
+			if not tryEquip(held[1], held[2], held[3], at) and not held[4] then
+				local sell = relicRate(held[1], held[2], held[3]) * (ECO.SellSeconds or 30)
+				local merch = 1 + SkillConfig.sellBonus(skills.SpiritMerchant)
+				ce += sell * merch
+				ceBySource.Sell += sell * merch
+			end
+		end
+		table.clear(pendingEquip)
+	end
+
+	local function startSession(at: number, gap: number, len: number, afkShare: number)
+		if sessionN > 0 and gap >= Config.Offline.MinSeconds then
+			local away = math.min(gap, SkillConfig.offlineCapSeconds(skills.SpiritReservoir or 0))
+			local offline = incomePerSec(false) * Config.Offline.Rate * away
+			ce += offline
+			ceBySource.Offline += offline
+		end
+		local dayBefore = math.floor(calSec / 86400)
+		calSec += gap
+		local dayNow = math.floor(calSec / 86400)
+		if sessionN > 0 and dayNow > dayBefore then
+			-- A new UTC day: gifts start over (they count daily playtime), fresh bounties.
+			day += dayNow - dayBefore
+			dayStart = at
+			giftIndex = 1
+			newDay(day)
+		end
+		sessionN += 1
+		signals = Config.Signals.StartCount
+		tripCaptures = 0
+		afk = false
+		sessionStart = at
+		sessionStartIncome = incomePerSec()
+		sessionEnd = at + len
+		afkAt = if afkShare > 0 then at + len * (1 - afkShare) else math.huge
+		nextMinute = at + 60
+		equipPending(at)
+	end
+
+	if nextSession then
+		local gap, len, afkShare = nextSession(liveState())
+		assert(gap, "NextSession must return the first session")
+		startSession(0, gap, len :: number, afkShare :: number)
+	end
+
 	while sec < duration do
 		local hunting = isHunting(sec)
 		if hunting and nextCapture == math.huge then
@@ -909,8 +1095,11 @@ function CoreLoop.run(options: Options): Result
 		end
 		local gift = Config.PlaytimeGifts[giftIndex]
 		local nextGift = if gift then dayStart + gift.Minutes * 60 else math.huge
-		local nextDay = dayStart + sessionSec
+		local nextDay = if nextSession then math.huge else dayStart + sessionSec
 		local nextEvent = math.min(duration, nextScan, nextShop, nextCapture, nextGift, nextDay, nextSnap)
+		if nextSession then
+			nextEvent = math.min(nextEvent, sessionEnd, afkAt, nextMinute)
+		end
 		for _, left in buffs do
 			if left > 0 then
 				nextEvent = math.min(nextEvent, sec + left)
@@ -950,6 +1139,30 @@ function CoreLoop.run(options: Options): Result
 		if sec >= duration then
 			break
 		end
+		if not passActive and sec >= passAtSec then
+			passActive = true
+		end
+
+		if nextSession then
+			if sec + 1e-9 >= afkAt then
+				afk = true
+				afkAt = math.huge
+			end
+			if sec + 1e-9 >= nextMinute then
+				nextMinute = sec + 60
+				if onMinute and not afk and not onMinute(liveState()) then
+					sessionEnd = sec
+				end
+			end
+			if sec + 1e-9 >= sessionEnd then
+				local gap, len, afkShare = nextSession(liveState())
+				if not gap then
+					duration = sec
+					break
+				end
+				startSession(sec, gap, len :: number, afkShare :: number)
+			end
+		end
 
 		if sec + 1e-9 >= nextSnap then
 			table.insert(snapshots, {
@@ -980,6 +1193,7 @@ function CoreLoop.run(options: Options): Result
 		end
 
 		if gift and sec + 1e-9 >= nextGift then
+			moment(sec, "Gift", 0)
 			if gift.CEMinutes then
 				payMinutes("Gifts", gift.CEMinutes, Config.Bounties.MinCE)
 			end
@@ -988,8 +1202,11 @@ function CoreLoop.run(options: Options): Result
 		end
 
 		if sec + 1e-9 >= nextShop then
-			shopTick(sec)
-			nextShop = sec + 8 -- imperfect: opens shop every ~8s of play, not every frame
+			if not afk and not (skipShop > 0 and rng() < skipShop) then
+				shopTick(sec)
+			end
+			-- imperfect: opens shop every ~8s of play, not every frame
+			nextShop = sec + (if shopEvery then shopEvery * (0.5 + rng()) else 8)
 			if shopIsEmpty() then
 				shopEmptyAt = shopEmptyAt or sec / 60
 			end
@@ -1013,6 +1230,10 @@ function CoreLoop.run(options: Options): Result
 			oneRoll(sec)
 			nextScan = sec + scanInterval()
 		end
+	end
+
+	if nextSession then
+		minutes = duration / 60
 	end
 
 	-- Flush remaining income to end
@@ -1143,6 +1364,10 @@ function CoreLoop.run(options: Options): Result
 		Rolls = rolls,
 		Captures = captures,
 		Snapshots = snapshots,
+		Moments = if nextSession then moments else nil,
+		Sessions = if nextSession then sessionN else nil,
+		CalSec = if nextSession then calSec else nil,
+		SlotTimes = slotTimes,
 	}
 end
 
