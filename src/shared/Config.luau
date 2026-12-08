@@ -79,6 +79,17 @@ Config.Announce = {
 	MutatedMinTier = "Mythic",
 }
 
+-- Rare Finds chat tab (RareFeedService, Dec 8: Denis asked for "a chat only for rare things people
+-- roll"). Game lines only, from every server (MessagingService); nobody can type in it. A find is
+-- posted when it is MinTier or rarer, a Huge of HugeMinTier or rarer, or any Titanic. Each server
+-- publishes at most one line every PublishGap seconds (the rest still show in its own server).
+Config.RareFeed = {
+	Enabled = true,
+	MinTier = "Mythic",
+	HugeMinTier = "Epic",
+	PublishGap = 2,
+}
+
 -- AFK (GDD 2.2, 9.4). AFKing in game just keeps scanning; nothing pops up. The AFK stretch is
 -- logged and summarized on the Welcome Back screen the next time the player opens the game, or
 -- when they return after an anti-AFK server hop.
@@ -425,6 +436,19 @@ Config.SkillTreeUI = true
 -- rejoining doesn't restart it), claimed from the gift button. Resets each UTC day.
 -- CEMinutes = minutes of current income. The first gift is ready at once (Dec 5, Denis: the
 -- tutorial points at the gift button around minute 3 and you couldn't claim anything yet).
+-- 7-day login calendar (Dec 8, Denis: "add a weekly gift not just by 2h playtime"): one gift each
+-- UTC day you claim, day 7 the big one, then it starts over. Missing a day doesn't reset it; the
+-- next gift just waits. Same reward kinds as the playtime gifts (CEMinutes = minutes of income).
+Config.LoginCalendar = {
+	{ Potions = { LuckPotion = 1 } },
+	{ CEMinutes = 3 },
+	{ Potions = { HastePotion = 1 } },
+	{ CEMinutes = 5 },
+	{ Potions = { FortunePotion = 1 } },
+	{ CEMinutes = 8 },
+	{ CEMinutes = 12, Potions = { LuckPotion = 2, FortunePotion = 1 } },
+}
+
 Config.PlaytimeGifts = {
 	{ Minutes = 0, Potions = { LuckPotion = 1 } },
 	-- CE gifts halved Dec 6 (economy step 2: they were about a quarter of all CE and set when

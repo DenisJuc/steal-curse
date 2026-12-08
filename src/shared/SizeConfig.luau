@@ -162,4 +162,43 @@ function SizeConfig.roll(tierId: string, rng: () -> number, hugeMult: number?, t
 	return nil
 end
 
+-- Dec 8 (Denis: "how do I find a blue Huge before all the Commons"): Huges follow the normal order.
+-- Common..Epic: a tier's Huge / Titanic only drops once that tier's whole normal set is found.
+-- Legendary and rarer (whose sets take weeks): only for a relic already found normally. A Titanic
+-- needs a Huge of that tier first (otherwise it comes out Huge). Simulated (work/diag/hugeLadder,
+-- gate "hybrid"): each early tier's first Huge lands just after its set, late boards keep their
+-- Huges. RollService also makes the find that completes the Commons a Huge (the first Huge).
+SizeConfig.SetGateTiers = { Common = true, Uncommon = true, Rare = true, Epic = true }
+
+-- discovered: relic id -> anything (found normally). tierIds: every relic id of that tier.
+function SizeConfig.allowed(tierId: string, relicId: string, discovered: { [string]: any }, tierIds: { string }): boolean
+	if SizeConfig.SetGateTiers[tierId] then
+		for _, id in tierIds do
+			if discovered[id] == nil then
+				return false
+			end
+		end
+		return true
+	end
+	return discovered[relicId] ~= nil
+end
+
+-- Applies the order rules to a rolled size. hugeInTier: a Huge (or Titanic) of this tier was found.
+function SizeConfig.gate(
+	size: SizeId?,
+	tierId: string,
+	relicId: string,
+	discovered: { [string]: any },
+	tierIds: { string },
+	hugeInTier: boolean
+): SizeId?
+	if size == nil or not SizeConfig.allowed(tierId, relicId, discovered, tierIds) then
+		return nil
+	end
+	if size == "Titanic" and not hugeInTier then
+		return "Huge"
+	end
+	return size
+end
+
 return SizeConfig

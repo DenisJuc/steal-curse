@@ -15,6 +15,8 @@ local ItemService = require(script.Parent.ItemService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local ClaimPlaytimeGift = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimPlaytimeGift") :: RemoteFunction
+local ClaimLoginDay = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimLoginDay") :: RemoteFunction
+local LoginCalendar = require(ReplicatedStorage.Shared.LoginCalendar)
 
 local PlaytimeService = {}
 
@@ -53,6 +55,29 @@ local function mirror(player: Player)
 	table.sort(list)
 	player:SetAttribute("PlaytimeStart", workspace:GetServerTimeNow() - playtime.Seconds)
 	player:SetAttribute("PlaytimeClaimed", table.concat(list, ","))
+	-- Login calendar: the next day's gift (1-7) and whether it can be claimed today.
+	local data = DataService.Get(player)
+	local calendar = data and data.LoginCalendar
+	if calendar then
+		player:SetAttribute("LoginNext", LoginCalendar.nextDay(calendar))
+		player:SetAttribute("LoginReady", LoginCalendar.ready(calendar, today()))
+	end
+end
+
+-- Pays one gift (playtime or login): CE as minutes of income, potions. Returns its parts.
+local function grant(player: Player, gift: any): { string }
+	local parts = {}
+	if gift.CEMinutes then
+		local amount =
+			math.max(Config.Bounties.MinCE, math.floor(gift.CEMinutes * 60 * EconomyService.GetRewardIncomePerSec(player)))
+		EconomyService.Add(player, amount)
+		table.insert(parts, `{Format.ce(amount)} CE`)
+	end
+	if gift.Potions then
+		ItemService.Grant(player, gift.Potions, "gift", true)
+		table.insert(parts, 1, ItemService.Describe(gift.Potions))
+	end
+	return parts
 end
 
 local function claim(player: Player, index: unknown): string
@@ -70,17 +95,23 @@ local function claim(player: Player, index: unknown): string
 		return `Ready in {Format.duration(math.ceil(left))}.`
 	end
 	playtime.Claimed[key] = true
-	local parts = {}
-	if gift.CEMinutes then
-		local amount =
-			math.max(Config.Bounties.MinCE, math.floor(gift.CEMinutes * 60 * EconomyService.GetRewardIncomePerSec(player)))
-		EconomyService.Add(player, amount)
-		table.insert(parts, `{Format.ce(amount)} CE`)
+	local parts = grant(player, gift)
+	DataService.RequestSave(player)
+	mirror(player)
+	return `Gift: {table.concat(parts, " + ")}!`
+end
+
+local function claimLogin(player: Player): string
+	local data = DataService.Get(player)
+	local calendar = data and data.LoginCalendar
+	if not calendar then
+		return "Try again in a moment."
 	end
-	if gift.Potions then
-		ItemService.Grant(player, gift.Potions, "gift", true)
-		table.insert(parts, 1, ItemService.Describe(gift.Potions))
+	local day = LoginCalendar.claim(calendar, today())
+	if not day then
+		return "Come back tomorrow for the next gift."
 	end
+	local parts = grant(player, Config.LoginCalendar[day])
 	DataService.RequestSave(player)
 	mirror(player)
 	return `Gift: {table.concat(parts, " + ")}!`
@@ -88,6 +119,7 @@ end
 
 function PlaytimeService.Init()
 	RemoteGuard.Function(ClaimPlaytimeGift, claim, "Settings")
+	RemoteGuard.Function(ClaimLoginDay, claimLogin, "Settings")
 	DataService.OnPlayerLoaded(mirror)
 	task.spawn(function()
 		local sinceMirror = 0

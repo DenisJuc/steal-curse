@@ -134,6 +134,8 @@ export type Style = {
 	Boost: number?,
 	Tint: string?,
 	TintStrength: number?,
+	-- Multiplies the effect's emitter rates (Dec 8: thins out flashy effects).
+	Density: number?,
 	Upright: boolean?,
 	Lift: number?,
 }
@@ -143,7 +145,7 @@ RelicVfxPicks.Style = {
 	BlackenedRope = { Effect = "P010_End", Boost = 0.5 },
 	DeosDiary = { Effect = "P106_Unnamed", Boost = 2.5 },
 	GoraGoraFruit = { Effect = "A24_Unnamed24", Tint = "#FFDC3C", TintStrength = 0.85 },
-	PekaPekaFruit = { Effect = "P062_Stuff", Boost = 1.6, Tint = "#FFEB78", TintStrength = 0.8 },
+	PekaPekaFruit = { Effect = "P062_Stuff", Boost = 0.25, Density = 0.12, Tint = "#FFEB78", TintStrength = 0.8 }, -- Dec 8: Boost was 1.6, full rate (Denis: too strong; still a screen-filling flash at 0.7 on a Titanic)
 	HanafudaEarrings = { Effect = "P034_AuraRainbFlame", Boost = 2.4, Tint = "#FF781E", TintStrength = 0.7 },
 	OpiOpiFruit = { Effect = "A25_Unnamed25", Boost = 1.6, Tint = "#5AC8FF", TintStrength = 1 },
 	TengensCleavers = { Effect = "P095_Model", Boost = 2 },
@@ -201,6 +203,7 @@ function RelicVfxPicks.styleFor(relicId: string, effect: string): { [string]: an
 		Boost = style.Boost,
 		Tint = if style.Tint then Color3.fromHex(style.Tint) else nil,
 		TintStrength = style.TintStrength,
+		Density = style.Density,
 		Upright = style.Upright,
 		Lift = style.Lift,
 	}

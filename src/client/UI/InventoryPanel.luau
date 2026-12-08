@@ -18,6 +18,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
 local Icons = require(script.Parent.Icons)
@@ -90,10 +91,6 @@ local function groupKey(group: any): string
 	return `{group.Id}|{group.Mutation or ""}|{size}`
 end
 
-local function groupSized(group: any): boolean
-	return group.Size == "Huge" or group.Size == "Titanic"
-end
-
 local function marker(parent: Instance, text: string, color: Color3, anchor: Vector2, position: UDim2)
 	local badge = UIKit.label({
 		Text = text,
@@ -161,12 +158,14 @@ function InventoryPanel.Start(
 	local currentTab = "Relics"
 	-- Built below; "Sell all" only makes sense on the Relics tab.
 	local sellAll: TextButton
+	local sortButton: TextButton
 	local function showTab(name: string)
 		currentTab = name
 		relicsPage.Visible = name == "Relics"
 		itemsPage.Visible = name == "Items"
 		if sellAll then
 			sellAll.Visible = name == "Relics" and pickSlot == nil
+			sortButton.Visible = sellAll.Visible
 		end
 		for tabName, button in tabButtons do
 			UIKit.skinTab(button, tabName == name)
@@ -194,6 +193,7 @@ function InventoryPanel.Start(
 	end
 
 	local send: (string, ...any) -> ()
+	local render: (State) -> ()
 
 	-- Header right: "Sell weak" (tap, then tap again within CONFIRM_SECONDS): sells every copy Equip
 	-- Best would not place (Dec 8; it was "Sell all").
@@ -227,6 +227,67 @@ function InventoryPanel.Start(
 		end
 		refreshSellAll()
 	end)
+	-- Dec 8 (Denis: "add a sorting mechanism for inventory (rarity, more money)"): one button left of
+	-- Sell weak cycles Best (CE/s) -> Rarity -> Special (mutated and Huge/Titanic first). Floating and
+	-- favourite relics stay on top in every order.
+	local SORTS = { "Best", "Rarity", "Special" }
+	local SORT_TEXT = { Best = "Sort: Best CE", Rarity = "Sort: Rarity", Special = "Sort: Special" }
+	local sortIndex = 1
+	sortButton = UIKit.button({
+		Name = "Sort",
+		Text = SORT_TEXT.Best,
+		TextSize = 16,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -(SELL_ALL_WIDTH + 8), 0, 0),
+		Size = UDim2.fromOffset(140, TAB_HEIGHT),
+		Parent = content,
+	}, function()
+		sortIndex = sortIndex % #SORTS + 1
+		sortButton.Text = SORT_TEXT[SORTS[sortIndex]]
+		if state then
+			render(state)
+		end
+	end)
+	UIKit.skinButton(sortButton, "Dark")
+	local function tierIndex(group: any): number
+		local relic = RelicConfig.ById[group.Id]
+		return if relic then RarityConfig.IndexById[relic.Tier] or 0 else 0
+	end
+	local function special(group: any): number
+		local score = 0
+		if group.Mutation then
+			score += 1
+		end
+		if group.Size == "Huge" then
+			score += 2
+		elseif group.Size == "Titanic" then
+			score += 4
+		end
+		return score
+	end
+	local function sorted(groups: { any }): { any }
+		local list = table.clone(groups)
+		local mode = SORTS[sortIndex]
+		table.sort(list, function(a, b)
+			if (a.Floating == true) ~= (b.Floating == true) then
+				return a.Floating == true
+			end
+			if (a.Favorite == true) ~= (b.Favorite == true) then
+				return a.Favorite == true
+			end
+			if mode == "Rarity" and tierIndex(a) ~= tierIndex(b) then
+				return tierIndex(a) > tierIndex(b)
+			elseif mode == "Special" and special(a) ~= special(b) then
+				return special(a) > special(b)
+			end
+			if a.IncomePerSec ~= b.IncomePerSec then
+				return a.IncomePerSec > b.IncomePerSec
+			end
+			return groupKey(a) < groupKey(b)
+		end)
+		return list
+	end
+
 	-- Footer's Auto-sell button (built below) shows the rule; refreshSellAll keeps it current.
 	local refreshAutoSellButton: () -> () = function() end
 
@@ -470,8 +531,6 @@ function InventoryPanel.Start(
 			Padding = UDim.new(0, 6),
 		}),
 	})
-
-	local render: (State) -> ()
 
 	local function selectedGroup(): any?
 		if not state or not selectedKey then
@@ -775,19 +834,42 @@ function InventoryPanel.Start(
 			Size = UDim2.new(0.4, 0, 0, 16),
 			Parent = card,
 		})
-		local leftBadge = 4
+		-- Dec 8 (Denis: mutations were "just dots"): a HUGE / TITANIC tag in the corner and a ribbon
+		-- across the bottom of the render with the mutation and its income multiplier.
 		if sizeId then
-			marker(
-				card,
-				if sizeId == "Titanic" then "T" else "H",
-				if sizeId == "Titanic" then colors.Gold else Color3.fromRGB(160, 210, 255),
-				Vector2.new(0, 0),
-				UDim2.fromOffset(leftBadge, 4)
-			)
-			leftBadge += 22
+			local tag = UIKit.label({
+				Name = "SizeTag",
+				Text = string.upper(sizeId),
+				TextSize = 11,
+				TextColor3 = colors.Panel,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				BackgroundTransparency = 0,
+				BackgroundColor3 = if sizeId == "Titanic" then colors.Gold else Color3.fromRGB(160, 210, 255),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Position = UDim2.fromOffset(4, 4),
+				Size = UDim2.fromOffset(0, 16),
+				ZIndex = 3,
+				Parent = card,
+			})
+			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = tag })
+			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = tag })
 		end
-		if group.Mutation then
-			marker(card, string.sub(group.Mutation, 1, 1), color, Vector2.new(0, 0), UDim2.fromOffset(leftBadge, 4))
+		local mutation = group.Mutation and MutationConfig.ById[group.Mutation]
+		if mutation then
+			local ribbon = UIKit.label({
+				Name = "MutationRibbon",
+				Text = `{string.upper(mutation.Name)} x{string.format("%g", mutation.IncomeMultiplier)}`,
+				TextSize = 12,
+				TextColor3 = colors.Panel,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				BackgroundTransparency = 0.08,
+				BackgroundColor3 = color,
+				Position = UDim2.fromOffset(6, 58),
+				Size = UDim2.new(1, -12, 0, 16),
+				ZIndex = 3,
+				Parent = card,
+			})
+			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 5), Parent = ribbon })
 		end
 		local right = 4
 		local function corner(text: string, badgeColor: Color3, iconKey: string?)
@@ -823,6 +905,7 @@ function InventoryPanel.Start(
 				child:Destroy()
 			end
 		end
+		newState.Groups = sorted(newState.Groups)
 		local over = newState.Count - newState.Capacity
 		local full = over >= 0
 		countLabel.Text = `{if full then "FULL " else ""}{newState.Count} / {newState.Capacity}{if over > 0
@@ -867,6 +950,7 @@ function InventoryPanel.Start(
 		equipBest.Visible = slot == nil
 		autoSell.Visible = slot == nil
 		sellAll.Visible = slot == nil and currentTab == "Relics"
+		sortButton.Visible = sellAll.Visible
 		emptyPedestal.Visible = slot ~= nil
 		backButton.Visible = slot ~= nil
 		if slot then

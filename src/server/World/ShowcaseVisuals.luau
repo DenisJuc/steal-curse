@@ -67,8 +67,8 @@ local VFX: { [string]: { Vfx } } = {
 		{ Template = "Aura_P027", At = { 0, 0.5, 2.5 }, Scale = 1.4, Level = 4 },
 	},
 	GoldenGuardian = {
-		{ Template = "Aura_P072", At = { 0, 4, 5.4 }, Scale = 1.2, Level = 3 },
-		{ Template = "Aura_P142", At = { 0, 9, 6 }, Scale = 1.2, Level = 4 },
+		{ Template = "Aura_P072", At = { 0, 4, 5.4 }, Scale = 0.8, Level = 3 }, -- Dec 8: was 1.2 (Denis: too strong)
+		{ Template = "Aura_P142", At = { 0, 9, 6 }, Scale = 0.75, Level = 4 }, -- Dec 8: was 1.2
 	},
 	ForestGrove = {
 		{ Template = "Aura_P064", At = { 0, 3, 4 }, Scale = 2, Level = 3 },

@@ -106,6 +106,7 @@ local function pickFor(relic: RelicConfig.Relic, part: BasePart, size: string?):
 			Template = template,
 			Boost = (style.Boost or 1) * (BOOST[size :: any] or 1),
 			Scale = if style.Scale then style.Scale * k else nil,
+			Density = style.Density,
 			Tint = style.Tint,
 			TintStrength = style.TintStrength,
 			Upright = style.Upright,

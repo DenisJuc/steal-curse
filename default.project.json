@@ -97,10 +97,16 @@
         "ClaimPlaytimeGift": {
           "$className": "RemoteFunction"
         },
+        "ClaimLoginDay": {
+          "$className": "RemoteFunction"
+        },
         "SetClientSetting": {
           "$className": "RemoteEvent"
         },
         "Announce": {
+          "$className": "RemoteEvent"
+        },
+        "RareFeed": {
           "$className": "RemoteEvent"
         },
         "SetAfk": {

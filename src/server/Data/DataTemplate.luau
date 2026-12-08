@@ -128,6 +128,9 @@ export type Data = {
 	PurchaseIdCache: { string },
 	-- Playtime gifts (PlaytimeService): play time today (UTC day) and the gifts claimed today.
 	Playtime: { Day: number, Seconds: number, Claimed: { [string]: boolean } },
+	-- 7-day login calendar (PlaytimeService, LoginCalendar): days claimed this cycle and the UTC day
+	-- of the last claim (-1 = never).
+	LoginCalendar: { Streak: number, LastDay: number },
 	-- Offering boxes opened in a row below the second reward tier (Offerings pity).
 	OfferingPity: number,
 	-- Title shown over the player's head: an earned title, "Auto" (best earned) or "Off".
@@ -276,6 +279,7 @@ DataTemplate.Template = {
 	ItemRewards = {},
 	PurchaseIdCache = {},
 	Playtime = { Day = 0, Seconds = 0, Claimed = {} },
+	LoginCalendar = { Streak = 0, LastDay = -1 },
 	OfferingPity = 0,
 	TitleChoice = "Auto",
 	Lanterns = {

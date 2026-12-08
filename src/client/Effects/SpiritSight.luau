@@ -785,36 +785,106 @@ local function flashLight(origin: Vector3)
 	end)
 end
 
--- Outlines the nearest landmarks for a few seconds so you can find your way in the fog.
+-- Dec 8 (Denis: players couldn't tell shrines from scenery under Q): things you can use (anything
+-- with an enabled ProximityPrompt, and Cursed Shrines) glow gold and filled; plain landmarks keep a
+-- thin violet outline.
+local LANDMARK_COLOR = Color3.fromRGB(190, 150, 240)
+local USE_COLOR = Color3.fromRGB(255, 200, 80)
+local USE_COUNT = 12
+local prompts: { [ProximityPrompt]: boolean } = {}
+local function watchPrompt(instance: Instance)
+	if instance:IsA("ProximityPrompt") then
+		prompts[instance] = true
+	end
+end
+for _, instance in workspace:GetDescendants() do
+	watchPrompt(instance)
+end
+workspace.DescendantAdded:Connect(watchPrompt)
+workspace.DescendantRemoving:Connect(function(instance)
+	if instance:IsA("ProximityPrompt") then
+		prompts[instance] = nil
+	end
+end)
+
+-- What to outline for a prompt: its small model (a shrine, a box), else just its part.
+local function promptTarget(prompt: ProximityPrompt): Instance?
+	local part = prompt.Parent
+	if part and part:IsA("Attachment") then
+		part = part.Parent
+	end
+	if not part or not part:IsA("BasePart") then
+		return nil
+	end
+	local model = part.Parent
+	if model and model:IsA("Model") and model ~= workspace and #model:GetDescendants() <= 80 then
+		return model
+	end
+	return part
+end
+
+local function pivotOf(target: Instance): Vector3
+	if target:IsA("Model") then
+		return target:GetPivot().Position
+	end
+	return (target :: BasePart).Position
+end
+
+-- Outlines the nearest landmarks and usable things for a few seconds so you can find your way in the fog.
 local function echoLandmarks(origin: Vector3)
 	local cfg = Config.SpiritSight
 	local range = cfg.LandmarkRange * rangeFactor()
-	local found: { { Model: Model, Distance: number } } = {}
-	for _, model in CollectionService:GetTagged("Landmark") do
-		if model:IsA("Model") and model:IsDescendantOf(workspace) then
-			local distance = (model:GetPivot().Position - origin).Magnitude
+	local found: { { Model: Instance, Distance: number } } = {}
+	local usable: { { Model: Instance, Distance: number } } = {}
+	local seen: { [Instance]: boolean } = {}
+	local function consider(list, target: Instance?)
+		if target and not seen[target] and target:IsDescendantOf(workspace) then
+			seen[target] = true
+			local distance = (pivotOf(target) - origin).Magnitude
 			if distance <= range then
-				table.insert(found, { Model = model, Distance = distance })
+				table.insert(list, { Model = target, Distance = distance })
 			end
 		end
 	end
-	table.sort(found, function(a, b)
+	for prompt in prompts do
+		if prompt.Enabled then
+			consider(usable, promptTarget(prompt))
+		end
+	end
+	for _, model in CollectionService:GetTagged("CursedShrine") do
+		if model:IsA("Model") then
+			consider(usable, model)
+		end
+	end
+	for _, model in CollectionService:GetTagged("Landmark") do
+		if model:IsA("Model") then
+			consider(found, model)
+		end
+	end
+	local function byDistance(a, b)
 		return a.Distance < b.Distance
-	end)
-	local highlights: { { Highlight: Highlight, Delay: number } } = {}
-	for index = 1, math.min(cfg.LandmarkCount, #found) do
-		local entry = found[index]
+	end
+	table.sort(found, byDistance)
+	table.sort(usable, byDistance)
+	local highlights: { { Highlight: Highlight, Delay: number, Fill: number } } = {}
+	local function outline(entry, color: Color3, fill: number)
 		local highlight = Instance.new("Highlight")
 		highlight.Name = "PulseEcho"
 		highlight.Adornee = entry.Model
 		highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		highlight.FillColor = SIGNAL_COLOR
+		highlight.FillColor = color
 		highlight.FillTransparency = 1
-		highlight.OutlineColor = SIGNAL_COLOR
+		highlight.OutlineColor = color
 		highlight.OutlineTransparency = 1
 		highlight.Parent = entry.Model
 		-- Lights up when the shockwave would reach it.
-		table.insert(highlights, { Highlight = highlight, Delay = entry.Distance / PING_SPEED })
+		table.insert(highlights, { Highlight = highlight, Delay = entry.Distance / PING_SPEED, Fill = fill })
+	end
+	for index = 1, math.min(USE_COUNT, #usable) do
+		outline(usable[index], USE_COLOR, 0.45)
+	end
+	for index = 1, math.min(cfg.LandmarkCount, #found) do
+		outline(found[index], LANDMARK_COLOR, 0.08)
 	end
 	if #highlights == 0 then
 		return
@@ -832,7 +902,7 @@ local function echoLandmarks(origin: Vector3)
 			end
 			local shown = if t < 0 then 0 elseif t < 0.08 then t / 0.08 else math.max(0, 1 - (t - 0.08) / 0.92)
 			entry.Highlight.OutlineTransparency = 1 - shown * 0.85
-			entry.Highlight.FillTransparency = 1 - shown * 0.12
+			entry.Highlight.FillTransparency = 1 - shown * entry.Fill
 		end
 		if done then
 			connection:Disconnect()

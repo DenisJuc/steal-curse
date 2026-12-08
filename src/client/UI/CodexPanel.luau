@@ -121,6 +121,38 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			ZonesPage.render(zonesBody)
 		end
 	end)
+	-- Dec 8 (Denis): a count badge on the Rewards tab while milestones wait to be claimed, so players
+	-- opening the Codex know to go there.
+	local rewardsTabButton = pageButtons.Rewards
+	if rewardsTabButton then
+		local tabBadge = UIKit.label({
+			Name = "ClaimBadge",
+			Text = "",
+			TextSize = 15,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			BackgroundTransparency = 0,
+			BackgroundColor3 = colors.Red,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -6, 0, 4),
+			Size = UDim2.fromOffset(22, 22),
+			ZIndex = 10,
+			Visible = false,
+			Parent = rewardsTabButton,
+		})
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tabBadge })
+		UIKit.stroke(colors.Text, 2, 0).Parent = tabBadge
+		Motion.badge(tabBadge)
+		local function refreshTabBadge()
+			local count = player:GetAttribute("CodexClaimable") or 0
+			if count > 0 and not tabBadge.Visible then
+				Motion.pop(tabBadge, 0, 0.2)
+			end
+			tabBadge.Visible = count > 0
+			tabBadge.Text = tostring(math.min(count, 99))
+		end
+		player:GetAttributeChangedSignal("CodexClaimable"):Connect(refreshTabBadge)
+		refreshTabBadge()
+	end
 	local order = 0
 	-- One render per relic, kept across refreshes; unknown relics tint it black.
 	local renders = RelicViewport.cache(#CodexBook.AllIds)
@@ -498,8 +530,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				claimable += 1
 			end
 		end
-		local rewardsTab = pageButtons.Rewards
-		rewardsTab.Text = if claimable > 0 then `Rewards ({claimable})` else "Rewards"
+		-- The count is the Rewards tab badge (refreshTabBadge), so the tab text stays "Rewards".
 
 		local discovered = 0
 		for _, relicId in CodexBook.AllIds do
@@ -526,12 +557,87 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				renderRelicList()
 			end
 		end)
-		sizeBar.LayoutOrder = 2
+		sizeBar.LayoutOrder = 3
 		sizeBar.Size = UDim2.new(1, -10, 0, UIKit.TAB_HEIGHT)
 		tabButtons = sizeButtons
+		-- Dec 8 (Denis: "not really understanding what mutations do"): what each mutation pays and
+		-- what unlocks it, coloured like the mutation; ones you can't roll yet are dimmed.
+		local mutationRank = player:GetAttribute("MutationRank") or 0
+		local mutationCard = UIKit.create("Frame", {
+			Name = "Mutations",
+			LayoutOrder = 2,
+			Size = UDim2.new(1, -10, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = colors.Card,
+			Parent = relicsBody,
+		}, {
+			UIKit.corner(10),
+			UIKit.stroke(colors.Trim, 1, 0.6),
+			UIKit.create("UIPadding", {
+				PaddingTop = UDim.new(0, 6),
+				PaddingBottom = UDim.new(0, 8),
+				PaddingLeft = UDim.new(0, 8),
+				PaddingRight = UDim.new(0, 8),
+			}),
+			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+		})
+		UIKit.label({
+			LayoutOrder = 1,
+			Text = "MUTATIONS: a mutated relic earns more",
+			TextSize = 16,
+			TextColor3 = colors.Gold,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.new(1, 0, 0, 20),
+			Parent = mutationCard,
+		})
+		local chips = UIKit.create("Frame", {
+			LayoutOrder = 2,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = mutationCard,
+		}, {
+			UIKit.create("UIGridLayout", {
+				CellSize = UDim2.new(0.2, -5, 0, 46),
+				CellPadding = UDim2.fromOffset(6, 6),
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		for index, mutation in MutationConfig.Mutations do
+			local unlocked = mutationRank >= mutation.UnlockRank
+			local tint = Color3.fromHex(mutation.Color)
+			local chip = UIKit.create("Frame", {
+				LayoutOrder = index,
+				BackgroundColor3 = if unlocked then tint else colors.Panel,
+				BackgroundTransparency = if unlocked then 0.1 else 0.2,
+				Parent = chips,
+			}, {
+				UIKit.corner(8),
+				UIKit.stroke(tint, if unlocked then 0 else 1.5, if unlocked then 1 else 0.3),
+			})
+			UIKit.label({
+				Text = `{mutation.Name} x{string.format("%g", mutation.IncomeMultiplier)}`,
+				TextSize = 15,
+				TextColor3 = if unlocked then colors.Panel else tint,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.new(1, 0, 0, 24),
+				Parent = chip,
+			})
+			UIKit.label({
+				Text = if unlocked then "can roll" else `Mutation Resonance {mutation.UnlockRank}`,
+				TextSize = 11,
+				TextWrapped = true,
+				TextColor3 = if unlocked then colors.Panel else colors.SubText,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Position = UDim2.fromOffset(0, 22),
+				Size = UDim2.new(1, 0, 0, 22),
+				Parent = chip,
+			})
+		end
 		relicList = UIKit.create("Frame", {
 			Name = "RelicList",
-			LayoutOrder = 3,
+			LayoutOrder = 4,
 			BackgroundTransparency = 1,
 			Size = UDim2.new(1, -10, 0, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,

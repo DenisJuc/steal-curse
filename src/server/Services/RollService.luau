@@ -136,9 +136,44 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 	local skills = if data then data.Skills else {}
 	local hugeMult = SkillConfig.hugeChanceMult(skills.HugeAttunement or 0)
 	local titanicMult = SkillConfig.titanicChanceMult(skills.TitanicAttunement or 0)
+	-- Huge order rules (SizeConfig.gate): what this batch has found so far counts too.
+	local discovered = setmetatable({}, { __index = if data then data.Discovered else {} })
+	local codexSizes = if data then data.CodexSizes or {} else {}
+	local hugeTiers: { [string]: boolean } = {}
+	local function hugeInTier(tier: string): boolean
+		if hugeTiers[tier] == nil then
+			hugeTiers[tier] = false
+			for _, relic in RollRules.ByTier[tier] or {} do
+				local seen = codexSizes[relic.Id]
+				if seen and (seen.Huge or seen.Titanic) then
+					hugeTiers[tier] = true
+					break
+				end
+			end
+		end
+		return hugeTiers[tier]
+	end
+	local function tierIds(tier: string): { string }
+		local ids = {}
+		for _, relic in RollRules.ByTier[tier] or {} do
+			table.insert(ids, relic.Id)
+		end
+		return ids
+	end
 	for index = 1, count do
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
-		local size = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
+		local rolled = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
+		local ids = tierIds(relic.Tier)
+		local size = SizeConfig.gate(rolled, relic.Tier, relic.Id, discovered, ids, hugeInTier(relic.Tier))
+		local isNew = discovered[relic.Id] == nil
+		discovered[relic.Id] = true
+		-- The find that completes your Commons comes out Huge: your first Huge, in order.
+		if isNew and relic.Tier == "Common" and SizeConfig.enabled() and SizeConfig.allowed("Common", relic.Id, discovered, ids) then
+			size = size or "Huge"
+		end
+		if size then
+			hugeTiers[relic.Tier] = true
+		end
 		results[index] = { Id = relic.Id, Mutation = mutation, Size = size }
 		CollectionService.ConsumeAttuneScan(player)
 		CollectionService.ConsumeMutationFocus(player)

@@ -200,4 +200,20 @@ return {
 			expect.equal(SizeConfig.scaleOf("Huge"), SizeConfig.Scale.Huge, "display scale")
 		end,
 	},
+	{
+		Name = "Huge order: early tiers wait for their set, late tiers for the relic, Titanic after a Huge",
+		Run = function()
+			local commons = { "A", "B", "C" }
+			local some = { A = 1, B = 1 }
+			local all = { A = 1, B = 1, C = 1 }
+			expect.equal(SizeConfig.gate("Huge", "Common", "A", some, commons, false), nil, "set not done")
+			expect.equal(SizeConfig.gate("Huge", "Common", "A", all, commons, false), "Huge", "set done")
+			expect.equal(SizeConfig.gate("Titanic", "Common", "A", all, commons, false), "Huge", "titanic needs a huge first")
+			expect.equal(SizeConfig.gate("Titanic", "Common", "A", all, commons, true), "Titanic", "titanic after huge")
+			expect.equal(SizeConfig.gate(nil, "Common", "A", all, commons, true), nil, "normal stays normal")
+			local mythics = { "M1", "M2" }
+			expect.equal(SizeConfig.gate("Huge", "Mythic", "M1", { M1 = 1 }, mythics, false), "Huge", "late tier: relic found")
+			expect.equal(SizeConfig.gate("Huge", "Mythic", "M2", { M1 = 1 }, mythics, false), nil, "late tier: relic not found")
+		end,
+	},
 }

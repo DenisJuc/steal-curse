@@ -45,6 +45,17 @@ local WALL_GLOW_TRANSPARENCY = 0.9
 -- always blocks. The seal line on the ground and the signs show from farther off.
 local WALL_NEAR = 28
 local WALL_FAR = 44
+-- Dec 8 (Denis): an opened gate leaves a light green line and a faint green sheet (no collision), so
+-- you can still see where the better-luck zones start. The sheet shows within OPEN_FAR studs.
+local OPEN_COLOR = Color3.fromRGB(150, 235, 140)
+local OPEN_HEIGHT = 7
+local OPEN_SHEET_TRANSPARENCY = 0.88
+local OPEN_NEAR = 40
+local OPEN_FAR = 70
+-- Gone when the camera is this close to a sheet, back by OPEN_CLOSE_FULL: looking through one
+-- up close tinted the whole screen green (Dec 8 test).
+local OPEN_CLOSE_GONE = 5
+local OPEN_CLOSE_FULL = 16
 -- Seconds between "needs xN LUCK" messages from bumping a wall.
 local BUMP_GAP = Config.ZoneGates.MessageGap
 
@@ -76,6 +87,9 @@ local lastBump = 0
 -- Every wall segment with its glow sheet, for the near-only fade (pruned once destroyed).
 type WallSegment = { Wall: BasePart, Glow: BasePart, Middle: Vector3 }
 local segments: { WallSegment } = {}
+-- Green sheets of opened gates, faded by distance like the walls.
+type OpenSheet = { Sheet: BasePart, Middle: Vector3, A: Vector3, B: Vector3 }
+local openSheets: { OpenSheet } = {}
 
 -- Bumping a wall says what the zone needs (the server's message only comes on a push-back).
 local function bumped(border: ZoneGates.Border)
@@ -136,11 +150,24 @@ local function wallPart(a: Vector3, b: Vector3, border: ZoneGates.Border, parent
 	table.insert(segments, { Wall = wall, Glow = glow, Middle = (a + b) / 2 })
 end
 
+-- Ground-plane distance from `point` to the segment a-b.
+local function flatDistanceToSegment(point: Vector3, a: Vector3, b: Vector3): number
+	local p = Vector2.new(point.X, point.Z)
+	local u = Vector2.new(a.X, a.Z)
+	local v = Vector2.new(b.X, b.Z)
+	local along = v - u
+	local lengthSq = along:Dot(along)
+	local t = if lengthSq > 0 then math.clamp((p - u):Dot(along) / lengthSq, 0, 1) else 0
+	return (p - (u + along * t)).Magnitude
+end
+
 -- Shows each wall segment only near the player, fading in between WALL_NEAR and WALL_FAR.
 local function fadeWalls()
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local at = if root and root:IsA("BasePart") then root.Position else nil
+	local camera = workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else nil
 	for index = #segments, 1, -1 do
 		local segment = segments[index]
 		if not segment.Wall.Parent or not segment.Wall.CanCollide then
@@ -159,9 +186,30 @@ local function fadeWalls()
 			segment.Glow.Transparency = glow
 		end
 	end
+	for index = #openSheets, 1, -1 do
+		local entry = openSheets[index]
+		if not entry.Sheet.Parent then
+			table.remove(openSheets, index)
+			continue
+		end
+		local hidden = 1
+		if at then
+			local d = Vector2.new(at.X - entry.Middle.X, at.Z - entry.Middle.Z).Magnitude
+			hidden = math.clamp((d - OPEN_NEAR) / (OPEN_FAR - OPEN_NEAR), 0, 1)
+		end
+		if eye then
+			local close = flatDistanceToSegment(eye, entry.A, entry.B)
+			local near = 1 - math.clamp((close - OPEN_CLOSE_GONE) / (OPEN_CLOSE_FULL - OPEN_CLOSE_GONE), 0, 1)
+			hidden = math.max(hidden, near)
+		end
+		local transparency = OPEN_SHEET_TRANSPARENCY + (1 - OPEN_SHEET_TRANSPARENCY) * hidden
+		if entry.Sheet.Transparency ~= transparency then
+			entry.Sheet.Transparency = transparency
+		end
+	end
 end
 
-local function segmentPart(a: Vector3, b: Vector3, parent: Instance)
+local function segmentPart(a: Vector3, b: Vector3, parent: Instance, color: Color3?)
 	local part = Instance.new("Part")
 	part.Name = "SealLine"
 	part.Anchored = true
@@ -170,8 +218,8 @@ local function segmentPart(a: Vector3, b: Vector3, parent: Instance)
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Material = Enum.Material.Neon
-	part.Color = LINE_COLOR
-	part.Transparency = 0.15
+	part.Color = color or LINE_COLOR
+	part.Transparency = if color then 0.3 else 0.15
 	local length = (b - a).Magnitude
 	part.Size = Vector3.new(0.6, 0.35, length + 0.4)
 	part.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, 0.15, 0)
@@ -230,9 +278,7 @@ local function sign(at: Vector3, border: ZoneGates.Border, parent: Instance)
 	anchor.Parent = parent
 end
 
-local function build(border: ZoneGates.Border, root: Instance): Model
-	local model = Instance.new("Model")
-	model.Name = keyOf(border)
+local function pointsOf(border: ZoneGates.Border, root: Instance): { Vector3 }
 	local points: { Vector3 } = {}
 	if border.Kind == "Arc" then
 		local radius = border.Radius :: number
@@ -254,6 +300,40 @@ local function build(border: ZoneGates.Border, root: Instance): Model
 	for index, point in points do
 		points[index] = Vector3.new(point.X, groundY(point.X, point.Z, root), point.Z)
 	end
+	return points
+end
+
+-- An opened gate: green ground line plus a faint green sheet, nothing that blocks.
+local function buildOpen(border: ZoneGates.Border, root: Instance): Model
+	local model = Instance.new("Model")
+	model.Name = "Open:" .. keyOf(border)
+	local points = pointsOf(border, root)
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		segmentPart(a, b, model, OPEN_COLOR)
+		local sheet = Instance.new("Part")
+		sheet.Name = "OpenSheet"
+		sheet.Anchored = true
+		sheet.CanCollide = false
+		sheet.CanQuery = false
+		sheet.CanTouch = false
+		sheet.CastShadow = false
+		sheet.Material = Enum.Material.Neon
+		sheet.Color = OPEN_COLOR
+		sheet.Transparency = 1
+		sheet.Size = Vector3.new(0.2, OPEN_HEIGHT, (b - a).Magnitude + 0.4)
+		sheet.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, OPEN_HEIGHT / 2, 0)
+		sheet.Parent = model
+		table.insert(openSheets, { Sheet = sheet, Middle = (a + b) / 2, A = a, B = b })
+	end
+	model.Parent = root
+	return model
+end
+
+local function build(border: ZoneGates.Border, root: Instance): Model
+	local model = Instance.new("Model")
+	model.Name = keyOf(border)
+	local points = pointsOf(border, root)
 	local walked = 0
 	local nextSign = SIGN_EVERY / 2
 	for i = 1, #points - 1 do
@@ -297,7 +377,30 @@ function ZoneGateView.Start()
 	root.Name = "ZoneGateLines"
 	root.Parent = workspace
 	local shown: { [string]: { Model: Model, Border: ZoneGates.Border } } = {}
+	local openShown: { [string]: Model } = {}
 	local first = true
+	-- Every arc that is a gate at some luck (just under each cell's requirement).
+	local function everyArc(): { [string]: ZoneGates.Border }
+		local arcs = {}
+		local lucks = { 0 }
+		for _, area in Config.Areas do
+			for _, band in ZoneGates.BANDS do
+				local required = ZoneGates.required(CONTEXT, area.Id, band)
+				if type(required) == "number" and required > 0 then
+					table.insert(lucks, required * 0.999)
+				end
+			end
+		end
+		for _, luck in lucks do
+			for _, border in ZoneGates.borders(CONTEXT, luck) do
+				if border.Kind == "Arc" then
+					arcs[keyOf(border)] = border
+				end
+			end
+		end
+		return arcs
+	end
+	local arcs: { [string]: ZoneGates.Border }? = nil
 
 	local function refresh()
 		local luck = player:GetAttribute("GateLuck")
@@ -326,6 +429,16 @@ function ZoneGateView.Start()
 		for key, border in wanted do
 			if not shown[key] then
 				shown[key] = { Model = build(border, root), Border = border }
+			end
+		end
+		arcs = arcs or everyArc()
+		for key, border in arcs :: { [string]: ZoneGates.Border } do
+			local open = wanted[key] == nil and ZoneGates.allowedCell(CONTEXT, luck, border.Area, border.Band)
+			if open and not openShown[key] then
+				openShown[key] = buildOpen(border, root)
+			elseif not open and openShown[key] then
+				openShown[key]:Destroy()
+				openShown[key] = nil
 			end
 		end
 		if not first then

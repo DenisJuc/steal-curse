@@ -27,42 +27,28 @@ chat notes, checked one by one against the code on Dec 8.
 | **Frequency Focus / families don't exist any more** | **Dec 8**: skill removed; the Codex "Unlocks the X Signal Frequency" rewards removed. |
 | **Core Luck numbers** | **Dec 8**: the text said x10 every 10 ranks. Live luck is about x1.21 a rank (x10 every 12 ranks, x100,000 at rank 60). |
 | **Seal on players' backs looks like a pill** | **Dec 8**: now a small ofuda talisman with a 封 hanko, tier-coloured border and cord, glowing more at higher tiers. |
+| **Huge odds: a blue Huge before all the Commons** | **Dec 8, decided (hybrid gate)**: for Common to Epic, a Huge or Titanic can only roll once that tier's whole set is in your Codex, and the find that completes the Common set is your first Huge. From Legendary up, the relic itself must already be in your Codex. A Titanic is a Huge while the tier has no Huge yet. Simulator (`work/diag/hugeLadder.luau hybrid`): each early tier's first Huge lands just after its set (Common 0.3 h, Epic 1.6 h after the set at 1.4 h); day-30 boards still hold 0-5 Huges. `SizeConfig.allowed` / `SizeConfig.gate`, spec "Huge order". |
+| **Codex: a dot on the Rewards tab** | **Dec 8**: red count badge on the tab. |
+| **Camera zoom-out limit** | **Dec 8**: max zoom 40 studs. |
+| **Server / global / rare-roll chat** | **Dec 8, decided (Rare Finds, all servers)**: a read-only "Rare Finds" chat tab. Mythic+ finds, and Huge/Titanic from Epic up, post there in every server ("· another server" for the others). No typed global chat. |
+| **Light green wall on unlocked zones** | **Dec 8**: opened gates keep a light green line and a faint green sheet (no collision), which fades out far away and when the camera is right at it. |
+| **Explain mutations / make them look worth it** | **Dec 8**: Codex Relics page has a Mutations card (each mutation and its income multiplier, locked ones dimmed until Mutation Resonance). On the board: a glowing rim in the mutation colour, rising wisps and a "GOLDEN x1.5" plate. In the Backpack: a ribbon on the card. |
+| **Huge/Titanic: a title on the board** | **Dec 8**: "HUGE x5" / "TITANIC x15" plate under the relic, pulled toward the camera so the model never hides it. Backpack cards get a HUGE / TITANIC tag. |
+| **Inventory sorting** | **Dec 8**: Sort button (Best CE / Rarity / Special); floating and favourite relics stay first. |
+| **Rebirth count above players** | **Dec 8, decided (over head + shrine sign)**: gold "R7" pill next to the title over every player, and "Name's Shrine · Rebirth 7" on the owner sign. |
+| **Q highlight colour for usable things** | **Dec 8**: the pulse outlines things you can use (prompts, cursed shrines) in gold, landmarks in violet. |
+| **A weekly gift** | **Dec 8, decided (7-day login calendar)**: DAILY LOGIN row in Gifts. Day 1-7: potions and CE (scaled to your income), day 7 the biggest. Missing a day restarts at day 1. The Gifts button lights up when today's gift is ready. |
+| **Pika Pika and Guardian effects too strong** | **Dec 8**: Pika Pika at a quarter size and an eighth of the particles (the Titanic no longer fills the screen); Golden Guardian showcase effects about a third smaller. |
+| **Lightning luck visual** | **Dec 8**: a violet storm cloud over your head with gold glints, small gold bolts down to you every second or so, and sparks. No pop-up when it ends. |
 
-## Investigated, decision needed: Huge odds
+## Checked in Studio (Dec 8)
 
-Note: "how do I find a blue Huge before all the Commons, something is wrong with the luck".
-
-Confirmed in the simulator (`work/diag/hugeLadder.luau`, regular player, 3 x 20 min a day):
-
-| Live odds | Set done | First Huge | First Titanic |
-|---|---|---|---|
-| Common | 0.1 h | 0.7 h | - |
-| Uncommon | 0.2 h | 0.2 h | 1.8 h |
-| Rare | 0.4 h | 0.4 h | 1.8 h |
-| Epic | 1.3 h | 0.6 h | 3.9 h |
-| Legendary | 4.6 h | 2.2 h | 6.1 h |
-
-Cause: the Huge chance rises with rarity (Common 1/1000, Rare 1/170, Epic 1/95...), and the three
-free Huge Attunement ranks double it. So a Rare find is 6x more likely to be Huge than a Common,
-Huges come in the wrong order, and every tier up to Epic has a Huge within about an hour.
-
-Tried: the same Huge chance for every tier, so Huges follow the normal order. With 1/2000 (Titanic
-1/40000) the order is right (Common Huge first) and Huges arrive after the normal sets, but boards
-almost never show a Huge by day 30, because a Huge Common earns less than normal top finds. So fixing
-the order means re-tuning the step 7 Huge/Titanic endgame (Attunement growth, Titanic rates, income
-multipliers) in the simulator. Not changed yet.
+Huge/Golden plates and the mutation rim on a Titanic Pika Pika, the toned-down Pika effect, Backpack
+tags/ribbons and Sort, the Lightning cloud, gold vs violet pulse outlines, green opened-gate walls
+(luck x100,000), a Mythic find in the Rare Finds tab, the login calendar (day 1 claim), the Codex
+badge and Mutations card, the R7 pill, zoom 40. Not testable in Studio: the cross-server half of
+Rare Finds (MessagingService), and the day-to-day calendar streak (covered by the spec).
 
 ## Still open
 
-- Codex: a notification dot on the Rewards tab
-- Camera zoom-out limit
-- Server / global / rare-roll chat channels
-- A light green wall on unlocked zones (to see the better-luck zones)
-- Explain what mutations do; make them look worth it (not just dots in the inventory)
-- Huge/Titanic: a title to identify them on the board
-- Inventory sorting (rarity, income)
-- Rebirth count above other players' totems
-- Q highlight: a different colour for things you can interact with
-- A weekly gift, not just the 2 h playtime one
-- Pika Pika and Guardian effects too strong
-- Lightning luck visual (maybe a 3D model)
+Nothing from the Dec 5 notes.

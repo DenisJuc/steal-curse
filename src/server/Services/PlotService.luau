@@ -27,14 +27,30 @@ local function spawnAtPlot(player: Player, character: Model)
 	end
 end
 
+-- Dec 8 (Denis: "put a dezoom limit"): default 128 studs let the camera fly out over the map; 40 still
+-- shows a whole shrine row.
+local MAX_ZOOM = 40
+
 local function assign(player: Player)
+	player.CameraMaxZoomDistance = MAX_ZOOM
 	for index = 1, #plots do
 		if not owners[index] then
 			owners[index] = player
 			local plot = plots[index]
 			plot:SetAttribute("OwnerUserId", player.UserId)
 			player:SetAttribute("PlotIndex", index)
-			setSignText(plot, `{player.DisplayName}'s Shrine`)
+			-- Dec 8 (Denis): the owner sign shows their Rebirth count too.
+			local function refreshSign()
+				local rebirths = player:GetAttribute("Rebirths")
+				local count = if type(rebirths) == "number" then rebirths else 0
+				setSignText(plot, if count > 0 then `{player.DisplayName}'s Shrine  ·  Rebirth {count}` else `{player.DisplayName}'s Shrine`)
+			end
+			refreshSign()
+			player:GetAttributeChangedSignal("Rebirths"):Connect(function()
+				if owners[index] == player then
+					refreshSign()
+				end
+			end)
 			GameEvents.Fire("PlotAssigned", player, plot)
 			break
 		end

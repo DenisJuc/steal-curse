@@ -129,6 +129,8 @@ export type Options = {
 	NextSession: ((state: LiveState) -> (number, number, number)?)?,
 	-- Called every 60 s of play; return false to leave the session early.
 	OnMinute: ((state: LiveState) -> boolean)?,
+	-- Dec 8 Huge study: may cancel a rolled size (e.g. only for relics already discovered).
+	SizeGate: ((id: string, tier: string, size: string, discovered: { [string]: boolean }) -> string?)?,
 	-- Single game passes (Cohort "Pass" owns Luck, Rolls and Income). AutoEquip swaps better finds
 	-- in while AFK too.
 	Passes: { Luck: boolean?, Rolls: boolean?, Income: boolean?, AutoEquip: boolean? }?,
@@ -845,6 +847,9 @@ function CoreLoop.run(options: Options): Result
 			SkillConfig.hugeChanceMult(skills.HugeAttunement),
 			SkillConfig.titanicChanceMult(skills.TitanicAttunement)
 		)
+		if options.SizeGate and size then
+			size = options.SizeGate(id, tier, size, discovered)
+		end
 		local mut = rollMutation()
 		if mut then
 			mutN += 1

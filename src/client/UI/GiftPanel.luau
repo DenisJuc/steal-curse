@@ -1,3 +1,5 @@
+-- Gifts menu. Top: the 7-day login calendar (Dec 8; LoginCalendar, ClaimLoginDay): seven day tiles,
+-- today's glows gold with one CLAIM button under the row. Below: playtime gifts.
 -- Playtime gifts (PlaytimeService): a GIFTS button under SHOP counts down to the next gift and
 -- shows a red dot when one is ready (or a bounty can be claimed); the menu lists every step with its
 -- reward and a Claim button, plus a Bounties button so bounties can be claimed from anywhere.
@@ -17,6 +19,7 @@ local HudTile = require(script.Parent.HudTile)
 local UIKit = require(script.Parent.UIKit)
 
 local ClaimPlaytimeGift = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimPlaytimeGift") :: RemoteFunction
+local ClaimLoginDay = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimLoginDay") :: RemoteFunction
 
 local player = Players.LocalPlayer
 
@@ -24,6 +27,9 @@ local GiftPanel = {}
 
 local COLUMNS = 4
 local TILE_HEIGHT = 160
+-- Login calendar block: title, the row of 7 day tiles, the claim button.
+local DAY_TILE_HEIGHT = 104
+local CALENDAR_HEIGHT = 24 + DAY_TILE_HEIGHT + 8 + 40 + 10
 
 -- The tile's picture: the first potion, else Cursed Energy.
 local function iconOf(gift: any): string
@@ -86,8 +92,16 @@ function GiftPanel.Start(
 	-- Sized to the grid (Dec 5: a fixed 520 px left ~150 px empty under the two rows), with the gift
 	-- icon in the header like the other menus.
 	local gridRows = math.ceil(#Config.PlaytimeGifts / COLUMNS)
-	local panel, content = UIKit.modal(screen, "GiftsMenu", "FREE GIFTS", colors.Gold, Vector2.new(560, 70 + gridRows * (TILE_HEIGHT + 10)), "Gift")
+	local panel, content = UIKit.modal(
+		screen,
+		"GiftsMenu",
+		"FREE GIFTS",
+		colors.Gold,
+		Vector2.new(560, 70 + CALENDAR_HEIGHT + gridRows * (TILE_HEIGHT + 10)),
+		"Gift"
+	)
 	local list = UIKit.scrollList(content, 8)
+
 	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icon: ImageLabel? } } = {}
 	-- skinButton "Gold" darkens the text and "Dark" doesn't undo it; only restyle on a change.
 	local function skin(button: TextButton, kind: string)
@@ -101,6 +115,150 @@ function GiftPanel.Start(
 		end
 	end
 
+	-- Login calendar: DAY 1..7 tiles (claimed = dim with a check, next = gold when ready).
+	local calendar = UIKit.create("Frame", {
+		Name = "LoginCalendar",
+		LayoutOrder = 0,
+		Size = UDim2.new(1, -10, 0, CALENDAR_HEIGHT - 10),
+		BackgroundTransparency = 1,
+		Parent = list,
+	})
+	local calendarTitle = UIKit.label({
+		Text = "DAILY LOGIN",
+		FontFace = UIKit.TitleFont,
+		TextSize = 18,
+		TextColor3 = colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 22),
+		Parent = calendar,
+	})
+	local dayRow = UIKit.create("Frame", {
+		Position = UDim2.fromOffset(0, 24),
+		Size = UDim2.new(1, 0, 0, DAY_TILE_HEIGHT),
+		BackgroundTransparency = 1,
+		Parent = calendar,
+	}, {
+		UIKit.create("UIGridLayout", {
+			CellSize = UDim2.new(1 / 7, -6, 0, DAY_TILE_HEIGHT),
+			CellPadding = UDim2.fromOffset(6, 0),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local dayTiles: { { Card: Frame, Stroke: UIStroke, Check: TextLabel, Icon: ImageLabel? } } = {}
+	for day, gift in Config.LoginCalendar do
+		local big = day == #Config.LoginCalendar
+		local card = UIKit.create("Frame", {
+			Name = `Day{day}`,
+			LayoutOrder = day,
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			Parent = dayRow,
+		}, {
+			UIKit.corner(10),
+			UIKit.create("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(Color3.fromRGB(64, 40, 96), Color3.fromRGB(16, 12, 24)),
+			}),
+		})
+		local stroke = UIKit.stroke(if big then colors.Gold else colors.Trim, if big then 2.5 else 1.5, 0.2)
+		stroke.Parent = card
+		UIKit.label({
+			Text = `DAY {day}`,
+			FontFace = UIKit.TitleFont,
+			TextSize = 13,
+			TextColor3 = colors.Gold,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(0, 4),
+			Size = UDim2.new(1, 0, 0, 16),
+			Parent = card,
+		})
+		local icon = Icons.image(card, if big then "Gift" else iconOf(gift), if big then 44 else 36)
+		if icon then
+			icon.AnchorPoint = Vector2.new(0.5, 0)
+			icon.Position = UDim2.new(0.5, 0, 0, if big then 20 else 24)
+		end
+		local reward = UIKit.label({
+			Text = if big then "Big gift" else shortReward(gift),
+			TextSize = 11,
+			TextWrapped = true,
+			TextScaled = true,
+			TextColor3 = Color3.fromRGB(230, 222, 240),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(3, 66),
+			Size = UDim2.new(1, -6, 0, 30),
+			Parent = card,
+		})
+		UIKit.create("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 9, Parent = reward })
+		local check = UIKit.label({
+			Text = "\u{2713}",
+			FontFace = UIKit.TitleFont,
+			TextSize = 34,
+			TextColor3 = colors.Gold,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 3,
+			Visible = false,
+			Parent = card,
+		})
+		table.insert(dayTiles, { Card = card, Stroke = stroke, Check = check, Icon = icon })
+	end
+	local claimDay = UIKit.button({
+		Text = "",
+		FontFace = UIKit.TitleFont,
+		TextSize = 18,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 24 + DAY_TILE_HEIGHT + 8),
+		Size = UDim2.fromOffset(240, 40),
+		Parent = calendar,
+	}, function()
+		local ok, message = pcall(ClaimLoginDay.InvokeServer, ClaimLoginDay)
+		local gotGift = ok and type(message) == "string" and string.find(message, "Gift", 1, true) == 1
+		if gotGift then
+			Sounds.Play("Collect")
+		else
+			Toasts.Show(if ok and type(message) == "string" then message else "Try again in a moment.")
+		end
+	end)
+	local function refreshCalendar()
+		local nextDay = player:GetAttribute("LoginNext")
+		local ready = player:GetAttribute("LoginReady") == true
+		local upcoming = if type(nextDay) == "number" then nextDay else 1
+		-- Days already taken this cycle: everything before the next one (all 7 right after day 7
+		-- is claimed today).
+		local taken = if not ready and upcoming == 1 then #dayTiles else upcoming - 1
+		for day, tile in dayTiles do
+			local state = if day <= taken then "Claimed" elseif day == upcoming and ready then "Ready" else "Waiting"
+			if tile.Card:GetAttribute("State") == state then
+				continue
+			end
+			tile.Card:SetAttribute("State", state)
+			local top = if state == "Ready"
+				then Color3.fromRGB(150, 104, 30)
+				elseif state == "Claimed" then Color3.fromRGB(30, 26, 38)
+				else Color3.fromRGB(64, 40, 96)
+			local gradient = tile.Card:FindFirstChildOfClass("UIGradient") :: UIGradient
+			gradient.Color = ColorSequence.new(top, Color3.fromRGB(16, 12, 24))
+			tile.Stroke.Color = if state == "Ready" or day == #dayTiles then colors.Gold else colors.Trim
+			tile.Stroke.Transparency = if state == "Claimed" then 0.7 else 0.1
+			tile.Check.Visible = state == "Claimed"
+			if tile.Icon then
+				tile.Icon.ImageTransparency = if state == "Claimed" then 0.7 else 0
+			end
+			if state == "Ready" then
+				Motion.pop(tile.Card, 0, 0.8)
+			end
+		end
+		calendarTitle.Text = `DAILY LOGIN  \u{00B7}  DAY {math.min(if ready then upcoming else taken, #dayTiles)} OF {#dayTiles}`
+		if ready then
+			claimDay.Text = `CLAIM DAY {upcoming}!`
+			skin(claimDay, "Gold")
+		else
+			claimDay.Text = "Next gift tomorrow"
+			skin(claimDay, "Dark")
+		end
+		Motion.setDisabled(claimDay, not ready)
+	end
+	player:GetAttributeChangedSignal("LoginNext"):Connect(refreshCalendar)
+	player:GetAttributeChangedSignal("LoginReady"):Connect(refreshCalendar)
 	-- Gifts as a grid of glowing tiles: big icon, short reward, a timer that turns into CLAIM!.
 	local grid = UIKit.create("Frame", {
 		LayoutOrder = 1,
@@ -243,6 +401,9 @@ function GiftPanel.Start(
 			end
 		end
 		local bountyReady = (player:GetAttribute("BountiesReady") or 0) > 0
+		if player:GetAttribute("LoginReady") == true then
+			ready += 1
+		end
 		HudTile.setReady(giftTile, ready > 0)
 		HudTile.setReady(bountyTile, bountyReady)
 		giftTile.Chip.Visible = ready == 0 and nextLeft < math.huge
@@ -258,6 +419,7 @@ function GiftPanel.Start(
 		end
 	end)
 	refreshRows()
+	refreshCalendar()
 
 	return {
 		Toggle = function()

@@ -123,6 +123,44 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 		local mutationColor = Color3.fromHex(mutation.Color)
 		BuildUtil.sparkles(part, mutationColor, 10)
 		BuildUtil.light(part, mutationColor, 10, 2)
+		-- Dec 8 (Denis: "make mutations look better, actually worth it"): a glowing rim in the
+		-- mutation's colour around the pedestal top (a thin disc just under the top surface and a
+		-- little wider, so only its edge shows) and soft wisps rising off the relic.
+		local ring = Instance.new("Part")
+		ring.Name = "MutationRing"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.CastShadow = false
+		ring.Material = Enum.Material.Neon
+		ring.Color = mutationColor
+		ring.Transparency = 0.2
+		-- The top is often a rotated cylinder (its height on X), so measure it in world axes.
+		local function extent(axis: Vector3): number
+			local cf = top.CFrame
+			return math.abs(cf.RightVector:Dot(axis)) * top.Size.X
+				+ math.abs(cf.UpVector:Dot(axis)) * top.Size.Y
+				+ math.abs(cf.LookVector:Dot(axis)) * top.Size.Z
+		end
+		local rim = math.max(extent(Vector3.xAxis), extent(Vector3.zAxis)) + 0.9
+		ring.Size = Vector3.new(0.2, rim, rim)
+		ring.CFrame = CFrame.new(top.Position + Vector3.new(0, extent(Vector3.yAxis) / 2 - 0.12, 0))
+			* CFrame.Angles(0, 0, math.pi / 2)
+		ring.Parent = part
+		local wisps = Instance.new("ParticleEmitter")
+		wisps.Name = "MutationWisps"
+		wisps.Color = ColorSequence.new(mutationColor)
+		wisps.LightEmission = 0.8
+		wisps.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9 * scale), NumberSequenceKeypoint.new(1, 0) })
+		wisps.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+		wisps.Lifetime = NumberRange.new(1.2, 2)
+		wisps.Speed = NumberRange.new(1, 2)
+		wisps.SpreadAngle = Vector2.new(25, 25)
+		wisps.Acceleration = Vector3.new(0, 1.5, 0)
+		wisps.Rate = 7
+		wisps.Parent = part
 	end
 	local size = SizeConfig.normalize(sizeId)
 	if size == "Titanic" then
@@ -344,6 +382,101 @@ local function relicLook(state: SlotState): (string, Color3)
 	return name, if tier then Color3.fromHex(tier.Color) else WHITE
 end
 
+-- Dec 8 (Denis: "give Huge/Titanic a title to identify", mutations "not just dots"): badges over a
+-- filled pedestal, readable from across the plot: HUGE / TITANIC and the mutation with its income
+-- multiplier ("GOLDEN x1.5").
+local HUGE_BLUE = Color3.fromRGB(160, 210, 255)
+-- Studs the badge plate sits toward the camera, by relic size (a Titanic display is ~8 studs wide).
+local BADGE_PULL = { Normal = 2.5, Huge = 3.5, Titanic = 5 }
+
+local function pill(parent: Instance, name: string, order: number): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.LayoutOrder = order
+	frame.AutomaticSize = Enum.AutomaticSize.X
+	frame.Size = UDim2.fromScale(0, 1)
+	frame.BorderSizePixel = 0
+	frame.Visible = false
+	frame.Parent = parent
+	round(frame, UDim.new(0.5, 0))
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft = UDim.new(0, 9)
+	padding.PaddingRight = UDim.new(0, 9)
+	padding.Parent = frame
+	local edge = Instance.new("UIStroke")
+	edge.Color = INK
+	edge.Thickness = 2
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.Parent = frame
+	local text = Instance.new("TextLabel")
+	text.Name = "Text"
+	text.BackgroundTransparency = 1
+	text.AutomaticSize = Enum.AutomaticSize.X
+	text.Size = UDim2.fromScale(0, 1)
+	text.Font = Enum.Font.FredokaOne
+	text.TextSize = 18
+	text.TextColor3 = INK
+	text.Parent = frame
+	return frame
+end
+
+local function buildBadges(top: BasePart): BillboardGui
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Badges"
+	gui.Size = UDim2.fromOffset(260, 26)
+	gui.LightInfluence = 0
+	-- Huge / Titanic relics cover the spot under them: updateBadges pulls the plate toward the
+	-- camera instead of AlwaysOnTop (AlwaysOnTop plates did not draw at all in the Dec 8 test).
+	gui.MaxDistance = FAR_INFO_DISTANCE
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 6)
+	layout.Parent = gui
+	pill(gui, "SizePill", 1)
+	pill(gui, "MutationPill", 2)
+	gui.Parent = top
+	return gui
+end
+
+local function multiplierText(value: number): string
+	return "x" .. string.format("%g", value)
+end
+
+local function updateBadges(top: BasePart, state: SlotState)
+	local size = if state.Owned and state.Id then SizeConfig.normalize(state.Size) else nil
+	local mutation = if state.Owned and state.Id and state.Mutation then MutationConfig.ById[state.Mutation] else nil
+	local gui = top:FindFirstChild("Badges") :: BillboardGui?
+	if not size and not mutation then
+		if gui then
+			gui.Enabled = false
+		end
+		return
+	end
+	gui = gui or buildBadges(top)
+	local badges = gui :: BillboardGui
+	badges.Enabled = true
+	-- A nameplate between the pedestal top and the relic (the name line above only shows up close).
+	-- Camera-space Z pulls it in front of the relic, more for the bigger sizes.
+	badges.StudsOffset = Vector3.new(0, 0.9, BADGE_PULL[size or "Normal"] or BADGE_PULL.Normal)
+	local sizePill = badges:FindFirstChild("SizePill") :: Frame
+	local mutationPill = badges:FindFirstChild("MutationPill") :: Frame
+	sizePill.Visible = size ~= nil
+	if size then
+		sizePill.BackgroundColor3 = if size == "Titanic" then GOLD else HUGE_BLUE
+		local text = sizePill:FindFirstChild("Text") :: TextLabel
+		text.Text = `{string.upper(size)} {multiplierText(SizeConfig.incomeMult(size))}`
+	end
+	mutationPill.Visible = mutation ~= nil
+	if mutation then
+		mutationPill.BackgroundColor3 = Color3.fromHex(mutation.Color)
+		local text = mutationPill:FindFirstChild("Text") :: TextLabel
+		text.Text = `{string.upper(mutation.Name)} {multiplierText(mutation.IncomeMultiplier)}`
+	end
+end
+
 local function updateInfo(top: BasePart, state: SlotState)
 	local gui = (top:FindFirstChild("Info") or buildInfo(top)) :: BillboardGui
 	local name = gui:FindFirstChild("Name") :: TextLabel
@@ -361,6 +494,7 @@ local function updateInfo(top: BasePart, state: SlotState)
 		elseif state.Owned then EMPTY_INFO_OFFSET
 		else UNBOUGHT_INFO_OFFSET
 	gui.StudsOffset = Vector3.new(0, height, 0)
+	updateBadges(top, state)
 
 	if not state.Owned then
 		local isNext = state.IsNext == true
@@ -395,16 +529,8 @@ local function updateInfo(top: BasePart, state: SlotState)
 	level.Visible = true
 	local levelText = level:FindFirstChild("Text") :: TextLabel
 	levelText.Text = `Lv {state.Level or 1}`
-	local size = SizeConfig.normalize(state.Size)
-	if state.Locked then
-		tag.Text = "LOCKED"
-	elseif size == "Titanic" then
-		tag.Text = "TITANIC"
-	elseif size == "Huge" then
-		tag.Text = "HUGE"
-	else
-		tag.Text = ""
-	end
+	-- Huge / Titanic now have their own badge above (updateBadges).
+	tag.Text = if state.Locked then "LOCKED" else ""
 end
 
 -- The collect pad's floating amount: coin + gold number, brighter rune when CE is waiting.

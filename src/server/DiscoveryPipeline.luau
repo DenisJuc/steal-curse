@@ -213,6 +213,8 @@ end
 
 -- One chat line (and a banner for everyone else) for the rarest qualifying find of a batch (never more per batch).
 function DiscoveryPipeline.AnnounceBest(player: Player, results: { Result })
+	-- The Rare Finds chat tab (this server and every other one) has its own, wider rule.
+	require(script.Parent.Services.RareFeedService).PostBatch(player, results :: any)
 	if not Config.Announce.Enabled then
 		return
 	end

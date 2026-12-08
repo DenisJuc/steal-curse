@@ -16,6 +16,7 @@ local UIKit = require(script.Parent.UI.UIKit)
 local Sounds = require(script.Parent.Sounds)
 
 local Announce = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Announce") :: RemoteEvent
+local RareFeed = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RareFeed") :: RemoteEvent
 local ServerLuckBought = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ServerLuckBought") :: RemoteEvent
 local EventSummoned = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EventSummoned") :: RemoteEvent
 
@@ -25,7 +26,34 @@ local function escape(text: string): string
 	return (string.gsub(string.gsub(string.gsub(text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
 end
 
+-- Rare Finds chat tab (RareFeedService): one line per rare find, from this server or another one.
+-- Falls back to the normal chat if the tab's channel isn't there.
+local function rareLine(payload: any, here: boolean)
+	if type(payload) ~= "table" or type(payload.Id) ~= "string" or type(payload.Name) ~= "string" then
+		return
+	end
+	local relic = RelicConfig.ById[payload.Id]
+	if not relic then
+		return
+	end
+	local mutation = if type(payload.Mutation) == "string" then payload.Mutation else nil
+	local size = if payload.Size == "Huge" or payload.Size == "Titanic" then payload.Size else nil
+	local tier = RarityConfig.Get(relic.Tier)
+	local color = if mutation then UIKit.mutationColor(mutation) else UIKit.tierColor(relic.Tier)
+	local text = `{escape(payload.Name)} found {escape(Odds.displayName(relic.Id, mutation, size))}`
+		.. ` ({if tier then tier.Name else relic.Tier}, {Format.odds(Odds.baseItem(relic.Id))})`
+	local where = if here then "" else ` <font color="#A89CB8">\u{00B7} another server</font>`
+	local channels = TextChatService:FindFirstChild("TextChannels")
+	local target = channels and (channels:FindFirstChild("RareFinds") or channels:FindFirstChild("RBXGeneral"))
+	if target and target:IsA("TextChannel") then
+		target:DisplaySystemMessage(`<font color="#{color:ToHex()}"><b>\u{2726} {text}</b></font>{where}`)
+	end
+end
+
 function Announcements.Start()
+	RareFeed.OnClientEvent:Connect(function(payload: unknown, here: unknown)
+		rareLine(payload, here == true)
+	end)
 	-- A bought event: one chat line (the event's own banner and beam come from ZoneBeacon).
 	EventSummoned.OnClientEvent:Connect(function(name: unknown, eventId: unknown, renewed: unknown)
 		if type(name) ~= "string" or type(eventId) ~= "string" then
@@ -56,13 +84,7 @@ function Announcements.Start()
 		local mutation = if type(payload.Mutation) == "string" then payload.Mutation else nil
 		local tier = RarityConfig.Get(relic.Tier)
 		local color = if mutation then UIKit.mutationColor(mutation) else UIKit.tierColor(relic.Tier)
-		local text = `[RELIC] {escape(payload.Name)} found {Odds.displayName(relic.Id, mutation)}`
-			.. ` ({if tier then tier.Name else relic.Tier}, {Format.odds(Odds.baseItem(relic.Id))})!`
-		local channels = TextChatService:FindFirstChild("TextChannels")
-		local general = channels and channels:FindFirstChild("RBXGeneral")
-		if general and general:IsA("TextChannel") then
-			general:DisplaySystemMessage(`<font color="#{color:ToHex()}"><b>{text}</b></font>`)
-		end
+		-- The chat line is the Rare Finds tab's now (RareFeed below); this keeps the banner.
 		if payload.UserId ~= Players.LocalPlayer.UserId then
 			local size = if type(payload.Size) == "string" then payload.Size else nil
 			Banner.Show(
