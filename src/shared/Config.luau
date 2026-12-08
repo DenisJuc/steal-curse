@@ -316,11 +316,26 @@ Config.Economy = {
 	-- Rebirths each needs first (Dec 7 economy step 3; was 2.5K / 150K / 25M, no gate).
 	SlotPrices = { [4] = 5000, [5] = 500000, [6] = 25000000 },
 	SlotRebirths = { [5] = 1, [6] = 3 },
-	-- Hard level cap. The cap you can reach is LevelCapBase + LevelCapPerRebirth x Rebirths
-	-- (30 at the start, 50 at Rebirth 5, 94 at Rebirth 16).
+	-- Hard level cap. The cap you can reach is LevelCapBase plus LevelCapSteps per Rebirth
+	-- (Dec 8 economy step 7: +6 a Rebirth to Rebirth 4, +3 to Rebirth 15, then +2; was +6 to 126 at
+	-- Rebirth 16, so the middle ran out of levels in minutes). LevelCapPerRebirth is the old rule.
 	PedestalMaxLevel = 126,
 	LevelCapBase = 30,
 	LevelCapPerRebirth = 6,
+	LevelCapSteps = {
+		{ UpTo = 4, Step = 6 },
+		{ UpTo = 15, Step = 3 },
+		{ UpTo = math.huge, Step = 2 },
+	},
+	-- Level curve (step 7, replaces SoftLevel / LevelGrowth / UpgradeCost* below): from level From,
+	-- each level costs Cost x the one before and multiplies income by Income.
+	LevelSegments = {
+		{ From = 1, Cost = 1.28, Income = 1.10 },
+		{ From = 43, Cost = 2.0, Income = 1.10 },
+		{ From = 50, Cost = 2.0, Income = 1.06 },
+		{ From = 56, Cost = 1.23, Income = 1.06 },
+		{ From = 87, Cost = 1.22, Income = 1.035 },
+	},
 	-- Pedestal k's levels cost SlotCostGrowth^(k-1) x pedestal 1's (Denis: "4th pedestal
 	-- upgrades cost more, 5th more than 4th").
 	SlotCostGrowth = 1.5,
@@ -347,7 +362,9 @@ Config.Economy = {
 
 -- Offline earnings (GDD 2.2): no scans offline; displayed relics pay a reduced, capped amount.
 Config.Offline = {
-	Rate = 0.25,
+	-- Dec 8 economy step 7: was 0.25. With one payout per rejoin, short-session players earned
+	-- ~77% of their CE offline (docs/economy/PLAYERS_DEC7_RESULTS.md).
+	Rate = 0.15,
 	CapSeconds = 2 * 3600,
 	-- Shorter absences pay nothing (avoids a payout on every quick rejoin).
 	MinSeconds = 60,
@@ -480,12 +497,16 @@ Config.Group = {
 -- (SkillConfig.CoreLuckCaps) and the pedestal level cap. Income step was 0.5.
 Config.Rebirth = {
 	BaseCost = 5e5,
-	CostGrowth = 3,
+	-- Dec 8 economy step 7: Costs run to Rebirth 30 and later Rebirths are a gentler x1.32 each
+	-- (was x3 past 16), so the late game can loop Rebirths while the Huge/Titanic chase goes on.
+	CostGrowth = 1.32,
 	IncomeStep = 0.25,
 	LuckStep = 0.1,
 	Costs = {
-		5e5, 1.7e8, 3.4e9, 3.8e10, 5.6e10, 6.8e11, 2.4e12, 7.1e12,
-		1.1e13, 2.4e13, 4.3e13, 6.3e13, 8.2e13, 1e14, 2.2e14, 3.4e14,
+		5e5, 4.1e8, 7.6e9, 4.3e10, 1.8e11, 2.3e11, 4.6e11, 8.6e11,
+		1.7e12, 2.2e12, 4.7e12, 1.3e13, 1.7e13, 4.7e13, 2.9e14, 2.3e15,
+		1.7e16, 2.2e16, 2.7e16, 3.4e16, 1.3e17, 2.7e17, 4.9e17, 1.4e18,
+		2.4e18, 3.1e18, 4.2e18, 5.5e18, 7.2e18, 9.6e18,
 	},
 }
 

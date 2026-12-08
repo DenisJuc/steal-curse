@@ -24,6 +24,9 @@ export type Node = {
 	Badge: string?,
 	-- Rank n needs at least RankRebirths[n] Rebirths (ranks not listed: none).
 	RankRebirths: { [number]: number }?,
+	-- Absolute CE price of rank n (no CostScale), for late Rebirth-gated ranks (economy step 7,
+	-- fitted by tests/economyTune7). Ranks not listed use Costs or CostBase x CostGrowth^rank.
+	RankCosts: { [number]: number }?,
 }
 
 SkillConfig.Branches = {
@@ -86,10 +89,29 @@ SkillConfig.Nodes = {
 		Icon = "Coil",
 		Branch = "Sanctuary",
 		Name = "Energy Conduction",
-		MaxRank = 20,
+		-- Dec 8 economy step 7: ranks 21-40 open two per Rebirth from Rebirth 5 to 14 (mid-game
+		-- upgrades), 41-60 one per Rebirth from 15 to 34; prices fitted by tests/economyTune7.
+		MaxRank = 60,
 		CostBase = 500,
 		CostGrowth = 1.7,
-		Summary = "More pedestal income: +2% per rank (up to +40%).",
+		RankRebirths = {
+			[21] = 5, [22] = 5, [23] = 6, [24] = 6, [25] = 7, [26] = 7, [27] = 8, [28] = 8, [29] = 9, [30] = 9,
+			[31] = 10, [32] = 10, [33] = 11, [34] = 11, [35] = 12, [36] = 12, [37] = 13, [38] = 13, [39] = 14, [40] = 14,
+			-- Ranks 41-60: one per Rebirth from 15 to 34 (late-game upgrades).
+			[41] = 15, [42] = 16, [43] = 17, [44] = 18, [45] = 19, [46] = 20, [47] = 21, [48] = 22, [49] = 23, [50] = 24,
+			[51] = 25, [52] = 26, [53] = 27, [54] = 28, [55] = 29, [56] = 30, [57] = 31, [58] = 32, [59] = 33, [60] = 34,
+		},
+		RankCosts = {
+			[21] = 3.3e10, [22] = 6.1e10, [23] = 7.6e10, [24] = 1.4e11, [25] = 2.2e11,
+			[26] = 4.1e11, [27] = 4.5e11, [28] = 7e11, [29] = 7.7e11, [30] = 1e12,
+			[31] = 1.1e12, [32] = 1.9e12, [33] = 2e12, [34] = 3.1e12, [35] = 3.4e12,
+			[36] = 5.2e12, [37] = 7.1e12, [38] = 1.3e13, [39] = 1.5e13, [40] = 2.2e13,
+			[41] = 4.9e13, [42] = 3.3e15, [43] = 3.6e15, [44] = 4e15, [45] = 4.3e15,
+			[46] = 1.7e16, [47] = 5.1e16, [48] = 5.9e16, [49] = 2.1e17, [50] = 5.2e17,
+			[51] = 6.9e17, [52] = 9.1e17, [53] = 1.2e18, [54] = 1.6e18, [55] = 2.1e18,
+			[56] = 2.8e18, [57] = 3.6e18, [58] = 4.8e18, [59] = 6.3e18, [60] = 8.4e18,
+		},
+		Summary = "More pedestal income: +2% per rank (up to +120%).",
 	},
 	{
 		-- Studio Phase 3 trial only (BalanceTrials.pedestalMasteryEnabled). +4%/rank on pedestal income.
@@ -183,11 +205,19 @@ SkillConfig.Nodes = {
 		Badge = "H",
 		Branch = "Resonance",
 		Name = "Huge Attunement",
-		MaxRank = 5,
+		-- Dec 8 economy step 7 (Denis: "end game should be huge/titanics only"): 15 ranks, each
+		-- x1.25 Huge chance (x28 at 15), opening with Rebirths so Huges take over the board.
+		MaxRank = 15,
 		CostBase = 25000,
 		CostGrowth = 2.5,
-		RankRebirths = { [5] = 5 },
-		Summary = "Huge relics turn up more often: +25% Huge chance per rank.",
+		RankRebirths = {
+			[4] = 1, [5] = 2, [6] = 3, [7] = 4, [8] = 5, [9] = 7, [10] = 9, [11] = 11, [12] = 13, [13] = 15, [14] = 17, [15] = 19,
+		},
+		RankCosts = {
+			[6] = 4.1e9, [7] = 1.8e10, [8] = 3.8e10, [9] = 2.5e11, [10] = 6.4e11,
+			[11] = 1.9e12, [12] = 8.1e12, [13] = 2.6e13, [14] = 1.4e15, [15] = 1.6e15,
+		},
+		Summary = "Huge relics turn up more often: x1.25 Huge chance per rank.",
 	},
 	{
 		Id = "TitanicAttunement",
@@ -197,10 +227,18 @@ SkillConfig.Nodes = {
 		Badge = "T",
 		Branch = "Resonance",
 		Name = "Titanic Attunement",
-		MaxRank = 3,
+		-- Step 7: 12 ranks, each x1.3 Titanic chance (x23 at 12), from Rebirth 3 to 27.
+		MaxRank = 12,
 		Costs = { 500000, 4000000, 30000000 },
-		RankRebirths = { [2] = 5, [3] = 7 },
-		Summary = "Titanic relics turn up more often: +25% Titanic chance per rank.",
+		RankRebirths = {
+			[1] = 3, [2] = 5, [3] = 6, [4] = 8, [5] = 10, [6] = 12, [7] = 14, [8] = 16, [9] = 18, [10] = 21, [11] = 24, [12] = 27,
+		},
+		RankCosts = {
+			[2] = 3.8e10, [3] = 8.7e10, [4] = 4.3e11, [5] = 1.1e12, [6] = 3.2e12,
+			[7] = 1.3e13, [8] = 1.7e15, [9] = 1.9e15, [10] = 2.7e16, [11] = 2.8e17,
+			[12] = 3.7e17,
+		},
+		Summary = "Titanic relics turn up more often: x1.3 Titanic chance per rank.",
 	},
 	{
 		Id = "Kindred",
@@ -241,6 +279,9 @@ SkillConfig.Effects = {
 	WalkSpeedPerRank = 4,
 	HugeChancePerRank = 0.25,
 	TitanicChancePerRank = 0.25,
+	-- When set, each rank multiplies the chance by this instead (compounding; overrides PerRank).
+	HugeChanceGrowth = 1.25 :: number?,
+	TitanicChanceGrowth = 1.3 :: number?,
 	FriendLuckPerKindredRank = 0.01,
 }
 
@@ -275,13 +316,13 @@ end
 -- Fixed prices for Core Luck ranks past 18 (key = rank bought), tuned in the simulator against
 -- each Rebirth stage's earnings (tests/economyTune). Ranks 1-18 keep the soft formula.
 SkillConfig.CoreLuckCosts = {
-	[19] = 3e6, [20] = 4.9e6, [21] = 7.8e6, [22] = 1e7, [23] = 1.4e7, [24] = 1.9e7,
-	[25] = 2.6e7, [26] = 4.1e7, [27] = 6.6e7, [28] = 1.1e8, [29] = 1.7e8, [30] = 2.7e8,
-	[31] = 4.3e8, [32] = 6.9e8, [33] = 1.1e9, [34] = 1.8e9, [35] = 2.8e9, [36] = 4.5e9,
-	[37] = 7.3e9, [38] = 1.2e10, [39] = 1.9e10, [40] = 3e10, [41] = 4.8e10, [42] = 7.6e10,
-	[43] = 1.2e11, [44] = 1.9e11, [45] = 3.1e11, [46] = 5e11, [47] = 8e11, [48] = 1.3e12,
-	[49] = 2e12, [50] = 3.3e12, [51] = 5.1e12, [52] = 7.1e12, [53] = 9.2e12, [54] = 1.2e13,
-	[55] = 2e13, [56] = 3.2e13, [57] = 5.1e13, [58] = 6.9e13, [59] = 7.6e13, [60] = 8.4e13,
+	[19] = 3e6, [20] = 4.9e6, [21] = 7.8e6, [22] = 1.2e7, [23] = 1.9e7, [24] = 2.6e7,
+	[25] = 3.5e7, [26] = 5.6e7, [27] = 9e7, [28] = 1.4e8, [29] = 2.3e8, [30] = 3.7e8,
+	[31] = 5.9e8, [32] = 9.4e8, [33] = 1.5e9, [34] = 2.4e9, [35] = 3.9e9, [36] = 6.2e9,
+	[37] = 9.9e9, [38] = 1.6e10, [39] = 2.5e10, [40] = 4.1e10, [41] = 6.5e10, [42] = 1e11,
+	[43] = 1.7e11, [44] = 2.7e11, [45] = 4.3e11, [46] = 6.7e11, [47] = 9.1e11, [48] = 1.2e12,
+	[49] = 1.5e12, [50] = 2e12, [51] = 2.6e12, [52] = 3.5e12, [53] = 5.6e12, [54] = 8.7e12,
+	[55] = 1.1e13, [56] = 1.4e13, [57] = 2e13, [58] = 2.8e13, [59] = 4.4e13, [60] = 7.1e13,
 } :: { [number]: number }
 
 function SkillConfig.priceScale(node: Node, rebirths: number?): number
@@ -313,6 +354,9 @@ function SkillConfig.cost(node: Node, rank: number, costOverride: CostOverride?,
 			)
 		end
 		return Formulas.coreLuckCost(rank, costOverride.Base, costOverride.Growth)
+	end
+	if node.RankCosts and node.RankCosts[rank + 1] then
+		return math.ceil(node.RankCosts[rank + 1] - 1e-9)
 	end
 	if node.Costs then
 		return math.ceil(node.Costs[rank + 1] * scale - 1e-9)
@@ -386,10 +430,16 @@ end
 
 -- Multipliers on the Huge / Titanic size chances (SizeConfig.roll).
 function SkillConfig.hugeChanceMult(rank: number): number
+	if effects.HugeChanceGrowth then
+		return effects.HugeChanceGrowth ^ rank
+	end
 	return 1 + effects.HugeChancePerRank * rank
 end
 
 function SkillConfig.titanicChanceMult(rank: number): number
+	if effects.TitanicChanceGrowth then
+		return effects.TitanicChanceGrowth ^ rank
+	end
 	return 1 + effects.TitanicChancePerRank * rank
 end
 

@@ -95,7 +95,7 @@ return {
 			expect.near(SkillConfig.walkSpeed(nodes.SwiftStep.MaxRank), 56, 1e-9, "Swift Step max")
 			expect.equal(nodes.MutationResonance.MaxRank, MutationConfig.MaxRank, "mutation ranks")
 			expect.equal(nodes.FrequencyFocus.MaxRank, #Config.Frequency.MultiplierByRank, "frequency ranks")
-			expect.near(SkillConfig.incomeBonus(nodes.EnergyConduction.MaxRank), 0.40, 1e-9, "Energy Conduction max")
+			expect.near(SkillConfig.incomeBonus(nodes.EnergyConduction.MaxRank), 1.20, 1e-9, "Energy Conduction max (60 ranks)")
 			expect.near(SkillConfig.sellBonus(nodes.SpiritMerchant.MaxRank), 0.50, 1e-9, "Spirit Merchant max")
 		end,
 	},
@@ -158,14 +158,16 @@ return {
 				expect.truthy(not seen[key], `{node.Id} shares a tree cell`)
 				seen[key] = true
 			end
-			expect.near(SkillConfig.hugeChanceMult(5), 2.25, 1e-9, "Huge Attunement max")
-			expect.near(SkillConfig.titanicChanceMult(3), 1.75, 1e-9, "Titanic Attunement max")
+			-- Step 7: compounding size chance (x1.25 / x1.3 a rank).
+			expect.near(SkillConfig.hugeChanceMult(15), 1.25 ^ 15, 1e-9, "Huge Attunement max")
+			expect.near(SkillConfig.titanicChanceMult(12), 1.3 ^ 12, 1e-9, "Titanic Attunement max")
+			expect.equal(SkillConfig.hugeChanceMult(0), 1, "no Huge bonus at rank 0")
 			expect.near(SkillConfig.kindredBonus(4), 0.04, 1e-9, "Kindred max")
 			expect.equal(nodes.Kindred.MaxRank, 4, "Kindred has 4 ranks")
 		end,
 	},
 	{
-		Name = "Core Luck cap rises with Rebirths; late attunement ranks wait for Rebirths 5 and 7",
+		Name = "Core Luck cap rises with Rebirths; late Energy and attunement ranks wait for Rebirths",
 		Run = function()
 			local BalanceTrials = require("../../src/shared/BalanceTrials")
 			expect.equal(SkillConfig.coreLuckCap(0), 18, "18 before the first Rebirth")
@@ -177,11 +179,18 @@ return {
 				expect.truthy(SkillConfig.coreLuckCap(r) > SkillConfig.coreLuckCap(r - 1), `Rebirth {r} raises the cap`)
 			end
 			local titanic = nodes.TitanicAttunement
-			expect.equal(SkillConfig.rankCap(titanic, 0), 1, "Titanic rank 1 any time")
-			expect.equal(SkillConfig.rankCap(titanic, 5), 2, "rank 2 at R5")
-			expect.equal(SkillConfig.rankCap(titanic, 7), 3, "rank 3 at R7")
-			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 4), 4, "Huge rank 5 waits for R5")
-			expect.equal(BalanceTrials.skillMaxRank("TitanicAttunement", 6), 2, "skillMaxRank honours the gate")
+			expect.equal(SkillConfig.rankCap(titanic, 0), 0, "Titanic waits for R3")
+			expect.equal(SkillConfig.rankCap(titanic, 3), 1, "rank 1 at R3")
+			expect.equal(SkillConfig.rankCap(titanic, 6), 3, "rank 3 at R6")
+			expect.equal(SkillConfig.rankCap(titanic, 27), 12, "all 12 at R27")
+			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 0), 3, "Huge ranks 1-3 any time")
+			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 5), 8, "Huge rank 8 at R5")
+			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 19), 15, "all 15 at R19")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 4), 20, "Energy stops at 20 before R5")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 5), 22, "two more at R5")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 14), 40, "40 at R14")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 34), 60, "60 at R34")
+			expect.equal(BalanceTrials.skillMaxRank("TitanicAttunement", 7), 3, "skillMaxRank honours the gate")
 			expect.equal(SkillConfig.rankCap(nodes.ScanSpeed, 0), nodes.ScanSpeed.MaxRank, "ungated node")
 			expect.equal(SkillConfig.RebirthGrowth, 1, "prices no longer grow per Rebirth")
 		end,

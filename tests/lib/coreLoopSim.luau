@@ -157,6 +157,11 @@ export type LiveState = {
 	ShopEmpty: boolean,
 	Slots: number,
 	Moments: { Moment },
+	-- Pedestals showing a Huge / Titanic, and the highest tier index on the board.
+	BoardHuge: number,
+	BoardTitanic: number,
+	BoardTop: number,
+	PedLevelMin: number,
 }
 
 local TIER_I = RarityConfig.IndexById
@@ -1012,6 +1017,33 @@ function CoreLoop.run(options: Options): Result
 	local afkAt = math.huge
 	local nextMinute = math.huge
 
+	local function boardCount(size: string): number
+		local n = 0
+		for i = 1, slots do
+			if pedRelic[i] and pedSize[i] == size then
+				n += 1
+			end
+		end
+		return n
+	end
+	local function boardTop(): number
+		local top = 0
+		for i = 1, slots do
+			local relic = pedRelic[i] and RelicConfig.ById[pedRelic[i] :: string]
+			if relic then
+				top = math.max(top, TIER_I[relic.Tier] or 0)
+			end
+		end
+		return top
+	end
+	local function pedLevelMin(): number
+		local low = math.huge
+		for i = 1, slots do
+			low = math.min(low, pedLevels[i])
+		end
+		return low
+	end
+
 	local function liveState(): LiveState
 		return {
 			PlaySec = sec,
@@ -1028,6 +1060,10 @@ function CoreLoop.run(options: Options): Result
 			ShopEmpty = shopIsEmpty(),
 			Slots = slots,
 			Moments = moments,
+			BoardHuge = boardCount("Huge"),
+			BoardTitanic = boardCount("Titanic"),
+			BoardTop = boardTop(),
+			PedLevelMin = pedLevelMin(),
 		}
 	end
 

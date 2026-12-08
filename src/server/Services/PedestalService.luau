@@ -244,7 +244,8 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				-- MaxLevel = this Rebirth's cap; a Rebirth raises it until HardMaxLevel.
 				MaxLevel = levelCap,
 				HardMaxLevel = settings.PedestalMaxLevel,
-				CapPerRebirth = settings.LevelCapPerRebirth,
+				-- Levels the next Rebirth adds (economy step 7: the step shrinks in the late game).
+				CapPerRebirth = Economy.maxLevel(settings, rebirths + 1) - levelCap,
 				UpgradeCost = if pedestal.Level < levelCap
 					then Economy.upgradeCost(settings, pedestal.Level, slot)
 					else nil,

@@ -24,7 +24,29 @@ export type EconomySettings = {
 	-- Level cap = LevelCapBase + LevelCapPerRebirth x Rebirths, at most PedestalMaxLevel.
 	LevelCapBase: number?,
 	LevelCapPerRebirth: number?,
+	-- Dec 8 economy step 7 (optional, override the two above):
+	-- Level curve in segments, sorted by From: levels From.. grow income by Income and cost by
+	-- Cost per level, until the next segment.
+	LevelSegments: { { From: number, Cost: number, Income: number } }?,
+	-- Cap growth per Rebirth in segments: Step levels per Rebirth up to Rebirth UpTo, in order.
+	LevelCapSteps: { { UpTo: number, Step: number } }?,
 }
+
+-- Product of `field` over the level steps 1 -> 2 ... (level-1) -> level of the segment curve.
+local function segmentProduct(segments: { { From: number, Cost: number, Income: number } }, level: number, field: string): number
+	local product = 1
+	for i, seg in segments do
+		local nextFrom = if segments[i + 1] then segments[i + 1].From else math.huge
+		-- Steps that land on levels seg.From+1 .. min(nextFrom, level) use this segment's factor
+		-- (the step from L to L+1 is priced by the segment holding L).
+		local first = math.max(seg.From, 1)
+		local last = math.min(nextFrom, level) - 1
+		if last >= first then
+			product *= (seg :: any)[field] ^ (last - first + 1)
+		end
+	end
+	return product
+end
 
 export type OfflineSettings = {
 	Rate: number,
@@ -67,6 +89,9 @@ end
 
 -- Level 1 -> x1; every level multiplies by LevelGrowth (LateLevelGrowth from SoftLevel up).
 function Economy.pedestalMultiplier(settings: EconomySettings, level: number): number
+	if settings.LevelSegments then
+		return segmentProduct(settings.LevelSegments, level, "Income")
+	end
 	local soft = settings.SoftLevel
 	if soft and settings.LateLevelGrowth and level > soft then
 		return settings.LevelGrowth ^ (soft - 1) * settings.LateLevelGrowth ^ (level - soft)
@@ -78,6 +103,19 @@ end
 function Economy.maxLevel(settings: EconomySettings, rebirths: number?): number
 	if not settings.LevelCapBase then
 		return settings.PedestalMaxLevel
+	end
+	if settings.LevelCapSteps then
+		local cap, done = settings.LevelCapBase, 0
+		local have = math.max(0, math.floor(rebirths or 0))
+		for _, step in settings.LevelCapSteps do
+			local n = math.min(have, step.UpTo) - done
+			if n <= 0 then
+				break
+			end
+			cap += n * step.Step
+			done += n
+		end
+		return math.min(settings.PedestalMaxLevel, cap)
 	end
 	local cap = settings.LevelCapBase + (settings.LevelCapPerRebirth or 0) * math.max(0, rebirths or 0)
 	return math.min(settings.PedestalMaxLevel, cap)
@@ -92,6 +130,9 @@ end
 function Economy.upgradeCost(settings: EconomySettings, level: number, slot: number?): number
 	local soft = settings.SoftLevel
 	local cost = settings.FirstUpgradeCost * (settings.SlotCostGrowth or 1) ^ math.max(0, (slot or 1) - 1)
+	if settings.LevelSegments then
+		return math.ceil(cost * segmentProduct(settings.LevelSegments, level, "Cost") - 1e-9)
+	end
 	if soft and settings.UpgradeCostLateGrowth and level >= soft then
 		cost *= settings.UpgradeCostGrowth ^ (soft - 1) * settings.UpgradeCostLateGrowth ^ (level - soft)
 	else

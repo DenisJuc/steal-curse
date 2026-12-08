@@ -29,19 +29,32 @@ end
 
 return {
 	{
-		Name = "pedestal upgrades: whole-CE costs, x1.28 to level 50 then x1.22, later slots cost more",
+		Name = "pedestal upgrades: whole-CE costs follow the level segments, later slots cost more",
 		Run = function()
+			-- Factor of the step from `level` to `level + 1` (the segment holding `level`).
+			local function segment(level: number)
+				local found = settings.LevelSegments[1]
+				for _, seg in settings.LevelSegments do
+					if level >= seg.From then
+						found = seg
+					end
+				end
+				return found
+			end
 			expect.equal(Economy.upgradeCost(settings, 1), settings.FirstUpgradeCost, "level 1 -> 2")
 			for level = 2, settings.PedestalMaxLevel - 1 do
 				local cost = Economy.upgradeCost(settings, level)
 				local previous = Economy.upgradeCost(settings, level - 1)
-				local growth = if level > settings.SoftLevel then settings.UpgradeCostLateGrowth else settings.UpgradeCostGrowth
+				local growth = segment(level - 1).Cost
 				expect.equal(cost, math.floor(cost), `level {level} cost is whole`)
 				expect.truthy(cost > previous, `level {level} costs more`)
 				expect.near(cost / previous, growth, 0.05, `level {level} growth`)
 			end
+			-- Step 7: levels 43-55 double in price (the mid-game wall), so level 50 costs far more.
+			local to42 = Economy.upgradeCostRange(settings, 1, 42)
 			local to50 = Economy.upgradeCostRange(settings, 1, 50)
-			expect.truthy(to50 > 1e7 and to50 < 1e8, `pedestal 1 to level 50 costs {to50}`)
+			expect.truthy(to42 > 1e5 and to42 < 1e7, `pedestal 1 to level 42 costs {to42}`)
+			expect.truthy(to50 > 20 * to42, `levels 42-50 cost over 20x the first 42 ({to50})`)
 			for slot = 2, 6 do
 				expect.near(
 					Economy.upgradeCost(settings, 10, slot) / Economy.upgradeCost(settings, 10, slot - 1),
@@ -53,12 +66,15 @@ return {
 		end,
 	},
 	{
-		Name = "level cap rises with Rebirths; slots 5 and 6 wait for Rebirths 1 and 3",
+		Name = "level cap rises with Rebirths (+6 to R4, +3 to R15, then +2); slots 5 and 6 wait for Rebirths 1 and 3",
 		Run = function()
 			expect.equal(Economy.maxLevel(settings, 0), 30, "cap 30 at the start")
-			expect.equal(Economy.maxLevel(settings, 5), 60, "cap 60 at Rebirth 5 (+6 a Rebirth)")
-			expect.equal(Economy.maxLevel(settings, 16), settings.PedestalMaxLevel, "hard cap at Rebirth 16")
-			expect.equal(Economy.maxLevel(settings, 40), settings.PedestalMaxLevel, "never past the hard cap")
+			expect.equal(Economy.maxLevel(settings, 4), 54, "cap 54 at Rebirth 4 (+6 a Rebirth)")
+			expect.equal(Economy.maxLevel(settings, 5), 57, "cap 57 at Rebirth 5 (+3 a Rebirth)")
+			expect.equal(Economy.maxLevel(settings, 15), 87, "cap 87 at Rebirth 15")
+			expect.equal(Economy.maxLevel(settings, 16), 89, "cap 89 at Rebirth 16 (+2 a Rebirth)")
+			expect.equal(Economy.maxLevel(settings, 35), settings.PedestalMaxLevel, "hard cap at Rebirth 35")
+			expect.equal(Economy.maxLevel(settings, 60), settings.PedestalMaxLevel, "never past the hard cap")
 			expect.equal(Economy.slotRebirths(settings, 4), 0, "slot 4 any time")
 			expect.equal(Economy.slotRebirths(settings, 5), 1, "slot 5 at Rebirth 1")
 			expect.equal(Economy.slotRebirths(settings, 6), 3, "slot 6 at Rebirth 3")
@@ -69,11 +85,16 @@ return {
 		end,
 	},
 	{
-		Name = "pedestal multiplier is x1 at level 1, x1.10 a level to 50, then x1.04",
+		Name = "pedestal multiplier is x1 at level 1, then each level's segment income growth",
 		Run = function()
 			expect.equal(Economy.pedestalMultiplier(settings, 1), 1, "level 1")
 			for level = 2, settings.PedestalMaxLevel do
-				local growth = if level > settings.SoftLevel then settings.LateLevelGrowth else settings.LevelGrowth
+				local growth = settings.LevelSegments[1].Income
+				for _, seg in settings.LevelSegments do
+					if level - 1 >= seg.From then
+						growth = seg.Income
+					end
+				end
 				expect.near(
 					Economy.pedestalMultiplier(settings, level) / Economy.pedestalMultiplier(settings, level - 1),
 					growth,
@@ -155,11 +176,11 @@ return {
 		end,
 	},
 	{
-		Name = "offline pays 25% of the per-second snapshot, capped at 2 hours, nothing under a minute",
+		Name = "offline pays 15% of the per-second snapshot, capped at 2 hours, nothing under a minute",
 		Run = function()
 			local offline = Config.Offline
-			expect.near(Economy.offlineEarnings(offline, 30, 3600), 0.25 * 30 * 3600, 1e-9, "1 hour")
-			expect.near(Economy.offlineEarnings(offline, 30, 36000), 0.25 * 30 * 7200, 1e-9, "10 hours capped")
+			expect.near(Economy.offlineEarnings(offline, 30, 3600), 0.15 * 30 * 3600, 1e-9, "1 hour")
+			expect.near(Economy.offlineEarnings(offline, 30, 36000), 0.15 * 30 * 7200, 1e-9, "10 hours capped")
 			expect.equal(Economy.offlineEarnings(offline, 30, 59), 0, "under a minute")
 			expect.equal(Economy.offlineEarnings(offline, 30, -500), 0, "clock went backwards")
 			expect.equal(Economy.offlineEarnings(offline, 0, 3600), 0, "nothing displayed")

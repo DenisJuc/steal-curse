@@ -78,3 +78,6 @@ milestone times and the p90 purchase gap.
 5. Studio test of the whole loop. *(done Dec 7: `docs/economy/STEP5_DEC7.md`; two wording fixes)*
 6. Launch: new data store (save wipe), check paid passes still apply, fresh players start at R0.
    *(code done Dec 7: `docs/economy/STEP6_DEC7.md`; publishing and the live check are Denis's)*
+7. Long game (added Dec 8, Denis: "make the game long ... end game should be Huge/Titanics only";
+   mid game upgrades, not Rebirth spam). *(done Dec 8: `docs/economy/STEP7_DEC8.md`; tuned to a
+   calendar for a 1 h/day player with `tests/economyTune7`, checked with `tests/progressionCurve`)*
