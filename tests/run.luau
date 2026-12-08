@@ -6,6 +6,7 @@ local suites = {
 	{ Name = "config", Tests = require("./specs/config_spec") },
 	{ Name = "rollmath", Tests = require("./specs/rollmath_spec") },
 	{ Name = "format", Tests = require("./specs/format_spec") },
+	{ Name = "income_window", Tests = require("./specs/income_window_spec") },
 	{ Name = "hunt", Tests = require("./specs/hunt_spec") },
 	{ Name = "relicvfx", Tests = require("./specs/relicvfx_spec") },
 	{ Name = "model_review", Tests = require("./specs/model_review_spec") },

@@ -39,13 +39,18 @@ end
 local function rebuildSoftCap()
 	SoftCapRarity.syncFromTrials()
 	SoftCapRarity.invalidateSampler()
+	-- oneIn = the real drop odds (Index, auto-sell). Income is priced from the trial's income
+	-- profile, so tuning drop odds never changes what a relic earns.
 	local pMap = SoftCapRarity.probabilities(1)
+	local incomeP = SoftCapRarity.probabilitiesFor(BalanceTrials.incomeProfile(), 1)
 	oneIn = {}
 	base = {}
 	for _, relic in RelicConfig.Relics do
 		local p = pMap[relic.Id]
 		oneIn[relic.Id] = if type(p) == "number" and p > 0 then 1 / p else math.huge
-		base[relic.Id] = Economy.relicBaseIncome(Config.Economy, oneIn[relic.Id], (relic :: any).IncomeBonus)
+		local pi = incomeP[relic.Id]
+		local incomeOneIn = if type(pi) == "number" and pi > 0 then 1 / pi else math.huge
+		base[relic.Id] = Economy.relicBaseIncome(Config.Economy, incomeOneIn, (relic :: any).IncomeBonus)
 	end
 	source = "SoftCap"
 end

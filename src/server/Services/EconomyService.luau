@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
+local IncomeWindow = require(ReplicatedStorage.Shared.IncomeWindow)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local DataService = require(script.Parent.DataService)
@@ -31,6 +32,8 @@ export type OfflinePayout = { Amount: number, Seconds: number, PaidSeconds: numb
 local lastTick: { [Player]: number } = {}
 local sessionIncome: { [Player]: number } = {}
 local offlinePayouts: { [Player]: OfflinePayout } = {}
+-- Last few minutes of reward income (no Fortune), the basis for "N minutes of CE" rewards.
+local rewardWindows: { [Player]: IncomeWindow.Window } = {}
 local contributionsOf: (Player) -> { number } = function(_player: Player)
 	return {}
 end
@@ -58,9 +61,8 @@ function EconomyService.GetIncomePerSec(player: Player): number
 	return Economy.totalIncome(contributionsOf(player), EconomyService.GetIncomeMultiplier(player))
 end
 
--- Income for "N minutes of CE" rewards (bounties, gifts, codes): without the Fortune potion's
--- bonus, so drinking one right before claiming doesn't inflate the reward.
-function EconomyService.GetRewardIncomePerSec(player: Player): number
+-- Income right now without the Fortune potion's bonus.
+local function incomeWithoutFortune(player: Player): number
 	local total = MultiplierService.Get(player, "Income")
 	local potion = 0
 	for _, source in MultiplierService.Breakdown(player, "Income") do
@@ -70,6 +72,15 @@ function EconomyService.GetRewardIncomePerSec(player: Player): number
 	end
 	local scale = if total > 0 then math.max(0, total - potion) / total else 1
 	return EconomyService.GetIncomePerSec(player) * scale
+end
+
+-- Income for "N minutes of CE" rewards (bounties, gifts, codes, offering boxes): the average of
+-- the last Economy.RewardAverageSeconds without the Fortune potion's bonus, never above the rate
+-- now. So drinking a potion, or claiming right after a big upgrade, doesn't inflate the reward.
+function EconomyService.GetRewardIncomePerSec(player: Player): number
+	local current = incomeWithoutFortune(player)
+	local window = rewardWindows[player]
+	return if window then IncomeWindow.rewardRate(window, current) else current
 end
 
 -- Keeps the balances finite (Economy.safeCE) before they are shown or saved.
@@ -118,6 +129,12 @@ local function tick(player: Player, seconds: number)
 	end
 	local perSec = EconomyService.GetIncomePerSec(player)
 	local earned = perSec * seconds
+	local window = rewardWindows[player]
+	if not window then
+		window = IncomeWindow.new(Config.Economy.RewardAverageSeconds or 300)
+		rewardWindows[player] = window
+	end
+	IncomeWindow.add(window, seconds, incomeWithoutFortune(player))
 	if storeIncome then
 		if earned > 0 then
 			storeIncome(player, earned)
@@ -183,6 +200,7 @@ function EconomyService.Init()
 		lastTick[player] = nil
 		sessionIncome[player] = nil
 		offlinePayouts[player] = nil
+		rewardWindows[player] = nil
 	end)
 
 	task.spawn(function()

@@ -159,7 +159,7 @@ return {
 				expect.equal(BalanceTrials.sizeProfile(), "Baseline", "bands baseline size")
 			end)
 			withTrial("SoftCap_P5_Size", true, function()
-				expect.equal(BalanceTrials.softCapProfile(), "SoftenD", "size trial SoftenD")
+				expect.equal(BalanceTrials.softCapProfile(), "SoftenD_Top", "size trial eased top tiers")
 				expect.equal(BalanceTrials.sizeProfile(), "Balanced_Studio", "size trial balanced")
 			end)
 		end,

@@ -187,4 +187,50 @@ return {
 			expect.truthy(masses[rareI] > 0.95, `SoftAC Rare mass={masses[rareI]}`)
 		end,
 	},
+	{
+		Name = "SoftenD_Top: easier top tiers, same income as SoftenD (economy step 2)",
+		Run = function()
+			local BalanceTrials = require("../../src/shared/BalanceTrials")
+			local relicIncome = require("../lib/relicIncome")
+			local function tierShare(profile: string, luck: number, tier: string): number
+				local p = SoftCapRarity.probabilitiesFor(profile, luck)
+				local share = 0
+				for _, relic in RelicConfig.Relics do
+					if relic.Tier == tier then
+						share += p[relic.Id] or 0
+					end
+				end
+				return share
+			end
+			for _, tier in { "Mythic", "Celestial", "Cosmic" } do
+				expect.truthy(
+					tierShare("SoftenD_Top", 2000, tier) > tierShare("SoftenD", 2000, tier),
+					`{tier} easier at luck 2000`
+				)
+			end
+			for _, tier in { "Common", "Rare", "Legendary" } do
+				local a, b = tierShare("SoftenD_Top", 1, tier), tierShare("SoftenD", 1, tier)
+				expect.truthy(math.abs(a - b) / b < 0.01, `{tier} odds unchanged at luck 1`)
+			end
+
+			local prevAllow, prevActive = BalanceTrials.AllowNonStudioActive, BalanceTrials.Active
+			BalanceTrials.AllowNonStudioActive = true
+			BalanceTrials.Active = "SoftCap_P5_Size"
+			SoftCapRarity.syncFromTrials()
+			relicIncome.syncFromTrials()
+			local eased = {}
+			for _, relic in RelicConfig.Relics do
+				eased[relic.Id] = relicIncome.base(relic.Id)
+			end
+			BalanceTrials.Active = "SoftCap_P5_Bands"
+			SoftCapRarity.syncFromTrials()
+			relicIncome.syncFromTrials()
+			for _, relic in RelicConfig.Relics do
+				expect.equal(eased[relic.Id], relicIncome.base(relic.Id), `{relic.Id} income unchanged`)
+			end
+			BalanceTrials.AllowNonStudioActive, BalanceTrials.Active = prevAllow, prevActive
+			SoftCapRarity.setProfile("Default")
+			relicIncome.syncFromTrials()
+		end,
+	},
 }

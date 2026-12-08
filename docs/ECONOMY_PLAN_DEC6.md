@@ -68,7 +68,8 @@ milestone times and the p90 purchase gap.
 1. **Baseline.** Make the simulator match the live game (prices, income by source, rewards,
    potions, passes, hunt) and reproduce today's numbers and Denis's playtest. *(done Dec 6:
    `docs/economy/BASELINE_DEC6.md`, `lune run tests/economyBaseline`)*
-2. Separate relic income from drop odds; test the top-tier odds and reward payouts.
+2. Separate relic income from drop odds; test the top-tier odds and reward payouts. *(done Dec 7:
+   `docs/economy/STEP2_DEC7.md`)*
 3. Rebirth gates, luck-rank budgets, pedestal curve. Tune R0 to R5 first, then the 30 h cohorts.
 4. Rewards and friends.
 5. Studio test of the whole loop.

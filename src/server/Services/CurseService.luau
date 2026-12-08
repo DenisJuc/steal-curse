@@ -122,7 +122,7 @@ function CurseService.Cleanse(player: Player, id: string): string?
 	local rng = rngs[player] or Random.new()
 	rngs[player] = rng
 	data.Cleansed[id] = os.time()
-	local amount = Curse.ceReward(EconomyService.GetIncomePerSec(player), OPTIONS)
+	local amount = Curse.ceReward(EconomyService.GetRewardIncomePerSec(player), OPTIONS)
 	EconomyService.Add(player, amount)
 	local potions = Config.Curse.Potions
 	local potion = potions[rng:NextInteger(1, #potions)]

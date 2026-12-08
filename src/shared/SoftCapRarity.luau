@@ -76,15 +76,32 @@ local BAND_R_SOFTEN_D = {
 	Cosmic = { 2e13, 1.2e14 },
 }
 
+-- SoftenD_Top (Dec 6 economy plan, step 2): SoftenD with the top tiers easier to reach at high
+-- luck. Authored R is divided by these; M (the cap at very high luck) is unchanged. Relic income
+-- stays priced from SoftenD (BalanceTrials.incomeProfile), so easier drops don't cut income.
+local TOP_TIER_EASE = { Mythic = 1.4, Celestial = 25, Cosmic = 1000 }
+
+local function easedBands(bands: { [string]: { number } }, ease: { [string]: number }): { [string]: { number } }
+	local out = {}
+	for tier, band in bands do
+		local d = ease[tier] or 1
+		out[tier] = { band[1] / d, band[2] / d }
+	end
+	return out
+end
+
 -- Named SoftCap band profiles. "Default" = SoftCap_P4 control. SoftenD = SoftCap_P5 experiment.
 local PROFILES: { [string]: BandProfile } = {
 	Default = { M = BAND_M_DEFAULT, R = BAND_R_DEFAULT },
 	SoftenD = { M = BAND_M_SOFTEN_D, R = BAND_R_SOFTEN_D },
+	SoftenD_Top = { M = BAND_M_SOFTEN_D, R = easedBands(BAND_R_SOFTEN_D, TOP_TIER_EASE) },
 }
+SoftCapRarity.TopTierEase = TOP_TIER_EASE
 
 local activeProfileId = "Default"
 local cachedRows: { RelicRow }? = nil
 local cachedProfileId: string? = nil
+local rowsByProfile: { [string]: { RelicRow } } = {}
 
 -- Cached weight table for the current (Luck, family, familyMult). Rebuild only when inputs change.
 export type WeightSampler = {
@@ -217,11 +234,8 @@ function SoftCapRarity.bandR(): { [string]: { number } }
 	return p.R
 end
 
-function SoftCapRarity.rows(): { RelicRow }
-	if cachedRows and cachedProfileId == activeProfileId then
-		return cachedRows
-	end
-	local profile = PROFILES[activeProfileId] or PROFILES.Default
+-- Rows (R, M per relic) for any registered profile, without changing the active one.
+local function buildRows(profile: BandProfile): { RelicRow }
 	local BAND_R = profile.R
 	local BAND_M = profile.M
 	local byTier: { [string]: { any } } = {}
@@ -255,9 +269,42 @@ function SoftCapRarity.rows(): { RelicRow }
 			})
 		end
 	end
-	cachedRows = rows
-	cachedProfileId = activeProfileId
 	return rows
+end
+
+function SoftCapRarity.rowsFor(profileId: string): { RelicRow }
+	local id = if PROFILES[profileId] then profileId else "Default"
+	local rows = rowsByProfile[id]
+	if not rows then
+		rows = buildRows(PROFILES[id])
+		rowsByProfile[id] = rows
+	end
+	return rows
+end
+
+function SoftCapRarity.rows(): { RelicRow }
+	if cachedRows and cachedProfileId == activeProfileId then
+		return cachedRows
+	end
+	cachedRows = SoftCapRarity.rowsFor(activeProfileId)
+	cachedProfileId = activeProfileId
+	return cachedRows :: { RelicRow }
+end
+
+-- p_i at `luck` for any profile (no family / quarry), without touching the active sampler.
+function SoftCapRarity.probabilitiesFor(profileId: string, luck: number): { [string]: number }
+	local rows = SoftCapRarity.rowsFor(profileId)
+	local weights, total = {}, 0
+	for i, row in rows do
+		local w = SoftCapRarity.weight(row, luck)
+		weights[i] = w
+		total += w
+	end
+	local p = {}
+	for i, row in rows do
+		p[row.Id] = if total > 0 then weights[i] / total else 0
+	end
+	return p
 end
 
 function SoftCapRarity.rowById(relicId: string): RelicRow?

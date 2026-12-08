@@ -1,0 +1,184 @@
+=== ECONOMY BASELINE (live balance, SIMULATION) ===
+Seeds 30 x 10h per cohort, 8 x 30h; sessions of 120 min (gifts/dailies reset)
+
+--- PRICES (live) ---
+Core Luck: ranks 1-18 4.37M, 1-25 229M CE (caps 18 before R1, 25 after)
+Pedestal 1->50: 38.4M each, all six 230M; slots 4/5/6 2.5K / 150K / 25M
+Rest of skill tree bought fresh at R0: 42.7B CE
+Rest of skill tree bought fresh at R2: 46.5B CE
+Rest of skill tree bought fresh at R4: 69.5B CE
+Rest of skill tree bought fresh at R7: 470B CE
+Rebirth: R1 500K, R2 4M, R3 32M, R4 256M, R5 2.05B, R6 16.4B, R7 131B, R8 1.05T, R9 8.39T, R10 67.1T
+
+--- TIER ODDS (1 roll in N) by full luck ---
+Luck            Epic   Legendary      Mythic   Celestial      Cosmic
+1                885       38.1K        726K        148M       28.8B
+10               391       16.8K        319K       64.9M       12.6B
+100             96.5       3.93K       74.6K       15.2M       2.95B
+300             46.3       1.71K       32.2K       6.52M       1.27B
+1K              22.4         638       11.8K       2.37M        461M
+2K                16         358       6.44K       1.28M        249M
+10K             9.87         103       1.57K        285K       55.3M
+100K            8.18        35.3         313         31K        5.9M
+1M              8.07          27         164        3.8K        604K
+
+=== Scan (30 x 10.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           10m / 10m / 17m      30/30
+  Rebirth 2           15m / 23m / 25m      30/30
+  Rebirth 3           22m / 25m / 38m      30/30
+  Rebirth 4           25m / 45m / 50m      30/30
+  Rebirth 5           45m / 60m / 76m      30/30
+  Rebirth 6           60m / 1.5h / 2.0h    30/30
+  Rebirth 7           2.0h / 2.8h / 3.5h   30/30
+  Rebirth 8           4.3h / 7.0h / 8.0h   26/30
+  First Epic          1m / 9m / 17m        30/30
+  First Legendary     26m / 52m / 70m      30/30
+  First Mythic        60m / 3.1h / 7.9h    24/30
+  First Celestial     never                0/30
+  First Cosmic        never                0/30
+  Core Luck capped    27m / 43m / 52m      30/30
+  Shop empty          4.3h / 7.1h / 9.1h   25/30
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    61         64.1K          705K       1.0       49       3%
+  60m    240        4.22M          1.02B      4.0       59       1%
+  3.0h   306        24.7M          97.4B      6.0       65       12%
+  10.0h  324        92M            1.41T      8.0       71       17%
+CE by source (whole run): Pedestal 62.5%, Gifts 16.3%, Bounties 0.5%, Offerings 0.0%, Offline 20.7%, Sell 0.0%
+Purchase gaps: p90 of all gaps 18m; longest gap per run p50 2.9h, p90 4.9h (target p90 <= 30m)
+
+=== Hunt (30 x 10.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           5m / 10m / 10m       30/30
+  Rebirth 2           10m / 19m / 24m      30/30
+  Rebirth 3           20m / 25m / 34m      30/30
+  Rebirth 4           25m / 38m / 47m      30/30
+  Rebirth 5           43m / 57m / 70m      30/30
+  Rebirth 6           60m / 1.5h / 1.9h    30/30
+  Rebirth 7           1.5h / 2.4h / 3.5h   30/30
+  Rebirth 8           4.0h / 6.0h / 8.0h   29/30
+  First Epic          2m / 7m / 16m        30/30
+  First Legendary     23m / 43m / 78m      30/30
+  First Mythic        54m / 2.5h / 6.9h    24/30
+  First Celestial     never                0/30
+  First Cosmic        never                0/30
+  Core Luck capped    27m / 38m / 47m      30/30
+  Shop empty          4.1h / 6.4h / 8.1h   24/30
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    97.7       132K           1.27M      2.0       50       3%
+  60m    258        6.19M          1.46B      5.0       61       3%
+  3.0h   306        34.8M          104B       7.0       66       15%
+  10.0h  324        102M           2.06T      8.0       72       22%
+CE by source (whole run): Pedestal 57.6%, Gifts 14.7%, Bounties 2.2%, Offerings 6.9%, Offline 18.7%, Sell 0.0%
+Purchase gaps: p90 of all gaps 17m; longest gap per run p50 3.3h, p90 5.6h (target p90 <= 30m)
+
+=== Pass (30 x 10.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           7m / 9m / 10m        30/30
+  Rebirth 2           10m / 13m / 16m      30/30
+  Rebirth 3           13m / 21m / 25m      30/30
+  Rebirth 4           22m / 25m / 33m      30/30
+  Rebirth 5           25m / 39m / 46m      30/30
+  Rebirth 6           50m / 60m / 71m      30/30
+  Rebirth 7           80m / 1.9h / 2.0h    30/30
+  Rebirth 8           3.0h / 4.6h / 5.6h   30/30
+  First Epic          0m / 5m / 11m        30/30
+  First Legendary     13m / 27m / 41m      30/30
+  First Mythic        31m / 1.8h / 5.2h    30/30
+  First Celestial     never                0/30
+  First Cosmic        never                0/30
+  Core Luck capped    19m / 26m / 34m      30/30
+  Shop empty          3.3h / 4.4h / 6.1h   30/30
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    348        628K           8.2M       2.0       55       2%
+  60m    540        19.3M          10.5B      5.0       64       2%
+  3.0h   612        76.5M          381B       7.0       70       13%
+  10.0h  720        238M           5.18T      8.0       75       17%
+CE by source (whole run): Pedestal 61.2%, Gifts 16.0%, Bounties 0.5%, Offerings 0.0%, Offline 22.3%, Sell 0.0%
+Purchase gaps: p90 of all gaps 17m; longest gap per run p50 5.0h, p90 6.0h (target p90 <= 30m)
+
+=== Scan (8 x 30.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           10m / 15m / 20m      8/8
+  Rebirth 2           20m / 25m / 25m      8/8
+  Rebirth 3           25m / 35m / 43m      8/8
+  Rebirth 4           40m / 46m / 57m      8/8
+  Rebirth 5           54m / 60m / 1.5h     8/8
+  Rebirth 6           83m / 1.5h / 2.6h    8/8
+  Rebirth 7           1.8h / 3.0h / 4.2h   8/8
+  Rebirth 8           4.0h / 6.6h / 10.1h  8/8
+  First Epic          2m / 13m / 25m       8/8
+  First Legendary     26m / 67m / 2.4h     8/8
+  First Mythic        62m / 5.1h / 23.6h   8/8
+  First Celestial     24.2h / 24.2h / 24.2h 1/8
+  First Cosmic        never                0/8
+  Core Luck capped    41m / 46m / 59m      8/8
+  Shop empty          3.6h / 8.5h / 13.0h  8/8
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    59.8       29.4K          525K       1.0       47       4%
+  60m    223        1.84M          725M       4.0       57       1%
+  3.0h   288        20.9M          71.8B      6.0       64       10%
+  10.0h  324        83.5M          900B       8.0       71       17%
+  30.0h  342        231M           14.8T      9.0       77       16%
+CE by source (whole run): Pedestal 59.5%, Gifts 15.3%, Bounties 1.2%, Offerings 0.0%, Offline 24.0%, Sell 0.0%
+Purchase gaps: p90 of all gaps 34m; longest gap per run p50 13.3h, p90 17.1h (target p90 <= 30m)
+
+=== Hunt (8 x 30.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           5m / 10m / 10m       8/8
+  Rebirth 2           10m / 19m / 25m      8/8
+  Rebirth 3           24m / 25m / 31m      8/8
+  Rebirth 4           34m / 40m / 45m      8/8
+  Rebirth 5           50m / 53m / 74m      8/8
+  Rebirth 6           67m / 1.5h / 2.0h    8/8
+  Rebirth 7           88m / 2.6h / 4.0h    8/8
+  Rebirth 8           2.4h / 6.0h / 9.5h   8/8
+  First Epic          3m / 8m / 14m        8/8
+  First Legendary     24m / 40m / 2.1h     8/8
+  First Mythic        49m / 4.9h / 14.3h   8/8
+  First Celestial     22.8h / 22.8h / 22.8h 1/8
+  First Cosmic        never                0/8
+  Core Luck capped    36m / 41m / 47m      8/8
+  Shop empty          2.1h / 7.0h / 11.5h  8/8
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    97.7       130K           1.99M      2.0       51       2%
+  60m    240        3.82M          1.72B      4.0       59       3%
+  3.0h   306        24.7M          48.5B      7.0       65       15%
+  10.0h  324        93.7M          1.36T      8.0       71       22%
+  30.0h  380        269M           17.3T      9.0       78       21%
+CE by source (whole run): Pedestal 55.2%, Gifts 14.1%, Bounties 2.7%, Offerings 5.4%, Offline 22.6%, Sell 0.0%
+Purchase gaps: p90 of all gaps 23m; longest gap per run p50 13.1h, p90 22.0h (target p90 <= 30m)
+
+=== Pass (8 x 30.0h) ===
+Milestone            p10 / p50 / p90      reached
+  Rebirth 1           8m / 9m / 10m        8/8
+  Rebirth 2           10m / 13m / 19m      8/8
+  Rebirth 3           19m / 25m / 25m      8/8
+  Rebirth 4           25m / 30m / 42m      8/8
+  Rebirth 5           35m / 40m / 50m      8/8
+  Rebirth 6           55m / 60m / 1.5h     8/8
+  Rebirth 7           60m / 2.0h / 2.2h    8/8
+  Rebirth 8           2.0h / 4.0h / 6.0h   8/8
+  First Epic          1m / 9m / 12m        8/8
+  First Legendary     18m / 33m / 49m      8/8
+  First Mythic        29m / 51m / 6.4h     8/8
+  First Celestial     18.0h / 18.0h / 18.0h 1/8
+  First Cosmic        never                0/8
+  Core Luck capped    26m / 30m / 38m      8/8
+  Shop empty          3.6h / 4.6h / 6.3h   8/8
+At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share
+  20m    287        399K           4.4M       2.0       53       2%
+  60m    540        18M            7.99B      5.0       63       1%
+  3.0h   612        52M            190B       7.0       69       12%
+  10.0h  720        205M           3.07T      8.0       75       17%
+  30.0h  760        494M           42.7T      9.0       79       16%
+CE by source (whole run): Pedestal 58.7%, Gifts 15.3%, Bounties 0.7%, Offerings 0.0%, Offline 25.2%, Sell 0.0%
+Purchase gaps: p90 of all gaps 23m; longest gap per run p50 16.2h, p90 20.7h (target p90 <= 30m)
+
+--- CALIBRATION: Denis, Dec 6 (passes, live server, started at R2) vs Pass cohort ---
+Denis: R2 at 0 (luck 749, 53 found) -> R4 17m, R5 29m, R6 ~45-49m, R7 82m; CE 1.3e11 at 102m;
+       luck 1,539 (R4) / 1,842 (R6) / 1,957 (R7); 66/100 found, no Mythic; ~0.94 rolls/s
+Sim Pass, minutes after its own R2 (p50): R4 13m, R5 25m, R6 45m, R7 1.7h
+Sim luck has no friends; Denis's luck after R4 is about x1.4 above pass + potion + Codex + Showcase,
+which matches 2-3 friends in his server. Check with MultiplierService.Breakdown in Studio.
+[SimRuntime] economyBaseline total=74.35s

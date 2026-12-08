@@ -322,6 +322,9 @@ Config.Economy = {
 	UpgradeCostGrowth = 1.28,
 	-- Selling pays this many seconds of the relic's base income (mutation included).
 	SellSeconds = 30,
+	-- "N minutes of CE" rewards (bounties, gifts, codes, offering boxes) pay from the average
+	-- reward income of the last this-many seconds (IncomeWindow), never above the rate now.
+	RewardAverageSeconds = 300,
 }
 
 -- Offline earnings (GDD 2.2): no scans offline; displayed relics pay a reduced, capped amount.
@@ -389,12 +392,14 @@ Config.SkillTreeUI = true
 -- tutorial points at the gift button around minute 3 and you couldn't claim anything yet).
 Config.PlaytimeGifts = {
 	{ Minutes = 0, Potions = { LuckPotion = 1 } },
-	{ Minutes = 10, CEMinutes = 5 },
+	-- CE gifts halved Dec 6 (economy step 2: they were about a quarter of all CE and set when
+	-- players could Rebirth; were 5 / 10 / 20 / 30).
+	{ Minutes = 10, CEMinutes = 2.5 },
 	{ Minutes = 15, Potions = { HastePotion = 1 } },
-	{ Minutes = 25, CEMinutes = 10 },
+	{ Minutes = 25, CEMinutes = 5 },
 	{ Minutes = 40, Potions = { FortunePotion = 1 } },
-	{ Minutes = 60, CEMinutes = 20, Potions = { LuckPotion = 1, HastePotion = 1 } },
-	{ Minutes = 90, CEMinutes = 30 },
+	{ Minutes = 60, CEMinutes = 10, Potions = { LuckPotion = 1, HastePotion = 1 } },
+	{ Minutes = 90, CEMinutes = 15 },
 	{ Minutes = 120, Potions = { LuckPotion = 1, FortunePotion = 1 } },
 }
 
@@ -747,16 +752,17 @@ Config.Bounties = {
 	Potions = { "LuckPotion", "HastePotion", "FortunePotion" },
 	-- Dec 5 (Denis: "40M from one bounty, upgraded everything"): CE cut to about a third (was 3 /
 	-- 6 / 12 / 40 minutes of income, chests 15 / 25 / 45); potions and rolls stay the exciting part.
+	-- Dec 6 economy step 2: halved again (was 1 / 2 / 4 / 12, chests 5 / 8 / 15).
 	Rewards = {
-		Easy = { CEMinutes = 1 },
-		Medium = { CEMinutes = 2, Potion = true },
-		Hard = { CEMinutes = 4, Rolls = 15 },
-		Weekly = { CEMinutes = 12, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
+		Easy = { CEMinutes = 0.5 },
+		Medium = { CEMinutes = 1, Potion = true },
+		Hard = { CEMinutes = 2, Rolls = 15 },
+		Weekly = { CEMinutes = 6, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
 	},
 	Chests = {
-		{ Day = 3, CEMinutes = 5, Potions = { LuckPotion = 1 } },
-		{ Day = 5, CEMinutes = 8, Potions = { LuckPotion = 1, FortunePotion = 1 } },
-		{ Day = 7, CEMinutes = 15, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 } },
+		{ Day = 3, CEMinutes = 2.5, Potions = { LuckPotion = 1 } },
+		{ Day = 5, CEMinutes = 4, Potions = { LuckPotion = 1, FortunePotion = 1 } },
+		{ Day = 7, CEMinutes = 7.5, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 } },
 	},
 	-- stylua: ignore
 	Pool = {

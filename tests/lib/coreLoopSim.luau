@@ -11,6 +11,7 @@ local CodexConfig = require("../../src/shared/CodexConfig")
 local Config = require("../../src/shared/Config")
 local Economy = require("../../src/shared/Economy")
 local Formulas = require("../../src/shared/Formulas")
+local IncomeWindow = require("../../src/shared/IncomeWindow")
 local ItemConfig = require("../../src/shared/ItemConfig")
 local MutationConfig = require("../../src/shared/MutationConfig")
 local RarityConfig = require("../../src/shared/RarityConfig")
@@ -230,6 +231,7 @@ function CoreLoop.run(options: Options): Result
 
 	local buffs: { [string]: number } = {}
 	local lightningLeft = 0
+	local rewardWindow = IncomeWindow.new(ECO.RewardAverageSeconds or 300)
 
 	local discovered: { [string]: boolean } = {}
 	local uniqueByTier: { [string]: number } = {}
@@ -361,7 +363,8 @@ function CoreLoop.run(options: Options): Result
 
 	-- "N minutes of income" rewards leave the Fortune potion out (EconomyService.GetRewardIncomePerSec).
 	local function payMinutes(source: string, cemin: number, minCE: number?)
-		local amount = math.max(minCE or 0, incomePerSec(false) * 60 * cemin)
+		local rate = IncomeWindow.rewardRate(rewardWindow, incomePerSec(false))
+		local amount = math.max(minCE or 0, rate * 60 * cemin)
 		ce += amount
 		ceBySource[source] += amount
 	end
@@ -892,6 +895,7 @@ function CoreLoop.run(options: Options): Result
 			local inc = incomePerSec()
 			ce += inc * dt
 			ceBySource.Pedestal += inc * dt
+			IncomeWindow.add(rewardWindow, dt, incomePerSec(false))
 			for effect, left in buffs do
 				local now = left - dt
 				buffs[effect] = if now > 1e-6 then now else 0

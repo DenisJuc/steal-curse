@@ -113,7 +113,7 @@ local function payGift(player: Player, state: State, reason: string): (string, s
 	-- What the client shows as icons (UI/RewardPop).
 	local summary: { [string]: any } = {}
 	if reward.CEMinutes then
-		local amount = Offerings.ceAmount(reward.CEMinutes, EconomyService.GetIncomePerSec(player), options)
+		local amount = Offerings.ceAmount(reward.CEMinutes, EconomyService.GetRewardIncomePerSec(player), options)
 		EconomyService.Add(player, amount)
 		summary.CE = amount
 		table.insert(lines, `+{Format.ce(amount)} CE`)

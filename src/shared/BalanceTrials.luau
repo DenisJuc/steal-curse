@@ -58,6 +58,8 @@ export type Candidate = {
 	SoftCapProfile: string?,
 	-- SizeConfig probability profile. nil / omit = "Baseline".
 	SizeProfile: string?,
+	-- SoftCap profile relic income is priced from (RelicIncome). nil = SoftCapProfile.
+	IncomeProfile: string?,
 }
 
 export type CostOverride = {
@@ -118,6 +120,7 @@ local function softAcCandidate(
 		RebirthModel: RebirthModel?,
 		SoftCapProfile: string?,
 		SizeProfile: string?,
+		IncomeProfile: string?,
 	}?
 ): Candidate
 	return {
@@ -137,6 +140,7 @@ local function softAcCandidate(
 		RebirthModel = if extras then extras.RebirthModel else nil,
 		SoftCapProfile = if extras then extras.SoftCapProfile else nil,
 		SizeProfile = if extras then extras.SizeProfile else nil,
+		IncomeProfile = if extras then extras.IncomeProfile else nil,
 	}
 end
 
@@ -190,7 +194,9 @@ BalanceTrials.Candidates = {
 		PHASE3,
 		{
 			RebirthModel = "BPlus",
-			SoftCapProfile = "SoftenD",
+			-- Dec 6 economy step 2: drops use the eased top tiers, income stays on SoftenD odds.
+			SoftCapProfile = "SoftenD_Top",
+			IncomeProfile = "SoftenD",
 			SizeProfile = "Balanced_Studio",
 		}
 	),
@@ -203,6 +209,16 @@ function BalanceTrials.softCapProfile(): string
 		return trial.SoftCapProfile
 	end
 	return "Default"
+end
+
+-- SoftCap profile relic income is priced from: the trial's IncomeProfile, else its drop profile.
+-- Keeps income fixed when drop odds are tuned (Dec 6 economy plan, step 2).
+function BalanceTrials.incomeProfile(): string
+	local trial = BalanceTrials.current()
+	if trial and type(trial.IncomeProfile) == "string" and trial.IncomeProfile ~= "" then
+		return trial.IncomeProfile
+	end
+	return BalanceTrials.softCapProfile()
 end
 
 -- SizeConfig probability profile (Baseline when unset).
