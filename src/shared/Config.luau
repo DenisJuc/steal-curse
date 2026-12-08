@@ -417,8 +417,10 @@ Config.PlaytimeGifts = {
 }
 
 -- Friend bonus (FriendService): extra Luck for each Roblox friend in the same server, capped.
+-- Economy plan decision 2 (Dec 6): +1% luck per friend, Kindred Spirits adds +1% a rank (4 ranks),
+-- so at most +5% per friend and +15% with three.
 Config.Friends = {
-	LuckPerFriend = 0.1,
+	LuckPerFriend = 0.01,
 	MaxFriends = 3,
 }
 
@@ -543,6 +545,9 @@ Config.Hunt = {
 	-- Every bonus-roll multiplier (streak, struck signals, zone events, purified zones) multiplies
 	-- together, then is capped here so hunting stays within the GDD active-vs-AFK target.
 	MaxBonusMultiplier = 3,
+	-- Captures and their bonus rolls favour relics you have not discovered yet, inside the tier
+	-- already rolled (tier odds never change): weight x this for an undiscovered relic.
+	UndiscoveredWeight = 1.25,
 }
 
 -- Hunt Streak: every capture on one trip into the wild raises a bonus-roll multiplier, more the

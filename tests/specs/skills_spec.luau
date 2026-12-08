@@ -160,7 +160,8 @@ return {
 			end
 			expect.near(SkillConfig.hugeChanceMult(5), 2.25, 1e-9, "Huge Attunement max")
 			expect.near(SkillConfig.titanicChanceMult(3), 1.75, 1e-9, "Titanic Attunement max")
-			expect.near(SkillConfig.kindredBonus(2), 0.10, 1e-9, "Kindred max")
+			expect.near(SkillConfig.kindredBonus(4), 0.04, 1e-9, "Kindred max")
+			expect.equal(nodes.Kindred.MaxRank, 4, "Kindred has 4 ranks")
 		end,
 	},
 	{

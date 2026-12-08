@@ -29,6 +29,9 @@ export type Context = {
 	-- SoftCap hunt-only: exact relic SoftCap bias (nil on AFK scans).
 	HuntQuarryId: string?,
 	HuntQuarryMult: number?,
+	-- SoftCap hunt-only: relics found so far, and the weight for the rest inside the rolled tier.
+	Discovered: { [string]: any }?,
+	UndiscoveredWeight: number?,
 }
 
 export type Outcome = {
@@ -384,7 +387,9 @@ function RollMath.roll(ctx: Context, nextNumber: () -> number): (Relic, string?)
 			ctx.Frequency,
 			ctx.FrequencyMultiplier,
 			ctx.HuntQuarryId,
-			ctx.HuntQuarryMult
+			ctx.HuntQuarryMult,
+			ctx.Discovered,
+			ctx.UndiscoveredWeight
 		)
 		local relic = findRelic(ctx, relicId)
 		if not relic then

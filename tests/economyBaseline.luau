@@ -118,10 +118,19 @@ do
 end
 
 ------------------------------------------------------------------ cohorts
-local function runCohort(cohort: string, seeds: number, minutes: number): { CoreLoop.Result }
+local function runCohort(cohort: string, seeds: number, minutes: number, friends: number?): { CoreLoop.Result }
 	local rows = {}
 	for s = 1, seeds do
-		table.insert(rows, CoreLoop.run({ Minutes = minutes, Seed = 5000 + s * 37, Cohort = cohort :: any, SnapshotEvery = 10 }))
+		table.insert(
+			rows,
+			CoreLoop.run({
+				Minutes = minutes,
+				Seed = 5000 + s * 37,
+				Cohort = cohort :: any,
+				SnapshotEvery = 10,
+				Friends = friends,
+			})
+		)
 	end
 	return rows
 end
@@ -237,6 +246,8 @@ if LONG_SEEDS > 0 then
 		report(cohort, runCohort(cohort, LONG_SEEDS, 1800), 1800)
 	end
 end
+-- Friends (economy step 4): the Scan cohort again with three friends in the server.
+report("Scan + 3 friends", runCohort("Scan", SEEDS, HOURS * 60, 3), HOURS * 60)
 
 ------------------------------------------------------------------ calibration
 print("\n--- CALIBRATION: Denis, Dec 6 (passes, live server, started at R2) vs Pass cohort ---")
@@ -260,8 +271,8 @@ do
 		table.insert(parts, string.format("R%d %s", i, if #list > 0 then fmtMin(pct(list, 0.5)) else "-"))
 	end
 	print("Sim Pass, minutes after its own R2 (p50): " .. table.concat(parts, ", "))
-	print("Sim luck has no friends; Denis's luck after R4 is about x1.4 above pass + potion + Codex + Showcase,")
-	print("which matches 2-3 friends in his server. Check with MultiplierService.Breakdown in Studio.")
+	print("Sim Pass has no friends; Denis's luck after R4 was about x1.4 above pass + potion + Codex + Showcase,")
+	print("which matched 2-3 friends at the old +10% a friend (+20% with Kindred). Friends now give at most x1.15.")
 end
 
 print(SimRuntime.report(timer))

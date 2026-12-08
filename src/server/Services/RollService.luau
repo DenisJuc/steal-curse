@@ -83,6 +83,8 @@ end
 export type RollOptions = {
 	LuckFactor: number?,
 	MutationFactor: number?,
+	-- Hunt captures: undiscovered relics weigh Config.Hunt.UndiscoveredWeight inside the rolled tier.
+	FavourUndiscovered: boolean?,
 }
 
 function RollService.BuildContext(player: Player, options: RollOptions?): RollMath.Context
@@ -109,6 +111,10 @@ function RollService.BuildContext(player: Player, options: RollOptions?): RollMa
 	})
 	if options and options.MutationFactor then
 		ctx.MutationChance = math.min(1, ctx.MutationChance * options.MutationFactor)
+	end
+	if options and options.FavourUndiscovered and data then
+		ctx.Discovered = data.Discovered
+		ctx.UndiscoveredWeight = Config.Hunt.UndiscoveredWeight
 	end
 	return ctx
 end

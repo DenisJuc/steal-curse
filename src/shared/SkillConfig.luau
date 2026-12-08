@@ -209,9 +209,9 @@ SkillConfig.Nodes = {
 		Icon = "Favorite",
 		Branch = "Sanctuary",
 		Name = "Kindred Spirits",
-		MaxRank = 2,
-		Costs = { 50000, 500000 },
-		Summary = "Friends in your server help more: +5% luck per friend per rank.",
+		MaxRank = 4,
+		Costs = { 50000, 250000, 1250000, 6000000 },
+		Summary = "Friends in your server help more: +1% luck per friend per rank.",
 	},
 } :: { Node }
 
@@ -241,7 +241,7 @@ SkillConfig.Effects = {
 	WalkSpeedPerRank = 4,
 	HugeChancePerRank = 0.25,
 	TitanicChancePerRank = 0.25,
-	FriendLuckPerKindredRank = 0.05,
+	FriendLuckPerKindredRank = 0.01,
 }
 
 export type CostOverride = {

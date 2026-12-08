@@ -382,7 +382,9 @@ function SoftCapRarity.roll(
 	family: string?,
 	familyMult: number?,
 	quarryId: string?,
-	quarryMult: number?
+	quarryMult: number?,
+	discovered: { [string]: any }?,
+	undiscoveredWeight: number?
 ): (string, string)
 	local s = SoftCapRarity.samplerFor(luck, family, familyMult, quarryId, quarryMult)
 	local total = s.Total
@@ -391,14 +393,55 @@ function SoftCapRarity.roll(
 	end
 	local target = nextNumber() * total
 	local weights = s.Weights
+	local pickedId, pickedTier = s.Ids[#s.Ids], s.Tiers[#s.Ids]
 	for i = 1, #weights do
 		target -= weights[i]
 		if target < 0 then
-			return s.Ids[i], s.Tiers[i]
+			pickedId, pickedTier = s.Ids[i], s.Tiers[i]
+			break
 		end
 	end
-	local last = #s.Ids
-	return s.Ids[last], s.Tiers[last]
+	if discovered and undiscoveredWeight and undiscoveredWeight ~= 1 then
+		return SoftCapRarity.favourUndiscovered(s, pickedId, pickedTier, discovered, undiscoveredWeight, nextNumber)
+	end
+	return pickedId, pickedTier
+end
+
+-- Hunt rolls (economy plan, Dec 6): the tier is already rolled, so tier odds stay the same; inside
+-- that tier, re-pick with undiscovered relics weighted x`weight`. Nothing changes once the tier is
+-- fully discovered (or fully undiscovered).
+function SoftCapRarity.favourUndiscovered(
+	s: WeightSampler,
+	pickedId: string,
+	pickedTier: string,
+	discovered: { [string]: any },
+	weight: number,
+	nextNumber: () -> number
+): (string, string)
+	local sum, hasNew, hasOld = 0, false, false
+	for i = 1, #s.Ids do
+		if s.Tiers[i] == pickedTier then
+			local isNew = discovered[s.Ids[i]] == nil
+			hasNew = hasNew or isNew
+			hasOld = hasOld or not isNew
+			sum += s.Weights[i] * (if isNew then weight else 1)
+		end
+	end
+	if not (hasNew and hasOld) or sum <= 0 then
+		return pickedId, pickedTier
+	end
+	local target = nextNumber() * sum
+	local lastId = pickedId
+	for i = 1, #s.Ids do
+		if s.Tiers[i] == pickedTier then
+			target -= s.Weights[i] * (if discovered[s.Ids[i]] == nil then weight else 1)
+			lastId = s.Ids[i]
+			if target < 0 then
+				return s.Ids[i], pickedTier
+			end
+		end
+	end
+	return lastId, pickedTier
 end
 
 function SoftCapRarity.softCapBandPercents(luck: number): { [string]: number }

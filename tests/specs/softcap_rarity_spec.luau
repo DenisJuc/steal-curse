@@ -233,4 +233,45 @@ return {
 			relicIncome.syncFromTrials()
 		end,
 	},
+	{
+		Name = "hunt rolls favour undiscovered relics x1.25 inside the rolled tier; tier odds unchanged",
+		Run = function()
+			local s = SoftCapRarity.samplerFor(1)
+			-- Discover every other Common relic; the rest stay new.
+			local discovered, wNew, wOld = {}, 0, 0
+			local flip = false
+			for i = 1, #s.Ids do
+				if s.Tiers[i] == "Common" then
+					flip = not flip
+					if flip then
+						discovered[s.Ids[i]] = 1
+						wOld += s.Weights[i]
+					else
+						wNew += s.Weights[i]
+					end
+				end
+			end
+			local state = 7
+			local function nextNumber()
+				state = (state * 1103515245 + 12345) % 2147483648
+				return state / 2147483648
+			end
+			local n, commons, newCommons = 60000, 0, 0
+			for _ = 1, n do
+				local id, tier = SoftCapRarity.roll(1, nextNumber, nil, nil, nil, nil, discovered, 1.25)
+				if tier == "Common" then
+					commons += 1
+					if discovered[id] == nil then
+						newCommons += 1
+					end
+				end
+			end
+			expect.near(commons / n, s.ByTier.Common, 0.01, "Common share unchanged")
+			local want = 1.25 * wNew / (1.25 * wNew + wOld)
+			expect.near(newCommons / commons, want, 0.01, "undiscovered share x1.25")
+			local id, tier = SoftCapRarity.favourUndiscovered(s, "x", "Common", {}, 1.25, nextNumber)
+			expect.equal(id, "x", "nothing discovered: keep the first pick")
+			expect.equal(tier, "Common", "same tier")
+		end,
+	},
 }

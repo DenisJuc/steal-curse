@@ -448,6 +448,7 @@ local function onComplete(player: Player, signalId: any)
 	local rolls = RollService.RollMany(player, breakdown.TotalRolls, {
 		LuckFactor = eventFactors.Luck * breakdown.HuntLuck,
 		MutationFactor = eventFactors.Mutation,
+		FavourUndiscovered = true,
 	})
 	if #rolls ~= breakdown.TotalRolls then
 		warn(`[BindService] RollMany returned {#rolls} rolls, expected {breakdown.TotalRolls}`)

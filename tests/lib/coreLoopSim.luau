@@ -5,7 +5,9 @@
 -- chests, potions, offline pay between sessions, passes and a simple hunt (captures, bonus rolls,
 -- lightning luck, offering boxes). Cohorts: "Scan" (F2P, scans only), "Hunt" (F2P, hunts a share
 -- of the time), "Pass" (scans only, owns 2x Luck, Faster Rolls and +50% Income).
--- Not modelled: friends, zone events, Server Luck, the Attune craft, Signal Frequency.
+-- Friends: Options.Friends (0-3, default 0) Roblox friends in the server, with Kindred Spirits.
+-- Hunt captures favour undiscovered relics (Config.Hunt.UndiscoveredWeight).
+-- Not modelled: zone events, Server Luck, the Attune craft, Signal Frequency.
 local BalanceTrials = require("../../src/shared/BalanceTrials")
 local CodexConfig = require("../../src/shared/CodexConfig")
 local Config = require("../../src/shared/Config")
@@ -103,6 +105,8 @@ export type Options = {
 	HuntShare: number?,
 	-- Snapshot every this many minutes (0 = none). Default 0.
 	SnapshotEvery: number?,
+	-- Roblox friends in the same server (capped at Config.Friends.MaxFriends). Default 0.
+	Friends: number?,
 }
 
 local TIER_I = RarityConfig.IndexById
@@ -209,6 +213,7 @@ function CoreLoop.run(options: Options): Result
 	local pass = cohort == "Pass"
 	local sessionSec = (options.SessionMinutes or 120) * 60
 	local huntShare = if hunts then (options.HuntShare or 0.3) else 0
+	local friendCount = math.clamp(options.Friends or 0, 0, Config.Friends.MaxFriends)
 	local snapEvery = (options.SnapshotEvery or 0) * 60
 
 	local minutes = options.Minutes
@@ -317,7 +322,9 @@ function CoreLoop.run(options: Options): Result
 		local potion = if (buffs.Luck or 0) > 0 then math.min(Config.Luck.MaxConsumable, 2) else 1
 		local passLuck = if pass then SHOP.DoubleLuckFactor else 1
 		local lightning = if lightningLeft > 0 then Config.WildFinds.Strike.Luck else 1
-		return core * reb * (1 + codexLuckBonus) * (1 + showLuck) * potion * passLuck * lightning
+		local perFriend = Config.Friends.LuckPerFriend + SkillConfig.kindredBonus(skills.Kindred or 0)
+		local friendLuck = 1 + friendCount * perFriend
+		return core * reb * (1 + codexLuckBonus) * (1 + showLuck) * potion * passLuck * lightning * friendLuck
 	end
 
 	local function scanInterval(): number
@@ -671,7 +678,7 @@ function CoreLoop.run(options: Options): Result
 		end
 	end
 
-	local doRolls: (count: number, sec: number) -> ()
+	local doRolls: (count: number, sec: number, hunt: boolean?) -> ()
 
 	local function payBounty(slot: any, sec: number)
 		slot.Done = true
@@ -737,11 +744,14 @@ function CoreLoop.run(options: Options): Result
 		end
 	end
 
-	local function oneRoll(sec: number)
+	local function oneRoll(sec: number, hunt: boolean?)
 		rolls += 1
 		local L = fullLuck()
 		local sampler = SoftCapRarity.samplerFor(L)
 		local id, tier = pickRelic(sampler, rng)
+		if hunt then
+			id, tier = SoftCapRarity.favourUndiscovered(sampler, id, tier, discovered, Config.Hunt.UndiscoveredWeight, rng)
+		end
 		local size = SizeConfig.roll(
 			tier,
 			rng,
@@ -805,9 +815,9 @@ function CoreLoop.run(options: Options): Result
 		bountyEvent("Sealed", tier, size, sec)
 	end
 
-	doRolls = function(count: number, sec: number)
+	doRolls = function(count: number, sec: number, hunt: boolean?)
 		for _ = 1, count do
-			oneRoll(sec)
+			oneRoll(sec, hunt)
 		end
 	end
 
@@ -839,7 +849,7 @@ function CoreLoop.run(options: Options): Result
 			local strike = Config.WildFinds.Strike
 			lightningLeft = math.min(strike.LuckMaxSeconds, lightningLeft + strike.LuckSeconds)
 		end
-		doRolls(bonus, sec)
+		doRolls(bonus, sec, true)
 		bountyEvent("Captured", nil, nil, sec)
 	end
 

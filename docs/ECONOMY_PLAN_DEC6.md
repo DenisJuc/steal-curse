@@ -73,6 +73,7 @@ milestone times and the p90 purchase gap.
 3. Rebirth gates, luck-rank budgets, pedestal curve. Tune R0 to R5 first, then the 30 h cohorts.
    *(done Dec 7: `docs/economy/STEP3_DEC7.md`, `lune run tests/economyTune`; level cap ended
    up 30 + 6 per Rebirth to 126, not 4 to 94)*
-4. Rewards and friends.
+4. Rewards and friends. *(done Dec 7: `docs/economy/STEP4_DEC7.md`; rewards shipped in step 2,
+   hunt x1.25 undiscovered weight added here)*
 5. Studio test of the whole loop.
 6. Launch: new data store (save wipe), check paid passes still apply, fresh players start at R0.
