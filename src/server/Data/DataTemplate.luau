@@ -96,11 +96,10 @@ export type Data = {
 		-- Run Equip Best after new finds, slot purchases and upgrades (locked pedestals are kept).
 		AutoEquip: boolean,
 		AutoSell: {
-			Tiers: { [string]: string },
-			SellAllDuplicates: boolean,
-			SellEasierThan: number,
-			ProtectFirst: boolean,
+			SellWeak: boolean,
+			KeepFrom: string,
 			ProtectMutated: boolean,
+			ProtectSized: boolean,
 		},
 		-- Presentation settings (ClientSettings schema): string or number values.
 		Client: { [string]: string | number },
@@ -225,20 +224,10 @@ DataTemplate.Template = {
 		AutoEquip = false,
 		-- Must equal AutoSell.defaults() (checked by a Lune test).
 		AutoSell = {
-			Tiers = {
-				Common = "Keep",
-				Uncommon = "Keep",
-				Rare = "Keep",
-				Epic = "Keep",
-				Legendary = "Keep",
-				Mythic = "Keep",
-				Celestial = "Keep",
-				Cosmic = "Keep",
-			},
-			SellAllDuplicates = false,
-			SellEasierThan = 0,
-			ProtectFirst = true,
+			SellWeak = false,
+			KeepFrom = "Legendary",
 			ProtectMutated = true,
+			ProtectSized = true,
 		},
 		-- Must equal ClientSettings.defaults() (checked by a Lune test).
 		Client = {
@@ -261,7 +250,6 @@ DataTemplate.Template = {
 	Skills = {
 		CoreLuck = 0,
 		ScanSpeed = 0,
-		FrequencyFocus = 0,
 		MutationResonance = 0,
 		EnergyConduction = 0,
 		PedestalMastery = 0,

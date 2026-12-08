@@ -44,8 +44,10 @@ export type Group = {
 	SellValue: number,
 }
 
--- Uids the "Sell all" button would sell right now (AutoSell.sellAll).
+-- Uids the "Sell weak" button would sell right now (AutoSell.sellWeak): copies Equip Best would
+-- not place, while every unlocked pedestal has a relic.
 local function sellAllUids(player: Player, data: any): { number }
+	local placed, full = PedestalService.WouldPlace(player)
 	local copies = {}
 	for _, item in data.Inventory do
 		local key = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
@@ -55,11 +57,26 @@ local function sellAllUids(player: Player, data: any): { number }
 			Locked = item.Locked == true,
 			Favorite = data.Favorites[key] == true,
 			Floating = CosmeticEquipService.IsFloating(player, item.Uid),
+			Weak = full and not placed[item.Uid],
 			Sized = item.Size == "Huge" or item.Size == "Titanic",
-			IdentityKey = key,
 		})
 	end
-	return AutoSell.sellAll(copies)
+	return AutoSell.sellWeak(copies)
+end
+
+-- The income of the weakest copy Equip Best would place, or 0 while a pedestal would be empty.
+local function weakBelow(player: Player, data: any): number
+	local placed, full = PedestalService.WouldPlace(player)
+	if not full then
+		return 0
+	end
+	local lowest = math.huge
+	for _, item in data.Inventory do
+		if placed[item.Uid] then
+			lowest = math.min(lowest, PedestalService.RelicIncome(item))
+		end
+	end
+	return if lowest == math.huge then 0 else lowest
 end
 
 -- Preview for the button: how many copies it sells and for how much CE.
@@ -147,6 +164,8 @@ function InventoryService.State(player: Player)
 		Capacity = Config.Inventory.Capacity,
 		AutoSell = AutoSellService.Rules(player),
 		SellAll = sellAllPreview(player, data),
+		-- A new copy earning less than this would be weak (0 = a pedestal is still empty).
+		WeakBelow = weakBelow(player, data),
 	}
 end
 
@@ -222,9 +241,9 @@ local ACTIONS: { [string]: (Player, any, ...any) -> string? } = {
 			return sell[item.Uid] == true
 		end)
 		if sold == 0 then
-			return "Nothing to sell (locked, favorite and floating relics are kept)."
+			return "Nothing weak to sell: everything you hold would go on your pedestals."
 		end
-		return `Sold {sold} relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE.`
+		return `Sold {sold} weak relic{if sold == 1 then "" else "s"} for {Format.number(earned)} CE.`
 	end,
 
 	SetAutoSell = function(player, _data, rules)

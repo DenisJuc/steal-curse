@@ -137,7 +137,7 @@ return {
 			expect.equal(data.CodexMutations.RedStoneOfAia.Golden, 70, "golden recorded")
 			expect.equal(data.CodexMutations.PaladynsNecklace, nil, "plain relic has no mutation record")
 			expect.equal(#data.Inventory, 3, "inventory kept")
-			expect.equal(data.Settings.AutoSell.ProtectFirst, true, "auto-sell settings reconciled")
+			expect.equal(data.Settings.AutoSell.ProtectMutated, true, "auto-sell settings reconciled")
 		end,
 	},
 	{

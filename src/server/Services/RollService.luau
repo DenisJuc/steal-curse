@@ -58,6 +58,10 @@ function RollService.Init()
 		local divisor = if trial then trial.LuckDivisor else nil
 		return Formulas.coreLuck(if data then data.Skills.CoreLuck else 0, divisor)
 	end)
+	-- Running world events (Blood Moon x1.5) count for everyone in the server, anywhere (Dec 8).
+	MultiplierService.Register("Luck", "Event", function()
+		return require(script.Parent.ZoneEventService).Factors().Luck
+	end)
 	MultiplierService.Register("Luck", "Debug", function(player)
 		return debugLuck[player] or 1
 	end)
@@ -78,8 +82,9 @@ function RollService.GetFullLuck(player: Player): number
 	return MultiplierService.Get(player, "Luck")
 end
 
--- Extra factors for one batch (zone events): LuckFactor joins the full luck before Rarity Focus
+-- Extra factors for one batch (hunt captures): LuckFactor joins the full luck before Rarity Focus
 -- caps it; MutationFactor scales the mutation chance (still 0 until Mutation Resonance is bought).
+-- Running world events apply to every batch on their own (Event luck source, mutation below).
 export type RollOptions = {
 	LuckFactor: number?,
 	MutationFactor: number?,
@@ -105,12 +110,14 @@ function RollService.BuildContext(player: Player, options: RollOptions?): RollMa
 		-- Rarity Focus removed 2026-11-08 (full luck always); only the Attune craft still focuses.
 		RarityFocus = attuneFocus or "MaxLuck",
 		Frequency = familyAttune or (if data then data.Settings.Frequency else Config.Frequency.Default),
-		FrequencyRank = if data then data.Skills.FrequencyFocus else 0,
+		FrequencyRank = 0, -- Frequency Focus was removed (Dec 8)
 		MutationRank = mutationRank,
 		Sampler = BalanceTrials.raritySampler(),
 	})
-	if options and options.MutationFactor then
-		ctx.MutationChance = math.min(1, ctx.MutationChance * options.MutationFactor)
+	local eventMutation = require(script.Parent.ZoneEventService).Factors().Mutation
+	local mutationFactor = eventMutation * (if options and options.MutationFactor then options.MutationFactor else 1)
+	if mutationFactor ~= 1 then
+		ctx.MutationChance = math.min(1, ctx.MutationChance * mutationFactor)
 	end
 	if options and options.FavourUndiscovered and data then
 		ctx.Discovered = data.Discovered
@@ -172,7 +179,7 @@ function RollService.RefreshAttributes(player: Player)
 	player:SetAttribute("EffectiveLuck", ctx.Luck)
 	player:SetAttribute("RarityFocus", data.Settings.RarityFocus)
 	player:SetAttribute("Frequency", data.Settings.Frequency)
-	player:SetAttribute("FrequencyRank", data.Skills.FrequencyFocus)
+	player:SetAttribute("FrequencyRank", 0)
 	player:SetAttribute("MutationRank", data.Skills.MutationResonance)
 	player:SetAttribute("RaritySampler", ctx.Sampler)
 end

@@ -46,7 +46,8 @@ SkillConfig.Nodes = {
 		-- Costs grow faster than luck (x10 luck costs about x100 CE), so luck can't run away.
 		CostBase = 100,
 		CostGrowth = 1.6,
-		Summary = "Multiplies your luck: x10 for every 10 ranks.",
+		-- Live luck is 10^(rank / 12) (BalanceTrials LuckDivisor 12): about x1.21 a rank.
+		Summary = "Multiplies your luck: about x1.21 a rank (x10 every 12 ranks).",
 	},
 	{
 		Id = "ScanSpeed",
@@ -60,21 +61,12 @@ SkillConfig.Nodes = {
 		CostGrowth = 2.2,
 		Summary = "Your Spirit Resonator scans faster: 4 s down to 1 s.",
 	},
-	{
-		Id = "FrequencyFocus",
-		Pos = { 3, 2 },
-		Requires = "CoreLuck",
-		Icon = "Target",
-		Branch = "Resonance",
-		Name = "Frequency Focus",
-		MaxRank = 5,
-		Costs = { 20000, 60000, 180000, 540000, 1600000 },
-		Summary = "Your Signal Frequency pulls its family harder (x1.5 up to x3).",
-	},
+	-- Frequency Focus (family pull) was removed Dec 8: no menu picks a Signal Frequency any more, so
+	-- it did nothing. Mutation Resonance took its place next to Core Luck.
 	{
 		Id = "MutationResonance",
-		Pos = { 3, 3 },
-		Requires = "FrequencyFocus",
+		Pos = { 3, 2 },
+		Requires = "CoreLuck",
 		Icon = "AuraPurple",
 		Branch = "Resonance",
 		Name = "Mutation Resonance",

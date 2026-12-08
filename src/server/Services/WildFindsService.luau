@@ -145,11 +145,15 @@ end
 
 -- Lightning --------------------------------------------------------------------------------------
 
-local function strikeGap(state: State, position: Vector3): number
+local function strikeGap(state: State, _position: Vector3): number
 	local cfg = Config.WildFinds.Strike
-	local area = WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z)
-	local event = ZoneEventService.ActiveIn(area)
-	local every = if event and event.StrikeEvery then event.StrikeEvery else cfg.Every
+	-- A running Spirit Storm speeds up lightning everywhere in the wild (events are server-wide).
+	local every = cfg.Every
+	for _, event in ZoneEventService.Running() do
+		if event.StrikeEvery then
+			every = event.StrikeEvery
+		end
+	end
 	return between(state.Rng, every)
 end
 

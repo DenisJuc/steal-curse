@@ -890,11 +890,12 @@ Config.Lanterns = {
 }
 
 -- Zone events (ZoneEventService): every Every[1]..Every[2] seconds one area gets an event for
--- Duration seconds, announced Warning seconds early. Effects only apply to captures inside that
--- area: Luck multiplies luck (capped by Config.Luck.MaxEvent), Bonus multiplies bonus rolls (inside
--- Config.Hunt.MaxBonusMultiplier), Mutation multiplies the mutation chance (once unlocked).
--- Overlay recolours that area's ambience; Particles use the Config.Ambience particle format;
--- StrikeEvery replaces the lightning interval there (Config.WildFinds.Strike).
+-- Duration seconds (Warning is kept internally, never shown). The area is only where it shows (beam,
+-- Overlay, Particles); since Dec 8 the buff counts for every player anywhere: Luck multiplies
+-- everyone's luck (all running events together, capped by Config.Luck.MaxEvent), Bonus multiplies
+-- bonus rolls (inside Config.Hunt.MaxBonusMultiplier), Mutation multiplies the mutation chance (once
+-- unlocked). Overlay recolours that area's ambience; Particles use the Config.Ambience particle
+-- format; StrikeEvery replaces the lightning interval in the whole wild (Config.WildFinds.Strike).
 Config.ZoneEvents = {
 	FirstAfter = 240,
 	Every = { 900, 1200 },

@@ -304,19 +304,18 @@ local function bestRelic(relicIds: { string }): string?
 end
 
 -- Every bonus factor for a capture in `area` at `streak` (streak, zone event, purified), with the
--- capture card's labels added to `tags`. Also returns the active event's id when it is in `area`.
+-- capture card's labels added to `tags`. Also returns a running event's id (events count anywhere).
 local function bonusFactors(player: Player, area: string, streak: number, tags: { string }): ({ number }, string?)
 	local factors = { streak }
 	if streak > 1 then
 		table.insert(tags, `Streak x{Format.multiplier(streak)}`)
 	end
 	local eventId = nil
-	local event = ZoneEventService.ActiveIn(area)
-	if event then
-		eventId = event.Id
+	for _, event in ZoneEventService.Running() do
+		eventId = eventId or event.Id
 		table.insert(tags, event.Name)
 	end
-	table.insert(factors, ZoneEventService.Factors(area).Bonus)
+	table.insert(factors, ZoneEventService.Factors().Bonus)
 	local purified = CurseService.ZoneFactor(player, area)
 	if purified > 1 then
 		table.insert(factors, purified)
@@ -408,7 +407,6 @@ local function onComplete(player: Player, signalId: any)
 
 	local factors, eventId = bonusFactors(player, info.Area, info.Streak, info.Tags)
 	info.Event = eventId
-	local eventFactors = ZoneEventService.Factors(info.Area)
 	info.Bonus = HuntStreak.combine(factors, Config.Hunt.MaxBonusMultiplier)
 	local breakdown = BindService.FinalizeBonus(player, info.Bonus, bind.SpiritType)
 	local bonusCount = breakdown.FinalBonus
@@ -446,8 +444,8 @@ local function onComplete(player: Player, signalId: any)
 		)
 	end
 	local rolls = RollService.RollMany(player, breakdown.TotalRolls, {
-		LuckFactor = eventFactors.Luck * breakdown.HuntLuck,
-		MutationFactor = eventFactors.Mutation,
+		-- Event luck and mutation are already in every roll (RollService), so only hunt luck here.
+		LuckFactor = breakdown.HuntLuck,
 		FavourUndiscovered = true,
 	})
 	if #rolls ~= breakdown.TotalRolls then

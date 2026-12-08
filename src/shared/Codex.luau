@@ -128,13 +128,8 @@ function Codex.build(config: any, relics: { Relic }, tiers: { Tier }, families: 
 			end
 		end
 		table.insert(sets, { Family = family, Members = members, Attainable = attainable })
-		add({
-			Id = `Frequency_{family}`,
-			Kind = "Frequency",
-			Pool = attainable,
-			Need = Codex.threshold(config.Themes.FrequencyFraction, #attainable),
-			Family = family,
-		})
+		-- The "Unlocks the <family> Signal Frequency" milestones were removed Dec 8: no menu picks a
+		-- frequency any more, so that reward did nothing.
 		if #attainable > 0 then
 			add({
 				Id = `Set_{family}`,

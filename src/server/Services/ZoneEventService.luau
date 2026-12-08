@@ -6,12 +6,18 @@
 -- run on their own timer next to the schedule: they start at once even while another event runs
 -- (each event has its own area, so they never overlap), and buying one that is already running
 -- sets it to a fresh full Duration. They used to wait in a queue until the running event ended.
--- BindService asks Factors(area) for every capture.
+-- Server-wide buffs (Dec 8, Denis's tester note "make it so that events are active anywhere you are
+-- not zone specific"): an event still shows over its own area (beam, sky, particles), but its buff
+-- counts for every player wherever they are. Factors() multiplies every running event together:
+-- RollService adds the Luck to everyone's luck and the Mutation to every roll's mutation chance,
+-- BindService adds the Bonus to every capture.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local ZoneEvents = require(ReplicatedStorage.Shared.ZoneEvents)
+local MultiplierService = require(script.Parent.MultiplierService)
 
 local ZoneEventService = {}
 
@@ -49,8 +55,23 @@ local function runningList(now: number): { ZoneEvents.Event }
 	return list
 end
 
+-- Ids of the running events at the last publish, so luck is refreshed only when the set changes.
+local lastRunning = ""
+
 local function publish()
 	local now = workspace:GetServerTimeNow()
+	local ids = {}
+	for _, event in runningList(now) do
+		table.insert(ids, event.Id)
+	end
+	local running = table.concat(ids, ",")
+	if running ~= lastRunning then
+		lastRunning = running
+		-- Event luck counts for everyone: update every player's luck (and the HUD's xN) now.
+		for _, player in Players:GetPlayers() do
+			MultiplierService.Refresh(player)
+		end
+	end
 	for _, event in options.Events do
 		local ends = endsOf(event.Id, now)
 		workspace:SetAttribute(`ZoneEventEnds_{event.Id}`, ends)
@@ -65,23 +86,21 @@ local function publish()
 	workspace:SetAttribute("ZoneEventStartsAt", nil)
 end
 
--- The running event over `area` (nil when none).
-function ZoneEventService.ActiveIn(area: string): ZoneEvents.Event?
-	local now = workspace:GetServerTimeNow()
-	for _, event in options.Events do
-		if event.Area == area and endsOf(event.Id, now) then
-			return event
-		end
-	end
-	return nil
+-- Every running event (empty when none).
+function ZoneEventService.Running(): { ZoneEvents.Event }
+	return runningList(workspace:GetServerTimeNow())
 end
 
-function ZoneEventService.Factors(area: string): ZoneEvents.Factors
-	local event = ZoneEventService.ActiveIn(area)
-	if not event then
-		return { Luck = 1, Bonus = 1, Mutation = 1 }
+-- What all running events add together, for every player anywhere (1 = no effect).
+function ZoneEventService.Factors(): ZoneEvents.Factors
+	local factors = { Luck = 1, Bonus = 1, Mutation = 1 }
+	for _, event in ZoneEventService.Running() do
+		factors.Luck *= event.Luck
+		factors.Bonus *= event.Bonus
+		factors.Mutation *= event.Mutation
 	end
-	return { Luck = math.min(Config.Luck.MaxEvent, event.Luck), Bonus = event.Bonus, Mutation = event.Mutation }
+	factors.Luck = math.min(Config.Luck.MaxEvent, factors.Luck)
+	return factors
 end
 
 -- The first running event (nil when none).

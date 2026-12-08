@@ -32,7 +32,7 @@ return {
 			for id in DataTemplate.Template.Skills do
 				expect.truthy(nodes[id], `DataTemplate.Skills.{id} is not a skill node`)
 			end
-			expect.equal(count, 15, "GDD 6.6 nodes + Swift Step + Studio PedestalMastery + v0.1 Huge/Titanic/Kindred")
+			expect.equal(count, 14, "GDD 6.6 nodes + Swift Step + Studio PedestalMastery + v0.1 Huge/Titanic/Kindred, minus Frequency Focus (Dec 8)")
 			expect.truthy(nodes.PedestalMastery ~= nil, "PedestalMastery node exists")
 			expect.equal(nodes.PedestalMastery.MaxRank, 5, "PedestalMastery max")
 		end,
@@ -55,10 +55,7 @@ return {
 			for rank, cost in merchant do
 				expect.equal(SkillConfig.cost(nodes.SpiritMerchant, rank - 1), cost * k, `Spirit Merchant rank {rank}`)
 			end
-			local focus = { 20000, 60000, 180000, 540000, 1600000 }
-			for rank, cost in focus do
-				expect.equal(SkillConfig.cost(nodes.FrequencyFocus, rank - 1), cost * k, `Frequency Focus rank {rank}`)
-			end
+			expect.truthy(nodes.FrequencyFocus == nil, "Frequency Focus was removed (Dec 8)")
 			expect.equal(SkillConfig.cost(nodes.ScanSpeed, 0), 250 * k, "Scan Speed first rank")
 			expect.equal(SkillConfig.cost(nodes.EnergyConduction, 0), 500 * k, "Energy Conduction first rank")
 			expect.equal(SkillConfig.cost(nodes.PedestalMastery, 0), 180000 * k, "Pedestal Mastery first rank")
@@ -94,7 +91,6 @@ return {
 			expect.equal(SkillConfig.walkSpeed(0), Config.World.WalkSpeed, "walk speed")
 			expect.near(SkillConfig.walkSpeed(nodes.SwiftStep.MaxRank), 56, 1e-9, "Swift Step max")
 			expect.equal(nodes.MutationResonance.MaxRank, MutationConfig.MaxRank, "mutation ranks")
-			expect.equal(nodes.FrequencyFocus.MaxRank, #Config.Frequency.MultiplierByRank, "frequency ranks")
 			expect.near(SkillConfig.incomeBonus(nodes.EnergyConduction.MaxRank), 1.20, 1e-9, "Energy Conduction max (60 ranks)")
 			expect.near(SkillConfig.sellBonus(nodes.SpiritMerchant.MaxRank), 0.50, 1e-9, "Spirit Merchant max")
 		end,

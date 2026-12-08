@@ -52,8 +52,6 @@ local function effectText(nodeId: string, rank: number): string
 		return `x{Format.number(Formulas.coreLuck(rank, if trial then trial.LuckDivisor else nil))} luck`
 	elseif nodeId == "ScanSpeed" then
 		return `scan every {Format.seconds(SkillConfig.scanInterval(rank))}`
-	elseif nodeId == "FrequencyFocus" then
-		return `Frequency x{Format.number(Config.Frequency.MultiplierByRank[rank] or 1)}`
 	elseif nodeId == "MutationResonance" then
 		if rank <= 0 then
 			return "no mutations"

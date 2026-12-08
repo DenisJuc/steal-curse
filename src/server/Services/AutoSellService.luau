@@ -1,5 +1,6 @@
 -- Auto-sell pipeline stage (GDD 9.2, 9.3). Runs on the new finds of a batch (and skips any that
--- are already on a pedestal). The rule order lives in the pure AutoSell.decide (unit-tested).
+-- are already on a pedestal). The rule order lives in the pure AutoSell.decide (unit-tested);
+-- since Dec 8 the one selling rule is "weak": Equip Best would not place the find.
 -- Then the capacity check: scans pause at the limit (ScanService), so this only catches other
 -- sources (signal captures, debug grants). If the inventory is full, a kept find is sold too,
 -- unless it is a first discovery or rare (Config.Inventory overflow rules), kept over the limit.
@@ -78,15 +79,16 @@ function AutoSellService.Apply(
 		return sales
 	end
 	local rules = AutoSellService.Rules(player)
+	-- Weak = Equip Best would not place it, with every unlocked pedestal already filled (Dec 8).
+	-- The batch is already in the inventory, so a find that beats the board counts as placed.
+	local placed, boardFull = PedestalService.WouldPlace(player)
 
 	local inBatch = {}
 	for _, item in items do
 		inBatch[item.Uid] = true
 	end
-	-- Best income already held per base relic (items held before this batch, plus displayed ones).
-	-- Identity counts for keep-1 sized stamps (backpack + pedestal).
-	-- `held` counts backpack slots only: relics on pedestals don't use them.
-	local bestHeld: { [string]: number } = {}
+	-- Identity counts for keep-1 sized stamps on overflow (backpack + pedestal), and `held`
+	-- counts backpack slots only: relics on pedestals don't use them.
 	local identityHeld: { [string]: number } = {}
 	local held = 0
 	for _, item in data.Inventory do
@@ -94,8 +96,6 @@ function AutoSellService.Apply(
 			if not PedestalService.IsDisplayed(player, item.Uid) then
 				held += 1
 			end
-			local income = PedestalService.RelicIncome(item)
-			bestHeld[item.Id] = math.max(bestHeld[item.Id] or -1, income)
 			local ikey = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
 			identityHeld[ikey] = (identityHeld[ikey] or 0) + 1
 		end
@@ -107,20 +107,17 @@ function AutoSellService.Apply(
 			continue
 		end
 		local relic = RelicConfig.ById[item.Id]
-		local income = PedestalService.RelicIncome(item)
 		local first = firsts[item.Uid] == true
 		local ikey = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
 		local sized = item.Size == "Huge" or item.Size == "Titanic"
 		local sizedDuplicate = sized and (identityHeld[ikey] or 0) >= 1
 		local sell, reason = AutoSell.decide(rules, {
-			Tier = if relic then relic.Tier else "Common",
-			BaseOneIn = AutoSellService.BaseOneIn(item.Id),
 			First = first,
+			Favorite = data.Favorites[ikey] == true,
 			Mutated = item.Mutation ~= nil,
 			Sized = sized,
-			SizedDuplicate = sizedDuplicate,
-			Duplicate = (bestHeld[item.Id] or -1) >= income or sizedDuplicate,
-			Favorite = data.Favorites[ikey] == true,
+			KeepTier = AutoSell.keepsTier(rules, if relic then relic.Tier else "Common", TIER_IDS),
+			Weak = boardFull and not placed[item.Uid],
 		})
 		local finalReason: string = reason
 		if
@@ -134,7 +131,6 @@ function AutoSellService.Apply(
 			reasons[item.Uid] = finalReason
 		else
 			held += 1
-			bestHeld[item.Id] = math.max(bestHeld[item.Id] or -1, income)
 			identityHeld[ikey] = (identityHeld[ikey] or 0) + 1
 		end
 	end
@@ -149,7 +145,7 @@ function AutoSellService.Apply(
 	for uid, value in values do
 		local reason = reasons[uid]
 		sales[uid] = { Earned = value, Reason = reason }
-		if reason == "Duplicate" then
+		if reason == "Weak" then
 			Analytics.RecordDuplicateSell(player)
 		end
 	end

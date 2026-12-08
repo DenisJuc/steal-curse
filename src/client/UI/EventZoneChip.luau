@@ -1,19 +1,17 @@
--- "You're in the event" chip (Dec 5, Denis: when you're in a Blood Moon / Spirit Storm / Star Fall
--- zone something on screen should say so, so the player knows the buffs apply). Shown while you stand
--- in the wild inside the area of a running event (ZoneEventService's ZoneEventEnds_<Id> workspace
--- attributes; several events can run at once, each over its own area; WorldLayout.areaAt is the
--- same area split the server uses). It sits just left of the Shop/Gifts/Bounties tiles, level with
--- the Shop tile (under it, it covered the Gifts tile), so it never hides a button. The event's icon glows in its colour, then the name, what it boosts
--- with an "ACTIVE" tag, and the time left. It pops in with a shine as you enter and its edge pulses
--- while you stay; it slides away when you leave or the event ends.
+-- Event chip (Dec 5, Denis: something on screen should say an event's buffs apply). Since Dec 8
+-- events count for everyone anywhere (tester note "make it so that events are active anywhere you
+-- are not zone specific"), so the chip shows the whole time an event runs, wherever you stand
+-- (ZoneEventService's ZoneEventEnds_<Id> workspace attributes). Several can run at once; it shows
+-- the newest one. It sits just left of the Shop/Gifts/Bounties tiles, level with the Shop tile, so
+-- it never hides a button. The event's icon glows in its colour, then the name, what it boosts
+-- with an "ACTIVE" tag, and the time left. It pops in with a shine when an event starts and its
+-- edge pulses while it runs; it slides away when the event ends.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Icons = require(script.Parent.Icons)
 local Spring = require(script.Parent.Spring)
@@ -43,7 +41,6 @@ end
 
 function EventZoneChip.Start(screen: ScreenGui)
 	local colors = UIKit.Colors
-	local player = Players.LocalPlayer
 
 	-- The holder never moves; the chip inside slides and scales.
 	local holder = UIKit.create("Frame", {
@@ -236,17 +233,11 @@ function EventZoneChip.Start(screen: ScreenGui)
 			return
 		end
 		elapsed = 0
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local position = if root and root:IsA("BasePart") then root.Position else nil
 		local event, ends = nil, nil
-		if position and WorldLayout.inWild(Config.World, position.X, position.Z) then
-			local area = WorldLayout.areaAt(Config.Areas, Config.World, position.X, position.Z)
-			for _, each in Config.ZoneEvents.Events do
-				local eachEnds = workspace:GetAttribute(`ZoneEventEnds_{each.Id}`)
-				if each.Area == area and type(eachEnds) == "number" then
-					event, ends = each, eachEnds
-				end
+		for _, each in Config.ZoneEvents.Events do
+			local eachEnds = workspace:GetAttribute(`ZoneEventEnds_{each.Id}`)
+			if type(eachEnds) == "number" and (not ends or eachEnds > ends) then
+				event, ends = each, eachEnds
 			end
 		end
 		if event and ends then

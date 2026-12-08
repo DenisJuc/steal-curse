@@ -1,5 +1,5 @@
--- Phase 2 collection prototype. Active only when BalanceTrials.collectionEnabled().
--- Essence, Attune, Resonance and the next-goal line (Fusion and its Board were removed Dec 5).
+-- Phase 2 collection prototype. Fusion and its Board were removed Dec 5; Essence, Attune, Resonance
+-- and Mutation Goals were retired Dec 8 (EXTRAS_RETIRED). What still runs: the next-goal line.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -22,8 +22,15 @@ local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
 
 local CollectionService = {}
 
+-- The Fusion-era extras (Essence, Attune tickets, Resonance/Pursuit, Binder/Seeker/Collector perks
+-- and the Mutation Goals with their "GOAL ... unlocked" banners) are retired (Dec 8, Denis: goal
+-- pop-ups about Targeted Attune kept showing with no menu to use them). Every gameplay function
+-- below acts as if collection were off. BalanceTrials.collectionEnabled() itself stays on: the
+-- size rates and the HUD's next-goal line (mirror) still read it.
+local EXTRAS_RETIRED = true
+
 local function enabled(): boolean
-	return BalanceTrials.collectionEnabled()
+	return not EXTRAS_RETIRED and BalanceTrials.collectionEnabled()
 end
 
 -- How many CE shop buys (skills + pedestal levels/slots) the player can afford right now.
@@ -725,6 +732,7 @@ local function mirror(player: Player)
 		return
 	end
 	local on = enabled()
+	local objectives = BalanceTrials.collectionEnabled()
 	player:SetAttribute("Essence", if on then state.Essence else nil)
 	player:SetAttribute(
 		"SeekerSightBonus",
@@ -736,7 +744,7 @@ local function mirror(player: Player)
 		"MutationTint",
 		if on and CollectionService.HasUnlock(player, "MutationTint") then true else nil
 	)
-	if not on then
+	if not objectives then
 		player:SetAttribute("NextObjectiveText", nil)
 		player:SetAttribute("NextObjectiveDetail", nil)
 		return

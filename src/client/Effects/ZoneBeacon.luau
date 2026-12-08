@@ -1,14 +1,13 @@
 -- Zone events on the client (ZoneEventService publishes them on workspace attributes):
---   a tall beam of the event's colour over its area, seen from anywhere (also over the town veil),
+--   a tall beam of the event's colour over its area, seen from anywhere (also over the town veil;
+--   the buff itself counts for everyone anywhere since Dec 8),
 --   a banner when it starts and a chat line when it ends; one of each per running event.
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
 local Format = require(ReplicatedStorage.Shared.Format)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local Sounds = require(script.Parent.Parent.Sounds)
@@ -100,25 +99,6 @@ local function buildBeam(event: Event): Part?
 	return part
 end
 
--- " (locked for you: needs x25 LUCK)" when the player's zone gates keep them out of the whole
--- area (its Edge is locked), else "".
-local function lockedNote(areaId: string): string
-	local luck = Players.LocalPlayer:GetAttribute("GateLuck")
-	if type(luck) ~= "number" then
-		return ""
-	end
-	local ctx: ZoneGates.Context = {
-		Areas = Config.Areas,
-		World = Config.World,
-		Bands = Config.HuntStreak,
-		Gates = Config.ZoneGates,
-	}
-	if ZoneGates.allowedCell(ctx, luck, areaId, "Edge") then
-		return ""
-	end
-	return ` (locked for you: needs x{Format.number(ZoneGates.required(ctx, areaId, "Edge"))} LUCK)`
-end
-
 function ZoneBeacon.Start()
 	-- One beam per running event: bought events stack, so several can run at once, each over its
 	-- own area (ZoneEventEnds_<Id> is set while it runs).
@@ -130,22 +110,17 @@ function ZoneBeacon.Start()
 		if beam then
 			beams[event.Id] = beam
 		end
-		local area = areaOf(event.Area)
-		local where = if area then area.Name else event.Area
+		-- The buff counts for everyone, wherever they are (Dec 8), so the banner names no zone.
 		local color = rgb(event.Color)
-		local locked = lockedNote(event.Area)
 		local icon = nil
 		for _, entry in Config.Shop.Events do
 			if entry.Event == event.Id then
 				icon = entry.Icon
 			end
 		end
-		if locked ~= "" then
-			EventBanner.Show(event.Name, `{where}{locked}`, color, icon)
-		else
-			EventBanner.Show(event.Name, `{where}  \u{00B7}  {event.Effect}  \u{00B7}  {Format.duration(Config.ZoneEvents.Duration)}`, color, icon)
-		end
-		chat(`{event.Name} over the {where}! {event.Effect} on captures there.{locked}`, color)
+		local minutes = Format.duration(Config.ZoneEvents.Duration)
+		EventBanner.Show(event.Name, `{event.Effect} for everyone  \u{00B7}  {minutes}`, color, icon)
+		chat(`{event.Name}! {event.Effect} for everyone in the server, anywhere, for {minutes}.`, color)
 		Sounds.Play("EventStart")
 	end
 

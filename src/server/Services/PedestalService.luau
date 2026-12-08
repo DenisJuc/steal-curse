@@ -419,18 +419,10 @@ local function addToStack(player: Player, slot: number, item: any): boolean
 	return true
 end
 
--- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
--- best relic on the highest-level pedestal. Locked pedestals and their relics are never touched.
--- Returns the CE/sec gained and how many pedestals changed relic.
-function PedestalService.EquipBest(player: Player): (number, number, { number })
-	local data = DataService.Get(player)
-	local cache = displayed[player]
-	if not data or not cache then
-		return 0, 0, {}
-	end
-	local before = EconomyService.GetIncomePerSec(player)
-	-- Locked pedestals keep their relic; copies of a locked relic top up that pedestal's stack
-	-- instead of taking a second pedestal.
+-- What Equip Best would do right now: the plan for unlocked pedestals, their stacks, the candidate
+-- items by uid, and the top-ups for locked pedestals (copies of their relic, best first).
+local function planBoard(player: Player, data: any)
+	local cache = displayed[player] or {}
 	local views, lockedUids, lockedGroups, topUps = {}, {}, {}, {}
 	for slot, pedestal in data.Pedestals do
 		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal) }
@@ -463,6 +455,59 @@ function PedestalService.EquipBest(player: Player): (number, number, { number })
 		})
 	end
 	local plan, stacks = Economy.equipBest(views, candidates, { Max = stackMax(), Share = stackShare() })
+	return plan, stacks, byUid, topUps
+end
+
+-- Dec 8 (auto-sell "weak" rule): the uids Equip Best would have on the board right now (locked
+-- pedestals keep theirs), and whether every unlocked pedestal would get a relic. A copy outside
+-- this set, with no pedestal left empty, is weak: it would never be shown.
+function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boolean)
+	local data = DataService.Get(player)
+	local placed: { [number]: boolean } = {}
+	if not data or not displayed[player] then
+		return placed, false
+	end
+	local plan, stacks, _, topUps = planBoard(player, data)
+	local full = true
+	for slot, pedestal in data.Pedestals do
+		if pedestal.Locked then
+			local main = displayed[player][slot]
+			if main then
+				placed[main.Uid] = true
+				local copies = topUps[slot] or {}
+				table.sort(copies, byIncomeDesc)
+				for index = 1, math.min(stackMax() - 1, #copies) do
+					placed[copies[index].Uid] = true
+				end
+			end
+		else
+			local uid = plan[slot]
+			if uid then
+				placed[uid] = true
+				for _, key in stacks[slot] or {} do
+					placed[key] = true
+				end
+			else
+				full = false
+			end
+		end
+	end
+	return placed, full
+end
+
+-- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
+-- best relic on the highest-level pedestal. Locked pedestals and their relics are never touched.
+-- Returns the CE/sec gained and how many pedestals changed relic.
+function PedestalService.EquipBest(player: Player): (number, number, { number })
+	local data = DataService.Get(player)
+	local cache = displayed[player]
+	if not data or not cache then
+		return 0, 0, {}
+	end
+	local before = EconomyService.GetIncomePerSec(player)
+	-- Locked pedestals keep their relic; copies of a locked relic top up that pedestal's stack
+	-- instead of taking a second pedestal.
+	local plan, stacks, byUid, topUps = planBoard(player, data)
 	local changed = 0
 	-- The slots whose relic or stack changed (the client lights each one up).
 	local changedSlots = {}

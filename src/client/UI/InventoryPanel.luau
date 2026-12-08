@@ -195,13 +195,13 @@ function InventoryPanel.Start(
 
 	local send: (string, ...any) -> ()
 
-	-- Header right: "Sell all" (tap, then tap again within CONFIRM_SECONDS) and a link to the
-	-- auto-sell rules.
+	-- Header right: "Sell weak" (tap, then tap again within CONFIRM_SECONDS): sells every copy Equip
+	-- Best would not place (Dec 8; it was "Sell all").
 	local confirmUntil = 0
 	local refreshSellAll: () -> ()
 	sellAll = UIKit.button({
 		Name = "SellAll",
-		Text = "Sell all",
+		Text = "Sell weak",
 		TextSize = 18,
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.fromScale(1, 0),
@@ -241,9 +241,10 @@ function InventoryPanel.Start(
 		elseif confirming then
 			sellAll.Text = `Tap again: sell {count} (+{Format.ce(preview.Value)})`
 		elseif count > 0 then
-			sellAll.Text = `Sell all {count} (+{Format.ce(preview.Value)})`
+			sellAll.Text = `Sell weak {count} (+{Format.ce(preview.Value)})`
 		else
-			sellAll.Text = "Sell all"
+			-- Nothing weak: every copy would go on your pedestals (or one is still empty).
+			sellAll.Text = "Nothing weak"
 		end
 		UIKit.skinButton(sellAll, if confirming then "Danger" elseif count > 0 then "Sell" else "Dark")
 		sellAll.TextColor3 = if count > 0 then colors.Text else colors.SubText
@@ -352,21 +353,15 @@ function InventoryPanel.Start(
 		Size = UDim2.fromScale(1, 0.42),
 		Parent = autoSell,
 	})
+	-- "Weak" in coral while the weak-find rule is on, "Off" in grey otherwise (Dec 8).
 	function refreshAutoSellButton()
-		local highestId
-		for _, tier in RarityConfig.Tiers do
-			local mode = state and state.AutoSell and state.AutoSell.Tiers[tier.Id]
-			if mode == "SellDuplicates" or mode == "SellAll" then
-				highestId = tier.Id
-			end
-		end
-		local tier = highestId and RarityConfig.Get(highestId)
-		autoSellState.Text = if tier then `Up to {tier.Name}` else "Off"
-		autoSellState.TextColor3 = if highestId then UIKit.tierColor(highestId) else colors.SubText
+		local on = state and state.AutoSell and state.AutoSell.SellWeak == true
+		autoSellState.Text = if on then "Weak finds" else "Off"
+		autoSellState.TextColor3 = if on then colors.Coral else colors.SubText
 		local stroke = autoSell:FindFirstChildOfClass("UIStroke")
 		if stroke then
-			stroke.Color = if highestId then colors.Coral else colors.Trim
-			stroke.Transparency = if highestId then 0.1 else 0.55
+			stroke.Color = if on then colors.Coral else colors.Trim
+			stroke.Transparency = if on then 0.1 else 0.55
 		end
 	end
 	refreshAutoSellButton()

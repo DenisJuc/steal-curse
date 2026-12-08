@@ -34,7 +34,7 @@ return {
 				if rewardsPower then
 					expect.equal(milestone.Kind, "Essential", `{milestone.Id} gives power but is not essential`)
 				end
-				if milestone.Kind == "Essential" or milestone.Kind == "Frequency" then
+				if milestone.Kind == "Essential" then
 					for _, relicId in milestone.Pool do
 						expect.truthy(book.PoolSet[relicId], `{milestone.Id} counts unattainable {relicId}`)
 					end
@@ -87,19 +87,10 @@ return {
 		end,
 	},
 	{
-		Name = "every family frequency is reachable from attainable relics",
+		Name = "no milestone unlocks a Signal Frequency (removed Dec 8)",
 		Run = function()
-			local unlocked = Codex.unlockedFrequencies(book, {})
-			for _, set in book.Sets do
-				local milestone = book.ById[`Frequency_{set.Family}`]
-				expect.truthy(milestone, `no frequency milestone for {set.Family}`)
-				expect.truthy(milestone.Need <= #set.Attainable, `{set.Family} needs more than it has`)
-				if #set.Attainable == 0 then
-					expect.truthy(unlocked[set.Family], `{set.Family} has no attainable relics, so it starts unlocked`)
-				else
-					expect.truthy(milestone.Need < #set.Attainable or #set.Attainable == 1, `{set.Family} unlock should be partial`)
-					expect.truthy(not unlocked[set.Family], `{set.Family} should start locked`)
-				end
+			for _, milestone in book.Milestones do
+				expect.truthy(milestone.Kind ~= "Frequency", `{milestone.Id} still unlocks a frequency`)
 			end
 		end,
 	},
