@@ -348,6 +348,11 @@ function BalanceTrials.coreLuckMaxRank(rebirths: number?): number
 	if not p3 then
 		return live
 	end
+	-- Dec 7 economy step 3: the cap keeps rising with Rebirths (SkillConfig.CoreLuckCaps); the
+	-- Phase 3 pre/post-R1 values are its first two entries.
+	if SkillConfig.CoreLuckCaps then
+		return math.min(live, SkillConfig.coreLuckCap(rebirths))
+	end
 	if (rebirths or 0) >= 1 then
 		return math.min(live, p3.CoreLuckPostR1Max)
 	end
@@ -393,7 +398,7 @@ function BalanceTrials.skillMaxRank(nodeId: string, rebirths: number?): number
 	if nodeId == "PedestalMastery" then
 		return BalanceTrials.pedestalMasteryMaxRank(rebirths)
 	end
-	return node.MaxRank
+	return SkillConfig.rankCap(node, rebirths)
 end
 
 function BalanceTrials.tierDenominator(tierId: string, liveDenom: number): number

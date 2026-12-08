@@ -71,6 +71,8 @@ export type Result = {
 	ShopEmptyMin: number?,
 	ShopEmptyTotalMin: number?,
 	CoreLuckCapMin: number?,
+	-- First minute every enabled node but Core Luck sat at its full MaxRank.
+	TreeDoneMin: number?,
 	Rolls: number?,
 	Captures: number?,
 	Snapshots: { Snapshot }?,
@@ -262,6 +264,7 @@ function CoreLoop.run(options: Options): Result
 	local shopEmptyAt: number? = nil
 	local shopEmptySec = 0
 	local clCapAt: number? = nil
+	local treeDoneAt: number? = nil
 	local snapshots: { Snapshot } = {}
 
 	local luckDiv = 12
@@ -449,6 +452,20 @@ function CoreLoop.run(options: Options): Result
 		if id == "CoreLuck" and not clCapAt and skills.CoreLuck >= BalanceTrials.skillMaxRank("CoreLuck", 99) then
 			clCapAt = sec / 60
 		end
+		if id ~= "CoreLuck" and not treeDoneAt then
+			local done = true
+			for _, node in SkillConfig.Nodes do
+				if node.Id ~= "CoreLuck" and BalanceTrials.skillNodeEnabled(node.Id) then
+					if (skills[node.Id] or 0) < BalanceTrials.skillMaxRank(node.Id, 99) then
+						done = false
+						break
+					end
+				end
+			end
+			if done then
+				treeDoneAt = sec / 60
+			end
+		end
 		return true
 	end
 
@@ -456,11 +473,12 @@ function CoreLoop.run(options: Options): Result
 		local budget = ce * budgetFrac
 		local spent = 0
 		-- Greedy cheapest next level (playtest dumps into pedestals)
+		local cap = Economy.maxLevel(ECO, rebirths)
 		for _ = 1, 40 do
 			local bestI, bestCost = nil, math.huge
 			for i = 1, slots do
-				if pedLevels[i] < ECO.PedestalMaxLevel then
-					local c = Economy.upgradeCost(ECO, pedLevels[i])
+				if pedLevels[i] < cap then
+					local c = Economy.upgradeCost(ECO, pedLevels[i], i)
 					if c < bestCost and spent + c <= budget and c <= ce then
 						bestCost = c
 						bestI = i
@@ -482,7 +500,7 @@ function CoreLoop.run(options: Options): Result
 	local function maybeBuySlot(sec: number)
 		local nextSlot = slots + 1
 		local price = ECO.SlotPrices[nextSlot]
-		if price and ce >= price and nextSlot <= 6 then
+		if price and ce >= price and nextSlot <= 6 and rebirths >= Economy.slotRebirths(ECO, nextSlot) then
 			-- Playtest bought slot 4 early; slot 5 mid
 			if nextSlot == 4 or (nextSlot == 5 and incomePerSec() > 5000) or (nextSlot == 6 and incomePerSec() > 5e5) then
 				ce -= price
@@ -525,8 +543,9 @@ function CoreLoop.run(options: Options): Result
 		if slots < 6 then
 			return false
 		end
+		local cap = Economy.maxLevel(ECO, rebirths)
 		for i = 1, 6 do
-			if pedLevels[i] < ECO.PedestalMaxLevel then
+			if pedLevels[i] < cap then
 				return false
 			end
 		end
@@ -1110,6 +1129,7 @@ function CoreLoop.run(options: Options): Result
 		ShopEmptyMin = shopEmptyAt,
 		ShopEmptyTotalMin = shopEmptySec / 60,
 		CoreLuckCapMin = clCapAt,
+		TreeDoneMin = treeDoneAt,
 		Rolls = rolls,
 		Captures = captures,
 		Snapshots = snapshots,

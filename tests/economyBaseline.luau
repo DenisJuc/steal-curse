@@ -153,12 +153,14 @@ local function report(cohort: string, rows: { CoreLoop.Result }, minutes: number
 		end
 		print(string.format("  First %-13s %s", tier, spread(vals, total)))
 	end
-	local clVals, emptyVals = {}, {}
+	local clVals, emptyVals, treeVals = {}, {}, {}
 	for k, r in rows do
 		clVals[k] = r.CoreLuckCapMin
 		emptyVals[k] = r.ShopEmptyMin
+		treeVals[k] = r.TreeDoneMin
 	end
 	print(string.format("  %-19s %s", "Core Luck capped", spread(clVals, total)))
+	print(string.format("  %-19s %s", "Tree but luck done", spread(treeVals, total)))
 	print(string.format("  %-19s %s", "Shop empty", spread(emptyVals, total)))
 
 	print("At       luck p50   income/s p50   CE p50     rebirths  unique   rewards share")

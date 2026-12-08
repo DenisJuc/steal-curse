@@ -12,6 +12,18 @@ export type EconomySettings = {
 	FirstUpgradeCost: number,
 	UpgradeCostGrowth: number,
 	SellSeconds: number,
+	-- Dec 7 economy step 3 (all optional; without them the old flat curve applies):
+	-- Rebirths a slot needs before it can be bought.
+	SlotRebirths: { [number]: number }?,
+	-- Pedestal k's levels cost SlotCostGrowth^(k-1) times pedestal 1's.
+	SlotCostGrowth: number?,
+	-- From SoftLevel up, income grows LateLevelGrowth per level and cost UpgradeCostLateGrowth.
+	SoftLevel: number?,
+	LateLevelGrowth: number?,
+	UpgradeCostLateGrowth: number?,
+	-- Level cap = LevelCapBase + LevelCapPerRebirth x Rebirths, at most PedestalMaxLevel.
+	LevelCapBase: number?,
+	LevelCapPerRebirth: number?,
 }
 
 export type OfflineSettings = {
@@ -45,36 +57,83 @@ function Economy.relicIncome(baseIncome: number, mutationMultiplier: number): nu
 	return baseIncome * mutationMultiplier
 end
 
--- Level 1 -> x1; every level multiplies by LevelGrowth.
+-- Combined multiplier of a size (S) and a mutation (M). Each alone pays in full; together they
+-- overlap: 1 + (S-1) + (M-1) + 0.25(S-1)(M-1), so a Titanic Abyssal is x28.5, not x60
+-- (Dec 6 decision 4).
+function Economy.variantMultiplier(sizeMult: number, mutationMult: number): number
+	local s, m = sizeMult - 1, mutationMult - 1
+	return 1 + s + m + 0.25 * s * m
+end
+
+-- Level 1 -> x1; every level multiplies by LevelGrowth (LateLevelGrowth from SoftLevel up).
 function Economy.pedestalMultiplier(settings: EconomySettings, level: number): number
+	local soft = settings.SoftLevel
+	if soft and settings.LateLevelGrowth and level > soft then
+		return settings.LevelGrowth ^ (soft - 1) * settings.LateLevelGrowth ^ (level - soft)
+	end
 	return settings.LevelGrowth ^ (level - 1)
 end
 
--- CE to go from `level` to `level + 1`.
-function Economy.upgradeCost(settings: EconomySettings, level: number): number
-	return math.ceil(settings.FirstUpgradeCost * settings.UpgradeCostGrowth ^ (level - 1) - 1e-9)
+-- Highest level a pedestal can reach after `rebirths` Rebirths.
+function Economy.maxLevel(settings: EconomySettings, rebirths: number?): number
+	if not settings.LevelCapBase then
+		return settings.PedestalMaxLevel
+	end
+	local cap = settings.LevelCapBase + (settings.LevelCapPerRebirth or 0) * math.max(0, rebirths or 0)
+	return math.min(settings.PedestalMaxLevel, cap)
 end
 
--- Total CE to go from `fromLevel` up to `toLevel`.
-function Economy.upgradeCostRange(settings: EconomySettings, fromLevel: number, toLevel: number): number
+-- Rebirths needed before pedestal slot `slot` can be bought (0 = any time).
+function Economy.slotRebirths(settings: EconomySettings, slot: number): number
+	return if settings.SlotRebirths then settings.SlotRebirths[slot] or 0 else 0
+end
+
+-- CE to go from `level` to `level + 1` on pedestal `slot` (1 when omitted).
+function Economy.upgradeCost(settings: EconomySettings, level: number, slot: number?): number
+	local soft = settings.SoftLevel
+	local cost = settings.FirstUpgradeCost * (settings.SlotCostGrowth or 1) ^ math.max(0, (slot or 1) - 1)
+	if soft and settings.UpgradeCostLateGrowth and level >= soft then
+		cost *= settings.UpgradeCostGrowth ^ (soft - 1) * settings.UpgradeCostLateGrowth ^ (level - soft)
+	else
+		cost *= settings.UpgradeCostGrowth ^ (level - 1)
+	end
+	return math.ceil(cost - 1e-9)
+end
+
+-- Total CE to go from `fromLevel` up to `toLevel` on pedestal `slot`.
+function Economy.upgradeCostRange(settings: EconomySettings, fromLevel: number, toLevel: number, slot: number?): number
 	local total = 0
 	for level = fromLevel, toLevel - 1 do
-		total += Economy.upgradeCost(settings, level)
+		total += Economy.upgradeCost(settings, level, slot)
 	end
 	return total
 end
 
--- Up to `count` levels from `level` (stops at max level) and their total cost, whatever the budget.
-function Economy.bulkUpgrades(settings: EconomySettings, level: number, count: number): (number, number)
-	local levels = math.clamp(count, 0, settings.PedestalMaxLevel - level)
-	return levels, Economy.upgradeCostRange(settings, level, level + levels)
+-- Up to `count` levels from `level` (stops at `cap`, default max level) and their total cost,
+-- whatever the budget.
+function Economy.bulkUpgrades(
+	settings: EconomySettings,
+	level: number,
+	count: number,
+	slot: number?,
+	cap: number?
+): (number, number)
+	local levels = math.clamp(count, 0, math.max(0, (cap or settings.PedestalMaxLevel) - level))
+	return levels, Economy.upgradeCostRange(settings, level, level + levels, slot)
 end
 
--- How many levels `budget` buys from `level` (each intermediate cost is checked), and the total cost.
-function Economy.maxAffordableUpgrades(settings: EconomySettings, level: number, budget: number): (number, number)
+-- How many levels `budget` buys from `level` (each intermediate cost is checked, stops at `cap`),
+-- and the total cost.
+function Economy.maxAffordableUpgrades(
+	settings: EconomySettings,
+	level: number,
+	budget: number,
+	slot: number?,
+	cap: number?
+): (number, number)
 	local levels, cost = 0, 0
-	while level + levels < settings.PedestalMaxLevel do
-		local nextCost = Economy.upgradeCost(settings, level + levels)
+	while level + levels < (cap or settings.PedestalMaxLevel) do
+		local nextCost = Economy.upgradeCost(settings, level + levels, slot)
 		if cost + nextCost > budget then
 			break
 		end

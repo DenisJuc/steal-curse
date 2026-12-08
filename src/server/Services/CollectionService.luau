@@ -36,11 +36,7 @@ local function affordableShopBuys(player: Player, data: any): number
 			continue
 		end
 		local rank = data.Skills[node.Id] or 0
-		local cap = if node.Id == "CoreLuck"
-			then BalanceTrials.coreLuckMaxRank(rebirths)
-			elseif node.Id == "PedestalMastery"
-			then BalanceTrials.pedestalMasteryMaxRank(rebirths)
-			else node.MaxRank
+		local cap = BalanceTrials.skillMaxRank(node.Id, rebirths)
 		if rank >= cap then
 			continue
 		end
@@ -51,10 +47,11 @@ local function affordableShopBuys(player: Player, data: any): number
 		end
 	end
 	local eco = Config.Economy
-	for _, pedestal in data.Pedestals do
+	local levelCap = Economy.maxLevel(eco, rebirths)
+	for slot, pedestal in data.Pedestals do
 		local level = pedestal.Level or 1
-		if level < eco.PedestalMaxLevel then
-			local cost = Economy.upgradeCost(eco, level)
+		if level < levelCap then
+			local cost = Economy.upgradeCost(eco, level, slot)
 			if cost and budget + 1e-9 >= cost then
 				buys += 1
 			end
@@ -62,7 +59,7 @@ local function affordableShopBuys(player: Player, data: any): number
 	end
 	local slot = #data.Pedestals + 1
 	local slotPrice = eco.SlotPrices and eco.SlotPrices[slot]
-	if type(slotPrice) == "number" and budget + 1e-9 >= slotPrice then
+	if type(slotPrice) == "number" and budget + 1e-9 >= slotPrice and rebirths >= Economy.slotRebirths(eco, slot) then
 		buys += 1
 	end
 	return buys

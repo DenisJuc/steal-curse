@@ -81,7 +81,7 @@ function RelicIncome.of(relicId: string, mutationId: string?, sizeId: string?): 
 	local mutation = mutationId and MutationConfig.ById[mutationId]
 	local mutMult = if mutation then mutation.IncomeMultiplier else 1
 	local sizeMult = SizeConfig.incomeMult(sizeId)
-	return Economy.relicIncome(RelicIncome.base(relicId), mutMult * sizeMult)
+	return Economy.relicIncome(RelicIncome.base(relicId), Economy.variantMultiplier(sizeMult, mutMult))
 end
 
 return RelicIncome

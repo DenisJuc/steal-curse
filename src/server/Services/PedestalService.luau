@@ -220,6 +220,8 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 		return nil
 	end
 	local slots = {}
+	local rebirths = data.Rebirths or 0
+	local levelCap = Economy.maxLevel(settings, rebirths)
 	for slot = 1, Config.Plots.MaxPedestals do
 		local pedestal = data.Pedestals[slot]
 		if pedestal then
@@ -239,9 +241,12 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				StackMax = stackMax(),
 				IncomePerSec = if item then stackBase(player, slot, item) * mult else 0,
 				Stored = pedestal.Stored or 0,
-				MaxLevel = settings.PedestalMaxLevel,
-				UpgradeCost = if pedestal.Level < settings.PedestalMaxLevel
-					then Economy.upgradeCost(settings, pedestal.Level)
+				-- MaxLevel = this Rebirth's cap; a Rebirth raises it until HardMaxLevel.
+				MaxLevel = levelCap,
+				HardMaxLevel = settings.PedestalMaxLevel,
+				CapPerRebirth = settings.LevelCapPerRebirth,
+				UpgradeCost = if pedestal.Level < levelCap
+					then Economy.upgradeCost(settings, pedestal.Level, slot)
 					else nil,
 			})
 		else
@@ -250,6 +255,8 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				Owned = false,
 				Price = settings.SlotPrices[slot],
 				IsNext = slot == #data.Pedestals + 1,
+				-- Rebirths needed before this slot can be bought (0 = none).
+				NeedsRebirths = Economy.slotRebirths(settings, slot),
 			})
 		end
 	end
@@ -617,6 +624,22 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			fail(player, msg)
 			return
 		end
+		local needs = Economy.slotRebirths(settings, slot)
+		if (data.Rebirths or 0) < needs then
+			local msg = `Pedestal {slot} unlocks at Rebirth {needs}.`
+			Analytics.RecordPurchase(player, {
+				System = "Pedestal",
+				Item = `Slot{slot}`,
+				RankBefore = slot - 1,
+				RankAfter = slot - 1,
+				Price = price,
+				Ok = false,
+				Reason = msg,
+				Kind = "Failed",
+			})
+			fail(player, msg)
+			return
+		end
 		if not EconomyService.TrySpend(player, price) then
 			local msg = `Pedestal {slot} costs {Format.number(price)} CE.`
 			Analytics.RecordPurchase(player, {
@@ -653,8 +676,11 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			return
 		end
 		local pedestal = data.Pedestals[slot]
-		if pedestal.Level >= settings.PedestalMaxLevel then
-			local msg = "This pedestal is already at max level."
+		local levelCap = Economy.maxLevel(settings, data.Rebirths or 0)
+		if pedestal.Level >= levelCap then
+			local msg = if levelCap < settings.PedestalMaxLevel
+				then `Level {levelCap} is the cap for now. Rebirth to raise it.`
+				else "This pedestal is already at max level."
 			Analytics.RecordPurchase(player, {
 				System = "Pedestal",
 				Item = `Upgrade{slot}`,
@@ -670,21 +696,21 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		local before = pedestal.Level
 		local levels, cost
 		if mode == "One" then
-			levels, cost = 1, Economy.upgradeCost(settings, pedestal.Level)
+			levels, cost = 1, Economy.upgradeCost(settings, pedestal.Level, slot)
 		elseif mode == "Ten" then
-			-- Ten levels at their normal prices, all or nothing (TrySpend refuses if short).
-			levels, cost = Economy.bulkUpgrades(settings, pedestal.Level, 10)
+			-- Up to ten levels at their normal prices, all or nothing (TrySpend refuses if short).
+			levels, cost = Economy.bulkUpgrades(settings, pedestal.Level, 10, slot, levelCap)
 		else
-			levels, cost = Economy.maxAffordableUpgrades(settings, pedestal.Level, data.CE)
+			levels, cost = Economy.maxAffordableUpgrades(settings, pedestal.Level, data.CE, slot, levelCap)
 		end
 		if levels <= 0 or not EconomyService.TrySpend(player, cost) then
-			local msg = `Next level costs {Format.number(Economy.upgradeCost(settings, pedestal.Level))} CE.`
+			local msg = `Next level costs {Format.number(Economy.upgradeCost(settings, pedestal.Level, slot))} CE.`
 			Analytics.RecordPurchase(player, {
 				System = "Pedestal",
 				Item = `Upgrade{slot}`,
 				RankBefore = before,
 				RankAfter = before,
-				Price = Economy.upgradeCost(settings, pedestal.Level),
+				Price = Economy.upgradeCost(settings, pedestal.Level, slot),
 				Ok = false,
 				Reason = msg,
 				Kind = "Failed",

@@ -42,7 +42,12 @@ return {
 		Run = function()
 			expect.equal(nodes.CoreLuck.MaxRank, Config.Luck.CoreLuckMaxRank, "Core Luck max rank")
 			for rank = 0, nodes.CoreLuck.MaxRank - 1 do
-				expect.equal(SkillConfig.cost(nodes.CoreLuck, rank), Formulas.coreLuckCost(rank), `Core Luck rank {rank}`)
+				-- Ranks past 18 have fixed prices (SkillConfig.CoreLuckCosts, Dec 7 economy step 3).
+				local fixed = SkillConfig.CoreLuckCosts[rank + 1]
+				expect.equal(SkillConfig.cost(nodes.CoreLuck, rank), fixed or Formulas.coreLuckCost(rank), `Core Luck rank {rank}`)
+			end
+			for rank = 19, SkillConfig.CoreLuckCaps[#SkillConfig.CoreLuckCaps] do
+				expect.truthy(SkillConfig.CoreLuckCosts[rank] ~= nil, `Core Luck rank {rank} has a fixed price`)
 			end
 			-- Listed prices x CostScale (Dec 5), x RebirthGrowth more per Rebirth.
 			local k = SkillConfig.CostScale
@@ -156,6 +161,28 @@ return {
 			expect.near(SkillConfig.hugeChanceMult(5), 2.25, 1e-9, "Huge Attunement max")
 			expect.near(SkillConfig.titanicChanceMult(3), 1.75, 1e-9, "Titanic Attunement max")
 			expect.near(SkillConfig.kindredBonus(2), 0.10, 1e-9, "Kindred max")
+		end,
+	},
+	{
+		Name = "Core Luck cap rises with Rebirths; late attunement ranks wait for Rebirths 5 and 7",
+		Run = function()
+			local BalanceTrials = require("../../src/shared/BalanceTrials")
+			expect.equal(SkillConfig.coreLuckCap(0), 18, "18 before the first Rebirth")
+			expect.equal(SkillConfig.coreLuckCap(1), 25, "25 after it")
+			expect.equal(SkillConfig.coreLuckCap(6), 40, "+3 a Rebirth to R6")
+			expect.equal(SkillConfig.coreLuckCap(16), 60, "rank 60 at R16")
+			expect.equal(SkillConfig.coreLuckCap(99), 60, "never past the table")
+			for r = 1, 16 do
+				expect.truthy(SkillConfig.coreLuckCap(r) > SkillConfig.coreLuckCap(r - 1), `Rebirth {r} raises the cap`)
+			end
+			local titanic = nodes.TitanicAttunement
+			expect.equal(SkillConfig.rankCap(titanic, 0), 1, "Titanic rank 1 any time")
+			expect.equal(SkillConfig.rankCap(titanic, 5), 2, "rank 2 at R5")
+			expect.equal(SkillConfig.rankCap(titanic, 7), 3, "rank 3 at R7")
+			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 4), 4, "Huge rank 5 waits for R5")
+			expect.equal(BalanceTrials.skillMaxRank("TitanicAttunement", 6), 2, "skillMaxRank honours the gate")
+			expect.equal(SkillConfig.rankCap(nodes.ScanSpeed, 0), nodes.ScanSpeed.MaxRank, "ungated node")
+			expect.equal(SkillConfig.RebirthGrowth, 1, "prices no longer grow per Rebirth")
 		end,
 	},
 }

@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
@@ -82,11 +83,10 @@ local function pill(parent: Instance, order: number): TextLabel
 	return label
 end
 
--- "Lv 12/50" and a slim gold bar filled to the current level.
+-- "Lv 12/30" and a slim gold bar filled to the current level. `maxLevel` is this Rebirth's cap.
 -- Returns a setter, so a level-up can update the bar without rebuilding the card.
-local function levelBar(parent: Instance, level: number): (number) -> ()
+local function levelBar(parent: Instance, level: number, maxLevel: number): (number) -> ()
 	local colors = UIKit.Colors
-	local maxLevel = Config.Economy.PedestalMaxLevel
 	local holder = UIKit.create("Frame", {
 		Name = "Level",
 		BackgroundTransparency = 1,
@@ -385,7 +385,7 @@ function ShrinePanel.Start(
 			value.Text = Format.rate(slot.IncomePerSec)
 			incomeValue = value
 		end
-		local setLevel = levelBar(frame, slot.Level)
+		local setLevel = levelBar(frame, slot.Level, slot.MaxLevel or Config.Economy.PedestalMaxLevel)
 		local function updateCommon(newSlot: any)
 			setLevel(newSlot.Level)
 			if incomeValue then
@@ -410,8 +410,10 @@ function ShrinePanel.Start(
 
 		if not slot.UpgradeCost then
 			sideLabel(`x{Format.multiplier(slot.Multiplier)} income boost`, 14, 16, colors.Gold)
+			-- At this Rebirth's cap (not the hard max): a Rebirth icon and how much the next one adds.
+			local capped = (slot.MaxLevel or 0) < (slot.HardMaxLevel or 0)
 			local maxed = UIKit.label({
-				Text = "MAX LEVEL",
+				Text = if capped then `REBIRTH +{slot.CapPerRebirth or 0} LV` else "MAX LEVEL",
 				TextSize = 17,
 				TextColor3 = colors.Panel,
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -423,14 +425,29 @@ function ShrinePanel.Start(
 				Parent = frame,
 			})
 			UIKit.corner(8).Parent = maxed
+			if capped then
+				maxed.TextXAlignment = Enum.TextXAlignment.Right
+				UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 12) }).Parent = maxed
+				local holder = UIKit.create("Frame", {
+					Name = "RebirthIcon",
+					BackgroundTransparency = 1,
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0, 6, 0.5, 0),
+					Size = UDim2.fromOffset(30, 30),
+					Parent = maxed,
+				})
+				Icons.draw(holder, "Rebirth")
+			end
 			return
 		end
 
 		local jade = toHex(colors.Jade)
 		local gold = toHex(colors.Gold)
 		-- Boost % is not shown elsewhere on upgradeable rows; keep it next to the level arrow.
-		local pct = math.floor((Config.Economy.LevelGrowth - 1) * 100 + 0.5)
 		local function arrowText(level: number): string
+			local eco = Config.Economy
+			local step = Economy.pedestalMultiplier(eco, level + 1) / Economy.pedestalMultiplier(eco, level)
+			local pct = math.floor((step - 1) * 100 + 0.5)
 			return `Lv {level} {ARROW} <font color="{jade}">{level + 1}</font>  <font color="{gold}">+{pct}%</font>`
 		end
 		local arrow = sideLabel(arrowText(slot.Level), 4, 18, colors.Text)
@@ -468,7 +485,40 @@ function ShrinePanel.Start(
 			Size = textWidth,
 			Parent = frame,
 		})
-		if not slot.IsNext then
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local needs = slot.NeedsRebirths or 0
+		local gated = slot.IsNext and rebirths < needs
+		if gated then
+			-- Rebirth icon + "Rebirth N" where the price button would be.
+			local tag = UIKit.label({
+				Text = `Rebirth {needs}`,
+				TextSize = 18,
+				TextColor3 = colors.Gold,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(SIDE_WIDTH, 38),
+				Parent = frame,
+			})
+			local holder = UIKit.create("Frame", {
+				Name = "RebirthIcon",
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 24, 0.5, 0),
+				Size = UDim2.fromOffset(34, 34),
+				Parent = tag,
+			})
+			Icons.draw(holder, "Rebirth")
+			UIKit.label({
+				Text = `Unlocks at Rebirth {needs}`,
+				TextSize = 15,
+				TextColor3 = colors.SubText,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(LOCKED_CARD_HEIGHT + 4, 42),
+				Size = textWidth,
+				Parent = frame,
+			})
+		elseif not slot.IsNext then
 			UIKit.label({
 				Text = `Unlock pedestal {slot.Slot - 1} first`,
 				TextSize = 15,
@@ -479,7 +529,7 @@ function ShrinePanel.Start(
 				Parent = frame,
 			})
 		end
-		if slot.IsNext and slot.Price then
+		if slot.IsNext and slot.Price and not gated then
 			local buy = UIKit.priceButton({
 				Name = "Unlock",
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -501,10 +551,11 @@ function ShrinePanel.Start(
 			if slot.Owned then
 				table.insert(
 					parts,
-					`O{slot.Slot}:{slot.Id}:{slot.Mutation}:{slot.Size}:{slot.Stack}:{slot.Locked}:{slot.UpgradeCost ~= nil}`
+					`O{slot.Slot}:{slot.Id}:{slot.Mutation}:{slot.Size}:{slot.Stack}:{slot.Locked}:{slot.UpgradeCost ~= nil}:{slot.MaxLevel}`
 				)
 			else
-				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}`)
+				local rebirths = player:GetAttribute("Rebirths") or 0
+				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}:{rebirths >= (slot.NeedsRebirths or 0)}`)
 			end
 		end
 		return table.concat(parts, "|")

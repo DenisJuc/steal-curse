@@ -8,8 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local UIKit = require(script.Parent.UIKit)
@@ -22,6 +24,8 @@ local ARROW = "\u{2192}"
 local CONFIRM_SECONDS = 4
 local LINE_HEIGHT = 30
 local PROGRESS_HEIGHT = 36
+-- "Unlocks" row: what the next Rebirth opens (luck rank cap, pedestal level cap, a slot).
+local UNLOCK_HEIGHT = 34
 
 local LIVE_RESETS = { "CE", "Pedestal levels", "Skill ranks" }
 local LIVE_KEEPS = {
@@ -87,7 +91,8 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 	local STAT_Y, STAT_H = 34, 104
 	local LIST_Y = STAT_Y + STAT_H + 12
 	local listH = 26 + 8 + math.max(#RESETS, #KEEPS) * LINE_HEIGHT + 20
-	local progressY = LIST_Y + listH + 14
+	local unlockY = LIST_Y + listH + 10
+	local progressY = unlockY + UNLOCK_HEIGHT + 10
 	local contentH = progressY + PROGRESS_HEIGHT + 32 + 60 + 12
 	-- Window chrome: 10 px padding top and bottom plus the 46 px header.
 	local panelH = contentH + 20 + 46
@@ -193,6 +198,77 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 	list(0, "Lose", colors.Red, RESETS)
 	list(0.5, "Keep", colors.Jade, KEEPS)
 
+	-- One chip per thing the next Rebirth unlocks: its icon, then "before -> after".
+	local unlockRow = UIKit.create("Frame", {
+		Name = "Unlocks",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, unlockY),
+		Size = UDim2.new(1, 0, 0, UNLOCK_HEIGHT),
+		Parent = content,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 14),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local function unlockChip(order: number, iconKey: string, text: string)
+		local chip = UIKit.create("Frame", {
+			Name = `Unlock{order}`,
+			LayoutOrder = order,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, UNLOCK_HEIGHT),
+			BackgroundColor3 = colors.Card,
+			Parent = unlockRow,
+		}, {
+			UIKit.corner(10),
+			UIKit.stroke(colors.Jade, 1, 0.5),
+			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 10) }),
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 4),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		local icon = Icons.image(chip, iconKey, UNLOCK_HEIGHT - 6)
+		if icon then
+			icon.LayoutOrder = 1
+		end
+		UIKit.label({
+			Text = text,
+			RichText = true,
+			TextSize = 17,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, UNLOCK_HEIGHT),
+			LayoutOrder = 2,
+			Parent = chip,
+		})
+	end
+	local function refreshUnlocks(count: number)
+		for _, child in unlockRow:GetChildren() do
+			if child:IsA("Frame") then
+				child:Destroy()
+			end
+		end
+		local eco = Config.Economy
+		local luckNow, luckNext = SkillConfig.coreLuckCap(count), SkillConfig.coreLuckCap(count + 1)
+		if luckNext > luckNow then
+			unlockChip(1, "Luck", `Luck rank {luckNow} {ARROW} <font color="{jade}">{luckNext}</font>`)
+		end
+		local levelNow, levelNext = Economy.maxLevel(eco, count), Economy.maxLevel(eco, count + 1)
+		if levelNext > levelNow then
+			unlockChip(2, "Pedestals", `Pedestal Lv {levelNow} {ARROW} <font color="{jade}">{levelNext}</font>`)
+		end
+		for slot = 1, Config.Plots.MaxPedestals do
+			if Economy.slotRebirths(eco, slot) == count + 1 then
+				unlockChip(3, "Pedestals", `<font color="{jade}">Pedestal {slot}</font>`)
+			end
+		end
+	end
+
 	local track = UIKit.create("Frame", {
 		Name = "Progress",
 		Position = UDim2.fromOffset(0, progressY),
@@ -295,6 +371,7 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 		local price = Rebirth.cost(settings, count)
 		local modeTag = ""
 		heading.Text = `Rebirths: <b>{count}</b> {ARROW} <font color="{jade}">{count + 1}</font>{modeTag}`
+		refreshUnlocks(count)
 		incomeValue.Text = `x{Format.multiplier(Rebirth.incomeMultiplier(settings, count))} {ARROW} <font color="{jade}">x{Format.multiplier(
 			Rebirth.incomeMultiplier(settings, count + 1)
 		)}</font>`

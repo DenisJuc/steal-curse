@@ -273,6 +273,19 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		return BalanceTrials.skillMaxRank(node.Id, player:GetAttribute("Rebirths") or 0)
 	end
 
+	-- The next Rebirth that raises this node's cap, and the new cap (nil = no further Rebirth does).
+	local function nextCapRaise(node: SkillConfig.Node): (number?, number?)
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local now = maxRankOf(node)
+		for r = rebirths + 1, rebirths + 20 do
+			local cap = BalanceTrials.skillMaxRank(node.Id, r)
+			if cap > now then
+				return r, cap
+			end
+		end
+		return nil, nil
+	end
+
 	-- What the price button buys now: always one rank (one tap = one upgrade).
 	local function quote(node: SkillConfig.Node): (number, number, boolean)
 		local rank = ranks[node.Id] or 0
@@ -319,7 +332,9 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		buyButton.Visible = state ~= "Maxed" and state ~= "Locked"
 		sheetNote.Visible = not buyButton.Visible
 		if state == "Maxed" then
-			sheetNote.Text = "MAXED"
+			-- Capped for now: say which Rebirth opens more ranks (Denis: luck tiers that cost more).
+			local atRebirth, newCap = nextCapRaise(node)
+			sheetNote.Text = if atRebirth then `Rebirth {atRebirth} unlocks up to rank {newCap}` else "MAXED"
 			sheetNote.TextColor3 = colors.Gold
 		elseif state == "Locked" then
 			local required = SkillConfig.ById[node.Requires :: string]

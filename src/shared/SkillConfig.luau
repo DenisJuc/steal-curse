@@ -22,6 +22,8 @@ export type Node = {
 	-- IconAssets key drawn on the node, and an optional letter badge over it.
 	Icon: string,
 	Badge: string?,
+	-- Rank n needs at least RankRebirths[n] Rebirths (ranks not listed: none).
+	RankRebirths: { [number]: number }?,
 }
 
 SkillConfig.Branches = {
@@ -184,6 +186,7 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 25000,
 		CostGrowth = 2.5,
+		RankRebirths = { [5] = 5 },
 		Summary = "Huge relics turn up more often: +25% Huge chance per rank.",
 	},
 	{
@@ -196,6 +199,7 @@ SkillConfig.Nodes = {
 		Name = "Titanic Attunement",
 		MaxRank = 3,
 		Costs = { 500000, 4000000, 30000000 },
+		RankRebirths = { [2] = 5, [3] = 7 },
 		Summary = "Titanic relics turn up more often: +25% Titanic chance per rank.",
 	},
 	{
@@ -253,9 +257,32 @@ export type CostOverride = {
 -- for the long game) costs CostScale x its listed price, and RebirthGrowth x more per Rebirth:
 -- every Rebirth raises income for good (and the shipped trial's Rebirth, BalanceTrials "BPlus",
 -- keeps skill ranks), so flat prices went trivial after one or two Rebirths.
+-- Dec 7 economy step 3: RebirthGrowth dropped to 1. Under BPlus it only punished Rebirthing
+-- early (Denis: "upgrades scale with rebirth bug check?"); late sinks are gated by Rebirth instead.
 SkillConfig.CostScale = 5
-SkillConfig.RebirthGrowth = 2.5
+SkillConfig.RebirthGrowth = 1
 local UNSCALED = { CoreLuck = true, MutationResonance = true }
+
+-- Core Luck rank cap by Rebirth count (index = Rebirths + 1; past the end, the last value):
+-- 18, 25 after the first, +3 a Rebirth to R6, then +2 a Rebirth to R16 (rank 60 = luck x100,000).
+SkillConfig.CoreLuckCaps = { 18, 25, 28, 31, 34, 37, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60 }
+
+function SkillConfig.coreLuckCap(rebirths: number?): number
+	local caps = SkillConfig.CoreLuckCaps
+	return caps[math.clamp(math.floor(rebirths or 0) + 1, 1, #caps)]
+end
+
+-- Fixed prices for Core Luck ranks past 18 (key = rank bought), tuned in the simulator against
+-- each Rebirth stage's earnings (tests/economyTune). Ranks 1-18 keep the soft formula.
+SkillConfig.CoreLuckCosts = {
+	[19] = 3e6, [20] = 4.9e6, [21] = 7.8e6, [22] = 1e7, [23] = 1.4e7, [24] = 1.9e7,
+	[25] = 2.6e7, [26] = 4.1e7, [27] = 6.6e7, [28] = 1.1e8, [29] = 1.7e8, [30] = 2.7e8,
+	[31] = 4.3e8, [32] = 6.9e8, [33] = 1.1e9, [34] = 1.8e9, [35] = 2.8e9, [36] = 4.5e9,
+	[37] = 7.3e9, [38] = 1.2e10, [39] = 1.9e10, [40] = 3e10, [41] = 4.8e10, [42] = 7.6e10,
+	[43] = 1.2e11, [44] = 1.9e11, [45] = 3.1e11, [46] = 5e11, [47] = 8e11, [48] = 1.3e12,
+	[49] = 2e12, [50] = 3.3e12, [51] = 5.1e12, [52] = 7.1e12, [53] = 9.2e12, [54] = 1.2e13,
+	[55] = 2e13, [56] = 3.2e13, [57] = 5.1e13, [58] = 6.9e13, [59] = 7.6e13, [60] = 8.4e13,
+} :: { [number]: number }
 
 function SkillConfig.priceScale(node: Node, rebirths: number?): number
 	if UNSCALED[node.Id] then
@@ -271,6 +298,9 @@ function SkillConfig.cost(node: Node, rank: number, costOverride: CostOverride?,
 		return nil
 	end
 	local scale = SkillConfig.priceScale(node, rebirths)
+	if node.Id == "CoreLuck" and SkillConfig.CoreLuckCosts[rank + 1] then
+		return SkillConfig.CoreLuckCosts[rank + 1]
+	end
 	if costOverride and node.Id == "CoreLuck" then
 		local Formulas = if script ~= nil then require(script.Parent.Formulas) else require("./Formulas")
 		if costOverride.SoftK then
@@ -378,6 +408,27 @@ function SkillConfig.unlocked(nodeId: string, ranks: { [string]: number }): bool
 		return true
 	end
 	return (ranks[node.Requires] or 0) > 0
+end
+
+-- Highest rank of `node` buyable after `rebirths` Rebirths (RankRebirths gates, else MaxRank).
+function SkillConfig.rankCap(node: Node, rebirths: number?): number
+	local gates = node.RankRebirths
+	if not gates then
+		return node.MaxRank
+	end
+	local have = rebirths or 0
+	for rank = 1, node.MaxRank do
+		local need = gates[rank]
+		if need and have < need then
+			return rank - 1
+		end
+	end
+	return node.MaxRank
+end
+
+-- Rebirths needed for rank `rank` of `node` (0 = none).
+function SkillConfig.rankRebirths(node: Node, rank: number): number
+	return if node.RankRebirths then node.RankRebirths[rank] or 0 else 0
 end
 
 return SkillConfig

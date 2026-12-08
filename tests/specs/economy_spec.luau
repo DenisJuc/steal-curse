@@ -29,35 +29,60 @@ end
 
 return {
 	{
-		Name = "pedestal upgrades: 50 levels, whole-CE costs growing by UpgradeCostGrowth",
+		Name = "pedestal upgrades: whole-CE costs, x1.28 to level 50 then x1.22, later slots cost more",
 		Run = function()
-			expect.equal(settings.PedestalMaxLevel, 50, "max level")
 			expect.equal(Economy.upgradeCost(settings, 1), settings.FirstUpgradeCost, "level 1 -> 2")
 			for level = 2, settings.PedestalMaxLevel - 1 do
 				local cost = Economy.upgradeCost(settings, level)
 				local previous = Economy.upgradeCost(settings, level - 1)
+				local growth = if level > settings.SoftLevel then settings.UpgradeCostLateGrowth else settings.UpgradeCostGrowth
 				expect.equal(cost, math.floor(cost), `level {level} cost is whole`)
 				expect.truthy(cost > previous, `level {level} costs more`)
-				expect.near(cost / previous, settings.UpgradeCostGrowth, 0.05, `level {level} growth`)
+				expect.near(cost / previous, growth, 0.05, `level {level} growth`)
 			end
-			local total = Economy.upgradeCostRange(settings, 1, settings.PedestalMaxLevel)
-			expect.truthy(total > 1e6 and total < 1e9, `full pedestal costs {total}`)
+			local to50 = Economy.upgradeCostRange(settings, 1, 50)
+			expect.truthy(to50 > 1e7 and to50 < 1e8, `pedestal 1 to level 50 costs {to50}`)
+			for slot = 2, 6 do
+				expect.near(
+					Economy.upgradeCost(settings, 10, slot) / Economy.upgradeCost(settings, 10, slot - 1),
+					settings.SlotCostGrowth,
+					0.01,
+					`slot {slot} costs SlotCostGrowth x slot {slot - 1}`
+				)
+			end
 		end,
 	},
 	{
-		Name = "pedestal multiplier is x1 at level 1 and multiplies by LevelGrowth every level",
+		Name = "level cap rises with Rebirths; slots 5 and 6 wait for Rebirths 1 and 3",
+		Run = function()
+			expect.equal(Economy.maxLevel(settings, 0), 30, "cap 30 at the start")
+			expect.equal(Economy.maxLevel(settings, 5), 60, "cap 60 at Rebirth 5 (+6 a Rebirth)")
+			expect.equal(Economy.maxLevel(settings, 16), settings.PedestalMaxLevel, "hard cap at Rebirth 16")
+			expect.equal(Economy.maxLevel(settings, 40), settings.PedestalMaxLevel, "never past the hard cap")
+			expect.equal(Economy.slotRebirths(settings, 4), 0, "slot 4 any time")
+			expect.equal(Economy.slotRebirths(settings, 5), 1, "slot 5 at Rebirth 1")
+			expect.equal(Economy.slotRebirths(settings, 6), 3, "slot 6 at Rebirth 3")
+			local levels = Economy.maxAffordableUpgrades(settings, 25, math.huge, 1, Economy.maxLevel(settings, 0))
+			expect.equal(levels, 5, "max buy stops at the cap")
+			local ten = Economy.bulkUpgrades(settings, 28, 10, 1, 30)
+			expect.equal(ten, 2, "x10 stops at the cap")
+		end,
+	},
+	{
+		Name = "pedestal multiplier is x1 at level 1, x1.10 a level to 50, then x1.04",
 		Run = function()
 			expect.equal(Economy.pedestalMultiplier(settings, 1), 1, "level 1")
 			for level = 2, settings.PedestalMaxLevel do
+				local growth = if level > settings.SoftLevel then settings.LateLevelGrowth else settings.LevelGrowth
 				expect.near(
 					Economy.pedestalMultiplier(settings, level) / Economy.pedestalMultiplier(settings, level - 1),
-					settings.LevelGrowth,
+					growth,
 					1e-9,
 					`level {level}`
 				)
 			end
-			local top = Economy.pedestalMultiplier(settings, settings.PedestalMaxLevel)
-			expect.truthy(top > 50 and top < 200, `level 50 is about x100 (got x{top})`)
+			local at50 = Economy.pedestalMultiplier(settings, 50)
+			expect.truthy(at50 > 50 and at50 < 200, `level 50 is about x100 (got x{at50})`)
 		end,
 	},
 	{
@@ -263,13 +288,15 @@ return {
 				local five = snapshotAt(result, 5)
 				expect.truthy(five.Luck <= 20, `seed {seed}: luck x{five.Luck} at 5 min`)
 				local slot4 = result.SlotBoughtAt[4]
-				expect.truthy(slot4 ~= nil and slot4 <= 12 * 60, `seed {seed}: pedestal 4 at {(slot4 or 0) / 60} min`)
+				-- Slot 4 costs 5K since Dec 7 (was 2.5K).
+				expect.truthy(slot4 ~= nil and slot4 <= 15 * 60, `seed {seed}: pedestal 4 at {(slot4 or 0) / 60} min`)
 			end
 		end,
 	},
 	{
-		-- First Rebirth early since curve G (2026-11-09: 500K, x8 per Rebirth): 5-30 min in this sim (the core-loop sim says ~17).
-		Name = "pacing: millions by 20 min, first Rebirth in 5-30 min, billions by 1 h, 100B+ by 2 h",
+		-- Sanity check only. Pacing targets live in tests/economyBaseline (core-loop sim, cohorts, p10-p90);
+		-- this older sim keeps the first Rebirth at 500K (5-30 min) and CE growing.
+		Name = "pacing: millions by 20 min, first Rebirth in 5-30 min, billions by 2 h",
 		Run = function()
 			for _, seed in SEEDS do
 				local result = sim(seed)
@@ -281,8 +308,7 @@ return {
 					(first :: number) >= 5 * 60 and (first :: number) <= 30 * 60,
 					`seed {seed}: first Rebirth at {(first :: number) / 60} min`
 				)
-				expect.truthy(snapshotAt(result, 60).LifetimeCE >= 1e9, `seed {seed}: billions by 1 h`)
-				expect.truthy(snapshotAt(result, 120).LifetimeCE >= 1e11, `seed {seed}: 100B+ by 2 h`)
+				expect.truthy(snapshotAt(result, 120).LifetimeCE >= 1e9, `seed {seed}: billions by 2 h`)
 			end
 		end,
 	},
@@ -305,6 +331,17 @@ return {
 				local result = sim(seed)
 				expect.truthy(result.SoldCE < 0.05 * result.PedestalCE, `seed {seed}: sold {result.SoldCE}`)
 			end
+		end,
+	},
+	{
+		Name = "size x mutation overlap: each alone pays in full, Titanic Abyssal is x28.5",
+		Run = function()
+			expect.equal(Economy.variantMultiplier(1, 1), 1, "plain")
+			expect.equal(Economy.variantMultiplier(15, 1), 15, "Titanic alone")
+			expect.equal(Economy.variantMultiplier(1, 4), 4, "Abyssal alone")
+			expect.near(Economy.variantMultiplier(15, 4), 28.5, 1e-9, "Titanic Abyssal")
+			expect.near(Economy.variantMultiplier(5, 1.5), 6.0, 1e-9, "Huge Golden")
+			expect.truthy(Economy.variantMultiplier(15, 4) < 15 * 4, "less than the old product")
 		end,
 	},
 }

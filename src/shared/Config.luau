@@ -307,9 +307,22 @@ Config.Economy = {
 	MaxTickSeconds = 5,
 	IncomeScale = 1,
 	IncomeExponent = 0.6,
-	-- Price of pedestal slots 4, 5 and 6 (slots 1..Plots.StartingPedestals are free).
-	SlotPrices = { [4] = 2500, [5] = 150000, [6] = 25000000 },
-	PedestalMaxLevel = 50,
+	-- Price of pedestal slots 4, 5 and 6 (slots 1..Plots.StartingPedestals are free), and the
+	-- Rebirths each needs first (Dec 7 economy step 3; was 2.5K / 150K / 25M, no gate).
+	SlotPrices = { [4] = 5000, [5] = 500000, [6] = 25000000 },
+	SlotRebirths = { [5] = 1, [6] = 3 },
+	-- Hard level cap. The cap you can reach is LevelCapBase + LevelCapPerRebirth x Rebirths
+	-- (30 at the start, 50 at Rebirth 5, 94 at Rebirth 16).
+	PedestalMaxLevel = 126,
+	LevelCapBase = 30,
+	LevelCapPerRebirth = 6,
+	-- Pedestal k's levels cost SlotCostGrowth^(k-1) x pedestal 1's (Denis: "4th pedestal
+	-- upgrades cost more, 5th more than 4th").
+	SlotCostGrowth = 1.5,
+	-- Past SoftLevel each level adds less income (x1.04) and costs more (x1.22 a level).
+	SoftLevel = 50,
+	LateLevelGrowth = 1.04,
+	UpgradeCostLateGrowth = 1.22,
 	-- Copy stacking (Dec 5): a relic + mutation shows on one pedestal; extra copies stack onto it
 	-- up to PedestalStackMax in all, each extra earning PedestalStackShare of its own income
 	-- (research_shots/review_dec5/DUPLICATES_RESEARCH.md, option S: about income-neutral).
@@ -452,11 +465,19 @@ Config.Group = {
 	Reward = { LuckPotion = 3 },
 }
 
+-- Dec 7 economy step 3: fixed prices per Rebirth (Costs[n] = Rebirth n), tuned in the simulator
+-- (tests/economyTune) to a Rebirth every 30-60 min through R5 and every 1.5-3 h after; past the
+-- table each costs CostGrowth x the last. Each Rebirth also raises the Core Luck cap
+-- (SkillConfig.CoreLuckCaps) and the pedestal level cap. Income step was 0.5.
 Config.Rebirth = {
 	BaseCost = 5e5,
-	CostGrowth = 8,
-	IncomeStep = 0.5,
+	CostGrowth = 3,
+	IncomeStep = 0.25,
 	LuckStep = 0.1,
+	Costs = {
+		5e5, 1.7e8, 3.4e9, 3.8e10, 5.6e10, 6.8e11, 2.4e12, 7.1e12,
+		1.1e13, 2.4e13, 4.3e13, 6.3e13, 8.2e13, 1e14, 2.2e14, 3.4e14,
+	},
 }
 
 -- Endgame luck stack reference values (GDD 5.2 / 5.3), used by balance reports and tests.

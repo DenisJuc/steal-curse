@@ -16,12 +16,22 @@ export type Settings = {
 	LuckStep: number?,
 	IncomeGrowth: number?,
 	LuckGrowth: number?,
+	-- Fixed prices: Costs[n] = CE for Rebirth n. Past the table each costs CostGrowth x the last.
+	Costs: { number }?,
 }
 
 export type Model = "Live" | "BPlus"
 
 -- CE needed for the next Rebirth when `rebirths` are done.
 function Rebirth.cost(settings: Settings, rebirths: number): number
+	local costs = settings.Costs
+	if costs and #costs > 0 then
+		local n = rebirths + 1
+		if costs[n] then
+			return costs[n]
+		end
+		return costs[#costs] * settings.CostGrowth ^ (n - #costs)
+	end
 	return settings.BaseCost * settings.CostGrowth ^ rebirths
 end
 

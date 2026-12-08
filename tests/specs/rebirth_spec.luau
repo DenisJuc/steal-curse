@@ -20,12 +20,19 @@ end
 
 return {
 	{
-		Name = "cost grows by CostGrowth per Rebirth; each Rebirth adds the same income and luck for good",
+		Name = "costs follow the price table, then grow by CostGrowth; each Rebirth adds the same income and luck",
 		Run = function()
-			expect.equal(Rebirth.cost(settings, 0), settings.BaseCost, "first Rebirth")
-			for n = 1, 6 do
-				expect.near(Rebirth.cost(settings, n) / Rebirth.cost(settings, n - 1), settings.CostGrowth, 1e-9, `cost {n}`)
+			local costs = settings.Costs :: { number }
+			expect.equal(Rebirth.cost(settings, 0), costs[1], "first Rebirth from the table")
+			for n = 1, #costs - 1 do
+				expect.equal(Rebirth.cost(settings, n), costs[n + 1], `table cost {n + 1}`)
+				expect.truthy(costs[n + 1] > costs[n], `Rebirth {n + 1} costs more`)
 			end
+			local last = #costs
+			expect.near(Rebirth.cost(settings, last) / Rebirth.cost(settings, last - 1), settings.CostGrowth, 1e-9, "past the table")
+			-- Without a table the formula still works.
+			local formula = { BaseCost = 10, CostGrowth = 3 }
+			expect.equal(Rebirth.cost(formula, 2), 90, "formula cost")
 			expect.equal(Rebirth.incomeMultiplier(settings, 0), 1, "no Rebirth: x1 income")
 			expect.equal(Rebirth.luckMultiplier(settings, 0), 1, "no Rebirth: x1 luck")
 			expect.near(Rebirth.incomeMultiplier(settings, 2), 1 + 2 * settings.IncomeStep, 1e-12, "two Rebirths income")
