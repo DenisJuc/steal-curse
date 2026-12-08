@@ -75,5 +75,5 @@ milestone times and the p90 purchase gap.
    up 30 + 6 per Rebirth to 126, not 4 to 94)*
 4. Rewards and friends. *(done Dec 7: `docs/economy/STEP4_DEC7.md`; rewards shipped in step 2,
    hunt x1.25 undiscovered weight added here)*
-5. Studio test of the whole loop.
+5. Studio test of the whole loop. *(done Dec 7: `docs/economy/STEP5_DEC7.md`; two wording fixes)*
 6. Launch: new data store (save wipe), check paid passes still apply, fresh players start at R0.

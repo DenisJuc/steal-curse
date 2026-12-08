@@ -104,10 +104,18 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 		return `Unlock {if required then required.Name else "the node above"} first.`
 	end
 	if rank >= maxRank then
-		local msg = if maxRank < node.MaxRank and node.Id == "CoreLuck" and rebirths < 1
-			then `{node.Name} caps at rank {maxRank} until Rebirth.`
-			elseif maxRank < node.MaxRank and node.Id == "PedestalMastery" and rebirths < 1
-			then `{node.Name} caps at rank {maxRank} until Rebirth.`
+		-- A Rebirth gate (Core Luck caps, late attunement ranks): name the Rebirth that lifts it.
+		local raisesAt = nil
+		if maxRank < node.MaxRank then
+			for r = rebirths + 1, rebirths + 30 do
+				if BalanceTrials.skillMaxRank(node.Id, r) > maxRank then
+					raisesAt = r
+					break
+				end
+			end
+		end
+		local msg = if raisesAt
+			then `{node.Name} caps at rank {maxRank} for now. Rebirth {raisesAt} raises it.`
 			else `{node.Name} is already maxed.`
 		Analytics.RecordPurchase(player, {
 			System = "Skill",

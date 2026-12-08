@@ -51,6 +51,8 @@ export type SlotState = {
 	Stored: number?,
 	Price: number?,
 	IsNext: boolean?,
+	NeedsRebirths: number?,
+	Gated: boolean?,
 	-- Copies on the pedestal (1 = just the relic; PedestalService stacks).
 	Stack: number?,
 }
@@ -373,7 +375,9 @@ local function updateInfo(top: BasePart, state: SlotState)
 		amount.Text = Format.number(state.Price or 0)
 		amount.TextColor3 = if isNext then GOLD else GREY
 		level.Visible = false
-		tag.Text = if isNext then "Buy it in the Pedestals menu" else ""
+		tag.Text = if not isNext then ""
+			elseif state.Gated then `Unlocks at Rebirth {state.NeedsRebirths}`
+			else "Buy it in the Pedestals menu"
 		return
 	end
 	amount.TextColor3 = GOLD

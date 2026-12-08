@@ -255,8 +255,9 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				Owned = false,
 				Price = settings.SlotPrices[slot],
 				IsNext = slot == #data.Pedestals + 1,
-				-- Rebirths needed before this slot can be bought (0 = none).
+				-- Rebirths needed before this slot can be bought (0 = none), and whether that's still ahead.
 				NeedsRebirths = Economy.slotRebirths(settings, slot),
+				Gated = Economy.slotRebirths(settings, slot) > rebirths,
 			})
 		end
 	end
