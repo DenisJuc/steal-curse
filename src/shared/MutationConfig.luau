@@ -13,6 +13,20 @@ export type Mutation = {
 	Color: string,
 	-- Set on exclusive variants only: where they come from (shown in menus).
 	Exclusive: string?,
+	-- Exclusive variants only: the pedestal / floating aura (Effects/PedestalAuras), worn instead of
+	-- the relic's own RelicVfxPicks effect so every relic in that variant has the same signature look.
+	Aura: { AuraLayer }?,
+}
+
+-- One premade effect from assets/VFX/Auras with RelicAura options (Tint is a hex colour).
+export type AuraLayer = {
+	Effect: string,
+	Tint: string?,
+	TintStrength: number?,
+	Boost: number?,
+	Scale: number?,
+	Density: number?,
+	Lift: number?,
 }
 
 MutationConfig.MaxRank = 5
@@ -32,9 +46,25 @@ MutationConfig.Mutations = {
 -- Exclusive variants (Dec 8): never rolled, only given by a shop pack or an event. They are kept
 -- out of Mutations, so roll odds, Codex variant rows and Mutation Resonance never see them, but
 -- they are in ById, so income, tints, names and menus treat them like any other variant.
+-- stylua: ignore
 MutationConfig.Exclusive = {
-	{ Id = "Moonlit", Name = "Moonlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#BE96F0", Exclusive = "Starter Pack" },
+	{
+		Id = "Moonlit", Name = "Moonlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#BE96F0", Exclusive = "Starter Pack",
+		-- Dec 9 (Denis: "put a better aura on him"): a violet vortex under the relic with its floating
+		-- orb and rising streaks, and a small swirl of crescents around the relic, both pulled to the
+		-- Moonlit violet. The swirl stays small and thin (Boost / Density) so the relic still shows.
+		Aura = {
+			{ Effect = "A21_VortexFreeVFX", Tint = "#BE96F0", TintStrength = 0.5 },
+			{ Effect = "A26_Aura", Tint = "#BE96F0", TintStrength = 0.9, Boost = 0.55, Density = 0.5 },
+		},
+	},
 } :: { Mutation }
+
+-- The exclusive aura layers for a variant, or nil (rolled variants and plain relics have none).
+function MutationConfig.auraFor(mutationId: string?): { AuraLayer }?
+	local mutation = mutationId and MutationConfig.ById[mutationId]
+	return if mutation and mutation.Exclusive then mutation.Aura else nil
+end
 
 MutationConfig.ById = {} :: { [string]: Mutation }
 for _, mutation in MutationConfig.Mutations do

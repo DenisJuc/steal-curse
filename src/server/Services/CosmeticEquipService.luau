@@ -89,6 +89,7 @@ local function build(character: Model, relicId: string, mutationId: string?, siz
 	part:SetAttribute("RelicId", relicId)
 	part:SetAttribute("Size", SizeConfig.normalize(sizeId))
 	part:SetAttribute("DisplayScale", scale) -- PedestalAuras sizes absolute effect tweaks by it
+	part:SetAttribute("Mutation", mutationId) -- exclusive variants wear their own aura (PedestalAuras)
 
 	local mutation = mutationId and MutationConfig.ById[mutationId]
 	if mutation then

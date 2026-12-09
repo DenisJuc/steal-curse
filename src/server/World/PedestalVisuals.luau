@@ -115,6 +115,7 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 	part:SetAttribute("RelicId", relicId)
 	part:SetAttribute("Size", SizeConfig.normalize(sizeId))
 	part:SetAttribute("DisplayScale", scale) -- PedestalAuras sizes absolute effect tweaks by it
+	part:SetAttribute("Mutation", mutationId) -- exclusive variants wear their own aura (PedestalAuras)
 	part.Parent = pedestal
 	addRimLight(part, top, relicId)
 

@@ -1,13 +1,16 @@
 -- Premade auras (RelicAura) on relics shown on pedestals. The server tags each RelicDisplay part
 -- with RelicId, Size and DisplayScale (PedestalVisuals); this puts on the relic's approved effect
 -- from RelicVfxPicks (with its Style tweaks), boosts it for Huge / Titanic and layers the Titanic
--- extra. Relics without a pick fall back to the older RelicVfx recipe / tier aura. Only the nearest MAX_ACTIVE displays (fewer on Low effects) within RANGE studs
+-- extra. Relics without a pick fall back to the older RelicVfx recipe / tier aura. An exclusive
+-- variant (MutationConfig.Exclusive with an Aura, e.g. the Starter Pack's Moonlit) wears that aura
+-- instead of the relic's pick, read from the part's Mutation attribute. Only the nearest MAX_ACTIVE displays (fewer on Low effects) within RANGE studs
 -- of the camera carry an aura, so a crowded server stays cheap. Visual only. A player's floating
 -- relic (CosmeticEquipService "FloatingRelic") gets its aura the same way.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
 local RelicVfx = require(ReplicatedStorage.Shared.RelicVfx)
@@ -122,12 +125,51 @@ local function pickFor(relic: RelicConfig.Relic, part: BasePart, size: string?):
 	return list
 end
 
+-- An exclusive variant's own aura (MutationConfig.auraFor), sized like a pick, or nil.
+local function exclusiveFor(part: BasePart, size: string?): { Pick }?
+	local layers = MutationConfig.auraFor(part:GetAttribute("Mutation") :: any)
+	if not layers then
+		return nil
+	end
+	local displayScale = part:GetAttribute("DisplayScale")
+	local k = if type(displayScale) == "number" and displayScale > 0 then displayScale else 1
+	local list: { Pick } = {}
+	for _, layer in layers do
+		local template = RelicAura.template(layer.Effect)
+		if template then
+			table.insert(list, {
+				Template = template,
+				Boost = (layer.Boost or 1) * (BOOST[size :: any] or 1),
+				Scale = if layer.Scale then layer.Scale * k else nil,
+				Density = layer.Density,
+				Tint = if layer.Tint then Color3.fromHex(layer.Tint) else nil,
+				TintStrength = layer.TintStrength,
+				Lift = if layer.Lift then layer.Lift * k else nil,
+			})
+		end
+	end
+	if #list == 0 then
+		return nil
+	end
+	if size == "Titanic" and not Settings.LowEffects() then
+		local extra = RelicAura.template(PedestalAuras.TitanicExtra)
+		if extra then
+			table.insert(list, { Template = extra, Boost = 1 })
+		end
+	end
+	return list
+end
+
 local function templatesFor(part: BasePart): { Pick }
 	local relic = RelicConfig.ById[part:GetAttribute("RelicId") :: any]
 	if not relic then
 		return {}
 	end
 	local size = part:GetAttribute("Size")
+	local exclusive = exclusiveFor(part, size :: any)
+	if exclusive then
+		return exclusive
+	end
 	local picked = pickFor(relic, part, size :: any)
 	if picked then
 		return picked
@@ -211,6 +253,9 @@ local function hasAura(part: BasePart): boolean
 	end
 	local size = part:GetAttribute("Size")
 	if size == "Huge" or size == "Titanic" or RelicVfxPicks.effectFor(relic.Id) ~= nil then
+		return true
+	end
+	if MutationConfig.auraFor(part:GetAttribute("Mutation") :: any) then
 		return true
 	end
 	if RelicVfxPicks.isNone(relic.Id) then

@@ -1,6 +1,8 @@
 -- Shop config (Config.Shop, Config.GamePasses): every card points at a real pass, product, potion
 -- or lantern, and the Starter Pack is worth more than the Potion Bundle.
 
+local fs = require("@lune/fs")
+
 local Config = require("../../src/shared/Config")
 local ItemConfig = require("../../src/shared/ItemConfig")
 local MutationConfig = require("../../src/shared/MutationConfig")
@@ -46,6 +48,23 @@ return {
 				expect.truthy(not MutationConfig.isExclusive(rolled.Id), `{rolled.Id} is not exclusive`)
 			end
 			expect.truthy(mutation.IncomeMultiplier > 1, "it earns more than the plain relic")
+		end,
+	},
+	{
+		Name = "Starter Pack relic: its variant has its own installed aura, rolled variants have none",
+		Run = function()
+			local layers = MutationConfig.auraFor(SHOP.Starter.Relic.Mutation)
+			expect.truthy(layers ~= nil and #layers > 0, "exclusive variant has aura layers")
+			for _, layer in layers or {} do
+				expect.equal(fs.isFile(`assets/VFX/Auras/{layer.Effect}.rbxmx`), true, `{layer.Effect} installed`)
+				if layer.Tint then
+					expect.truthy(string.match(layer.Tint, "^#%x%x%x%x%x%x$") ~= nil, `{layer.Effect} tint is a hex colour`)
+				end
+			end
+			for _, rolled in MutationConfig.Mutations do
+				expect.equal(MutationConfig.auraFor(rolled.Id), nil, `{rolled.Id} keeps the relic's own aura`)
+			end
+			expect.equal(MutationConfig.auraFor(nil), nil, "plain relic has no variant aura")
 		end,
 	},
 	{

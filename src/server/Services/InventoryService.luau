@@ -1,7 +1,8 @@
 -- Backpack (GDD 9.2, 9.3): every relic is its own item with a unique Uid. The client sees the
 -- backpack grouped by relic + mutation, which stays small however many copies are held. Relics on
--- pedestals are not in the backpack (and don't use its slots); they come back with E on the
--- pedestal (PedestalService "Grab") or from the Shrine menu.
+-- pedestals are listed too (Dec 9, Denis: "show equipped objects in the backpack just with a
+-- checkmark"): counted in Placed, never sold by any sell button, and they don't use backpack slots;
+-- they come back with E on the pedestal (PedestalService "Grab") or from the Shrine menu.
 --   Favorite (per relic + mutation): pinned to the top, never auto-sold or sold by Sell all.
 --   Lock (per copy; the UI locks a whole group): the copies can't be sold at all.
 --   Floating: the one copy hovering beside the player (CosmeticEquipService); never sold.
@@ -32,10 +33,13 @@ export type Group = {
 	Id: string,
 	Mutation: string?,
 	Size: string?,
-	-- Copies in the backpack (pedestal copies are not listed).
+	-- Copies in the backpack (they use slots).
 	Count: number,
+	-- Copies on pedestals (no slots, never sold). A group can be all pedestal copies (Count 0).
+	Placed: number,
+	-- Locked copies, backpack and pedestal (Lock locks the whole group).
 	Locked: number,
-	-- Copies that can be sold right now (not locked, not floating).
+	-- Copies that can be sold right now (in the backpack, not locked, not floating).
 	Sellable: number,
 	Favorite: boolean,
 	-- One of the copies floats beside the player.
@@ -107,9 +111,7 @@ function InventoryService.Groups(player: Player): { Group }
 	local byKey: { [string]: Group } = {}
 	local list = {}
 	for _, item in data.Inventory do
-		if PedestalService.IsDisplayed(player, item.Uid) then
-			continue
-		end
+		local placed = PedestalService.IsDisplayed(player, item.Uid)
 		local key = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
 		local group = byKey[key]
 		if not group then
@@ -118,6 +120,7 @@ function InventoryService.Groups(player: Player): { Group }
 				Mutation = item.Mutation,
 				Size = item.Size,
 				Count = 0,
+				Placed = 0,
 				Locked = 0,
 				Sellable = 0,
 				Favorite = data.Favorites[key] == true,
@@ -128,17 +131,24 @@ function InventoryService.Groups(player: Player): { Group }
 			byKey[key] = group
 			table.insert(list, group)
 		end
-		group.Count += 1
 		if item.Locked then
 			group.Locked += 1
 		end
-		if CosmeticEquipService.IsFloating(player, item.Uid) then
-			group.Floating = true
-		elseif not item.Locked then
-			group.Sellable += 1
+		if placed then
+			group.Placed += 1
+		else
+			group.Count += 1
+			if CosmeticEquipService.IsFloating(player, item.Uid) then
+				group.Floating = true
+			elseif not item.Locked then
+				group.Sellable += 1
+			end
 		end
 	end
 	table.sort(list, function(a, b)
+		if (a.Placed > 0) ~= (b.Placed > 0) then
+			return a.Placed > 0
+		end
 		if a.Floating ~= b.Floating then
 			return a.Floating
 		end

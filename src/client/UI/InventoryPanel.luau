@@ -1,5 +1,7 @@
 -- Backpack (GDD 9.2, 12.1; Slice 10): the one place for relics and items. Relics on pedestals are
--- not in it (take one back with E on its pedestal). The Relics tab is a card grid (3D render, name,
+-- shown too, first, with a gold check on the card (Dec 9, Denis): they use no slots, the count on the
+-- card is every copy you hold, and no sell button touches them (take one back with E on its
+-- pedestal; pick mode hides groups that are all on pedestals). The Relics tab is a card grid (3D render, name,
 -- count, income, mutation gem, lock / favorite / floating markers) with a detail panel on the right
 -- for the selected card: base and current 1-in-X odds (RollMath via Odds), income, sell value and
 -- the actions: equip (best pedestal), float (one copy hovers beside you; display only), sell,
@@ -107,6 +109,42 @@ local function marker(parent: Instance, text: string, color: Color3, anchor: Vec
 	})
 	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
 	return badge
+end
+
+-- A gold disc with a drawn check mark (two rounded bars), for relics on pedestals.
+local function checkBadge(parent: Instance, size: number): Frame
+	local badge = UIKit.create("Frame", {
+		Name = "PlacedCheck",
+		BackgroundColor3 = UIKit.Colors.Gold,
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = 3,
+		Parent = parent,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.stroke(UIKit.Colors.Panel, 1.5, 0.2),
+	})
+	local thick = math.max(2, math.floor(size * 0.14 + 0.5))
+	-- (from x, from y, to x, to y) as fractions of the badge.
+	for _, leg in { { 0.27, 0.52, 0.44, 0.69 }, { 0.44, 0.69, 0.75, 0.33 } } do
+		local dx, dy = (leg[3] - leg[1]) * size, (leg[4] - leg[2]) * size
+		UIKit.create("Frame", {
+			Name = "CheckLeg",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale((leg[1] + leg[3]) / 2, (leg[2] + leg[4]) / 2),
+			Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + thick * 0.6, thick),
+			Rotation = math.deg(math.atan2(dy, dx)),
+			BackgroundColor3 = UIKit.Colors.Panel,
+			BorderSizePixel = 0,
+			ZIndex = 4,
+			Parent = badge,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	end
+	return badge
+end
+
+-- Every copy of a group: in the backpack and on pedestals.
+local function held(group: any): number
+	return group.Count + (group.Placed or 0)
 end
 
 function InventoryPanel.Start(
@@ -269,6 +307,9 @@ function InventoryPanel.Start(
 		local list = table.clone(groups)
 		local mode = SORTS[sortIndex]
 		table.sort(list, function(a, b)
+			if ((a.Placed or 0) > 0) ~= ((b.Placed or 0) > 0) then
+				return (a.Placed or 0) > 0
+			end
 			if (a.Floating == true) ~= (b.Floating == true) then
 				return a.Floating == true
 			end
@@ -476,6 +517,10 @@ function InventoryPanel.Start(
 		Visible = false,
 	})
 	detailView.Parent = side
+	local detailCheck = checkBadge(side, 34)
+	detailCheck.Position = UDim2.fromOffset(2, 2)
+	detailCheck.ZIndex = 5
+	detailCheck.Visible = false
 	local detailName = UIKit.label({
 		Name = "DetailName",
 		TextSize = 18,
@@ -598,7 +643,7 @@ function InventoryPanel.Start(
 		return instance
 	end
 	local lockButton = toggleButton(1, "Lock", "Lock", function(group)
-		send("Lock", group.Id, group.Mutation, group.Locked < group.Count, group.Size)
+		send("Lock", group.Id, group.Mutation, group.Locked < held(group), group.Size)
 	end)
 	local favButton = toggleButton(2, "Favorite", "Fav", function(group)
 		send("Favorite", group.Id, group.Mutation, not group.Favorite, group.Size)
@@ -627,6 +672,7 @@ function InventoryPanel.Start(
 		if inPick or not group then
 			actions.Visible = false
 			detailView.Visible = false
+			detailCheck.Visible = false
 			detailIncome.Visible = false
 			detailName.Text = if inPick then `Pick a relic for pedestal {pickSlot}` else SELECT_HINT
 			detailName.TextColor3 = if inPick then colors.Gold else colors.SubText
@@ -645,6 +691,8 @@ function InventoryPanel.Start(
 			RelicViewport.show(detailView, group.Id, sizeId)
 		end
 		detailView.Visible = true
+		local placed = group.Placed or 0
+		detailCheck.Visible = placed > 0
 		sideStroke.Color = if sizeId == "Titanic" then colors.Gold elseif sizeId then Color3.fromRGB(160, 210, 255) else color
 		detailName.Text = Odds.displayName(group.Id, group.Mutation, sizeId)
 		detailName.TextColor3 = sideStroke.Color
@@ -657,22 +705,32 @@ function InventoryPanel.Start(
 		if sizeId then
 			table.insert(parts, `{SizeConfig.Label[sizeId]} x{SizeConfig.incomeMult(sizeId)}`)
 		end
-		table.insert(parts, `x{group.Count}`)
+		table.insert(parts, `x{held(group)}`)
 		table.insert(parts, Format.odds(yours))
 		local lines = { table.concat(parts, "  ·  ") }
+		if placed > 0 then
+			local where = if group.Count == 0
+				then (if placed == 1 then "On your pedestal" else "All on your pedestals")
+				else `{placed} on your pedestal{if placed == 1 then "" else "s"}`
+			table.insert(lines, `<font color="#F0C268">{where}</font>`)
+		end
 		if statusText ~= "" then
 			table.insert(lines, `<font color="#F0C268">{escape(statusText)}</font>`)
 		end
 		detailInfo.Text = table.concat(lines, "\n")
 
 		local canSell = group.Sellable > 0
-		sellOneButton.Text = if canSell then `Sell +{Format.number(group.SellValue)}` else "Kept"
+		sellOneButton.Text = if canSell
+			then `Sell +{Format.number(group.SellValue)}`
+			elseif group.Count == 0 and placed > 0 then "On pedestal"
+			else "Kept"
 		UIKit.skinButton(sellOneButton, if canSell then "Sell" else "Dark")
 		sellOneButton.TextColor3 = if canSell then colors.Text else colors.SubText
 		Motion.setDisabled(sellOneButton, not canSell)
-		styleToggle(lockButton, group.Locked >= group.Count)
+		styleToggle(lockButton, group.Locked >= held(group))
 		styleToggle(favButton, group.Favorite)
-		styleToggle(floatButton, group.Floating)
+		-- Only a backpack copy can float.
+		styleToggle(floatButton, group.Floating, group.Floating or group.Count > 0)
 		sellAllButton.Visible = group.Sellable > 1
 		styleToggle(sellAllButton, false, canSell)
 		if canSell then
@@ -825,7 +883,7 @@ function InventoryPanel.Start(
 		})
 		UIKit.label({
 			Name = "Count",
-			Text = `x{group.Count}`,
+			Text = `x{held(group)}`,
 			TextSize = 16,
 			TextColor3 = colors.SubText,
 			TextXAlignment = Enum.TextXAlignment.Right,
@@ -836,6 +894,11 @@ function InventoryPanel.Start(
 		})
 		-- Dec 8 (Denis: mutations were "just dots"): a HUGE / TITANIC tag in the corner and a ribbon
 		-- across the bottom of the render with the mutation and its income multiplier.
+		local placedOnCard = (group.Placed or 0) > 0
+		if placedOnCard then
+			local check = checkBadge(card, 22)
+			check.Position = UDim2.fromOffset(4, 4)
+		end
 		if sizeId then
 			local tag = UIKit.label({
 				Name = "SizeTag",
@@ -846,7 +909,7 @@ function InventoryPanel.Start(
 				BackgroundTransparency = 0,
 				BackgroundColor3 = if sizeId == "Titanic" then colors.Gold else Color3.fromRGB(160, 210, 255),
 				AutomaticSize = Enum.AutomaticSize.X,
-				Position = UDim2.fromOffset(4, 4),
+				Position = UDim2.fromOffset(if placedOnCard then 30 else 4, if placedOnCard then 7 else 4),
 				Size = UDim2.fromOffset(0, 16),
 				ZIndex = 3,
 				Parent = card,
@@ -906,6 +969,16 @@ function InventoryPanel.Start(
 			end
 		end
 		newState.Groups = sorted(newState.Groups)
+		-- Pick mode places a backpack copy, so groups that are all on pedestals are left out.
+		local shown = newState.Groups
+		if pickSlot ~= nil then
+			shown = {}
+			for _, group in newState.Groups do
+				if group.Count > 0 then
+					table.insert(shown, group)
+				end
+			end
+		end
 		local over = newState.Count - newState.Capacity
 		local full = over >= 0
 		countLabel.Text = `{if full then "FULL " else ""}{newState.Count} / {newState.Capacity}{if over > 0
@@ -927,8 +1000,8 @@ function InventoryPanel.Start(
 			end
 		end
 		refreshDetail()
-		emptyLabel.Visible = #newState.Groups == 0
-		for index, group in newState.Groups do
+		emptyLabel.Visible = #shown == 0
+		for index, group in shown do
 			makeCard(index, group)
 		end
 	end
