@@ -9,8 +9,9 @@
 --      swirl round the struggling fox, fold into one stamped seal, and it bursts to show the Fox
 --      Mask with its name card. The server grants the relic and sends you home, the camera lands on
 --      it on your pedestal, and the normal tutorial starts.
--- The main HUD is hidden throughout; Skip tutorial is always on screen (it skips the tutorials
--- that follow too).
+-- The main HUD is hidden throughout; Skip intro is always on screen. It skips only this intro: the
+-- home tutorial and the later spirit hunt tutorial still play, each with its own Skip (Dec 8
+-- review: skipping here used to turn every tip off, so players never learned to collect CE).
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -195,7 +196,7 @@ function IntroController.Run(screen: ScreenGui)
 	skip.BackgroundColor3 = Color3.fromRGB(40, 30, 58)
 	skip.BackgroundTransparency = 0.2
 	skip.Font = Enum.Font.FredokaOne
-	skip.Text = "Skip tutorial"
+	skip.Text = "Skip intro"
 	skip.TextSize = 20
 	skip.TextColor3 = Color3.new(1, 1, 1)
 	skip.ZIndex = 8
@@ -581,11 +582,9 @@ function IntroController.Run(screen: ScreenGui)
 		end
 		cleanup()
 	end
-	-- "Skip tutorial": ends the intro and the hunt tutorial and tips that would follow it
-	-- (Onboarding reads TutorialSkipped; Hints Off is the same as its own Skip).
+	-- "Skip intro": ends the intro the same way as sealing the spirit (the Fox Mask is still granted);
+	-- the tips that follow are left on.
 	skip.Activated:Connect(function()
-		player:SetAttribute("TutorialSkipped", true)
-		Settings.Set("Hints", "Off")
 		task.spawn(endIntro, "Skip")
 	end)
 

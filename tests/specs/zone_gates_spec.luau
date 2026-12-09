@@ -50,15 +50,16 @@ return {
 			expect.truthy(not ZoneGates.allowedAt(ctx, 1, at("HauntedForest", DEEP)), "forest deep")
 			expect.truthy(not ZoneGates.allowedAt(ctx, 1, at("AbandonedVillage", EDGE)), "village edge")
 			expect.truthy(ZoneGates.allowedAt(ctx, 3, at("HauntedForest", DEEP)), "x3 forest deep")
-			expect.truthy(ZoneGates.allowedAt(ctx, 600, at("AncientRuins", HEART)), "x600 everywhere")
+			expect.truthy(not ZoneGates.allowedAt(ctx, 200, at("AncientRuins", EDGE)), "x200 no longer opens the ruins")
+			expect.truthy(ZoneGates.allowedAt(ctx, 250000, at("AncientRuins", HEART)), "x250,000 everywhere")
 		end,
 	},
 	{
 		Name = "gates follow the approved table and rise with depth",
 		Run = function()
-			expect.equal(ZoneGates.required(ctx, "HauntedForest", "Heart"), 10, "forest heart")
-			expect.equal(ZoneGates.required(ctx, "AbandonedVillage", "Edge"), 5, "village edge")
-			expect.equal(ZoneGates.required(ctx, "AncientRuins", "Heart"), 200, "ruins heart")
+			expect.equal(ZoneGates.required(ctx, "HauntedForest", "Heart"), 20, "forest heart")
+			expect.equal(ZoneGates.required(ctx, "AbandonedVillage", "Edge"), 150, "village edge")
+			expect.equal(ZoneGates.required(ctx, "AncientRuins", "Heart"), 250000, "ruins heart")
 			for area, bands in Config.ZoneGates.Required do
 				expect.truthy(bands.Edge <= bands.Deep and bands.Deep <= bands.Heart, `{area} rises`)
 			end
@@ -111,7 +112,7 @@ return {
 		end,
 	},
 	{
-		Name = "borders: x1 draws forest deep line + village/ruins entrances; x600 draws none",
+		Name = "borders: x1 draws forest deep line + village/ruins entrances; x250,000 draws none",
 		Run = function()
 			local list = ZoneGates.borders(ctx, 1)
 			local found = {}
@@ -119,11 +120,11 @@ return {
 				found[`{border.Kind}:{border.Area}:{border.Band}`] = border.Required
 			end
 			expect.equal(found["Arc:HauntedForest:Deep"], 3, "forest deep arc")
-			expect.equal(found["Arc:AbandonedVillage:Edge"], 5, "village entrance arc")
-			expect.equal(found["Arc:AncientRuins:Edge"], 25, "ruins entrance arc")
+			expect.equal(found["Arc:AbandonedVillage:Edge"], 150, "village entrance arc")
+			expect.equal(found["Arc:AncientRuins:Edge"], 8000, "ruins entrance arc")
 			expect.equal(found["Arc:HauntedForest:Heart"], nil, "no line past a locked band")
 			expect.truthy(found["Ray:AbandonedVillage:Edge"] ~= nil, "forest/village side line")
-			expect.equal(#ZoneGates.borders(ctx, 600), 0, "all open")
+			expect.equal(#ZoneGates.borders(ctx, 250000), 0, "all open")
 		end,
 	},
 	{

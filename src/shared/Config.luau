@@ -487,7 +487,7 @@ Config.Shop = {
 		{ Name = "EventStarFall", Event = "StarFall", Icon = "SpiritSight" },
 	},
 	Passes = {
-		{ Name = "DoubleLuck", Title = "2x Luck", Text = "Double luck on every roll, forever", Icon = "Luck", Color = { 120, 235, 140 }, Tag = "BEST VALUE" },
+		{ Name = "DoubleLuck", Title = "2x Luck", Text = "x2 luck forever, opens zones sooner", Icon = "Luck", Color = { 120, 235, 140 }, Tag = "BEST VALUE" },
 		{ Name = "FasterSeal", Title = "Faster Rolls", Text = "33% more rolls, forever", Icon = "PotionHaste", Color = { 120, 200, 255 } },
 		{ Name = "MoreIncome", Title = "+50% Income", Text = "More CE from every pedestal", Icon = "CursedEnergy", Color = { 200, 120, 255 } },
 		{ Name = "AutoEquip", Title = "Auto Equip", Text = "Your best relics placed for you", Icon = "Pedestals", Color = { 255, 170, 90 } },
@@ -1269,30 +1269,38 @@ Config.LastingLuck = {
 -- Seal ladder (cosmetic only): a rank by Lasting Luck, shown in the luck tag and as a seal disc on
 -- the character's back. Color {r,g,b}; Glow 0..1 (Neon + light); Particle = one subtle emitter.
 Config.SealLadder = {
+	-- Dec 8 rescale (economy step 7 luck reaches x500,000): a regular player (3 x 20 min a day)
+	-- gets about 5 seals on day 1, Gold around day 7, Blood around day 14, Eternal around day 50.
 	{ Name = "Paper Charm", Luck = 1, Color = { 235, 228, 210 }, Glow = 0 },
 	{ Name = "Ink Seal", Luck = 3, Color = { 30, 28, 34 }, Glow = 0 },
-	{ Name = "Rope Seal", Luck = 5, Color = { 196, 160, 110 }, Glow = 0 },
-	{ Name = "Iron Seal", Luck = 10, Color = { 120, 124, 132 }, Glow = 0.1 },
-	{ Name = "Bronze Seal", Luck = 15, Color = { 205, 127, 50 }, Glow = 0.2 },
-	{ Name = "Jade Seal", Luck = 25, Color = { 80, 200, 130 }, Glow = 0.35 },
-	{ Name = "Silver Seal", Luck = 40, Color = { 215, 225, 240 }, Glow = 0.45 },
-	{ Name = "Gold Seal", Luck = 75, Color = { 255, 205, 70 }, Glow = 0.6 },
-	{ Name = "Spirit Seal", Luck = 120, Color = { 110, 190, 255 }, Glow = 0.75, Particle = true },
-	{ Name = "Blood Seal", Luck = 200, Color = { 220, 40, 50 }, Glow = 0.85, Particle = true },
-	{ Name = "Void Seal", Luck = 350, Color = { 120, 50, 200 }, Glow = 0.9, Particle = true },
-	{ Name = "Eternal Seal", Luck = 600, Color = { 255, 245, 200 }, Glow = 1, Particle = true },
+	{ Name = "Rope Seal", Luck = 10, Color = { 196, 160, 110 }, Glow = 0 },
+	{ Name = "Iron Seal", Luck = 40, Color = { 120, 124, 132 }, Glow = 0.1 },
+	{ Name = "Bronze Seal", Luck = 150, Color = { 205, 127, 50 }, Glow = 0.2 },
+	{ Name = "Jade Seal", Luck = 500, Color = { 80, 200, 130 }, Glow = 0.35 },
+	{ Name = "Silver Seal", Luck = 1500, Color = { 215, 225, 240 }, Glow = 0.45 },
+	{ Name = "Gold Seal", Luck = 5000, Color = { 255, 205, 70 }, Glow = 0.6 },
+	{ Name = "Spirit Seal", Luck = 15000, Color = { 110, 190, 255 }, Glow = 0.75, Particle = true },
+	{ Name = "Blood Seal", Luck = 50000, Color = { 220, 40, 50 }, Glow = 0.85, Particle = true },
+	{ Name = "Void Seal", Luck = 150000, Color = { 120, 50, 200 }, Glow = 0.9, Particle = true },
+	{ Name = "Eternal Seal", Luck = 500000, Color = { 255, 245, 200 }, Glow = 1, Particle = true },
 }
 
 -- Zone luck gates: Lasting Luck needed for each (area, depth band). Bands use
 -- Config.HuntStreak.EdgeUntil/DeepUntil; the town is always open. The server pushes a player out
 -- of a locked cell to the nearest open spot; the client draws a seal line and sign on locked
--- borders. Approved for playtest 2026-11-07; tune after playtest.
+-- borders. Approved for playtest 2026-11-07. Dec 8 rescale (Denis approved): the Nov 7 values
+-- (x1 to x200) all opened within the first hour once economy step 7 let luck reach x500,000, so the
+-- gates now follow the simulated luck curve (work/diag/luckCurve.luau). A regular player
+-- (3 x 20 min a day) opens: Forest all day 1 (Heart around Rebirth 1), Village Edge at Rebirth 2,
+-- Deep day 2-3, Heart day 5; Ruins Edge day 8-9, Deep about day 13, Heart about day 21. A grinder
+-- (3 x 60 min) has everything by about day 11. The 2x Luck pass counts, so it opens each cell about
+-- one Rebirth sooner.
 Config.ZoneGates = {
 	Enabled = true,
 	Required = {
-		HauntedForest = { Edge = 1, Deep = 3, Heart = 10 },
-		AbandonedVillage = { Edge = 5, Deep = 15, Heart = 40 },
-		AncientRuins = { Edge = 25, Deep = 75, Heart = 200 },
+		HauntedForest = { Edge = 1, Deep = 3, Heart = 20 },
+		AbandonedVillage = { Edge = 150, Deep = 700, Heart = 2500 },
+		AncientRuins = { Edge = 8000, Deep = 40000, Heart = 250000 },
 	},
 	-- How far inside the open cell a pushed player lands, and how often the server checks.
 	PushInside = 4,

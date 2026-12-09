@@ -68,29 +68,34 @@ Lasting Luck then keeps climbing for weeks:
 So for 29 of 30 days the map has nothing left to unlock. The seal on your back (Seal Ladder, top
 rank at x600) also maxes out on day 2.
 
-**Proposal (needs your OK, it's balance).** Place the gates on the new curve, so the map opens over
-about 3 weeks for a regular player (~10 days for a grinder):
+**Done (Denis approved).** The gates now follow the new curve. Simulator medians
+(`work/diag/unlock_timeline_rescaled.txt`):
 
-| Cell | Now | Proposed | Regular reaches it |
-|---|---|---|---|
-| Forest Edge / Deep / Heart | 1 / 3 / 10 | 1 / 3 / 20 | minutes / minutes / Rebirth 1 (~11 min) |
-| Village Edge / Deep / Heart | 5 / 15 / 40 | 150 / 700 / 2,500 | Rebirth 2 (day 1) / Rebirth 4 (day 2-3) / Rebirth 6 (day 5) |
-| Ruins Edge / Deep / Heart | 25 / 75 / 200 | 8,000 / 40,000 / 250,000 | Rebirth 8 (day 8-9) / ~day 13 / ~day 21 |
+| Cell | Was | Now | Regular (3 x 20 min) | Grinder (3 x 60 min) | Payer (regular + 3 passes) |
+|---|---|---|---|---|---|
+| Forest Edge / Deep / Heart | 1 / 3 / 10 | 1 / 3 / 20 | 1 / 2 / 15 min | 1 / 2 / 21 min | 1 / 1 / 6 min |
+| Village Edge / Deep / Heart | 5 / 15 / 40 | 150 / 700 / 2,500 | 46 min / day 2 / day 4 | 1 h / day 1 / day 3 | 21 min / 41 min / day 2 |
+| Ruins Edge / Deep / Heart | 25 / 75 / 200 | 8,000 / 40,000 / 250,000 | day 7 / day 11 / **day 19** | day 4 / day 7 / day 10 | day 3 / day 6 / day 10 |
 
-The Seal Ladder would be stretched the same way: 12 ranks from x1 to about x500,000.
+The Seal Ladder is stretched the same way: 12 seals from x1 to x500,000 (Eternal around day 50
+for a regular player). Checked in Studio: "Ancient Ruins Edge needs x8K LUCK (you: x1K)", signs
+read x2.5K / x8K / x40K / x250K, and a x1,000 player wears the Jade seal. Saves made before this
+keep their peak luck but may lose cells they had opened (pre-launch, so no migration).
 
 What it does for the pass: the 2x Luck pass counts toward gates, so a buyer opens each zone about
 one Rebirth sooner. Today that benefit is invisible because everything opens in an hour anyway.
 
 ### 1.2 Smaller unlock issues (not fixed)
 
-**The intro's "Skip tutorial" also turns off the home tutorial** (STUDIO: Hints became "Off").
+**Fixed (Denis approved): the intro's "Skip tutorial" also turned off the home tutorial**
+(STUDIO: Hints became "Off").
 - The intro is a dark ~1-minute hunt with Skip on screen from the first second, so many players
   will press it.
-- They then never learn to place relics, walk onto the pads to collect, or upgrade.
+- They then never learned to place relics, walk onto the pads to collect, or upgrade.
 - In the test, the skipped profile sat at 0 CE after 79 rolls with CE waiting on its pad.
-- Proposal: rename it "Skip intro" and keep the home tips. Also show the ground arrow to a pad
-  when stored CE could pay for the next upgrade and nothing was collected for a while.
+- Now the button says "Skip intro" and skips only the intro. The home tutorial and the later
+  spirit hunt tutorial still play, each with its own Skip. Checked in Studio: after Skip intro
+  the home tutorial starts ("Draw another relic!", 1/8).
 
 **A world sign mentions a menu you don't have yet.** Locked pedestal 4 says "Buy it in the
 Pedestals menu" before the Pedestals menu unlocks (10 rolls). Cosmetic.
@@ -140,21 +145,24 @@ moment it would help.
 | Potions don't auto-use | A bought Luck Potion goes to the Items tab; the player has to find it and press Use |
 | 2x Luck pass sells gates it doesn't visibly open | Fixed by 1.1 |
 
-GPT 6.2's store proposal (launch test prices, ranked by expected revenue):
+Prices to set in the Creator Dashboard (Dec 8; also in docs/STORE_SETUP_GUIDE.md). GPT 6.2
+suggested retiring the paid events; Denis preferred making them cheap.
 
-| Offer | Price now → proposed |
+| Offer | Price now → new |
 |---|---|
-| 2x Luck (hero card, first in the shop) | 399 → 299 |
+| 2x Luck | 399 → 299 |
 | Faster Rolls | 249 → 199 |
-| Starter Pack (new, once): lantern skin + title + 3 potions | 79 |
 | +50% Income | 299 → 249 |
-| Server Luck (moved under passes) | 199 → 149 |
 | Auto Equip | 99 (unchanged) |
-| Shrine cosmetic theme (new, no stats) | 99 |
-| Potion Bundle | 99 → 69 (Luck Potion stays 39) |
-| Paid events | retire, or Spirit Storm only at 79 |
+| Luck Potion | 39 (unchanged) |
+| Potion Bundle | 99 → 79 |
+| Server Luck | 199 → 149 |
+| Blood Moon / Spirit Storm / Star Fall | 149 → 49 each |
 
-Prices are set in the Creator Dashboard, not in code.
+Not built yet (need a go-ahead, and a new product id for the pack):
+- Starter Pack (new, once, 79): lantern skin + title + 3 potions.
+- Shrine cosmetic theme (new, no stats, 99).
+- Shop order: 2x Luck as the first card, Server Luck and events below the passes.
 
 Purchase moments, with no pop-ups or toasts (an in-panel link only, at most one a session,
 24 h snooze when dismissed):

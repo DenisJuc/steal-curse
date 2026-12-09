@@ -889,8 +889,7 @@ function Onboarding.Start(screen: ScreenGui)
 	local huntConnections: { RBXScriptConnection } = {}
 	local savedRun: { Steps: { Step }, Index: number, Running: boolean }? = nil
 	local function startHunt()
-		-- "Skip tutorial" in the intro skips this one too.
-		if mode == "hunt" or player:GetAttribute("TutorialSkipped") == true then
+		if mode == "hunt" then
 			return
 		end
 		savedRun = { Steps = activeSteps, Index = index, Running = running }

@@ -19,10 +19,13 @@ Create. Then open the pass → **Sales** → turn on **Item for Sale** → set t
 
 | Config key | Name | Description | Suggested price |
 |---|---|---|---|
-| `DoubleLuck` | 2x Luck | Double luck on every roll, forever | 399 |
-| `FasterSeal` | Faster Rolls | 33% more rolls, forever | 249 |
-| `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 299 |
+| `DoubleLuck` | 2x Luck | Double luck on every roll, forever. Counts toward opening new zones. | 299 |
+| `FasterSeal` | Faster Rolls | 33% more rolls, forever | 199 |
+| `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 249 |
 | `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 99 |
+
+Dec 8 review: prices lowered from 399 / 249 / 299 (2x Luck is the main earner in RNG games, and
+since the zone gate rescale it also opens each zone about one Rebirth sooner).
 
 ## 2. Developer products (6): buy again and again
 
@@ -32,11 +35,15 @@ Product**. Image (optional), name, description, price → Save.
 | Config key | Name | Description | Suggested price |
 |---|---|---|---|
 | `LuckPotion` | Luck Potion | x2 Luck for 10 minutes | 39 |
-| `PotionBundle` | Potion Bundle | Luck, Haste and Fortune potions | 99 |
-| `ServerLuck` | Server Luck x2 | x2 Luck for everyone in the server for 15 minutes | 199 |
-| `EventBloodMoon` | Blood Moon | Start a Blood Moon for the whole server | 149 |
-| `EventSpiritStorm` | Spirit Storm | Start a Spirit Storm for the whole server | 149 |
-| `EventStarFall` | Star Fall | Start a Star Fall for the whole server | 149 |
+| `PotionBundle` | Potion Bundle | Luck, Haste and Fortune potions | 79 |
+| `ServerLuck` | Server Luck x2 | x2 Luck for everyone in the server for 15 minutes | 149 |
+| `EventBloodMoon` | Blood Moon | x1.5 Luck for everyone in the server for 5 minutes. Buying again adds 5 minutes. | 49 |
+| `EventSpiritStorm` | Spirit Storm | x2 bonus rolls from every seal and lightning across the wild, for everyone, 5 minutes. Buying again adds 5 minutes. | 49 |
+| `EventStarFall` | Star Fall | x2 mutation chance for everyone in the server for 5 minutes. Buying again adds 5 minutes. | 49 |
+
+Dec 8 review: events were 149 R$ for 5 minutes of x1.5, worse than a 39 R$ Luck Potion (10 minutes
+of x2); now a cheap server-wide impulse buy, priced per minute like Server Luck. Bundle 99 → 79 and
+Server Luck 199 → 149 for the same reason.
 
 Prices are a starting point; the shop reads the real price from Roblox, so you can change them
 any time without a code change.

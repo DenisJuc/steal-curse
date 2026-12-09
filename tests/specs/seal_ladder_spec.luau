@@ -22,11 +22,11 @@ return {
 		Run = function()
 			expect.equal(SealLadder.tierFor(ladder, 1), 1, "x1")
 			expect.equal(SealLadder.tierFor(ladder, 0.5), 1, "below x1 still tier 1")
-			expect.equal(select(2, SealLadder.tierFor(ladder, 31)).Name, "Jade Seal", "x31")
-			expect.equal(SealLadder.tierFor(ladder, 600), 12, "x600")
+			expect.equal(select(2, SealLadder.tierFor(ladder, 620)).Name, "Jade Seal", "x620")
+			expect.equal(SealLadder.tierFor(ladder, 500000), 12, "x500,000")
 			expect.equal(SealLadder.tierFor(ladder, 1e9), 12, "huge")
-			expect.equal((SealLadder.nextTier(ladder, 31) :: any).Name, "Silver Seal", "next after jade")
-			expect.equal(SealLadder.nextTier(ladder, 600), nil, "nothing after eternal")
+			expect.equal((SealLadder.nextTier(ladder, 620) :: any).Name, "Silver Seal", "next after jade")
+			expect.equal(SealLadder.nextTier(ladder, 500000), nil, "nothing after eternal")
 		end,
 	},
 	{
