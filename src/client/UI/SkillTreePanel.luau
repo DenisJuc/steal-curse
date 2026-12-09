@@ -1,13 +1,12 @@
--- Skills menu as a tree (GDD 6.6, v0.1): one tree per branch tab (Resonance, Sanctuary, Binding
--- Arts). Each node is a round icon with its rank under it, placed by SkillConfig Pos and joined to
--- the node it Requires by a line that lights up once the path is open. Tapping a node opens the
--- sheet at the bottom: name, rank, what it does now -> next, and one price button (one rank per
--- tap). Locked nodes say which node opens them; nodes you can upgrade now wear a red "i" badge and
--- breathe gold.
--- Feel: a purchase bounces the node, bursts sparks from it, runs light down its child lines and
--- plays the upgrade sound (plus a shine when it maxes). The server re-checks every purchase
--- (SkillService) and answers with the fresh ranks. Effect texts come from SkillListPanel, the
--- old list menu kept as a fallback (Config.SkillTreeUI = false).
+-- Upgrades menu as a honeycomb map (Dec 9 restyle after Denis's Heroes RNG reference: an upgrade
+-- with 4 levels should "scale up into a direction so it feels like you're progressing", not tick
+-- 3/4 -> 4/4). Every upgrade is a column of hexes growing upward (SkillMapLayout): one hex per rank,
+-- or per block of ranks on the long chains, filling from the bottom as ranks are bought. Branches
+-- are colour groups with their name underneath; a padlock hex on top of a chain says which Rebirth
+-- opens more ranks. Hovering a hex names it; tapping one opens its card on the right: what it does
+-- now -> next and one Buy button (one rank per tap). A green "+" marks the next rank you can afford.
+-- The server re-checks every purchase (SkillService) and answers with the fresh ranks. Effect texts
+-- come from SkillListPanel, the old list menu kept as a fallback (Config.SkillTreeUI = false).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +14,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local Format = require(ReplicatedStorage.Shared.Format)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
+local SkillMapLayout = require(ReplicatedStorage.Shared.SkillMapLayout)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Toasts = require(script.Parent.Toasts)
@@ -28,256 +29,302 @@ local SkillAction = Remotes:WaitForChild("SkillAction") :: RemoteFunction
 
 local SkillTreePanel = {}
 
-local NODE = 72
-local ICON = 42
-local COLUMN_X = { 0.18, 0.5, 0.82 }
-local ROW_TOP = 50
-local ROW_GAP = 124
-local SHEET_HEIGHT = 140
-local LABEL_HEIGHT = 34
-local MODE_HEIGHT = 40
-local TREE_TOP = UIKit.TAB_HEIGHT + 8 + MODE_HEIGHT + 6
-local BUTTON_WIDTH = 176
-local SPARKS = 12
+local HEX_W = 64
+local HEX_H = math.round(HEX_W * UIKit.HEX_RATIO)
+local STEP_X = HEX_W * 0.75
+local ICON = 32
+local MAP_PAD = 24
+local BANNER = 44
+local CARD_WIDTH = 300
+local CARD_WIDTH_COMPACT = 236
+local CARD_HEX = 136
+local SPARKS = 10
+local WHITE = Color3.new(1, 1, 1)
 
-type NodeParts = {
-	Button: TextButton,
-	Ring: UIStroke,
-	Rank: TextLabel,
+local BRANCH_COLORS = {
+	Resonance = Color3.fromRGB(162, 92, 255),
+	Sanctuary = Color3.fromRGB(66, 150, 255),
+	BindingArts = Color3.fromRGB(255, 128, 48),
+}
+local GATE_COLOR = Color3.fromRGB(78, 70, 100)
+local MUTED_ICON = Color3.fromRGB(150, 145, 165)
+
+type Hex = {
+	Base: ImageLabel,
+	Fill: UIGradient?,
+	Icon: ImageLabel?,
 	Lock: GuiObject?,
-	Ready: GuiObject,
+	Fraction: number,
+	Tween: Tween?,
+}
+type Chain = {
+	Node: SkillConfig.Node,
+	Hexes: { Hex },
+	Blocks: { SkillMapLayout.Block },
+	Badge: Frame,
 }
 
 local function coreLuckCostOverride(nodeId: string): SkillConfig.CostOverride?
 	return if nodeId == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
 end
 
+-- Transparency for a hex filled `fraction` of the way up (the gradient runs bottom to top).
+local function fillSequence(fraction: number): NumberSequence
+	if fraction <= 0.005 then
+		return NumberSequence.new(1)
+	elseif fraction >= 0.995 then
+		return NumberSequence.new(0)
+	end
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(fraction, 0),
+		NumberSequenceKeypoint.new(fraction + 0.004, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+end
+
 function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local player = Players.LocalPlayer
-	local colors = UIKit.Colors
+	local bright = UIKit.Bright
 	local ranks: { [string]: number } = {}
-	local branch = SkillConfig.Branches[1].Id
 	local selected: string? = nil
-	local nodes: { [string]: NodeParts } = {}
-	local lines: { [string]: Frame } = {}
+	local chains: { [string]: Chain } = {}
+	local structure = ""
+	local canvasHeight = 0
+	-- Map height (layout units) the last build was laid out for; a build never runs inside another
+	-- (reading AbsoluteSize mid-build can fire the resize handler right there).
+	local builtView = 0
+	local building = false
+	local queued = false
+	local cardWidth = CARD_WIDTH
+	local places = SkillMapLayout.places()
+	local send: (string, ...any) -> ()
 
-	local panel, content =
-		UIKit.modal(screen, "SkillsMenu", "SKILLS", colors.Accent, Vector2.new(620, 740), "Upgrades")
+	local window, content = UIKit.window(screen, "SkillsMenu", "Upgrades", Vector2.new(1180, 660))
 
-	local tabs = UIKit.create("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, UIKit.TAB_HEIGHT),
+	local map = UIKit.create("ScrollingFrame", {
+		Name = "Map",
+		BackgroundColor3 = bright.Inset,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -(CARD_WIDTH + 12), 1, 0),
+		ScrollingDirection = Enum.ScrollingDirection.XY,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = bright.InkSoft,
+		ElasticBehavior = Enum.ElasticBehavior.Never,
+		CanvasSize = UDim2.new(),
 		Parent = content,
+	}, { UIKit.corner(16) })
+	UIKit.ink(map, 3, true)
+
+	-- The selected upgrade's card.
+	local card = UIKit.create("Frame", {
+		Name = "Card",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, CARD_WIDTH, 1, 0),
+		BackgroundColor3 = bright.Inset,
+		Parent = content,
+	}, { UIKit.corner(16) })
+	UIKit.ink(card, 3, true)
+	local cardHex = UIKit.hexTile({
+		Name = "CardHex",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12),
+		Size = UDim2.fromOffset(CARD_HEX, math.round(CARD_HEX * UIKit.HEX_RATIO)),
+		Parent = card,
+	}, WHITE)
+	local cardIcon = UIKit.create("Frame", {
+		Name = "IconHolder",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Parent = cardHex,
+	})
+	local cardName = UIKit.inkLabel({
+		Name = "UpgradeName",
+		Text = "",
+		TextSize = 28,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(10, 136),
+		Size = UDim2.new(1, -20, 0, 36),
+		Parent = card,
+	}, 3)
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 28, MinTextSize = 14, Parent = cardName })
+	local cardRank = UIKit.inkLabel({
+		Name = "Rank",
+		Text = "",
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(10, 172),
+		Size = UDim2.new(1, -20, 0, 24),
+		Parent = card,
+	}, 2.5)
+	local rankTrack, rankFill = UIKit.brightBar({
+		Name = "RankBar",
+		Position = UDim2.fromOffset(18, 202),
+		Size = UDim2.new(1, -36, 0, 16),
+		Parent = card,
+	}, 0)
+	local cardSummary = UIKit.bodyLabel({
+		Name = "Summary",
+		Text = "",
+		TextSize = 17,
+		TextColor3 = bright.Ink,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(14, 230),
+		Size = UDim2.new(1, -28, 0, 66),
+		Parent = card,
+	})
+	local effectChip = UIKit.create("Frame", {
+		Name = "Effect",
+		BackgroundColor3 = WHITE,
+		Position = UDim2.fromOffset(14, 304),
+		Size = UDim2.new(1, -28, 0, 70),
+		Parent = card,
+	}, { UIKit.corner(12), UIKit.padding(8) })
+	UIKit.ink(effectChip, 2.5, true)
+	local effectText = UIKit.bodyLabel({
+		Name = "Text",
+		Text = "",
+		RichText = true,
+		TextSize = 22,
+		TextScaled = true,
+		TextColor3 = bright.Ink,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		Parent = effectChip,
+	})
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 22, MinTextSize = 12, Parent = effectText })
+	local onBuy: () -> ()
+	local buyButton, buyLabel = UIKit.chunkyButton({
+		Name = "Buy",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.new(1, -32, 0, 66),
+		Text = "",
+		TextSize = 28,
+		Corner = 16,
+		Parent = card,
+	}, "Green", function()
+		onBuy()
+	end)
+	-- The price: a CE icon and the amount.
+	buyLabel.Visible = false
+	local priceRow = UIKit.create("Frame", {
+		Name = "Price",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		Parent = buyButton,
 	}, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			Padding = UDim.new(0, 6),
 		}),
 	})
-	local blurb = UIKit.label({
+	local ceIcon = Icons.image(priceRow, "CursedEnergy", 34)
+	if ceIcon then
+		ceIcon.LayoutOrder = 1
+	end
+	local priceText = UIKit.inkLabel({
+		Name = "Amount",
 		Text = "",
-		TextSize = 15,
-		TextColor3 = colors.SubText,
-		Position = UDim2.fromOffset(6, UIKit.TAB_HEIGHT + 8),
-		Size = UDim2.new(1, -12, 0, MODE_HEIGHT),
-		TextWrapped = true,
-		Parent = content,
-	})
-
-	local tree = UIKit.create("ScrollingFrame", {
-		Name = "Tree",
-		Position = UDim2.fromOffset(0, TREE_TOP),
-		Size = UDim2.new(1, 0, 1, -(TREE_TOP + SHEET_HEIGHT + 8)),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = colors.Trim,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		CanvasSize = UDim2.new(),
-		Parent = content,
-	})
-	-- A faint violet glow behind the tree so it reads as a place, not a list.
-	UIKit.create("Frame", {
-		Name = "Glow",
-		Position = tree.Position,
-		Size = tree.Size,
-		BackgroundColor3 = colors.Accent,
-		BackgroundTransparency = 0.82,
-		ZIndex = 0,
-		Parent = content,
-	}, {
-		UIKit.corner(12),
-		UIKit.create("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.2),
-				NumberSequenceKeypoint.new(0.6, 0.85),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Rotation = 90,
-		}),
-	})
-	local canvas = UIKit.create("Frame", {
-		Name = "Canvas",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Parent = tree,
-	})
-
-	-- Bottom sheet: the selected node.
-	local sheet = UIKit.create("Frame", {
-		Name = "Sheet",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, SHEET_HEIGHT),
-		BackgroundColor3 = colors.Card,
-		Parent = content,
-	}, { UIKit.corner(12), UIKit.padding(12) })
-	UIKit.skinCard(sheet)
-	local sheetIcon = UIKit.create("Frame", {
-		Name = "IconHolder",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(64, 64),
-		Parent = sheet,
-	})
-	local sheetName = UIKit.label({
-		FontFace = UIKit.TitleFont,
-		TextSize = 24,
-		Position = UDim2.fromOffset(76, 0),
-		Size = UDim2.new(1, -76 - BUTTON_WIDTH - 12, 0, 28),
-		Parent = sheet,
-	})
-	local sheetRank = UIKit.label({
-		TextSize = 16,
-		TextColor3 = colors.Gold,
-		Position = UDim2.fromOffset(76, 28),
-		Size = UDim2.new(1, -76 - BUTTON_WIDTH - 12, 0, 20),
-		Parent = sheet,
-	})
-	local sheetSummary = UIKit.label({
-		TextSize = 15,
-		TextColor3 = colors.SubText,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(0, 70),
-		Size = UDim2.new(1, -BUTTON_WIDTH - 12, 0, 38),
-		Parent = sheet,
-	})
-	local sheetEffect = UIKit.label({
-		TextSize = 17,
-		TextScaled = true,
-		TextColor3 = colors.Cyan,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, -BUTTON_WIDTH - 12, 0, 24),
-		Parent = sheet,
-	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 11, Parent = sheetEffect })
-
-	local send: (string, ...any) -> ()
-	local buyButton = UIKit.priceButton({
-		Name = "Buy",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.fromScale(1, 1),
-		Size = UDim2.fromOffset(BUTTON_WIDTH, 60),
-		TextSize = 20,
-		Parent = sheet,
-	}, "+1", 0, function()
-		if selected then
-			send("Buy", selected, 1)
-		end
-	end)
-	local sheetNote = UIKit.label({
+		TextSize = 28,
+		LayoutOrder = 2,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 34),
+		Parent = priceRow,
+	}, 3)
+	local cardNote = UIKit.inkLabel({
 		Name = "Note",
 		Text = "",
-		TextSize = 17,
+		TextSize = 20,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = colors.SubText,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.fromScale(1, 1),
-		Size = UDim2.fromOffset(BUTTON_WIDTH, 60),
-		BackgroundTransparency = 0,
-		BackgroundColor3 = colors.Panel,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14),
+		Size = UDim2.new(1, -28, 0, 66),
 		Visible = false,
-		Parent = sheet,
+		Parent = card,
+	}, 2.5)
+
+	-- Hover tip: the upgrade's name and rank above the hex.
+	local tip = UIKit.create("Frame", {
+		Name = "Tip",
+		AnchorPoint = Vector2.new(0.5, 1),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundColor3 = WHITE,
+		Visible = false,
+		ZIndex = 20,
+	}, {
+		UIKit.corner(10),
+		UIKit.create("UIPadding", {
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 4),
+			PaddingBottom = UDim.new(0, 4),
+		}),
+		UIKit.create("UIListLayout", {
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 	})
-	UIKit.corner(8).Parent = sheetNote
+	UIKit.ink(tip, 2.5, true)
+	local tipName = UIKit.inkLabel({
+		Name = "TipName",
+		Text = "",
+		TextSize = 18,
+		LayoutOrder = 1,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 22),
+		ZIndex = 21,
+		Parent = tip,
+	}, 2.5)
+	local tipRank = UIKit.bodyLabel({
+		Name = "TipRank",
+		Text = "",
+		TextSize = 14,
+		TextColor3 = bright.Ink,
+		LayoutOrder = 2,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 16),
+		ZIndex = 21,
+		Parent = tip,
+	})
+	local tipOwner: GuiObject? = nil
 
-	-- Short screens (phones in landscape): the sheet sits beside the tree instead of under it, with
-	-- the price button across its bottom.
-	-- The sheet drops its summary and the branch blurb hides there.
-	local function applyCompact(compact: boolean)
-		local top = if compact then UIKit.TAB_HEIGHT + 6 else TREE_TOP
-		blurb.Visible = not compact
-		sheetSummary.Visible = not compact
-		tree.Position = UDim2.fromOffset(0, top)
-		local glow = content:FindFirstChild("Glow") :: Frame?
-		if compact then
-			tree.Size = UDim2.new(0.55, 0, 1, -top)
-			if glow then
-				glow.Position = tree.Position
-				glow.Size = tree.Size
-			end
-			sheet.AnchorPoint = Vector2.new(1, 0)
-			sheet.Position = UDim2.new(1, 0, 0, top)
-			sheet.Size = UDim2.new(0.45, -8, 1, -top)
-			sheetName.Size = UDim2.new(1, -76, 0, 28)
-			sheetRank.Size = UDim2.new(1, -76, 0, 20)
-			sheetEffect.Position = UDim2.new(0, 0, 1, -58)
-			sheetEffect.Size = UDim2.new(1, 0, 0, 22)
-			for _, button in { buyButton, sheetNote } do
-				button.Size = UDim2.new(1, 0, 0, 50)
-			end
-		else
-			tree.Size = UDim2.new(1, 0, 1, -(TREE_TOP + SHEET_HEIGHT + 8))
-			if glow then
-				glow.Position = tree.Position
-				glow.Size = tree.Size
-			end
-			sheet.AnchorPoint = Vector2.new(0, 1)
-			sheet.Position = UDim2.fromScale(0, 1)
-			sheet.Size = UDim2.new(1, 0, 0, SHEET_HEIGHT)
-			sheetName.Size = UDim2.new(1, -76 - BUTTON_WIDTH - 12, 0, 28)
-			sheetRank.Size = UDim2.new(1, -76 - BUTTON_WIDTH - 12, 0, 20)
-			sheetSummary.Size = UDim2.new(1, -BUTTON_WIDTH - 12, 0, 38)
-			sheetEffect.Position = UDim2.fromScale(0, 1)
-			sheetEffect.Size = UDim2.new(1, -BUTTON_WIDTH - 12, 0, 24)
-			for _, button in { buyButton, sheetNote } do
-				button.Size = UDim2.fromOffset(BUTTON_WIDTH, 60)
-			end
-		end
+	-- Gold glow behind the selected upgrade's current hex.
+	local glow = UIKit.create("ImageLabel", {
+		Name = "SelectGlow",
+		Image = UIKit.Images.HexGlow,
+		ImageColor3 = bright.Gold,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(HEX_W * 1.5, HEX_H * 1.5),
+		ZIndex = 3,
+	})
+
+	local function rebirths(): number
+		local value = player:GetAttribute("Rebirths")
+		return if type(value) == "number" then value else 0
 	end
 
-	local render: () -> ()
-	local tabButtons: { [string]: TextButton } = {}
-	for index, each in SkillConfig.Branches do
-		tabButtons[each.Id] = UIKit.button({
-			Text = each.Name,
-			TextSize = 15,
-			LayoutOrder = index,
-			Size = UDim2.new(1 / #SkillConfig.Branches, -4, 1, 0),
-			Parent = tabs,
-		}, function()
-			if branch == each.Id then
-				return
-			end
-			branch = each.Id
-			selected = nil
-			render()
-		end)
-	end
-	UIKit.watchCompact(applyCompact)
-
-	local function maxRankOf(node: SkillConfig.Node): number
-		return BalanceTrials.skillMaxRank(node.Id, player:GetAttribute("Rebirths") or 0)
+	local function capOf(node: SkillConfig.Node): number
+		return BalanceTrials.skillMaxRank(node.Id, rebirths())
 	end
 
 	-- The next Rebirth that raises this node's cap, and the new cap (nil = no further Rebirth does).
 	local function nextCapRaise(node: SkillConfig.Node): (number?, number?)
-		local rebirths = player:GetAttribute("Rebirths") or 0
-		local now = maxRankOf(node)
-		for r = rebirths + 1, rebirths + 20 do
+		local have = rebirths()
+		local now = capOf(node)
+		for r = have + 1, have + 20 do
 			local cap = BalanceTrials.skillMaxRank(node.Id, r)
 			if cap > now then
 				return r, cap
@@ -286,225 +333,517 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		return nil, nil
 	end
 
-	-- What the price button buys now: always one rank (one tap = one upgrade).
-	local function quote(node: SkillConfig.Node): (number, number, boolean)
+	-- What Buy costs now: always one rank (one tap = one upgrade).
+	local function quote(node: SkillConfig.Node): (number, boolean)
 		local rank = ranks[node.Id] or 0
-		local cost = SkillConfig.cost(node, rank, coreLuckCostOverride(node.Id), player:GetAttribute("Rebirths") or 0) or 0
+		local cost = SkillConfig.cost(node, rank, coreLuckCostOverride(node.Id), rebirths()) or 0
 		local ce = player:GetAttribute("CE") or 0
-		return 1, cost, ce + 1e-9 >= cost
+		return cost, ce + 1e-9 >= cost
 	end
 
 	local function nodeState(node: SkillConfig.Node): string
 		local rank = ranks[node.Id] or 0
-		if rank >= maxRankOf(node) then
+		if rank >= capOf(node) then
 			return "Maxed"
 		elseif not SkillConfig.unlocked(node.Id, ranks) then
 			return "Locked"
 		end
-		local _, _, affordable = quote(node)
+		local _, affordable = quote(node)
 		return if affordable then "Ready" else "Open"
 	end
 
-	local function refreshSheet()
+	-- Which hex the next rank fills (or the last bought one when capped).
+	local function focusIndex(chain: Chain): number
+		local rank = ranks[chain.Node.Id] or 0
+		local index = SkillMapLayout.blockOf(chain.Blocks, rank + 1) or SkillMapLayout.blockOf(chain.Blocks, rank)
+		return index or 1
+	end
+
+	local function visibleNodes(): { SkillConfig.Node }
+		local list = {}
+		for _, nodeId in SkillMapLayout.Columns do
+			local node = nodeId and SkillConfig.ById[nodeId]
+			if node and BalanceTrials.skillNodeEnabled(node.Id) then
+				table.insert(list, node)
+			end
+		end
+		return list
+	end
+
+	local function structureKey(): string
+		local parts = {}
+		for _, node in visibleNodes() do
+			local gate = nextCapRaise(node)
+			table.insert(parts, `{node.Id}:{capOf(node)}:{gate or 0}`)
+		end
+		return table.concat(parts, ",")
+	end
+
+	-- Layout units per screen pixel: the card's width is a known offset.
+	local function viewHeight(): number
+		local size = card.AbsoluteSize.X
+		if size <= 0 then
+			return 0
+		end
+		return map.AbsoluteSize.Y / (size / cardWidth)
+	end
+
+	local function hexPosition(place: SkillMapLayout.Place, index: number): UDim2
+		local column, row = SkillMapLayout.centre(place, index)
+		return UDim2.fromOffset(MAP_PAD + HEX_W / 2 + column * STEP_X, canvasHeight - BANNER - HEX_H / 2 - 4 - row * HEX_H)
+	end
+
+	local function showTip(node: SkillConfig.Node, hex: GuiObject, isGate: boolean)
+		tipOwner = hex
+		tipName.Text = node.Name
+		tipName.TextColor3 = WHITE
+		local gateAt, gateCap = nextCapRaise(node)
+		tipRank.Text = if isGate and gateAt
+			then `Rebirth {gateAt}: up to rank {gateCap}`
+			else `Rank {ranks[node.Id] or 0}/{capOf(node)}`
+		tip.Position = UDim2.fromOffset(hex.Position.X.Offset, hex.Position.Y.Offset - HEX_H / 2 - 2)
+		tip.Parent = map
+		tip.Visible = true
+	end
+
+	local function hideTip(hex: GuiObject)
+		if tipOwner == hex then
+			tip.Visible = false
+			tipOwner = nil
+		end
+	end
+
+	local refreshAll: (animate: string?) -> ()
+
+	local function selectNode(nodeId: string)
+		selected = nodeId
+		Motion.punch(cardHex, 2)
+		refreshAll()
+	end
+
+	-- Rebuilds every hex (on open, and when a cap or the set of upgrades changes).
+	local function build()
+		-- The tip and glow are reused: take them off the map before clearing it.
+		tip.Parent = nil
+		tip.Visible = false
+		tipOwner = nil
+		glow.Parent = nil
+		for _, child in map:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
+			end
+		end
+		chains = {}
+		local nodes = visibleNodes()
+		local topRow = 0
+		local plans = {}
+		for _, node in nodes do
+			local blocks = SkillMapLayout.blocks(node.Id, capOf(node))
+			local gateAt = nextCapRaise(node)
+			local count = math.max(#blocks + (if gateAt then 1 else 0), 1)
+			local _, row = SkillMapLayout.centre(places[node.Id], count)
+			topRow = math.max(topRow, row)
+			plans[node.Id] = { Blocks = blocks, GateAt = gateAt, Count = count }
+		end
+		local width = MAP_PAD * 2 + HEX_W + (#SkillMapLayout.Columns - 1) * STEP_X
+		builtView = math.floor(viewHeight())
+		canvasHeight = math.max(MAP_PAD + (topRow + 1) * HEX_H + BANNER + 4, builtView)
+		map.CanvasSize = UDim2.fromOffset(width, canvasHeight)
+
+		for _, node in nodes do
+			local plan = plans[node.Id]
+			local place = places[node.Id]
+			local color = BRANCH_COLORS[node.Branch] or bright.Purple
+			-- Overlays (the "+" and padlocks) sit on the map above every hex: inside a hex they would
+			-- hide under the next column's hexes.
+			local badge = UIKit.create("Frame", {
+				Name = `{node.Id}_Ready`,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(24, 24),
+				BackgroundColor3 = bright.Green,
+				Visible = false,
+				ZIndex = 6,
+				Parent = map,
+			}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			UIKit.ink(badge, 2.5, true)
+			UIKit.inkLabel({
+				Text = "+",
+				TextSize = 22,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 7,
+				Parent = badge,
+			}, 2.5)
+			Motion.badge(badge)
+			local chain: Chain = { Node = node, Hexes = {}, Blocks = plan.Blocks, Badge = badge }
+			for index = 1, plan.Count do
+				local isGate = plan.GateAt ~= nil and index == plan.Count
+				local nodeId = node.Id
+				local base = UIKit.hexTile({
+					Name = `{nodeId}_{index}`,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = hexPosition(place, index),
+					Size = UDim2.fromOffset(HEX_W, HEX_H),
+					ZIndex = 2,
+					Parent = map,
+				}, if isGate then GATE_COLOR else bright.InsetEdge) :: ImageLabel
+				local grow = UIKit.create("UIScale", { Name = "Juice", Parent = base })
+				-- Tap area: the hex's middle 3/4. Neighbouring hexes' areas then tile without
+				-- overlapping, so a tap on a visible hex never lands on the one beside it.
+				local hit = UIKit.create("TextButton", {
+					Name = "Hit",
+					Text = "",
+					BackgroundTransparency = 1,
+					AutoButtonColor = false,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromScale(0.75, 1),
+					ZIndex = 9,
+					Parent = base,
+				})
+				hit:SetAttribute("NoGlow", true)
+				Motion.button(hit)
+				hit.Activated:Connect(function()
+					selectNode(nodeId)
+				end)
+				local hex: Hex = { Base = base, Fraction = 0 }
+				if isGate then
+					local lock = Icons.image(base, "Lock", 26)
+					if lock then
+						lock.AnchorPoint = Vector2.new(0.5, 0.5)
+						lock.Position = UDim2.fromScale(0.5, 0.4)
+						lock.ZIndex = 3
+					end
+					UIKit.inkLabel({
+						Name = "Rebirth",
+						Text = `R{plan.GateAt}`,
+						TextSize = 16,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						AnchorPoint = Vector2.new(0.5, 1),
+						Position = UDim2.new(0.5, 0, 1, -4),
+						Size = UDim2.new(1, 0, 0, 18),
+						ZIndex = 3,
+						Parent = base,
+					}, 2)
+				else
+					local fill = UIKit.create("ImageLabel", {
+						Name = "Fill",
+						Image = UIKit.Images.HexTile,
+						ImageColor3 = color,
+						BackgroundTransparency = 1,
+						ScaleType = Enum.ScaleType.Fit,
+						Size = UDim2.fromScale(1, 1),
+						ZIndex = 1,
+						Parent = base,
+					})
+					hex.Fill = UIKit.create("UIGradient", { Rotation = -90, Transparency = fillSequence(0), Parent = fill })
+					local icon = Icons.image(base, node.Icon, ICON)
+					if icon then
+						icon.AnchorPoint = Vector2.new(0.5, 0.5)
+						icon.Position = UDim2.fromScale(0.5, 0.5)
+						icon.ZIndex = 3
+						hex.Icon = icon
+					end
+					if index == 1 and node.Requires then
+						local holder = UIKit.create("Frame", {
+							Name = `{nodeId}_Lock`,
+							BackgroundTransparency = 1,
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = base.Position + UDim2.fromOffset(HEX_W / 2 - 14, HEX_H / 2 - 12),
+							Size = UDim2.fromOffset(22, 22),
+							ZIndex = 5,
+							Parent = map,
+						})
+						local lock = Icons.image(holder, "Lock", 22)
+						if lock then
+							lock.ZIndex = 5
+						end
+						hex.Lock = holder
+					end
+				end
+				hit.MouseEnter:Connect(function()
+					showTip(node, base, isGate)
+					TweenService:Create(grow, TweenInfo.new(0.12), { Scale = 1.08 }):Play()
+				end)
+				hit.MouseLeave:Connect(function()
+					hideTip(base)
+					TweenService:Create(grow, TweenInfo.new(0.12), { Scale = 1 }):Play()
+				end)
+				table.insert(chain.Hexes, hex)
+			end
+			chains[node.Id] = chain
+		end
+
+		-- Branch names under their columns.
+		local columns = SkillMapLayout.columnOf()
+		for _, branch in SkillConfig.Branches do
+			local low, high = math.huge, -math.huge
+			for _, node in nodes do
+				if node.Branch == branch.Id then
+					low = math.min(low, columns[node.Id])
+					high = math.max(high, columns[node.Id])
+				end
+			end
+			if low <= high then
+				local middle = MAP_PAD + HEX_W / 2 + ((low + high) / 2 - 1) * STEP_X
+				UIKit.inkLabel({
+					Name = `{branch.Id}Banner`,
+					Text = branch.Name,
+					TextSize = 24,
+					TextColor3 = BRANCH_COLORS[branch.Id] or WHITE,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					AnchorPoint = Vector2.new(0.5, 1),
+					Position = UDim2.fromOffset(middle, canvasHeight - 6),
+					Size = UDim2.fromOffset((high - low) * STEP_X + HEX_W + 20, 30),
+					Parent = map,
+				}, 3)
+			end
+		end
+	end
+
+	-- Fills a hex to `fraction`, tweening up when `animate` is set.
+	local function setFill(hex: Hex, fraction: number, animate: boolean)
+		local gradient = hex.Fill
+		if not gradient or math.abs(hex.Fraction - fraction) < 1e-6 then
+			return
+		end
+		local from = hex.Fraction
+		hex.Fraction = fraction
+		-- A newer rank update replaces a fill still running.
+		if hex.Tween then
+			hex.Tween:Cancel()
+			hex.Tween = nil
+		end
+		if not animate then
+			gradient.Transparency = fillSequence(fraction)
+			return
+		end
+		local value = Instance.new("NumberValue")
+		value.Value = from
+		value.Changed:Connect(function(now)
+			gradient.Transparency = fillSequence(now)
+		end)
+		local tween = TweenService:Create(value, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = fraction })
+		hex.Tween = tween
+		tween.Completed:Once(function()
+			if hex.Tween == tween then
+				hex.Tween = nil
+				gradient.Transparency = fillSequence(fraction)
+			end
+			value:Destroy()
+		end)
+		tween:Play()
+	end
+
+	local function styleChain(chain: Chain, animate: boolean)
+		local node = chain.Node
+		local rank = ranks[node.Id] or 0
+		local cap = capOf(node)
+		local unlocked = SkillConfig.unlocked(node.Id, ranks)
+		local _, affordable = quote(node)
+		local current = if unlocked and rank < cap then SkillMapLayout.blockOf(chain.Blocks, rank + 1) else nil
+		for index, hex in chain.Hexes do
+			local block = chain.Blocks[index]
+			if not block then
+				continue -- the Rebirth gate
+			end
+			local fraction = math.clamp((rank - block.First + 1) / (block.Last - block.First + 1), 0, 1)
+			local lit = fraction > 0 or index == current
+			hex.Base.ImageColor3 = if not unlocked then bright.Unknown elseif lit then WHITE else bright.InsetEdge
+			setFill(hex, fraction, animate)
+			if hex.Icon then
+				hex.Icon.ImageColor3 = if lit then WHITE else MUTED_ICON
+				hex.Icon.ImageTransparency = if not unlocked then 0.45 elseif lit then 0 else 0.25
+			end
+			if hex.Lock then
+				hex.Lock.Visible = not unlocked
+			end
+		end
+		local target = current and chain.Hexes[current]
+		chain.Badge.Visible = target ~= nil and affordable
+		if target then
+			chain.Badge.Position = target.Base.Position + UDim2.fromOffset(HEX_W / 2 - 12, -HEX_H / 2 + 10)
+		end
+	end
+
+	local function refreshCard()
 		local node = selected and SkillConfig.ById[selected]
-		sheet.Visible = node ~= nil
 		if not node then
 			return
 		end
-		if sheetIcon:GetAttribute("Node") ~= node.Id then
-			sheetIcon:SetAttribute("Node", node.Id)
-			for _, child in sheetIcon:GetChildren() do
+		local color = BRANCH_COLORS[node.Branch] or bright.Purple
+		cardHex.ImageColor3 = color
+		if cardIcon:GetAttribute("Node") ~= node.Id then
+			cardIcon:SetAttribute("Node", node.Id)
+			for _, child in cardIcon:GetChildren() do
 				child:Destroy()
 			end
-			local icon = Icons.image(sheetIcon, node.Icon, 64)
+			local icon = Icons.image(cardIcon, node.Icon, 64)
 			if icon then
-				icon.Position = UDim2.fromOffset(0, 0)
+				icon.AnchorPoint = Vector2.new(0.5, 0.5)
+				icon.Position = UDim2.fromScale(0.5, 0.5)
 			end
 		end
 		local rank = ranks[node.Id] or 0
-		local maxRank = maxRankOf(node)
+		local cap = capOf(node)
 		local state = nodeState(node)
-		sheetName.Text = node.Name
-		sheetRank.Text = `Rank {rank}/{maxRank}`
-		sheetSummary.Text = node.Summary
+		cardName.Text = node.Name
+		cardRank.Text = `Rank {rank}/{cap}`
+		cardRank.TextColor3 = color
+		rankFill.BackgroundColor3 = color
+		rankFill.Size = UDim2.fromScale(if cap > 0 then math.clamp(rank / cap, 0, 1) else 0, 1)
+		cardSummary.Text = node.Summary
 		local now = SkillListPanel.effectText(node.Id, rank)
-		sheetEffect.Text = if state == "Maxed" then now else `{now}  \u{2192}  {SkillListPanel.effectText(node.Id, rank + 1)}`
-		buyButton.Visible = state ~= "Maxed" and state ~= "Locked"
-		sheetNote.Visible = not buyButton.Visible
+		effectText.Text = if state == "Maxed" then `<b>{now}</b>` else `{now}  \u{2192}  <b>{SkillListPanel.effectText(node.Id, rank + 1)}</b>`
+		local buyable = state == "Ready" or state == "Open"
+		buyButton.Visible = buyable
+		cardNote.Visible = not buyable
 		if state == "Maxed" then
-			-- Capped for now: say which Rebirth opens more ranks (Denis: luck tiers that cost more).
+			-- Capped for now: say which Rebirth opens more ranks.
 			local atRebirth, newCap = nextCapRaise(node)
-			sheetNote.Text = if atRebirth then `Rebirth {atRebirth} unlocks up to rank {newCap}` else "MAXED"
-			sheetNote.TextColor3 = colors.Gold
+			cardNote.Text = if atRebirth then `Rebirth {atRebirth} unlocks up to rank {newCap}` else "MAXED!"
+			cardNote.TextColor3 = bright.Gold
 		elseif state == "Locked" then
-			local required = SkillConfig.ById[node.Requires :: string]
-			sheetNote.Text = `Unlock {if required then required.Name else "the node above"} first`
-			sheetNote.TextColor3 = colors.SubText
+			local required = node.Requires and SkillConfig.ById[node.Requires]
+			cardNote.Text = `Buy {if required then required.Name else "the upgrade below"} first`
+			cardNote.TextColor3 = WHITE
 		else
-			local count, cost, affordable = quote(node)
-			UIKit.setPrice(buyButton, `+{count}`, cost)
-			UIKit.setAffordable(buyButton, affordable, cost)
+			local cost, affordable = quote(node)
+			priceText.Text = Format.number(cost)
+			UIKit.skinChunky(buyButton, if affordable then "Green" else "Gray")
 		end
 	end
 
-	local function styleNode(node: SkillConfig.Node)
-		local parts = nodes[node.Id]
-		if not parts then
+	local function placeGlow()
+		local chain = selected and chains[selected]
+		if not chain then
+			glow.Parent = nil
 			return
 		end
-		local state = nodeState(node)
-		local rank = ranks[node.Id] or 0
-		parts.Rank.Text = `{rank}/{maxRankOf(node)}`
-		parts.Ring.Color = if state == "Maxed"
-			then colors.Gold
-			elseif state == "Ready" then colors.Gold
-			elseif state == "Open" then colors.Accent
-			else colors.Trim
-		parts.Ring.Thickness = if node.Id == selected then 5 else 3
-		parts.Button.BackgroundColor3 = if state == "Maxed"
-			then Color3.fromRGB(70, 56, 30)
-			elseif state == "Locked" then Color3.fromRGB(14, 11, 20)
-			else colors.Card
-		parts.Rank.TextColor3 = if state == "Maxed" then colors.Gold else colors.Text
-		parts.Ready.Visible = state == "Ready"
-		if parts.Lock then
-			parts.Lock.Visible = state == "Locked"
-		end
-		local icon = parts.Button:FindFirstChild(`{node.Icon}Icon`) :: ImageLabel?
-		if icon then
-			icon.ImageTransparency = if state == "Locked" then 0.55 else 0
-			icon.ImageColor3 = if state == "Locked" then Color3.fromRGB(120, 115, 130) else Color3.new(1, 1, 1)
-		end
-		local line = lines[node.Id]
-		if line then
-			local open = SkillConfig.unlocked(node.Id, ranks)
-			line.BackgroundColor3 = if rank > 0 then colors.Gold elseif open then colors.Accent else colors.Track
-			line.BackgroundTransparency = if open then 0.1 else 0.4
-			line.Size = UDim2.fromOffset(line.Size.X.Offset, if rank > 0 then 8 else 5)
-		end
+		local hex = chain.Hexes[focusIndex(chain)]
+		glow.Position = hex.Base.Position
+		glow.Parent = map
 	end
 
-	local function refreshAll()
-		for _, node in SkillConfig.Nodes do
-			styleNode(node)
+	function refreshAll(animate: string?)
+		if building then
+			queued = true
+			return
 		end
-		refreshSheet()
-	end
-
-	-- Canvas width in layout units: AbsoluteSize includes the menu's UIScale, offsets don't.
-	local function canvasWidth(): number
-		local factor = 1
-		for _, parts in nodes do
-			local size = (parts.Button.Parent :: Frame).AbsoluteSize.X
-			if size > 0 then
-				factor = size / NODE
+		local key = structureKey()
+		if key ~= structure then
+			structure = key
+			building = true
+			local ok, problem = pcall(build)
+			building = false
+			if not ok then
+				warn(`[SkillTreePanel] map build failed: {problem}`)
 			end
-			break
+			if queued then
+				queued = false
+				task.defer(refreshAll)
+			end
 		end
-		return canvas.AbsoluteSize.X / factor
-	end
-
-	-- Centre of a node in canvas layout units.
-	local function centre(node: SkillConfig.Node, width: number): Vector2
-		return Vector2.new(width * COLUMN_X[node.Pos[1]], ROW_TOP + (node.Pos[2] - 1) * ROW_GAP)
-	end
-	-- Holders are anchored at their centre and hold the label under the round button.
-	local HOLDER_SHIFT = LABEL_HEIGHT / 2
-
-	local function placeLine(line: Frame, from: Vector2, to: Vector2)
-		local delta = to - from
-		line.Size = UDim2.fromOffset(delta.Magnitude, if line.Size.Y.Offset > 0 then line.Size.Y.Offset else 6)
-		line.Position = UDim2.fromOffset((from.X + to.X) / 2, (from.Y + to.Y) / 2)
-		line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
-	end
-
-	local function layout()
-		local width = canvasWidth()
-		for _, node in SkillConfig.Nodes do
-			local parts = nodes[node.Id]
-			if parts then
-				local at = centre(node, width)
-				parts.Button.Parent.Position = UDim2.new(COLUMN_X[node.Pos[1]], 0, 0, at.Y + HOLDER_SHIFT)
-				local line = lines[node.Id]
-				local parent = node.Requires and SkillConfig.ById[node.Requires]
-				if line and parent then
-					placeLine(line, centre(parent, width), at)
+		if not selected or not chains[selected] then
+			selected = if chains.CoreLuck then "CoreLuck" else next(chains)
+		end
+		for nodeId, chain in chains do
+			styleChain(chain, nodeId == animate)
+			-- The selected chain rises above its neighbours so its gold glow shows around it.
+			for _, hex in chain.Hexes do
+				hex.Base.ZIndex = if nodeId == selected then 4 else 2
+			end
+		end
+		placeGlow()
+		refreshCard()
+		if tipOwner and tip.Visible then
+			local owner = tipOwner
+			for _, chain in chains do
+				for _, hex in chain.Hexes do
+					if hex.Base == owner then
+						tipRank.Text = `Rank {ranks[chain.Node.Id] or 0}/{capOf(chain.Node)}`
+					end
 				end
 			end
 		end
 	end
-	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
-	-- Sparks out of a node and a light running down each line to its children.
-	local function burst(nodeId: string)
-		local parts = nodes[nodeId]
-		if not parts then
-			return
+	-- Re-anchor to the bottom when the map's height changes (window resize, compact mode).
+	map:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if window.Visible and math.abs(math.floor(viewHeight()) - builtView) >= 2 then
+			structure = ""
+			refreshAll()
 		end
-		local holder = parts.Button.Parent :: Frame
-		for index = 1, SPARKS do
-			local angle = (index / SPARKS) * math.pi * 2 + math.random() * 0.4
+	end)
+
+	local function scrollToBottom()
+		task.defer(function()
+			map.CanvasPosition = Vector2.new(0, math.max(0, map.AbsoluteCanvasSize.Y - map.AbsoluteWindowSize.Y))
+		end)
+	end
+
+	-- A hex-shaped flash and sparks out of the hex a purchase filled.
+	local function burst(hex: Hex, big: boolean)
+		local base = hex.Base
+		Motion.punch(base, if big then 3 else 2)
+		local flash = UIKit.create("ImageLabel", {
+			Image = UIKit.Images.HexTile,
+			ImageColor3 = WHITE,
+			ImageTransparency = 0.15,
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = base.Position,
+			Size = UDim2.fromOffset(HEX_W, HEX_H),
+			ZIndex = 7,
+			Parent = map,
+		})
+		local grow = TweenService:Create(flash, TweenInfo.new(0.45, Enum.EasingStyle.Quad), {
+			ImageTransparency = 1,
+			Size = UDim2.fromOffset(HEX_W * 1.6, HEX_H * 1.6),
+		})
+		grow:Play()
+		grow.Completed:Once(function()
+			flash:Destroy()
+		end)
+		local count = if big then SPARKS * 2 else SPARKS
+		for index = 1, count do
+			local angle = (index / count) * math.pi * 2 + math.random() * 0.4
 			local spark = UIKit.create("Frame", {
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
+				Position = base.Position,
 				Size = UDim2.fromOffset(9, 9),
-				BackgroundColor3 = if index % 3 == 0 then colors.Accent else colors.Gold,
+				BackgroundColor3 = if index % 3 == 0 then WHITE else bright.Gold,
 				ZIndex = 8,
-				Parent = holder,
+				Parent = map,
 			}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-			local distance = NODE * (0.8 + math.random() * 0.5)
-			local tween = TweenService:Create(
-				spark,
-				TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{
-					Position = UDim2.new(0.5, math.cos(angle) * distance, 0.5, math.sin(angle) * distance),
-					Size = UDim2.fromOffset(2, 2),
-					BackgroundTransparency = 1,
-				}
-			)
+			local distance = HEX_W * (0.7 + math.random() * 0.6) * (if big then 1.4 else 1)
+			local tween = TweenService:Create(spark, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Position = base.Position + UDim2.fromOffset(math.cos(angle) * distance, math.sin(angle) * distance),
+				Size = UDim2.fromOffset(2, 2),
+				BackgroundTransparency = 1,
+			})
 			tween:Play()
 			tween.Completed:Once(function()
 				spark:Destroy()
 			end)
 		end
-		local ring = UIKit.create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(NODE, NODE),
-			BackgroundTransparency = 1,
-			ZIndex = 7,
-			Parent = holder,
-		}, {
-			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-			UIKit.create("UIStroke", { Color = colors.Gold, Thickness = 4 }),
-		})
-		local stroke = ring:FindFirstChildOfClass("UIStroke") :: UIStroke
-		TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromOffset(NODE * 1.9, NODE * 1.9) })
-			:Play()
-		local fade = TweenService:Create(stroke, TweenInfo.new(0.5), { Transparency = 1 })
-		fade:Play()
-		fade.Completed:Once(function()
-			ring:Destroy()
-		end)
-		for _, child in SkillConfig.Nodes do
-			local line = lines[child.Id]
-			if child.Requires == nodeId and line then
-				Motion.flash(line, colors.Text, 0)
-			end
-		end
 	end
 
 	local function celebrate(before: { [string]: number })
-		for nodeId, parts in nodes do
+		for nodeId, chain in chains do
 			local old = before[nodeId] or 0
 			local new = ranks[nodeId] or 0
 			if new > old then
-				Motion.purchased(parts.Button)
-				Motion.punch(parts.Rank, 3)
-				burst(nodeId)
-				local node = SkillConfig.ById[nodeId]
-				if node and new >= maxRankOf(node) then
-					Motion.shine(parts.Button, 0.9)
+				local index = SkillMapLayout.blockOf(chain.Blocks, new)
+				local hex = index and chain.Hexes[index]
+				local block = index and chain.Blocks[index]
+				Sounds.Play("Upgrade")
+				Motion.punch(cardHex, 2.5)
+				if hex and block then
+					burst(hex, new == block.Last)
+				end
+				if new >= capOf(chain.Node) then
 					Sounds.Play("Shine")
 				end
 			end
@@ -516,13 +855,14 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		-- Ranks before the call: the Skill_<id> attribute usually lands before the reply, so a copy
 		-- taken after it would already hold the new rank and the buy would look refused.
 		local before = table.clone(ranks)
+		local nodeId = args[1]
 		task.spawn(function()
 			local ok, result = pcall(function()
 				return SkillAction:InvokeServer(action, table.unpack(args, 1, args.n))
 			end)
 			if ok and type(result) == "table" and type(result.State) == "table" then
 				ranks = result.State.Ranks or ranks
-				refreshAll()
+				refreshAll(if action == "Buy" then nodeId else nil)
 				if action == "Buy" then
 					if result.Ok then
 						celebrate(before)
@@ -537,177 +877,60 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		end)
 	end
 
-	function render()
-		for id, tab in tabButtons do
-			UIKit.skinTab(tab, id == branch)
-		end
-		for _, each in SkillConfig.Branches do
-			if each.Id == branch then
-				blurb.Text = each.Blurb
-			end
-		end
-		for _, child in canvas:GetChildren() do
-			child:Destroy()
-		end
-		nodes = {}
-		lines = {}
-		local rows = 1
-		local first: string? = nil
-		for _, node in SkillConfig.Nodes do
-			if node.Branch ~= branch or not BalanceTrials.skillNodeEnabled(node.Id) then
-				continue
-			end
-			rows = math.max(rows, node.Pos[2])
-			first = first or node.Id
-			if node.Requires then
-				lines[node.Id] = UIKit.create("Frame", {
-					Name = `Line_{node.Id}`,
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					BorderSizePixel = 0,
-					BackgroundColor3 = colors.Track,
-					ZIndex = 1,
-					Parent = canvas,
-				}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-			end
-			local holder = UIKit.create("Frame", {
-				Name = node.Id,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = UDim2.fromOffset(NODE, NODE + LABEL_HEIGHT),
-				BackgroundTransparency = 1,
-				ZIndex = 2,
-				Parent = canvas,
-			})
-			local button = UIKit.create("TextButton", {
-				Name = "Node",
-				Text = "",
-				AutoButtonColor = false,
-				Size = UDim2.fromOffset(NODE, NODE),
-				BackgroundColor3 = colors.Card,
-				ZIndex = 3,
-				Parent = holder,
-			}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-			local ring = UIKit.create("UIStroke", {
-				Color = colors.Trim,
-				Thickness = 3,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				Parent = button,
-			})
-			Motion.button(button)
-			local icon = Icons.image(button, node.Icon, ICON)
-			if icon then
-				icon.AnchorPoint = Vector2.new(0.5, 0.5)
-				icon.Position = UDim2.fromScale(0.5, 0.5)
-				icon.ZIndex = 4
-			end
-			local lock = Icons.image(button, "Lock", 26)
-			if lock then
-				lock.AnchorPoint = Vector2.new(1, 1)
-				lock.Position = UDim2.new(1, 4, 1, 4)
-				lock.ZIndex = 5
-			end
-			if node.Badge then
-				local badge = UIKit.label({
-					Name = "Badge",
-					Text = node.Badge,
-					FontFace = UIKit.TitleFont,
-					TextSize = 18,
-					TextColor3 = colors.Panel,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					BackgroundTransparency = 0,
-					BackgroundColor3 = colors.Gold,
-					AnchorPoint = Vector2.new(0, 0),
-					Position = UDim2.fromOffset(-4, -4),
-					Size = UDim2.fromOffset(24, 24),
-					ZIndex = 6,
-					Parent = button,
-				})
-				UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
-			end
-			-- Name and rank sit on a dark pill so the path lines pass behind them.
-			local label = UIKit.label({
-				Name = "NodeName",
-				Text = node.Name,
-				TextSize = 13,
-				TextColor3 = colors.SubText,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.new(0.5, 0, 1, -16),
-				Size = UDim2.fromOffset(0, 16),
-				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundTransparency = 0.15,
-				BackgroundColor3 = colors.Panel,
-				ZIndex = 4,
-				Parent = holder,
-			})
-			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = label })
-			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = label })
-			local rank = UIKit.label({
-				Name = "Rank",
-				TextSize = 15,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.fromScale(0.5, 1),
-				Size = UDim2.fromOffset(0, 16),
-				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundTransparency = 0.15,
-				BackgroundColor3 = colors.Panel,
-				ZIndex = 4,
-				Parent = holder,
-			})
-			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = rank })
-			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = rank })
-			local nodeId = node.Id
-			button.Activated:Connect(function()
-				selected = nodeId
-				Motion.punch(button, 2)
-				refreshAll()
-			end)
-			-- Red "i": you can upgrade this node right now.
-			local ready = UIKit.label({
-				Name = "Ready",
-				Text = "i",
-				FontFace = UIKit.TitleFont,
-				TextSize = 18,
-				TextColor3 = Color3.new(1, 1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				BackgroundTransparency = 0,
-				BackgroundColor3 = colors.Red,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(1, -6, 0, 6),
-				Size = UDim2.fromOffset(24, 24),
-				ZIndex = 7,
-				Visible = false,
-				Parent = button,
-			})
-			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ready })
-			UIKit.stroke(Color3.new(1, 1, 1), 2, 0).Parent = ready
-			Motion.badge(ready)
-			nodes[node.Id] = { Button = button, Ring = ring, Rank = rank, Lock = lock, Ready = ready }
-		end
-		tree.CanvasSize = UDim2.fromOffset(0, ROW_TOP + (rows - 1) * ROW_GAP + NODE)
-		selected = selected or first
-		layout()
-		refreshAll()
-		-- Holder sizes are only known after a frame (the scale factor in canvasWidth).
-		task.defer(layout)
-	end
-
-	-- Nodes you can afford breathe so the tree pulls you back.
-	RunService.Heartbeat:Connect(function()
-		if not panel.Visible then
+	function onBuy()
+		local node = selected and SkillConfig.ById[selected]
+		if not node then
 			return
 		end
-		local pulse = 0.5 + 0.5 * math.sin(os.clock() * 4)
-		for nodeId, parts in nodes do
-			local node = SkillConfig.ById[nodeId]
-			if node and parts.Ring.Color == colors.Gold and (ranks[nodeId] or 0) < maxRankOf(node) then
-				parts.Ring.Transparency = 0.35 * pulse
-			else
-				parts.Ring.Transparency = 0
-			end
+		local state = nodeState(node)
+		if state == "Open" then
+			Motion.deny(buyButton)
+			return
+		elseif state ~= "Ready" then
+			return
+		end
+		send("Buy", node.Id, 1)
+	end
+
+	-- Phones in landscape: a narrower, shorter card (small hex, no summary) so the map keeps room
+	-- and Buy never covers the text.
+	UIKit.watchCompact(function(compact: boolean)
+		cardWidth = if compact then CARD_WIDTH_COMPACT else CARD_WIDTH
+		card.Size = UDim2.new(0, cardWidth, 1, 0)
+		map.Size = UDim2.new(1, -(cardWidth + 12), 1, 0)
+		local hexSize = if compact then 76 else CARD_HEX
+		local hexHeight = math.round(hexSize * UIKit.HEX_RATIO)
+		cardHex.Position = UDim2.new(0.5, 0, 0, if compact then 6 else 12)
+		cardHex.Size = UDim2.fromOffset(hexSize, hexHeight)
+		local top = hexHeight + (if compact then 8 else 18)
+		cardName.Position = UDim2.fromOffset(10, top)
+		cardName.Size = UDim2.new(1, -20, 0, if compact then 28 else 36)
+		top += if compact then 28 else 36
+		cardRank.Position = UDim2.fromOffset(10, top)
+		top += 28
+		rankTrack.Position = UDim2.fromOffset(18, top)
+		rankTrack.Size = UDim2.new(1, -36, 0, if compact then 12 else 16)
+		top += if compact then 20 else 28
+		cardSummary.Visible = not compact
+		cardSummary.Position = UDim2.fromOffset(14, top)
+		if not compact then
+			top += 74
+		end
+		effectChip.Position = UDim2.fromOffset(14, top)
+		effectChip.Size = UDim2.new(1, -28, 0, if compact then 52 else 70)
+		local footer = if compact then 54 else 66
+		buyButton.Size = UDim2.new(1, -32, 0, footer)
+		cardNote.Size = UDim2.new(1, -28, 0, footer)
+	end)
+
+	-- The selection glow breathes so the eye finds it.
+	RunService.Heartbeat:Connect(function()
+		if window.Visible and glow.Parent then
+			glow.ImageTransparency = 0.15 + 0.25 * (0.5 + 0.5 * math.sin(os.clock() * 3))
 		end
 	end)
-	-- Ranks also come from the Skill_<id> attributes (rebirth, data reset, debug) so the tree is
+
+	-- Ranks also come from the Skill_<id> attributes (rebirth, data reset, debug) so the map is
 	-- right before Get answers and while it stays open.
 	local function readAttributes()
 		for _, node in SkillConfig.Nodes do
@@ -721,29 +944,31 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	for _, node in SkillConfig.Nodes do
 		player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(function()
 			readAttributes()
-			if panel.Visible then
+			if window.Visible then
 				refreshAll()
 			end
 		end)
 	end
-	player:GetAttributeChangedSignal("CE"):Connect(function()
-		if panel.Visible then
-			refreshAll()
-		end
-	end)
-
-	render()
+	for _, attribute in { "CE", "Rebirths" } do
+		player:GetAttributeChangedSignal(attribute):Connect(function()
+			if window.Visible then
+				refreshAll()
+			end
+		end)
+	end
 
 	return {
 		Toggle = function()
-			if UIKit.toggle(panel) then
-				render()
+			if UIKit.toggle(window) then
+				structure = ""
+				refreshAll()
+				scrollToBottom()
 				send("Get")
 			end
 		end,
 		SetVisible = function(visible: boolean)
 			if not visible then
-				panel.Visible = false
+				window.Visible = false
 			end
 		end,
 	}

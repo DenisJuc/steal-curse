@@ -884,4 +884,412 @@ function UIKit.watchCompact(callback: (boolean) -> ())
 	callback(last)
 end
 
+-- ============================================================================================
+-- Bright style (Dec 9 restyle, Denis's references: Heroes RNG, Pet Simulator 99, Steal a Brainrot)
+-- Rules for menus built with UIKit.window:
+--   * White body (faint sparkle pattern), thick ink outline, a big white title with an ink outline
+--     sitting on the top-left edge, a red X on the top-right corner.
+--   * Headline text is white with a thick ink outline (UIKit.inkLabel): it reads on any colour.
+--     Body text on the white panel is ink (Bright.Ink / Bright.InkSoft).
+--   * Colour says rarity / kind; tiles are hexagons (Images.HexTile, tinted with ImageColor3).
+--   * Buttons are chunky: a vertical gradient, ink outline, white ink-outlined label (chunkyButton).
+-- ============================================================================================
+
+UIKit.Ink = Color3.fromRGB(24, 18, 38)
+UIKit.Bright = {
+	Body = Color3.fromRGB(255, 255, 255),
+	BodyLow = Color3.fromRGB(226, 220, 240),
+	Inset = Color3.fromRGB(240, 236, 248),
+	InsetEdge = Color3.fromRGB(200, 190, 222),
+	Ink = UIKit.Ink,
+	InkSoft = Color3.fromRGB(98, 90, 120),
+	Unknown = Color3.fromRGB(78, 72, 94),
+	Green = Color3.fromRGB(88, 204, 64),
+	Gold = Color3.fromRGB(255, 194, 46),
+	Red = Color3.fromRGB(240, 58, 76),
+	Blue = Color3.fromRGB(66, 150, 255),
+	Purple = Color3.fromRGB(162, 92, 255),
+	Gray = Color3.fromRGB(150, 145, 165),
+}
+UIKit.Images = {
+	-- Flat-top hexagon, ink outline, white-to-grey fill (tools/ui/draw_ui_shapes.py).
+	HexTile = "rbxassetid://73517406127848",
+	HexGlow = "rbxassetid://91602623127147",
+	Pattern = "rbxassetid://104282526512642",
+}
+-- Height / width of a flat-top hexagon tile.
+UIKit.HEX_RATIO = math.sqrt(3) / 2
+
+-- An ink outline on text (or, with border = true, round a frame).
+function UIKit.ink(gui: GuiObject, thickness: number?, border: boolean?): UIStroke
+	local stroke = UIKit.create("UIStroke", {
+		Name = if border then "InkBorder" else "Ink",
+		Color = UIKit.Ink,
+		Thickness = thickness or 2.5,
+		LineJoinMode = Enum.LineJoinMode.Round,
+		ApplyStrokeMode = if border then Enum.ApplyStrokeMode.Border else Enum.ApplyStrokeMode.Contextual,
+		Parent = gui,
+	})
+	return stroke
+end
+
+-- White headline text with a thick ink outline (thickness grows with TextSize unless given).
+function UIKit.inkLabel(props: Props, thickness: number?): TextLabel
+	local defaults: Props = {
+		FontFace = UIKit.TitleFont,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextSize = 20,
+	}
+	for key, value in props do
+		defaults[key] = value
+	end
+	local label = UIKit.label(defaults)
+	UIKit.ink(label, thickness or math.clamp(label.TextSize / 8, 1.5, 5))
+	return label
+end
+
+-- Ink body text for the white panel.
+function UIKit.bodyLabel(props: Props): TextLabel
+	local defaults: Props = { TextColor3 = UIKit.Bright.InkSoft, TextSize = 15 }
+	for key, value in props do
+		defaults[key] = value
+	end
+	return UIKit.label(defaults)
+end
+
+-- Paints a chunky button: `kind` is a UIKit.Bright colour name ("Green", "Gold", "Red", "Blue",
+-- "Purple", "Gray") or a Color3. The label child (from chunkyButton) keeps its ink outline.
+function UIKit.skinChunky(button: GuiObject, kind: string | Color3)
+	local color = if typeof(kind) == "Color3" then kind else (UIKit.Bright :: any)[kind] or UIKit.Bright.Gray
+	button.BackgroundColor3 = Color3.new(1, 1, 1)
+	button.BackgroundTransparency = 0
+	local gradient = button:FindFirstChild("Chunk") :: UIGradient?
+	if not gradient then
+		for _, child in button:GetChildren() do
+			if child:IsA("UIGradient") then
+				child:Destroy()
+			end
+		end
+		gradient = UIKit.create("UIGradient", { Name = "Chunk", Rotation = 90, Parent = button })
+	end
+	local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+	;(gradient :: UIGradient).Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color:Lerp(white, 0.28)),
+		ColorSequenceKeypoint.new(0.55, color),
+		ColorSequenceKeypoint.new(1, color:Lerp(black, 0.18)),
+	})
+	if not button:FindFirstChild("InkBorder") then
+		for _, child in button:GetChildren() do
+			if child:IsA("UIStroke") then
+				child:Destroy()
+			end
+		end
+		UIKit.ink(button, 3, true)
+	end
+end
+
+-- Chunky button with a white ink-outlined label (a child, so the button's own UIStroke can draw
+-- the border). Returns the button and its label.
+function UIKit.chunkyButton(props: Props, kind: string | Color3, onClick: (() -> ())?): (TextButton, TextLabel)
+	local text = props.Text or ""
+	local textSize = props.TextSize or 22
+	local button = UIKit.button({ Text = "", Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint, LayoutOrder = props.LayoutOrder, Name = props.Name }, onClick)
+	button:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(0, props.Corner or 12)
+	UIKit.skinChunky(button, kind)
+	local label = UIKit.inkLabel({
+		Name = "Label",
+		Text = text,
+		TextSize = textSize,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextScaled = props.TextScaled == true,
+		Size = UDim2.fromScale(1, 1),
+		Parent = button,
+	})
+	if props.TextScaled then
+		UIKit.create("UITextSizeConstraint", { MaxTextSize = textSize, MinTextSize = 10, Parent = label })
+	end
+	button.Parent = props.Parent
+	return button, label
+end
+
+-- Red round notification badge on the top-right corner of `parent`; hidden until setBadge.
+function UIKit.countBadge(parent: GuiObject, size: number?): Frame
+	local px = size or 26
+	local badge = UIKit.create("Frame", {
+		Name = "CountBadge",
+		BackgroundColor3 = UIKit.Bright.Red,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -4, 0, 4),
+		Size = UDim2.fromOffset(px, px),
+		ZIndex = 20,
+		Visible = false,
+		Parent = parent,
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	UIKit.ink(badge, 2.5, true)
+	UIKit.inkLabel({
+		Name = "Label",
+		Text = "",
+		TextSize = math.floor(px * 0.62),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 21,
+		Parent = badge,
+	}, 2)
+	return badge
+end
+
+-- Shows `count` on a countBadge (hidden at 0; pops when it appears).
+function UIKit.setBadge(badge: Frame, count: number)
+	local label = badge:FindFirstChild("Label") :: TextLabel?
+	if label then
+		label.Text = tostring(math.min(count, 99))
+	end
+	if count > 0 and not badge.Visible then
+		Motion.pop(badge, 0, 0.2)
+	end
+	badge.Visible = count > 0
+end
+
+-- A flat-top hexagon tile `width` px wide, tinted `color` (ImageButton when `onClick` is given).
+function UIKit.hexTile(props: Props, color: Color3, onClick: (() -> ())?): ImageLabel | ImageButton
+	local className = if onClick then "ImageButton" else "ImageLabel"
+	local tile = UIKit.create(className, {
+		Name = "Hex",
+		Image = UIKit.Images.HexTile,
+		ImageColor3 = color,
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+	})
+	if onClick then
+		(tile :: any).AutoButtonColor = false
+	end
+	for key, value in props do
+		if key ~= "Parent" then
+			(tile :: any)[key] = value
+		end
+	end
+	tile.Parent = props.Parent
+	if onClick then
+		local button = tile :: ImageButton
+		button:SetAttribute("NoGlow", true)
+		Motion.button(button)
+		button.Activated:Connect(onClick)
+	end
+	return tile
+end
+
+-- Progress bar on the white panel: ink-outlined track, green fill. Returns the track and fill.
+function UIKit.brightBar(props: Props, fraction: number, color: Color3?): (Frame, Frame)
+	local track = UIKit.create("Frame", {
+		Name = "Bar",
+		BackgroundColor3 = Color3.fromRGB(60, 52, 80),
+		BorderSizePixel = 0,
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	for key, value in props do
+		if key ~= "Parent" then
+			(track :: any)[key] = value
+		end
+	end
+	UIKit.ink(track, 2.5, true)
+	local fill = UIKit.create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1),
+		BackgroundColor3 = color or UIKit.Bright.Green,
+		BorderSizePixel = 0,
+		Parent = track,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)),
+		}),
+	})
+	track.Parent = props.Parent
+	return track, fill
+end
+
+local BRIGHT_TITLE_SIZE = 50
+local BRIGHT_TOP = 40
+
+-- Bright menu window (see the rules above). Like UIKit.modal it is a "Modal" window that
+-- MenuMotion opens and closes; it also has a red X. `tabs` (optional) are icon tabs on the top
+-- edge: { Id, Text, Icon } with `onTab(id)`. Returns the window, the content area and, with
+-- tabs, select(id) (restyles only) plus the tab buttons by id.
+function UIKit.window(
+	screen: ScreenGui,
+	name: string,
+	title: string,
+	maxSize: Vector2,
+	tabs: { { Id: string, Text: string, Icon: string? } }?,
+	onTab: ((string) -> ())?
+): (Frame, Frame, ((string) -> ())?, { [string]: GuiButton })
+	local bright = UIKit.Bright
+	local window = UIKit.create("Frame", {
+		Name = name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.53),
+		Size = UDim2.fromScale(0.94, 0.84),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		ZIndex = 10,
+		Parent = screen,
+	}, {
+		UIKit.create("UISizeConstraint", { MaxSize = maxSize }),
+		UIKit.create("UIScale", { Name = "Juice" }),
+		UIKit.corner(22),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(bright.Body, bright.BodyLow),
+		}),
+	})
+	window:SetAttribute("Modal", true)
+	window:SetAttribute("Bright", true)
+	UIKit.ink(window, 4, true)
+	UIKit.create("ImageLabel", {
+		Name = "Pattern",
+		Image = UIKit.Images.Pattern,
+		ImageTransparency = 0.9,
+		ScaleType = Enum.ScaleType.Tile,
+		TileSize = UDim2.fromOffset(160, 160),
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Parent = window,
+	}, { UIKit.corner(22) })
+	local content = UIKit.create("Frame", {
+		Name = "Content",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(16, BRIGHT_TOP),
+		Size = UDim2.new(1, -32, 1, -(BRIGHT_TOP + 14)),
+		Parent = window,
+	})
+	UIKit.inkLabel({
+		Name = "Title",
+		Text = title,
+		TextSize = BRIGHT_TITLE_SIZE,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(18, 2),
+		Size = UDim2.fromOffset(0, BRIGHT_TITLE_SIZE + 10),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Rotation = -2,
+		Parent = window,
+	}, 5)
+	local close = UIKit.chunkyButton({
+		Name = "Close",
+		Text = "X",
+		TextSize = 34,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -8, 0, 8),
+		Size = UDim2.fromOffset(54, 54),
+		Corner = 14,
+		Parent = window,
+	}, "Red", function()
+		window.Visible = false
+	end)
+	close.Rotation = 4
+
+	if not tabs then
+		return window, content, nil, {}
+	end
+	local bar = UIKit.create("Frame", {
+		Name = "IconTabs",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -78, 0, 22),
+		Size = UDim2.fromOffset(#tabs * 92, 74),
+		Parent = window,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+		}),
+	})
+	local buttons: { [string]: GuiButton } = {}
+	local function selectTab(id: string)
+		for tabId, button in buttons do
+			local on = tabId == id
+			local icon = button:FindFirstChild("Icon") :: GuiObject?
+			local scale = button:FindFirstChild("Grow") :: UIScale?
+			local label = button:FindFirstChild("Label") :: TextLabel?
+			if scale then
+				scale.Scale = if on then 1.1 else 0.9
+			end
+			if icon then
+				for _, image in icon:GetDescendants() do
+					if image:IsA("ImageLabel") and image.Name == "Image" then
+						image.ImageTransparency = if on then 0 else 0.25
+					end
+				end
+			end
+			if label then
+				label.TextColor3 = if on then Color3.new(1, 1, 1) else Color3.fromRGB(205, 198, 222)
+			end
+			button:SetAttribute("Selected", on)
+		end
+	end
+	for index, tab in tabs do
+		local button = UIKit.create("TextButton", {
+			Name = `{tab.Id}Tab`,
+			Text = "",
+			LayoutOrder = index,
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Size = UDim2.fromOffset(88, 74),
+			Parent = bar,
+		}, { UIKit.create("UIScale", { Name = "Grow" }) })
+		button:SetAttribute("NoGlow", true)
+		Motion.button(button)
+		if tab.Icon then
+			local Icons = require(script.Parent.Icons) :: any
+			local holder = UIKit.create("Frame", {
+				Name = "Icon",
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0),
+				Size = UDim2.fromOffset(50, 50),
+				Parent = button,
+			})
+			local icon = Icons.draw(holder, tab.Icon)
+			if icon then
+				icon.AnchorPoint = Vector2.new(0.5, 0.5)
+				icon.Position = UDim2.fromScale(0.5, 0.5)
+				local iconScale = icon:FindFirstChildOfClass("UIScale")
+				if iconScale then
+					iconScale.Scale = 50 / 48
+				end
+			end
+		end
+		UIKit.inkLabel({
+			Name = "Label",
+			Text = tab.Text,
+			TextSize = 19,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.new(1, 8, 0, 22),
+			Parent = button,
+		}, 2.5)
+		button.Activated:Connect(function()
+			selectTab(tab.Id)
+			if onTab then
+				onTab(tab.Id)
+			end
+		end)
+		buttons[tab.Id] = button
+	end
+	selectTab(tabs[1].Id)
+	return window, content, selectTab, buttons
+end
+
+-- Vertical scroller for the white panel (ink scrollbar).
+function UIKit.brightScroll(parent: Instance, padding: number): ScrollingFrame
+	local list = UIKit.scrollList(parent, padding)
+	list.ScrollBarImageColor3 = UIKit.Bright.InkSoft
+	list.ScrollBarThickness = 8
+	list.ScrollBarImageTransparency = 0.2
+	return list
+end
+
 return UIKit

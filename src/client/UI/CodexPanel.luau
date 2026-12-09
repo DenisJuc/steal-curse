@@ -1,9 +1,13 @@
--- Codex menu (GDD 7, 12.1): discovery progress, milestones (essential bonuses, frequency
--- unlocks, set titles, prestige titles), earned titles and one card per relic with its 3D model
--- and, once discovered, its base income per second. Unknown relics show as a black silhouette of the model with only their tier and base odds. Seen mutations appear as colored dots
--- on the relic's card (no separate mutation Codex). Relics are tabbed Normal / Huge / Titanic
--- and grouped by rarity like an index. Three tabs: Relics (the index, first), Rewards
--- (milestones, titles and Claim all) and Zones (curse progress, mastery, lore; see ZonesPage).
+-- Codex menu (GDD 7, 12.1). Bright restyle Dec 9 (Denis: "index ... very weak"; references: Heroes
+-- RNG's Hero Index and Steal a Brainrot's Index). Three icon tabs on the top edge:
+--   Relics: on the left a filter column: Normal / Huge / Titanic (one relic drawn at each size) and
+--   the mutations (coloured hexes with their income multiplier), the filter's count and what it
+--   means, the next Codex reward and a REWARDS button. On the right every relic as a hex tile
+--   coloured by its rarity (by the mutation's colour on a mutation filter), grouped by rarity, with
+--   its odds at your luck under it. Unknown relics are dark tiles with a black silhouette and a "?",
+--   so you still see how rare each one is. Tapping a tile shows the relic over the filter column.
+--   Rewards: milestones as rows of hex stamps (green = earned, gold = claim it, grey = locked), the
+--   next goal and its bar, Claim all and titles. Zones: curse progress, mastery, lore (ZonesPage).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +19,10 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local RelicIncome = require(ReplicatedStorage.Shared.RelicIncome)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
+local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Banner = require(script.Parent.Banner)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
@@ -40,30 +47,28 @@ local KIND_HEADINGS = {
 	MutatedTier = "Mutated rarities",
 }
 local REFRESH_SECONDS = 1
-local DONE_COLOR = Color3.fromRGB(120, 230, 140)
-local CARD_SIZE = Vector2.new(106, 116)
--- Render box (px) and how much of it the relic fills, per size tab. Huge and Titanic get taller
--- cards and bigger boxes so the relic reads about 1.7x and 2.4x the Normal one (2026-11-09:
--- framing alone was clipped by the fixed 56 px box and the jump was hard to see).
--- Dec 5: Normal was 56 px at 0.72 fill (~40 px of relic in a 106 px card: Kunai and Headband barely
--- read). Now the relic is about twice that; Huge and Titanic stay a step bigger again.
-local RENDER_BOX = {
-	Normal = { Box = 80, Fill = 0.92 },
-	Huge = { Box = 92, Fill = 0.98 },
-	Titanic = { Box = 104, Fill = 1.05 },
-}
-local function cardHeight(sizeId: string?): number
-	return CARD_SIZE.Y - 56 + RENDER_BOX[sizeId or "Normal"].Box
-end
-local BAR_HEIGHT = 6
-local SIZE_TABS = { "Normal", "Huge", "Titanic" }
+local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
+
+-- Relic tiles: hexagon width, its height, and the cell (room for the odds under the tile).
+local TILE = 96
+local TILE_H = math.round(TILE * UIKit.HEX_RATIO)
+local CELL_H = TILE_H + 14
+-- How much of the tile the relic fills per size filter (Huge / Titanic read bigger).
+local RENDER_FILL = { Normal = 0.95, Huge = 1.06, Titanic = 1.14 }
+local RAIL_WIDTH = 256
+
+local SIZE_IDS = { "Normal", "Huge", "Titanic" }
 local SIZE_COLORS = {
-	Huge = Color3.fromRGB(160, 210, 255),
-	Titanic = Color3.fromRGB(255, 210, 90),
+	Normal = Color3.fromRGB(150, 158, 178),
+	Huge = Color3.fromRGB(64, 156, 255),
+	Titanic = Color3.fromRGB(255, 172, 36),
 }
 
--- The picture on a reward stamp: what the milestone gives (UI pass 2026-11-09; the stamps used to
--- be blank or a "!").
+local STAMP = 64
+local DONE_COLOR = Color3.fromRGB(88, 204, 64)
+
+-- The picture on a reward stamp: what the milestone gives.
 local function rewardIcon(milestone: Codex.Milestone): string
 	if milestone.Kind == "Frequency" then
 		return "Pulse"
@@ -89,116 +94,6 @@ local function shortGoal(milestone: Codex.Milestone): string
 	return Codex.goalText(CodexBook, milestone)
 end
 
--- Mutations block (Dec 9, Denis: "looks very ugly ... keep mutations with multipliers ... but show it
--- better, also we should show the rarities"): one dark card per variant, most common first. The gem
--- in the variant's colour carries the income multiplier (x2 = the relic earns double CE); beside it
--- the name and the player's odds per new find at their Mutation Resonance, from RollMath with the
--- server's own roll rules (Odds.current), or a lock and the rank that unlocks it. Exclusive variants
--- close the grid with where they come from. The rarest ones shine.
-local MUTATION_CARD_HEIGHT = 62
-local SHINY_MULTIPLIER = 3
--- Below this grid width (small phone screens) the cards go two to a row so the odds still fit.
-local MUTATION_TWO_COLUMNS_BELOW = 440
-
--- True while `gui` and every GUI above it are visible (the Codex is open on the Relics tab), so the
--- rare cards don't keep shining behind a closed panel or another tab.
-local function onScreen(gui: GuiObject): boolean
-	local node: Instance? = gui
-	while node and node:IsA("GuiObject") do
-		if not node.Visible then
-			return false
-		end
-		node = node.Parent
-	end
-	return node ~= nil
-end
-
-local function mutationCard(grid: Instance, order: number, mutation: any, unlocked: boolean, line: string, lineColor: Color3)
-	local colors = UIKit.Colors
-	local tint = Color3.fromHex(mutation.Color)
-	local black, white = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
-	local cell = UIKit.create("Frame", {
-		Name = mutation.Id,
-		LayoutOrder = order,
-		BackgroundColor3 = white,
-		ClipsDescendants = true,
-		Parent = grid,
-	}, {
-		UIKit.corner(10),
-		UIKit.create("UIGradient", {
-			Color = if unlocked
-				then ColorSequence.new(black:Lerp(tint, 0.42), colors.Panel)
-				else ColorSequence.new(Color3.fromRGB(34, 30, 42), colors.Panel),
-		}),
-		UIKit.stroke(tint, if unlocked then 1.5 else 1, if unlocked then 0.2 else 0.65),
-	})
-	local gem = UIKit.create("Frame", {
-		Name = "Gem",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 8, 0.5, 0),
-		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = white,
-		BackgroundTransparency = if unlocked then 0 else 0.55,
-		Parent = cell,
-	}, {
-		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		UIKit.create("UIGradient", {
-			Rotation = 90,
-			Color = ColorSequence.new(tint:Lerp(white, 0.5), tint:Lerp(black, 0.3)),
-		}),
-		UIKit.stroke(tint:Lerp(white, 0.55), 2, if unlocked then 0.05 else 0.6),
-	})
-	UIKit.label({
-		Name = "Multiplier",
-		Text = `x{string.format("%g", mutation.IncomeMultiplier)}`,
-		FontFace = UIKit.TitleFont,
-		TextSize = 19,
-		TextColor3 = white,
-		TextTransparency = if unlocked then 0 else 0.35,
-		TextStrokeColor3 = tint:Lerp(black, 0.6),
-		TextStrokeTransparency = 0.1,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 2,
-		Parent = gem,
-	})
-	if not unlocked then
-		local lock = Icons.image(gem, "Lock", 22)
-		if lock then
-			lock.AnchorPoint = Vector2.new(0.5, 0.5)
-			lock.Position = UDim2.new(1, -4, 1, -4)
-			lock.ZIndex = 3
-		end
-	end
-	UIKit.label({
-		Name = "MutationName",
-		Text = mutation.Name,
-		FontFace = UIKit.TitleFont,
-		TextSize = 17,
-		TextColor3 = if unlocked then tint:Lerp(white, 0.15) else tint:Lerp(colors.SubText, 0.5),
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(62, 9),
-		Size = UDim2.new(1, -68, 0, 20),
-		Parent = cell,
-	})
-	UIKit.label({
-		Name = "Odds",
-		Text = line,
-		RichText = true,
-		TextSize = 14,
-		TextColor3 = lineColor,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Position = UDim2.fromOffset(62, 32),
-		Size = UDim2.new(1, -68, 0, 18),
-		Parent = cell,
-	})
-	if unlocked and mutation.IncomeMultiplier >= SHINY_MULTIPLIER then
-		Motion.shineLoop(cell, 2.4 + order * 0.3, function()
-			return onScreen(cell)
-		end)
-	end
-end
-
 -- Running world events (Star Fall) multiply everyone's mutation chance, as RollService.BuildContext
 -- does on the server. Returns the factor and the name of the event giving it.
 local function eventMutationFactor(): (number, string?)
@@ -214,469 +109,667 @@ local function eventMutationFactor(): (number, string?)
 	return factor, name
 end
 
-local function mutationBlock(parent: Instance, layoutOrder: number): Frame
-	local colors = UIKit.Colors
-	local rank = Players.LocalPlayer:GetAttribute("MutationRank")
-	local ctx = Odds.current()
-	local eventFactor, eventName = eventMutationFactor()
-	if eventFactor ~= 1 then
-		ctx.MutationChance = math.min(1, ctx.MutationChance * eventFactor)
+-- Every mutation the Codex lists: the rolled ones, then the exclusive ones.
+local function allMutations(): { any }
+	local list = table.clone(MutationConfig.Mutations)
+	for _, mutation in MutationConfig.Exclusive do
+		table.insert(list, mutation)
 	end
-	local odds = RollMath.mutationProbabilities(ctx)
-	local chance = 1 - (odds.Normal or 1)
-	local block = UIKit.create("Frame", {
-		Name = "Mutations",
-		LayoutOrder = layoutOrder,
-		Size = UDim2.new(1, -10, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = colors.Card,
-		Parent = parent,
-	}, {
-		UIKit.corner(12),
-		UIKit.stroke(colors.Trim, 1, 0.55),
-		UIKit.create("UIPadding", {
-			PaddingTop = UDim.new(0, 8),
-			PaddingBottom = UDim.new(0, 10),
-			PaddingLeft = UDim.new(0, 10),
-			PaddingRight = UDim.new(0, 10),
-		}),
-		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
-	})
-	UIKit.label({
-		LayoutOrder = 1,
-		Text = "MUTATIONS",
-		FontFace = UIKit.TitleFont,
-		TextSize = 20,
-		TextColor3 = colors.Gold,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 22),
-		Parent = block,
-	})
-	local percent = string.format("%g%%", math.floor(chance * 1000 + 0.5) / 10)
-	local during = if eventName and chance > 0 then ` ({eventName} x{eventFactor} now)` else ""
-	UIKit.label({
-		LayoutOrder = 2,
-		RichText = true,
-		Text = if chance > 0
-			then `A mutated relic earns its gem's multiplier (x2 = double CE). At your Resonance, <font color="#F0C268"><b>{percent}</b></font> of finds mutate{during}, more for rarer ones: Mythic x1.5, Celestial x2.5, Cosmic x4 (up to 100%).`
-			else "A mutated relic earns its gem's multiplier (x2 = double CE). Unlock them with Mutation Resonance in Upgrades.",
-		TextSize = 14,
-		TextWrapped = true,
-		TextColor3 = colors.SubText,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 54),
-		Parent = block,
-	})
-	local grid = UIKit.create("Frame", {
-		Name = "Grid",
-		LayoutOrder = 3,
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = block,
-	}, {
-		UIKit.create("UIGridLayout", {
-			Name = "Layout",
-			CellSize = UDim2.new(1 / 3, -6, 0, MUTATION_CARD_HEIGHT),
-			CellPadding = UDim2.fromOffset(8, 8),
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	local resonance = if type(rank) == "number" then rank else 0
-	for index, mutation in MutationConfig.Mutations do
-		local unlocked = resonance >= mutation.UnlockRank
-		if unlocked then
-			mutationCard(grid, index, mutation, true, `<b>{Format.odds(odds[mutation.Id] or 0)}</b> finds`, colors.Text)
-		else
-			mutationCard(grid, index, mutation, false, `Resonance {mutation.UnlockRank}`, colors.SubText)
+	return list
+end
+
+local function multiplierText(value: number): string
+	return `x{string.format("%g", value)}`
+end
+
+local function tierIndex(tierId: string): number
+	for index, tier in RarityConfig.Tiers do
+		if tier.Id == tierId then
+			return index
 		end
 	end
-	for index, mutation in MutationConfig.Exclusive do
-		mutationCard(grid, #MutationConfig.Mutations + index, mutation, true, `{mutation.Exclusive} only`, colors.Gold)
-	end
-	local layout = grid:FindFirstChild("Layout") :: UIGridLayout
-	local function fitColumns()
-		local two = grid.AbsoluteSize.X > 0 and grid.AbsoluteSize.X < MUTATION_TWO_COLUMNS_BELOW
-		layout.CellSize = if two
-			then UDim2.new(0.5, -4, 0, MUTATION_CARD_HEIGHT)
-			else UDim2.new(1 / 3, -6, 0, MUTATION_CARD_HEIGHT)
-	end
-	grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitColumns)
-	fitColumns()
-	return block
+	return 0
 end
 
 function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local player = Players.LocalPlayer
-	local colors = UIKit.Colors
+	local bright = UIKit.Bright
+	local mutations = allMutations()
 
-	local panel, content = UIKit.modal(screen, "CodexMenu", "CODEX", colors.Accent, Vector2.new(600, 640), "Codex")
-	local pageTop = UIKit.TAB_HEIGHT + 8
-	local function pageList(name: string): ScrollingFrame
-		local list = UIKit.scrollList(content, 6)
-		list.Name = name
-		list.Position = UDim2.fromOffset(0, pageTop)
-		list.Size = UDim2.new(1, 0, 1, -pageTop)
-		list.ScrollBarImageColor3 = colors.Trim
-		return list
-	end
-	-- Relics first (the index), rewards on their own tab, then the zones (curse progress, mastery
-	-- and shrine lore, moved here from the old Journal).
-	local relicsBody = pageList("RelicsPage")
-	local body = pageList("RewardsPage")
-	body.Visible = false
-	local zonesBody = pageList("ZonesPage")
-	zonesBody.Visible = false
-	local pageTabs = {
-		{ Id = "Relics", Text = "Relics" },
-		{ Id = "Rewards", Text = "Rewards" },
-		{ Id = "Zones", Text = "Zones" },
-	}
-	local _, pageButtons = UIKit.tabBar(content, pageTabs, "Relics", function(id)
-		relicsBody.Visible = id == "Relics"
-		body.Visible = id == "Rewards"
-		zonesBody.Visible = id == "Zones"
+	local relicsPage: Frame, rewardsPage: ScrollingFrame, zonesPage: ScrollingFrame
+	local function showPage(id: string)
+		relicsPage.Visible = id == "Relics"
+		rewardsPage.Visible = id == "Rewards"
+		zonesPage.Visible = id == "Zones"
 		if id == "Zones" then
-			ZonesPage.render(zonesBody)
+			ZonesPage.render(zonesPage)
 		end
-	end)
-	-- Dec 8 (Denis): a count badge on the Rewards tab while milestones wait to be claimed, so players
-	-- opening the Codex know to go there.
-	local rewardsTabButton = pageButtons.Rewards
-	if rewardsTabButton then
-		local tabBadge = UIKit.label({
-			Name = "ClaimBadge",
-			Text = "",
-			TextSize = 15,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			BackgroundTransparency = 0,
-			BackgroundColor3 = colors.Red,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -6, 0, 4),
-			Size = UDim2.fromOffset(22, 22),
-			ZIndex = 10,
-			Visible = false,
-			Parent = rewardsTabButton,
-		})
-		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tabBadge })
-		UIKit.stroke(colors.Text, 2, 0).Parent = tabBadge
-		Motion.badge(tabBadge)
-		local function refreshTabBadge()
-			local count = player:GetAttribute("CodexClaimable") or 0
-			if count > 0 and not tabBadge.Visible then
-				Motion.pop(tabBadge, 0, 0.2)
-			end
-			tabBadge.Visible = count > 0
-			tabBadge.Text = tostring(math.min(count, 99))
-		end
-		player:GetAttributeChangedSignal("CodexClaimable"):Connect(refreshTabBadge)
-		refreshTabBadge()
 	end
-	local order = 0
-	-- One render per relic, kept across refreshes; unknown relics tint it black.
-	local renders = RelicViewport.cache(#CodexBook.AllIds)
-	local sizeTab = "Normal"
+	local panel, content, restyleTabs, tabButtons = UIKit.window(screen, "CodexMenu", "Codex", Vector2.new(940, 580), {
+		{ Id = "Relics", Text = "Relics", Icon = "Codex" },
+		{ Id = "Rewards", Text = "Rewards", Icon = "Gift" },
+		{ Id = "Zones", Text = "Zones", Icon = "Journal" },
+	}, showPage)
+	local function openTab(id: string)
+		if restyleTabs then
+			restyleTabs(id)
+		end
+		showPage(id)
+	end
+
+	relicsPage = UIKit.create("Frame", { Name = "RelicsPage", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })
+	rewardsPage = UIKit.brightScroll(content, 10)
+	rewardsPage.Name = "RewardsPage"
+	rewardsPage.Visible = false
+	zonesPage = UIKit.brightScroll(content, 10)
+	zonesPage.Name = "ZonesPage"
+	zonesPage.Visible = false
+	for _, page in { rewardsPage, zonesPage } do
+		UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = page })
+	end
+
+	-- Claim count on the Rewards tab (Dec 8, Denis) and on the REWARDS button.
+	local tabBadge = UIKit.countBadge(tabButtons.Rewards :: GuiObject, 26)
+	local railBadge: Frame? = nil
+	local function refreshBadges()
+		local count = player:GetAttribute("CodexClaimable") or 0
+		UIKit.setBadge(tabBadge, count)
+		if railBadge then
+			UIKit.setBadge(railBadge, count)
+		end
+	end
+	player:GetAttributeChangedSignal("CodexClaimable"):Connect(refreshBadges)
+
+	-- ---------------------------------------------------------------- Relics page
+	local renders = RelicViewport.cache(#CodexBook.AllIds + 8)
+	local filterKind, filterId = "Size", "Normal"
 	local lastState: Codex.State = { Discovered = {}, Mutations = {} }
 	local lastSizes: { [string]: { [string]: number } } = {}
-	local relicList: Frame? = nil
-	local tabButtons: { [string]: TextButton } = {}
+	local lastClaimed: { [string]: any } = {}
+	local selectedRelic: string? = nil
 
-	local function nextOrder(): number
-		order += 1
-		return order
-	end
+	local rail = UIKit.brightScroll(relicsPage, 8)
+	rail.Name = "FilterRail"
+	rail.Size = UDim2.new(0, RAIL_WIDTH, 1, 0)
+	rail.ScrollBarThickness = 4
+	UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8), Parent = rail })
+	local railLayout = rail:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	railLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
-	local function heading(value: string)
-		UIKit.heading({
-			LayoutOrder = nextOrder(),
-			Text = value,
-			TextSize = 19,
-			Size = UDim2.new(1, -10, 0, 26),
-			Parent = body,
-		})
-	end
+	UIKit.create("Frame", {
+		Name = "Divider",
+		BackgroundColor3 = bright.InsetEdge,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(RAIL_WIDTH + 6, 8),
+		Size = UDim2.new(0, 3, 1, -16),
+		Parent = relicsPage,
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
-	local claim: (string) -> ()
+	local grid = UIKit.brightScroll(relicsPage, 6)
+	grid.Name = "RelicGrid"
+	grid.Position = UDim2.fromOffset(RAIL_WIDTH + 18, 0)
+	grid.Size = UDim2.new(1, -(RAIL_WIDTH + 18), 1, 0)
+	UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8), Parent = grid })
 
-	-- One kind of milestone as a card: title + "earned/total", a wrap of round stamps (green
-	-- check = earned, gold = ready to claim, dim = locked with its goal under it) and one line on
-	-- the next goal with its progress bar.
-	local STAMP = 46
-	local function milestoneTrack(title: string, list: { Codex.Milestone }, state: Codex.State, claimed: { [string]: any }, ready: { [string]: any })
-		local earned, nextOne = 0, nil
-		for _, milestone in list do
-			if claimed[milestone.Id] ~= nil or milestone.Need == 0 then
-				earned += 1
-			elseif not nextOne and ready[milestone.Id] == nil then
-				nextOne = milestone
-			end
+	-- Rail header: "<Filter> Codex" and [found/total].
+	local header = UIKit.create("Frame", { Name = "Header", LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 72), Parent = rail })
+	local filterTitle = UIKit.inkLabel({
+		Name = "FilterTitle",
+		Text = "Normal Codex",
+		TextSize = 26,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 32),
+		Parent = header,
+	}, 3)
+	local filterCount = UIKit.inkLabel({
+		Name = "FilterCount",
+		Text = "[0/0]",
+		TextSize = 30,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 34),
+		Size = UDim2.new(1, 0, 0, 36),
+		Parent = header,
+	}, 3.5)
+	local filterBlurb = UIKit.bodyLabel({
+		Name = "FilterBlurb",
+		LayoutOrder = 2,
+		Text = "",
+		RichText = true,
+		TextSize = 15,
+		TextColor3 = bright.Ink,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, -4, 0, 40),
+		Parent = rail,
+	})
+
+	-- Size filters: one relic drawn at each size on a hex in the size's colour.
+	local sizeRow = UIKit.create("Frame", { Name = "Sizes", LayoutOrder = 3, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 90), Parent = rail }, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+		}),
+	})
+	local sizeButtons: { [string]: ImageButton } = {}
+	local mutationButtons: { [string]: ImageButton } = {}
+	local renderGrid: () -> ()
+	local refreshRail: () -> ()
+
+	local function setFilter(kind: string, id: string)
+		if filterKind == kind and filterId == id then
+			return
 		end
-		local card = UIKit.create("Frame", {
-			Name = title,
-			LayoutOrder = nextOrder(),
-			Size = UDim2.new(1, -10, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = colors.Card,
-			Parent = body,
-		}, {
-			UIKit.corner(10),
-			UIKit.padding(10),
-			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }),
-		})
-		UIKit.skinCard(card, if earned == #list then DONE_COLOR else nil)
-		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = card })
-		UIKit.label({
-			Text = title,
-			FontFace = UIKit.TitleFont,
-			TextSize = 19,
-			TextColor3 = colors.Gold,
-			Size = UDim2.new(1, -80, 1, 0),
-			Parent = head,
-		})
-		UIKit.label({
-			Text = `{earned} / {#list}`,
+		filterKind, filterId = kind, id
+		selectedRelic = nil
+		refreshRail()
+		renderGrid()
+	end
+
+	for index, sizeId in SIZE_IDS do
+		local cell = UIKit.create("Frame", { Name = sizeId, LayoutOrder = index, BackgroundTransparency = 1, Size = UDim2.fromOffset(80, 90), Parent = sizeRow })
+		local hex = UIKit.hexTile({
+			Size = UDim2.fromOffset(70, math.round(70 * UIKit.HEX_RATIO)),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 34),
+			Parent = cell,
+		}, SIZE_COLORS[sizeId], function()
+			setFilter("Size", sizeId)
+		end) :: ImageButton
+		UIKit.inkLabel({
+			Name = "Label",
+			Text = sizeId,
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.new(1, 6, 0, 20),
+			Parent = cell,
+		}, 2.5)
+		sizeButtons[sizeId] = hex
+	end
+
+	-- Mutation filters: a hex in the mutation's colour with its income multiplier.
+	local mutationGrid = UIKit.create("Frame", { Name = "Mutations", LayoutOrder = 4, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = rail }, {
+		UIKit.create("UIGridLayout", {
+			CellSize = UDim2.fromOffset(60, 72),
+			CellPadding = UDim2.fromOffset(2, 4),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for index, mutation in mutations do
+		local cell = UIKit.create("Frame", { Name = mutation.Id, LayoutOrder = index, BackgroundTransparency = 1, Parent = mutationGrid })
+		local hex = UIKit.hexTile({
+			Size = UDim2.fromOffset(54, math.round(54 * UIKit.HEX_RATIO)),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 26),
+			Parent = cell,
+		}, Color3.fromHex(mutation.Color), function()
+			setFilter("Mutation", mutation.Id)
+		end) :: ImageButton
+		UIKit.inkLabel({
+			Name = "Multiplier",
+			Text = multiplierText(mutation.IncomeMultiplier),
 			TextSize = 18,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = if earned == #list then DONE_COLOR else colors.SubText,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromScale(1, 0),
-			Size = UDim2.new(0, 80, 1, 0),
-			Parent = head,
-		})
-		local stamps = UIKit.create("Frame", {
-			LayoutOrder = 2,
-			BackgroundTransparency = 1,
-			Size = UDim2.fromScale(1, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Parent = card,
-		}, {
-			UIKit.create("UIGridLayout", {
-				CellSize = UDim2.fromOffset(72, STAMP + 22),
-				CellPadding = UDim2.fromOffset(6, 6),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-		})
-		for index, milestone in list do
-			local done = claimed[milestone.Id] ~= nil or milestone.Need == 0
-			local claimable = ready[milestone.Id] ~= nil and not done
-			local cell = UIKit.create("Frame", { LayoutOrder = index, BackgroundTransparency = 1, Parent = stamps })
-			local icon = rewardIcon(milestone)
-			local stamp = UIKit.button({
-				Name = milestone.Id,
-				-- The reward's picture; text only if its icon is missing.
-				Text = if Icons.has(icon) then "" elseif claimable then "!" else "",
-				TextSize = 24,
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromScale(0.5, 0),
-				Size = UDim2.fromOffset(STAMP, STAMP),
-				Parent = cell,
-			}, function()
-				if claimable then
-					claim(milestone.Id)
-				end
-			end)
-			stamp:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-			UIKit.skinButton(stamp, if claimable then "Gold" elseif done then "Buy" else "Dark")
-			stamp.TextColor3 = if claimable then colors.Panel else colors.Text
-			local picture = Icons.image(stamp, icon, STAMP - 12)
-			if picture then
-				picture.AnchorPoint = Vector2.new(0.5, 0.5)
-				picture.Position = UDim2.fromScale(0.5, 0.5)
-				-- Locked rewards show what they will give, greyed out.
-				picture.ImageTransparency = if done or claimable then 0 else 0.45
-				picture.ImageColor3 = if done or claimable then Color3.new(1, 1, 1) else Color3.fromRGB(150, 140, 160)
-			end
-			-- Corner badge: a red "!" when ready to claim, a green tick once earned.
-			if claimable or done then
-				local badge = UIKit.label({
-					Name = "Badge",
-					Text = if claimable then "!" else "✓",
-					TextSize = 14,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextColor3 = Color3.new(1, 1, 1),
-					BackgroundTransparency = 0,
-					BackgroundColor3 = if claimable then colors.Red else colors.Jade,
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(1, -4, 0, 4),
-					Size = UDim2.fromOffset(18, 18),
-					ZIndex = 5,
-					Parent = stamp,
-				})
-				UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
-				UIKit.stroke(colors.Panel, 1.5, 0).Parent = badge
-			end
-			if claimable then
-				Motion.shineLoop(stamp, 2.2)
-			end
-			UIKit.label({
-				Text = shortGoal(milestone),
-				TextSize = 13,
-				TextScaled = true,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextColor3 = if done then DONE_COLOR elseif claimable then colors.Gold else colors.SubText,
-				Position = UDim2.fromOffset(0, STAMP + 3),
-				Size = UDim2.new(1, 0, 0, 16),
-				Parent = cell,
-			})
-		end
-		if nextOne then
-			local have = Codex.progress(nextOne, state)
-			UIKit.label({
-				LayoutOrder = 3,
-				Text = `Next at {shortGoal(nextOne)}: {Codex.rewardText(nextOne)}`,
-				TextSize = 17,
-				TextColor3 = colors.Text,
-				TextWrapped = true,
-				AutomaticSize = Enum.AutomaticSize.Y,
-				Size = UDim2.new(1, 0, 0, 20),
-				Parent = card,
-			})
-			local track = UIKit.create("Frame", {
-				LayoutOrder = 4,
-				Size = UDim2.new(1, 0, 0, BAR_HEIGHT),
-				BackgroundColor3 = colors.Track,
-				BorderSizePixel = 0,
-				Parent = card,
-			}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-			UIKit.create("Frame", {
-				Size = UDim2.fromScale(math.clamp(have / math.max(nextOne.Need, 1), 0, 1), 1),
-				BackgroundColor3 = colors.Jade,
-				BorderSizePixel = 0,
-				Parent = track,
-			}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-		end
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.fromScale(1, 1),
+			Parent = hex,
+		}, 2.5)
+		UIKit.inkLabel({
+			Name = "Label",
+			Text = mutation.Name,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextScaled = true,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.new(1, -6, 0, 15),
+			Parent = cell,
+		}, 2)
+		mutationButtons[mutation.Id] = hex
 	end
 
-	local function relicKnown(relicId: string, tab: string, state: Codex.State, sizes: { [string]: { [string]: number } }): boolean
-		if tab == "Normal" then
-			return state.Discovered[relicId] ~= nil
+	-- Next Codex reward and the REWARDS button.
+	local nextBlock = UIKit.create("Frame", { Name = "NextReward", LayoutOrder = 5, BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 50), Parent = rail })
+	local nextLabel = UIKit.bodyLabel({
+		Name = "NextText",
+		Text = "",
+		TextSize = 14,
+		TextColor3 = bright.Ink,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 32),
+		Parent = nextBlock,
+	})
+	local _, nextFill = UIKit.brightBar({
+		Position = UDim2.fromOffset(4, 35),
+		Size = UDim2.new(1, -8, 0, 12),
+		Parent = nextBlock,
+	}, 0)
+	local rewardsButton = UIKit.chunkyButton({
+		Name = "RewardsButton",
+		Text = "REWARDS",
+		TextSize = 24,
+		LayoutOrder = 6,
+		Size = UDim2.new(1, -16, 0, 50),
+		Parent = rail,
+	}, "Green", function()
+		openTab("Rewards")
+	end)
+	railBadge = UIKit.countBadge(rewardsButton, 26)
+	refreshBadges()
+
+	-- Relic details over the rail (tap a tile; tap it again or the X to close).
+	local detail = UIKit.create("Frame", {
+		Name = "Detail",
+		BackgroundColor3 = bright.Inset,
+		Size = UDim2.new(0, RAIL_WIDTH - 4, 1, -4),
+		Position = UDim2.fromOffset(0, 2),
+		Visible = false,
+		ZIndex = 5,
+		Parent = relicsPage,
+	}, { UIKit.corner(16), UIKit.padding(10) })
+	UIKit.ink(detail, 3, true)
+	local detailHex = UIKit.hexTile({
+		Size = UDim2.fromOffset(150, math.round(150 * UIKit.HEX_RATIO)),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 4),
+		ZIndex = 6,
+		Parent = detail,
+	}, WHITE)
+	local detailName = UIKit.inkLabel({
+		Name = "RelicName",
+		Text = "",
+		TextSize = 22,
+		TextScaled = true,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 138),
+		Size = UDim2.new(1, 0, 0, 50),
+		ZIndex = 6,
+		Parent = detail,
+	}, 3)
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 28, MinTextSize = 16, Parent = detailName })
+	local detailTier = UIKit.inkLabel({
+		Name = "Tier",
+		Text = "",
+		TextSize = 22,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 188),
+		Size = UDim2.new(1, 0, 0, 26),
+		ZIndex = 6,
+		Parent = detail,
+	}, 2.5)
+	local detailInfo = UIKit.bodyLabel({
+		Name = "Info",
+		Text = "",
+		RichText = true,
+		TextSize = 18,
+		LineHeight = 1.15,
+		TextColor3 = bright.Ink,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(4, 222),
+		Size = UDim2.new(1, -8, 1, -222),
+		ZIndex = 6,
+		Parent = detail,
+	})
+	-- Short screens: a smaller hex so the text keeps room.
+	UIKit.watchCompact(function(compact: boolean)
+		local hexSize = if compact then 96 else 150
+		local hexHeight = math.round(hexSize * UIKit.HEX_RATIO)
+		detailHex.Size = UDim2.fromOffset(hexSize, hexHeight)
+		local top = hexHeight + 8
+		detailName.Position = UDim2.fromOffset(0, top)
+		detailTier.Position = UDim2.fromOffset(0, top + 50)
+		detailInfo.Position = UDim2.fromOffset(4, top + 84)
+		detailInfo.Size = UDim2.new(1, -8, 1, -(top + 84))
+		detailInfo.TextSize = if compact then 15 else 18
+	end)
+
+	local function closeDetail()
+		selectedRelic = nil
+		detail.Visible = false
+		rail.Visible = true
+	end
+	UIKit.chunkyButton({
+		Name = "CloseDetail",
+		Text = "X",
+		TextSize = 20,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 4, 0, -4),
+		Size = UDim2.fromOffset(34, 34),
+		Corner = 10,
+		Parent = detail,
+	}, "Gray", closeDetail)
+	local detailRender: ViewportFrame? = nil
+
+	local function known(relicId: string): boolean
+		if filterKind == "Mutation" then
+			local seen = lastState.Mutations[relicId]
+			return seen ~= nil and seen[filterId] ~= nil
+		elseif filterId == "Normal" then
+			return lastState.Discovered[relicId] ~= nil
 		end
-		local seen = sizes[relicId]
-		return seen ~= nil and seen[tab] ~= nil
+		local seen = lastSizes[relicId]
+		return seen ~= nil and seen[filterId] ~= nil
 	end
 
-	local function tabFound(tab: string, state: Codex.State, sizes: { [string]: { [string]: number } }): number
+	local function foundCount(): number
 		local found = 0
 		for _, relicId in CodexBook.AllIds do
-			if relicKnown(relicId, tab, state, sizes) then
+			if known(relicId) then
 				found += 1
 			end
 		end
 		return found
 	end
 
-	local function relicCard(grid: Frame, relicId: string, index: number, state: Codex.State, known: boolean, sizeId: string?)
-		local relic = RelicConfig.ById[relicId]
-		local tierColor = UIKit.tierColor(relic.Tier)
-		local card = UIKit.create("Frame", {
-			LayoutOrder = index,
-			BackgroundColor3 = if known then colors.Card else colors.Track,
-		}, { UIKit.corner(8), UIKit.stroke(tierColor, 1.5, if known then 0.1 else 0.6) })
-		UIKit.skinCard(card)
-		-- Huge / Titanic tabs render the relic bigger in its card (RelicViewport frames by size).
-		local box = RENDER_BOX[sizeId or "Normal"]
-		local render = renders.Get(`{relicId}|{sizeId or ""}`, relicId, sizeId)
-		RelicViewport.refit(render, box.Fill)
-		render.AnchorPoint = Vector2.new(0.5, 0)
-		render.Position = UDim2.new(0.5, 0, 0, 4)
-		render.Size = UDim2.fromOffset(box.Box, box.Box)
-		local below = box.Box - 56
-		render.ImageColor3 = if known then Color3.new(1, 1, 1) else Color3.new(0, 0, 0)
-		if known then
-			local glow = UIKit.rarityGlow(card, tierColor, math.floor(box.Box * 0.9))
-			glow.Position = UDim2.new(0.5, 0, 0, 4 + box.Box / 2)
+	local function sizeLine(sizeId: string): string
+		local early, late = SizeConfig.EarlyIncomeMult[sizeId], SizeConfig.IncomeMult[sizeId]
+		return `{sizeId} relics earn <b>x{early}</b> CE up to Epic and <b>x{late}</b> from Legendary.`
+	end
+
+	local function mutationLine(mutation: any): string
+		local multiplier = `Earns <b>{multiplierText(mutation.IncomeMultiplier)}</b> CE`
+		if mutation.Exclusive then
+			return `{multiplier}. {mutation.Exclusive} only.`
 		end
-		render.Parent = card
-		if known and sizeId then
-			UIKit.label({
+		local rank = player:GetAttribute("MutationRank")
+		if (if type(rank) == "number" then rank else 0) < mutation.UnlockRank then
+			return `{multiplier}. Unlocks at Mutation Resonance {mutation.UnlockRank} (Upgrades).`
+		end
+		local ctx = Odds.current()
+		local eventFactor, eventName = eventMutationFactor()
+		if eventFactor ~= 1 then
+			ctx.MutationChance = math.min(1, ctx.MutationChance * eventFactor)
+		end
+		local odds = RollMath.mutationProbabilities(ctx)
+		local during = if eventName then ` ({eventName} x{eventFactor} now)` else ""
+		return `{multiplier}. <b>{Format.odds(odds[mutation.Id] or 0)}</b> finds{during}, more on rare relics.`
+	end
+
+	local function filterColor(): Color3
+		if filterKind == "Mutation" then
+			local mutation = MutationConfig.ById[filterId]
+			return if mutation then Color3.fromHex(mutation.Color) else WHITE
+		end
+		return if filterId == "Normal" then Color3.fromRGB(255, 214, 90) else SIZE_COLORS[filterId]
+	end
+
+	local function nextMilestone(): Codex.Milestone?
+		for _, milestone in CodexBook.Milestones do
+			if milestone.Kind == "Essential" and lastClaimed[milestone.Id] == nil and milestone.Need > 0 then
+				return milestone
+			end
+		end
+		return nil
+	end
+
+	function refreshRail()
+		local name = filterId
+		if filterKind == "Mutation" then
+			local mutation = MutationConfig.ById[filterId]
+			name = if mutation then mutation.Name else filterId
+		end
+		filterTitle.Text = `{name} Codex`
+		filterCount.Text = `[{foundCount()}/{#CodexBook.AllIds}]`
+		filterCount.TextColor3 = filterColor()
+		if filterKind == "Mutation" then
+			local mutation = MutationConfig.ById[filterId]
+			filterBlurb.Text = if mutation then mutationLine(mutation) else ""
+		elseif filterId == "Normal" then
+			local luck, income = Codex.bonuses(CodexBook, lastClaimed)
+			filterBlurb.Text = `Codex bonus <b>+{math.round(luck * 100)}% Luck</b>, <b>+{math.round(income * 100)}% CE</b>. Tap a relic to see it.`
+		else
+			filterBlurb.Text = sizeLine(filterId)
+		end
+		-- The selected filter grows; locked mutations are greyed.
+		local rank = player:GetAttribute("MutationRank")
+		local resonance = if type(rank) == "number" then rank else 0
+		for sizeId, hex in sizeButtons do
+			local on = filterKind == "Size" and filterId == sizeId
+			local width = if on then 80 else 64
+			hex.Size = UDim2.fromOffset(width, math.round(width * UIKit.HEX_RATIO))
+		end
+		for mutationId, hex in mutationButtons do
+			local mutation = MutationConfig.ById[mutationId]
+			local on = filterKind == "Mutation" and filterId == mutationId
+			local unlocked = mutation ~= nil and (mutation.Exclusive ~= nil or resonance >= mutation.UnlockRank)
+			local width = if on then 62 else 50
+			hex.Size = UDim2.fromOffset(width, math.round(width * UIKit.HEX_RATIO))
+			if mutation then
+				local color = Color3.fromHex(mutation.Color)
+				hex.ImageColor3 = if unlocked then color else color:Lerp(bright.Gray, 0.75)
+			end
+		end
+		local nextOne = nextMilestone()
+		if nextOne then
+			local have = Codex.progress(nextOne, lastState)
+			nextLabel.Text = `Next at {shortGoal(nextOne)}: {Codex.rewardText(nextOne)}`
+			nextFill.Size = UDim2.fromScale(math.clamp(have / math.max(nextOne.Need, 1), 0, 1), 1)
+		else
+			nextLabel.Text = "All relic milestones earned!"
+			nextFill.Size = UDim2.fromScale(1, 1)
+		end
+	end
+
+	-- One relic drawn at each size on the size filters: the rarest relic found, else the first.
+	local function refreshSizeRenders()
+		local show = CodexBook.AllIds[1]
+		local best = 0
+		for _, relicId in CodexBook.AllIds do
+			local relic = RelicConfig.ById[relicId]
+			local index = if relic then tierIndex(relic.Tier) else 0
+			if lastState.Discovered[relicId] and index >= best then
+				show, best = relicId, index
+			end
+		end
+		for sizeId, hex in sizeButtons do
+			local render = renders.Get(`size|{show}|{sizeId}`, show, if sizeId == "Normal" then nil else sizeId)
+			RelicViewport.refit(render, RENDER_FILL[sizeId])
+			render.AnchorPoint = Vector2.new(0.5, 0.5)
+			render.Position = UDim2.fromScale(0.5, 0.5)
+			render.Size = UDim2.fromScale(0.86, 0.98)
+			render.ImageColor3 = if lastState.Discovered[show] then WHITE else BLACK
+			render.Parent = hex
+		end
+	end
+
+	-- Odds under a tile: the relic's own odds, or the odds of finding it at the filtered size
+	-- (its tier's size chance times the player's Attunement upgrade).
+	local function tileOdds(relicId: string): number
+		local probability = Odds.item(relicId)
+		if filterKind ~= "Size" or filterId == "Normal" then
+			return probability
+		end
+		local relic = RelicConfig.ById[relicId]
+		local row = if relic and SizeConfig.enabled() then SizeConfig.ChanceByTier[relic.Tier] else nil
+		local chance = if row then (row :: any)[filterId] or 0 else 0
+		local attribute = player:GetAttribute(`Skill_{filterId}Attunement`)
+		local rank = if type(attribute) == "number" then attribute else 0
+		local mult = if filterId == "Huge" then SkillConfig.hugeChanceMult(rank) else SkillConfig.titanicChanceMult(rank)
+		return probability * chance * mult
+	end
+
+	local function showDetail(relicId: string, keep: boolean?)
+		if not keep and selectedRelic == relicId and detail.Visible then
+			closeDetail()
+			return
+		end
+		selectedRelic = relicId
+		local relic = RelicConfig.ById[relicId]
+		local isKnown = lastState.Discovered[relicId] ~= nil
+		-- On a size or mutation filter the relic can be known but not yet found in that form.
+		local formKnown = known(relicId)
+		local tierColor = UIKit.tierColor(relic.Tier)
+		local tier = RarityConfig.Get(relic.Tier)
+		detailHex.ImageColor3 = if isKnown then tierColor else bright.Unknown
+		if detailRender then
+			detailRender.Parent = nil
+		end
+		local sizeId = if filterKind == "Size" and filterId ~= "Normal" then filterId else nil
+		local render = renders.Get(`detail|{relicId}|{sizeId or ""}`, relicId, sizeId)
+		RelicViewport.refit(render, RENDER_FILL[sizeId or "Normal"])
+		render.AnchorPoint = Vector2.new(0.5, 0.5)
+		render.Position = UDim2.fromScale(0.5, 0.5)
+		render.Size = UDim2.fromScale(0.8, 0.92)
+		render.ImageColor3 = if formKnown then WHITE else BLACK
+		render.ZIndex = 7
+		render.Parent = detailHex
+		detailRender = render
+		detailName.Text = if isKnown then relic.Name else "???"
+		detailTier.Text = if tier then tier.Name else relic.Tier
+		detailTier.TextColor3 = tierColor
+		local lines = { `<b>{Format.odds(Odds.item(relicId))}</b> at your luck` }
+		if sizeId then
+			table.insert(lines, `<b>{Format.odds(tileOdds(relicId))}</b> as {sizeId}`)
+		end
+		if isKnown and not formKnown then
+			local form = sizeId or filterId
+			local mutation = MutationConfig.ById[filterId]
+			if filterKind == "Mutation" and mutation then
+				form = mutation.Name
+			end
+			table.insert(lines, `<font color="#{bright.Red:ToHex()}"><b>Not found as {form} yet</b></font>`)
+		end
+		if isKnown then
+			table.insert(lines, `Earns <b>{Format.rate(RelicIncome.base(relicId))}</b>`)
+			local sizes = lastSizes[relicId] or {}
+			local found = {}
+			for _, id in { "Huge", "Titanic" } do
+				if sizes[id] then
+					table.insert(found, `<font color="#{SIZE_COLORS[id]:ToHex()}"><b>{id}</b></font>`)
+				end
+			end
+			local seen = lastState.Mutations[relicId] or {}
+			for _, mutation in mutations do
+				if seen[mutation.Id] then
+					local color = Color3.fromHex(mutation.Color):Lerp(BLACK, 0.25)
+					table.insert(found, `<font color="#{color:ToHex()}"><b>{mutation.Name}</b></font>`)
+				end
+			end
+			if #found > 0 then
+				table.insert(lines, `Found as {table.concat(found, ", ")}`)
+			end
+			if relic.Description then
+				table.insert(lines, `<i>{relic.Description}</i>`)
+			end
+		else
+			table.insert(lines, "Not found yet.")
+		end
+		detailInfo.Text = table.concat(lines, "\n")
+		if not detail.Visible then
+			rail.Visible = false
+			detail.Visible = true
+			Motion.pop(detail, 0, 0.9)
+		end
+	end
+
+	local function relicTile(parent: Frame, relicId: string, index: number)
+		local relic = RelicConfig.ById[relicId]
+		local isKnown = known(relicId)
+		local mutation = if filterKind == "Mutation" then MutationConfig.ById[filterId] else nil
+		local color = if not isKnown
+			then bright.Unknown
+			elseif mutation then Color3.fromHex(mutation.Color)
+			else UIKit.tierColor(relic.Tier)
+		local sizeId = if filterKind == "Size" and filterId ~= "Normal" then filterId else nil
+		local cell = UIKit.create("Frame", { Name = relicId, LayoutOrder = index, BackgroundTransparency = 1, Parent = parent })
+		local hex = UIKit.hexTile({ Size = UDim2.fromOffset(TILE, TILE_H), Parent = cell }, color, function()
+			showDetail(relicId)
+		end)
+		local render = renders.Get(`{relicId}|{sizeId or ""}`, relicId, sizeId)
+		RelicViewport.refit(render, RENDER_FILL[sizeId or "Normal"])
+		render.AnchorPoint = Vector2.new(0.5, 0.5)
+		render.Position = UDim2.fromScale(0.5, 0.5)
+		render.Size = UDim2.fromScale(0.8, 0.94)
+		render.ImageColor3 = if isKnown then WHITE else BLACK
+		render.ZIndex = 2
+		render.Parent = hex
+		if not isKnown then
+			UIKit.inkLabel({
+				Name = "Unknown",
+				Text = "?",
+				TextSize = 40,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 3,
+				Parent = hex,
+			}, 3.5)
+		elseif sizeId then
+			UIKit.inkLabel({
+				Name = "SizeTag",
 				Text = string.upper(sizeId),
 				TextSize = 13,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = SIZE_COLORS[sizeId] or colors.Text,
-				Position = UDim2.fromOffset(6, 2),
-				Size = UDim2.new(1, -12, 0, 14),
-				Parent = card,
-			})
+				TextColor3 = SIZE_COLORS[sizeId],
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, -4),
+				Size = UDim2.fromOffset(70, 15),
+				ZIndex = 3,
+				Parent = hex,
+			}, 2)
 		end
-		-- Name on up to two lines at 12-15 px, then "1 in N" at your current luck.
-		local name = UIKit.label({
-			Text = if known then relic.Name else "???",
-			TextSize = 15,
-			TextScaled = true,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = if known then tierColor else colors.SubText,
-			Position = UDim2.fromOffset(4, 60 + below),
-			Size = UDim2.new(1, -8, 0, 32),
-			Parent = card,
-		})
-		UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 12, Parent = name })
-		UIKit.label({
-			Text = Format.odds(Odds.item(relicId)),
-			TextSize = 15,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextColor3 = if known then colors.Text else colors.SubText,
-			Position = UDim2.fromOffset(4, 94 + below),
-			Size = UDim2.new(1, -8, 0, 18),
-			Parent = card,
-		})
-		local seen = state.Mutations[relicId]
-		if known and seen then
+		-- Mutations already seen on this relic: little dots (Normal filter only).
+		local seen = lastState.Mutations[relicId]
+		if isKnown and seen and filterKind == "Size" and filterId == "Normal" then
 			local dots = UIKit.create("Frame", {
+				Name = "Seen",
 				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -5, 0, 5),
-				Size = UDim2.fromOffset(40, 10),
-				Parent = card,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, 7),
+				Size = UDim2.fromOffset(60, 10),
+				ZIndex = 3,
+				Parent = hex,
 			}, {
 				UIKit.create("UIListLayout", {
 					FillDirection = Enum.FillDirection.Horizontal,
-					HorizontalAlignment = Enum.HorizontalAlignment.Right,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
 					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 3),
+					Padding = UDim.new(0, 2),
 				}),
 			})
-			for mutationIndex, mutation in MutationConfig.Mutations do
-				if seen[mutation.Id] then
-					UIKit.create("Frame", {
+			for mutationIndex, each in mutations do
+				if seen[each.Id] then
+					local dot = UIKit.create("Frame", {
 						LayoutOrder = mutationIndex,
-						Size = UDim2.fromOffset(10, 10),
-						BackgroundColor3 = UIKit.mutationColor(mutation.Id),
+						Size = UDim2.fromOffset(9, 9),
+						BackgroundColor3 = Color3.fromHex(each.Color),
 						Parent = dots,
 					}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+					UIKit.ink(dot, 1.5, true)
 				end
 			end
 		end
-		card.Parent = grid
+		UIKit.inkLabel({
+			Name = "Odds",
+			Text = Format.odds(tileOdds(relicId)),
+			TextSize = 15,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.new(1, 6, 0, 18),
+			Parent = cell,
+		}, 2.5)
 	end
 
-	local function skinTabs()
-		local total = #CodexBook.AllIds
-		for _, tab in SIZE_TABS do
-			local button = tabButtons[tab]
-			if button then
-				button.Text = `{tab} {tabFound(tab, lastState, lastSizes)}/{total}`
-				UIKit.skinTab(button, tab == sizeTab)
-			end
-		end
-	end
-
-	local function renderRelicList()
-		local list = relicList
-		if not list then
-			return
-		end
+	function renderGrid()
 		renders.DetachAll()
-		for _, child in list:GetChildren() do
+		refreshSizeRenders()
+		if selectedRelic and detail.Visible then
+			showDetail(selectedRelic, true)
+		end
+		for _, child in grid:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
-		skinTabs()
 		local listOrder = 0
-		local sizeId = if sizeTab == "Normal" then nil else sizeTab
 		for _, tier in RarityConfig.Tiers do
 			local ids = {}
 			for _, relicId in CodexBook.AllIds do
@@ -690,37 +783,181 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 			local found = 0
 			for _, relicId in ids do
-				if relicKnown(relicId, sizeTab, lastState, lastSizes) then
+				if known(relicId) then
 					found += 1
 				end
 			end
 			listOrder += 1
 			local tierColor = UIKit.tierColor(tier.Id)
-			UIKit.label({
-				LayoutOrder = listOrder,
-				Text = `{tier.Name}  {found}/{#ids}`,
-				TextSize = 19,
+			local row = UIKit.create("Frame", { Name = `{tier.Id}Heading`, LayoutOrder = listOrder, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Parent = grid })
+			UIKit.inkLabel({
+				Text = tier.Name,
+				TextSize = 22,
 				TextColor3 = tierColor,
-				Size = UDim2.new(1, 0, 0, 26),
-				Parent = list,
-			})
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, 28),
+				Parent = row,
+			}, 3)
+			UIKit.inkLabel({
+				Text = `{found}/{#ids}`,
+				TextSize = 18,
+				TextColor3 = if found == #ids then DONE_COLOR else WHITE,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -4, 0, 2),
+				Size = UDim2.fromOffset(80, 26),
+				Parent = row,
+			}, 2.5)
 			listOrder += 1
-			local grid = UIKit.create("Frame", {
+			local tiles = UIKit.create("Frame", {
+				Name = `{tier.Id}Tiles`,
 				LayoutOrder = listOrder,
 				BackgroundTransparency = 1,
 				Size = UDim2.fromScale(1, 0),
 				AutomaticSize = Enum.AutomaticSize.Y,
-				Parent = list,
+				Parent = grid,
 			}, {
 				UIKit.create("UIGridLayout", {
-					CellSize = UDim2.fromOffset(CARD_SIZE.X, cardHeight(sizeId)),
+					CellSize = UDim2.fromOffset(TILE, CELL_H),
 					CellPadding = UDim2.fromOffset(6, 6),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
 			})
 			for index, relicId in ids do
-				relicCard(grid, relicId, index, lastState, relicKnown(relicId, sizeTab, lastState, lastSizes), sizeId)
+				relicTile(tiles, relicId, index)
 			end
+		end
+	end
+
+	-- ---------------------------------------------------------------- Rewards page
+	local order = 0
+	local function nextOrder(): number
+		order += 1
+		return order
+	end
+	local claim: (string) -> ()
+
+	-- One kind of milestone as a light card: title + earned/total, a wrap of hex stamps and the
+	-- next goal with its bar.
+	local function milestoneTrack(title: string, list: { Codex.Milestone }, state: Codex.State, claimed: { [string]: any }, ready: { [string]: any })
+		local earned, nextOne = 0, nil
+		for _, milestone in list do
+			if claimed[milestone.Id] ~= nil or milestone.Need == 0 then
+				earned += 1
+			elseif not nextOne and ready[milestone.Id] == nil then
+				nextOne = milestone
+			end
+		end
+		local complete = earned == #list
+		local card = UIKit.create("Frame", {
+			Name = title,
+			LayoutOrder = nextOrder(),
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = if complete then Color3.fromRGB(226, 248, 220) else bright.Inset,
+			Parent = rewardsPage,
+		}, {
+			UIKit.corner(16),
+			UIKit.padding(12),
+			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }),
+		})
+		UIKit.ink(card, 3, true)
+		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = card })
+		UIKit.inkLabel({ Text = title, TextSize = 22, Size = UDim2.new(1, -90, 1, 0), Parent = head }, 3)
+		UIKit.inkLabel({
+			Text = `{earned} / {#list}`,
+			TextSize = 20,
+			TextColor3 = if complete then DONE_COLOR else WHITE,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.new(0, 90, 1, 0),
+			Parent = head,
+		}, 2.5)
+		local stamps = UIKit.create("Frame", {
+			LayoutOrder = 2,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = card,
+		}, {
+			UIKit.create("UIGridLayout", {
+				CellSize = UDim2.fromOffset(80, math.round(STAMP * UIKit.HEX_RATIO) + 24),
+				CellPadding = UDim2.fromOffset(4, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+		for index, milestone in list do
+			local done = claimed[milestone.Id] ~= nil or milestone.Need == 0
+			local claimable = ready[milestone.Id] ~= nil and not done
+			local cell = UIKit.create("Frame", { LayoutOrder = index, BackgroundTransparency = 1, Parent = stamps })
+			local stamp = UIKit.hexTile({
+				Name = milestone.Id,
+				Size = UDim2.fromOffset(STAMP, math.round(STAMP * UIKit.HEX_RATIO)),
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromScale(0.5, 0),
+				Parent = cell,
+			}, if claimable then bright.Gold elseif done then DONE_COLOR else Color3.fromRGB(176, 170, 192), function()
+				if claimable then
+					claim(milestone.Id)
+				end
+			end)
+			local picture = Icons.image(stamp, rewardIcon(milestone), 34)
+			if picture then
+				picture.AnchorPoint = Vector2.new(0.5, 0.5)
+				picture.Position = UDim2.fromScale(0.5, 0.5)
+				-- Locked rewards show what they will give, greyed out.
+				picture.ImageTransparency = if done or claimable then 0 else 0.35
+				picture.ImageColor3 = if done or claimable then WHITE else Color3.fromRGB(120, 112, 136)
+			end
+			if claimable or done then
+				local badge = UIKit.create("Frame", {
+					Name = "Badge",
+					BackgroundColor3 = if claimable then bright.Red else DONE_COLOR,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(1, -8, 0, 6),
+					Size = UDim2.fromOffset(22, 22),
+					ZIndex = 5,
+					Parent = stamp,
+				}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+				UIKit.ink(badge, 2, true)
+				UIKit.inkLabel({
+					Text = if claimable then "!" else "✓",
+					TextSize = 15,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					Size = UDim2.fromScale(1, 1),
+					ZIndex = 6,
+					Parent = badge,
+				}, 1.5)
+			end
+			if claimable then
+				Motion.shineLoop(stamp, 2.2)
+			end
+			UIKit.bodyLabel({
+				Text = shortGoal(milestone),
+				TextSize = 14,
+				TextScaled = true,
+				TextColor3 = if done then Color3.fromRGB(40, 140, 40) elseif claimable then Color3.fromRGB(190, 120, 0) else bright.InkSoft,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.fromScale(0, 1),
+				Size = UDim2.new(1, 0, 0, 18),
+				Parent = cell,
+			})
+		end
+		if nextOne then
+			local have = Codex.progress(nextOne, state)
+			UIKit.bodyLabel({
+				LayoutOrder = 3,
+				Text = `Next at {shortGoal(nextOne)}: {Codex.rewardText(nextOne)}`,
+				TextSize = 16,
+				TextColor3 = bright.Ink,
+				TextWrapped = true,
+				AutomaticSize = Enum.AutomaticSize.Y,
+				Size = UDim2.new(1, 0, 0, 20),
+				Parent = card,
+			})
+			UIKit.brightBar({ LayoutOrder = 4, Size = UDim2.new(1, -4, 0, 14), Parent = card }, have / math.max(nextOne.Need, 1))
 		end
 	end
 
@@ -732,98 +969,38 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 	end
 
-	local function render(snapshot: any)
+	local function renderRewards(state: Codex.State, claimed: { [string]: any }, ready: { [string]: any })
 		order = 0
-		renders.DetachAll()
-		relicList = nil
-		tabButtons = {}
-		clear(body)
-		clear(relicsBody)
-		local state: Codex.State = { Discovered = snapshot.Discovered or {}, Mutations = snapshot.Mutations or {} }
-		lastState = state
-		lastSizes = snapshot.Sizes or {}
-		local claimed = snapshot.Claimed or {}
-		local ready = snapshot.Ready or {}
+		clear(rewardsPage)
 		local claimable = 0
 		for id in ready do
 			if not claimed[id] and CodexBook.ById[id] then
 				claimable += 1
 			end
 		end
-		-- The count is the Rewards tab badge (refreshTabBadge), so the tab text stays "Rewards".
-
-		local discovered = 0
-		for _, relicId in CodexBook.AllIds do
-			if state.Discovered[relicId] then
-				discovered += 1
-			end
-		end
-
-		-- Relics tab: found count, size tabs, then the grid grouped by rarity.
-		UIKit.label({
-			LayoutOrder = 1,
-			Text = `{discovered} / {#CodexBook.AllIds} found`,
-			FontFace = UIKit.TitleFont,
-			TextSize = 26,
-			TextColor3 = colors.Gold,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, -10, 0, 32),
-			Parent = relicsBody,
-		})
-		local sizeTabs = { { Id = "Normal", Text = "Normal" }, { Id = "Huge", Text = "Huge" }, { Id = "Titanic", Text = "Titanic" } }
-		local sizeBar, sizeButtons = UIKit.tabBar(relicsBody, sizeTabs, sizeTab, function(id)
-			if sizeTab ~= id then
-				sizeTab = id
-				renderRelicList()
-			end
-		end)
-		sizeBar.LayoutOrder = 3
-		sizeBar.Size = UDim2.new(1, -10, 0, UIKit.TAB_HEIGHT)
-		tabButtons = sizeButtons
-		-- What each mutation pays and how rare it is (mutationBlock, above Start).
-		mutationBlock(relicsBody, 2)
-		relicList = UIKit.create("Frame", {
-			Name = "RelicList",
-			LayoutOrder = 4,
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, -10, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Parent = relicsBody,
-		}, {
-			UIKit.create("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 6),
-			}),
-		})
-		renderRelicList()
-
-		-- Rewards tab: bonuses, Claim all, milestones and titles.
 		local luck, income = Codex.bonuses(CodexBook, claimed)
-		UIKit.label({
+		UIKit.inkLabel({
 			LayoutOrder = nextOrder(),
 			Text = `Codex bonus: +{math.round(luck * 100)}% Luck  +{math.round(income * 100)}% CE`,
-			TextSize = 20,
-			TextColor3 = colors.Gold,
+			TextSize = 24,
+			TextColor3 = Color3.fromRGB(255, 210, 70),
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, -10, 0, 30),
-			Parent = body,
-		})
+			Size = UDim2.new(1, 0, 0, 32),
+			Parent = rewardsPage,
+		}, 3)
 		if claimable > 0 then
-			local claimSlot = UIKit.slot(body, "ClaimAll", UDim2.new(1, -10, 0, 56), nextOrder())
-			local claimAll = UIKit.button({
-				Text = `Claim all ({claimable})`,
-				TextSize = 22,
-				Parent = claimSlot,
-			}, function()
+			local claimAll = UIKit.chunkyButton({
+				Name = "ClaimAll",
+				Text = `CLAIM ALL ({claimable})`,
+				TextSize = 24,
+				LayoutOrder = nextOrder(),
+				Size = UDim2.new(1, 0, 0, 54),
+				Parent = rewardsPage,
+			}, "Gold", function()
 				claim("All")
 			end)
-			UIKit.fill(claimAll)
-			UIKit.skinButton(claimAll, "Gold")
 			Motion.shineLoop(claimAll, 2.2)
 		end
-
-		-- 2026-11-09: one compact card per kind (a row of stamps, one per milestone) and only the
-		-- next goal spelled out, instead of a long list of near-identical rows.
 		for _, kind in KIND_ORDER do
 			local list = {}
 			for _, milestone in CodexBook.Milestones do
@@ -835,19 +1012,43 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				milestoneTrack(KIND_HEADINGS[kind], list, state, claimed, ready)
 			end
 		end
-
-		heading("Titles")
 		local titles = Codex.titles(CodexBook, claimed)
-		UIKit.label({
+		local titleCard = UIKit.create("Frame", {
+			Name = "Titles",
 			LayoutOrder = nextOrder(),
-			Text = if #titles > 0 then table.concat(titles, ", ") else "None yet.",
-			TextSize = 18,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = bright.Inset,
+			Parent = rewardsPage,
+		}, {
+			UIKit.corner(16),
+			UIKit.padding(12),
+			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+		})
+		UIKit.ink(titleCard, 3, true)
+		UIKit.inkLabel({ LayoutOrder = 1, Text = "Titles", TextSize = 22, Size = UDim2.new(1, 0, 0, 28), Parent = titleCard }, 3)
+		UIKit.bodyLabel({
+			LayoutOrder = 2,
+			Text = if #titles > 0 then table.concat(titles, ", ") else "None yet. Complete family sets to earn them.",
+			TextSize = 16,
 			TextWrapped = true,
-			TextColor3 = if #titles > 0 then colors.Gold else colors.SubText,
-			Size = UDim2.new(1, -10, 0, 40),
-			Parent = body,
+			TextColor3 = if #titles > 0 then bright.Ink else bright.InkSoft,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Size = UDim2.new(1, 0, 0, 20),
+			Parent = titleCard,
 		})
 	end
+
+	local function render(snapshot: any)
+		local state: Codex.State = { Discovered = snapshot.Discovered or {}, Mutations = snapshot.Mutations or {} }
+		lastState = state
+		lastSizes = snapshot.Sizes or {}
+		lastClaimed = snapshot.Claimed or {}
+		refreshRail()
+		renderGrid()
+		renderRewards(state, lastClaimed, snapshot.Ready or {})
+	end
+
 	local claiming = false
 	function claim(which: string)
 		if claiming then
@@ -875,14 +1076,14 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			if #milestones > 0 then
 				Sounds.Play("Shine")
 				local title = if #milestones == 1 then "MILESTONE CLAIMED!" else `{#milestones} MILESTONES CLAIMED!`
-				Banner.Show(title, Codex.combinedRewardText(milestones), colors.Gold, 1, "Codex")
+				Banner.Show(title, Codex.combinedRewardText(milestones), UIKit.Colors.Gold, 1, "Codex")
 			end
 		end)
 	end
 
 	local function load()
-		if zonesBody.Visible then
-			ZonesPage.render(zonesBody)
+		if zonesPage.Visible then
+			ZonesPage.render(zonesPage)
 		end
 		task.spawn(function()
 			local ok, snapshot = pcall(function()
@@ -908,11 +1109,23 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end)
 	end
 	player:GetAttributeChangedSignal("DiscoveredCount"):Connect(queueRefresh)
-	-- Index odds are 1/p_i at current luck — refresh when luck or sampler changes.
+	-- Variant finds (a first Huge, a new mutation) leave DiscoveredCount alone; the new-find count moves.
+	player:GetAttributeChangedSignal("CodexNew"):Connect(queueRefresh)
+	-- The Zones tab follows cleansing and mastery live while it is open.
+	local function refreshZones()
+		if panel.Visible and zonesPage.Visible then
+			ZonesPage.render(zonesPage)
+		end
+	end
+	player:GetAttributeChangedSignal("Cleansed"):Connect(refreshZones)
+	for _, area in Config.Areas do
+		player:GetAttributeChangedSignal(`Mastery_{area.Id}`):Connect(refreshZones)
+	end
+	-- Index odds are 1/p_i at current luck: refresh when luck or the sampler changes.
 	player:GetAttributeChangedSignal("EffectiveLuck"):Connect(queueRefresh)
 	player:GetAttributeChangedSignal("FullLuck"):Connect(queueRefresh)
 	player:GetAttributeChangedSignal("RaritySampler"):Connect(queueRefresh)
-	-- Mutation cards: odds follow Mutation Resonance and running world events (Star Fall).
+	-- Mutation odds follow Mutation Resonance and running world events (Star Fall).
 	player:GetAttributeChangedSignal("MutationRank"):Connect(queueRefresh)
 	for _, event in Config.ZoneEvents.Events do
 		if (event.Mutation or 1) ~= 1 then

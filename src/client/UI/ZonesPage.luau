@@ -9,15 +9,25 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Curse = require(ReplicatedStorage.Shared.Curse)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local ZoneMastery = require(ReplicatedStorage.Shared.ZoneMastery)
+local Icons = require(script.Parent.Icons)
 local UIKit = require(script.Parent.UIKit)
 
 local ZonesPage = {}
 
+-- Each zone's hex colour on its card.
+local ZONE_COLORS = {
+	HauntedForest = Color3.fromRGB(96, 186, 84),
+	AbandonedVillage = Color3.fromRGB(236, 146, 58),
+	AncientRuins = Color3.fromRGB(122, 112, 230),
+}
+local ZONE_HEX = 84
+local PIP = 26
+
 local MASTERY = Config.Mastery :: ZoneMastery.Options
 
--- Rebuilds `list` (a scroll list with a UIListLayout) with one card per zone.
+-- Rebuilds `list` (a bright scroll list with a UIListLayout) with one light card per zone.
 function ZonesPage.render(list: ScrollingFrame)
-	local colors = UIKit.Colors
+	local bright = UIKit.Bright
 	local player = Players.LocalPlayer
 	for _, child in list:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -33,14 +43,14 @@ function ZonesPage.render(list: ScrollingFrame)
 	end
 	local order = 1
 	-- Said once here instead of on every zone card.
-	UIKit.label({
+	UIKit.bodyLabel({
 		LayoutOrder = order,
 		Text = "Cleanse shrines to lift a zone's curse. Hunting there levels its mastery.",
 		TextSize = 17,
 		TextWrapped = true,
-		TextColor3 = colors.SubText,
+		TextColor3 = bright.Ink,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, -10, 0, 44),
+		Size = UDim2.new(1, 0, 0, 44),
 		Parent = list,
 	})
 	for _, area in Config.Areas do
@@ -51,63 +61,95 @@ function ZonesPage.render(list: ScrollingFrame)
 		local nextPerk = ZoneMastery.nextPerk(level, MASTERY)
 		local purified = done == total
 		order += 1
-		local card = UIKit.create("Frame", {
+		local frame = UIKit.create("Frame", {
 			Name = area.Id,
 			LayoutOrder = order,
-			Size = UDim2.new(1, -10, 0, 0),
+			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = colors.Card,
+			BackgroundColor3 = if purified then Color3.fromRGB(255, 244, 210) else bright.Inset,
 			Parent = list,
 		}, {
-			UIKit.corner(10),
-			UIKit.padding(10),
+			UIKit.corner(16),
+			UIKit.padding(12),
+		})
+		UIKit.ink(frame, 3, true)
+		-- The zone's hex with its mastery level, then the text column beside it.
+		local zoneColor = ZONE_COLORS[area.Id] or bright.Purple
+		local hex = UIKit.hexTile({
+			Name = "ZoneHex",
+			Size = UDim2.fromOffset(ZONE_HEX, math.round(ZONE_HEX * UIKit.HEX_RATIO)),
+			Parent = frame,
+		}, if purified then bright.Gold else zoneColor)
+		local shrineIcon = Icons.image(hex, "Shrine", 44)
+		if shrineIcon then
+			shrineIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+			shrineIcon.Position = UDim2.fromScale(0.5, 0.42)
+		end
+		UIKit.inkLabel({
+			Name = "Level",
+			Text = if size > 0 then `Lv {level}` else `Lv {level} MAX`,
+			TextSize = 18,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, 2),
+			Size = UDim2.new(1, 0, 0, 20),
+			Parent = hex,
+		}, 2.5)
+		local card = UIKit.create("Frame", {
+			Name = "Body",
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(ZONE_HEX + 14, 0),
+			Size = UDim2.new(1, -(ZONE_HEX + 14), 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = frame,
+		}, {
 			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
 		})
-		UIKit.skinCard(card, if purified then colors.Gold else nil)
-		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 24), Parent = card })
-		UIKit.label({
+		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Parent = card })
+		UIKit.inkLabel({
 			Text = area.Name,
-			FontFace = UIKit.TitleFont,
-			TextSize = 20,
-			TextColor3 = colors.Gold,
-			Size = UDim2.fromScale(0.6, 1),
+			TextSize = 24,
+			Size = UDim2.fromScale(1, 1),
 			Parent = head,
-		})
-		UIKit.label({
-			Text = if size > 0 then `Mastery Lv {level}` else `Mastery Lv {level} (max)`,
-			TextSize = 18,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromScale(1, 0),
-			Size = UDim2.fromScale(0.4, 1),
-			Parent = head,
-		})
-		UIKit.label({
+		}, 3)
+		-- One small hex per shrine: lit when cleansed.
+		local pips = UIKit.create("Frame", {
+			Name = "Shrines",
 			LayoutOrder = 2,
-			Text = if purified then `Shrines {done}/{total}  Purified!` else `Shrines cleansed {done}/{total}`,
-			TextSize = 17,
-			TextColor3 = if purified then colors.Gold else colors.Text,
-			Size = UDim2.new(1, 0, 0, 20),
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, math.round(PIP * UIKit.HEX_RATIO)),
 			Parent = card,
+		}, {
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 4),
+			}),
 		})
-		local track = UIKit.create("Frame", {
-			LayoutOrder = 3,
-			BackgroundColor3 = colors.Track,
-			Size = UDim2.new(1, 0, 0, 10),
-			Parent = card,
-		}, { UIKit.corner(4) })
-		UIKit.create("Frame", {
-			BackgroundColor3 = colors.Accent,
-			Size = UDim2.fromScale(if size > 0 then into / size else 1, 1),
-			Parent = track,
-		}, { UIKit.corner(4) })
-		UIKit.label({
+		for index = 1, total do
+			UIKit.hexTile({
+				LayoutOrder = index,
+				Size = UDim2.fromOffset(PIP, math.round(PIP * UIKit.HEX_RATIO)),
+				Parent = pips,
+			}, if index <= done then bright.Gold else bright.Unknown)
+		end
+		UIKit.bodyLabel({
+			LayoutOrder = total + 1,
+			Text = if purified then "Purified!" else `{done}/{total} shrines cleansed`,
+			TextSize = 16,
+			TextColor3 = if purified then Color3.fromRGB(190, 120, 0) else bright.Ink,
+			Size = UDim2.fromOffset(170, 20),
+			Parent = pips,
+		})
+		UIKit.brightBar({ LayoutOrder = 3, Size = UDim2.new(1, -4, 0, 14), Parent = card }, if size > 0 then into / size else 1, bright.Purple)
+		UIKit.bodyLabel({
 			LayoutOrder = 4,
 			Text = if nextPerk then `Next at Lv {nextPerk.Level}: {ZoneMastery.perkText(nextPerk)}` else "All perks unlocked",
 			TextSize = 16,
 			TextWrapped = true,
 			AutomaticSize = Enum.AutomaticSize.Y,
-			TextColor3 = colors.Cyan,
+			TextColor3 = Color3.fromRGB(40, 104, 200),
 			Size = UDim2.new(1, 0, 0, 20),
 			Parent = card,
 		})
@@ -118,13 +160,13 @@ function ZonesPage.render(list: ScrollingFrame)
 				continue
 			end
 			loreOrder += 1
-			UIKit.label({
+			UIKit.bodyLabel({
 				LayoutOrder = loreOrder,
 				Text = `"{lore}"`,
 				TextSize = 15,
 				TextWrapped = true,
 				AutomaticSize = Enum.AutomaticSize.Y,
-				TextColor3 = colors.SubText,
+				TextColor3 = bright.InkSoft,
 				Size = UDim2.new(1, 0, 0, 18),
 				Parent = card,
 			})

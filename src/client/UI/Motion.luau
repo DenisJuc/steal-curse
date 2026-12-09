@@ -142,10 +142,14 @@ function Motion.button(button: GuiButton)
 				Spring.target(scale, PRESS[1], PRESS[2], { Scale = goal })
 			end
 		end
-		local glow = overlay(button, "HoverGlow")
-		glow.BackgroundColor3 = if pressed then BLACK else WHITE
-		local goal = if pressed then 0.78 elseif hovered and not disabled then 0.86 else 1
-		Spring.target(glow, GLOW[1], GLOW[2], { BackgroundTransparency = goal })
+		-- See-through and shaped buttons (icon tabs, hex tiles) set NoGlow: a square glow box
+		-- would show around them.
+		if button:GetAttribute("NoGlow") ~= true then
+			local glow = overlay(button, "HoverGlow")
+			glow.BackgroundColor3 = if pressed then BLACK else WHITE
+			local goal = if pressed then 0.78 elseif hovered and not disabled then 0.86 else 1
+			Spring.target(glow, GLOW[1], GLOW[2], { BackgroundTransparency = goal })
+		end
 	end
 
 	local function hover(on: boolean)
