@@ -166,6 +166,12 @@ Built Dec 8 (Denis approved):
   starterpack on`: card hides, lantern and title shown, potions given; given again after a wipe.
 - Shop order: Starter Pack, Passes (2x Luck first), Potions, then Server Luck and the events
   under "For the whole server".
+- Starter Pack exclusive relic (Denis: "should for sure have a cursed object in it"): Moonlit
+  Gojo's Blindfold. Moonlit is the first exclusive variant (`MutationConfig.Exclusive`): x3
+  income, violet, never rolled, not a Codex variant. Gives about 87 CE/s on a pedestal at the
+  start, top of the Rare tier and below the first Epics, so it carries the first hour or two and
+  is then outgrown. The card shows it as a turning 3D picture. Checked in Studio: auto-equipped
+  on pedestal 2 as "Moonlit Gojo's Blindfold", tag "MOONLIT x3", violet particles.
 
 Not built yet: shrine cosmetic theme (new, no stats, 99).
 

@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
@@ -81,8 +82,10 @@ function DiscoveryPipeline.ApplyEntry(
 		data.Discovered[entry.Id] = now
 	end
 
+	-- Exclusive variants (Starter Pack, events) are not Codex variants: they would count toward
+	-- mutated milestones that everyone else has to roll for.
 	local newVariant = false
-	if entry.Mutation then
+	if entry.Mutation and not MutationConfig.isExclusive(entry.Mutation) then
 		local seen = data.CodexMutations[entry.Id]
 		if not seen then
 			seen = {}
@@ -160,7 +163,7 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 		})
 		GameEvents.Fire("Discovery", player, item, first)
 		-- SoftCap_P4 MutationLedger: first mutated sighting of this relic id this life (not lifetime Codex).
-		if entry.Mutation then
+		if entry.Mutation and not MutationConfig.isExclusive(entry.Mutation) then
 			local CollectionService = require(script.Parent.Services.CollectionService)
 			CollectionService.GrantPursuitMutEssence(player, entry.Id)
 		end

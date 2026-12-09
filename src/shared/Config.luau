@@ -484,14 +484,18 @@ Config.Shop = {
 	-- Starter Pack (the StarterPack game pass, so Roblox only sells it once): given the first time
 	-- the pass is seen (bought now, bought on the website, or after a data wipe). The lantern is
 	-- put on straight away and the title shown, unless the player had picked a title (Dec 8, Denis).
+	-- The exclusive relic is the card's picture; the other contents are the icons under the text.
 	-- Contents = the icons drawn on its shop card.
 	Starter = {
 		Name = "StarterPack",
 		Title = "STARTER PACK",
-		Text = "Moonlit lantern, Shrine Keeper title and 9 potions",
+		Text = "Moonlit Gojo's Blindfold: x3 income, never drops anywhere else",
 		Icon = "Gift",
 		Color = { 255, 196, 70 },
 		Tag = "ONCE ONLY",
+		-- The exclusive relic: a Moonlit variant (MutationConfig.Exclusive), x3 income, never rolled.
+		-- Shown as the card's big picture; given once, favourited so selling never takes it.
+		Relic = { Id = "BlackenedRope", Mutation = "Moonlit" },
 		Potions = { LuckPotion = 3, HastePotion = 3, FortunePotion = 3 },
 		Lantern = "Moonlit",
 		RewardTitle = "Shrine Keeper",

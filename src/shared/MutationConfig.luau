@@ -11,6 +11,8 @@ export type Mutation = {
 	Weight: number,
 	IncomeMultiplier: number,
 	Color: string,
+	-- Set on exclusive variants only: where they come from (shown in menus).
+	Exclusive: string?,
 }
 
 MutationConfig.MaxRank = 5
@@ -27,9 +29,24 @@ MutationConfig.Mutations = {
 	{ Id = "Abyssal", Name = "Abyssal", UnlockRank = 5, Weight = 15, IncomeMultiplier = 4, Color = "#6E7BFF" },
 } :: { Mutation }
 
+-- Exclusive variants (Dec 8): never rolled, only given by a shop pack or an event. They are kept
+-- out of Mutations, so roll odds, Codex variant rows and Mutation Resonance never see them, but
+-- they are in ById, so income, tints, names and menus treat them like any other variant.
+MutationConfig.Exclusive = {
+	{ Id = "Moonlit", Name = "Moonlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#BE96F0", Exclusive = "Starter Pack" },
+} :: { Mutation }
+
 MutationConfig.ById = {} :: { [string]: Mutation }
 for _, mutation in MutationConfig.Mutations do
 	MutationConfig.ById[mutation.Id] = mutation
+end
+for _, mutation in MutationConfig.Exclusive do
+	MutationConfig.ById[mutation.Id] = mutation
+end
+
+function MutationConfig.isExclusive(mutationId: string?): boolean
+	local mutation = mutationId and MutationConfig.ById[mutationId]
+	return mutation ~= nil and mutation.Exclusive ~= nil
 end
 
 function MutationConfig.ChanceAt(rank: number): number

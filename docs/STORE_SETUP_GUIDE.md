@@ -23,11 +23,13 @@ Create. Then open the pass → **Sales** → turn on **Item for Sale** → set t
 | `FasterSeal` | Faster Rolls | 33% more rolls, forever | 199 |
 | `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 249 |
 | `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 99 |
-| `StarterPack` | Starter Pack | Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 79 |
+| `StarterPack` | Starter Pack | Moonlit Gojo's Blindfold (x3 income, only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 79 |
 
 The Starter Pack (Dec 8) is new: its id is still 0, so the shop hides it until the id is in
 `Config.GamePasses.StarterPack`. It's a pass, so Roblox sells it only once; the game gives the
 contents the first time it sees the pass (bought in game, on the website, or after a data wipe).
+Its relic is a Moonlit variant that rolls never give (`MutationConfig.Exclusive`); it is
+favourited on arrival so auto-sell and Sell All skip it.
 
 Dec 8 review: prices lowered from 399 / 249 / 299 (2x Luck is the main earner in RNG games, and
 since the zone gate rescale it also opens each zone about one Rebirth sooner).

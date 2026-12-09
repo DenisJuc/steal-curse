@@ -3,6 +3,8 @@
 
 local Config = require("../../src/shared/Config")
 local ItemConfig = require("../../src/shared/ItemConfig")
+local MutationConfig = require("../../src/shared/MutationConfig")
+local RelicConfig = require("../../src/shared/RelicConfig")
 local expect = require("../lib/expect")
 
 local SHOP = Config.Shop
@@ -29,6 +31,21 @@ return {
 			end
 			expect.truthy(lantern, "lantern exists")
 			expect.truthy(type(starter.RewardTitle) == "string" and starter.RewardTitle ~= "", "title")
+		end,
+	},
+	{
+		Name = "Starter Pack relic: a real relic in an exclusive variant that never rolls",
+		Run = function()
+			local relic = SHOP.Starter.Relic
+			expect.truthy(RelicConfig.ById[relic.Id] ~= nil, `{relic.Id} is a relic`)
+			local mutation = MutationConfig.ById[relic.Mutation]
+			expect.truthy(mutation ~= nil, `{relic.Mutation} is a variant`)
+			expect.truthy(MutationConfig.isExclusive(relic.Mutation), "variant is exclusive")
+			for _, rolled in MutationConfig.Mutations do
+				expect.truthy(rolled.Id ~= relic.Mutation, "exclusive variant is not in the roll list")
+				expect.truthy(not MutationConfig.isExclusive(rolled.Id), `{rolled.Id} is not exclusive`)
+			end
+			expect.truthy(mutation.IncomeMultiplier > 1, "it earns more than the plain relic")
 		end,
 	},
 	{

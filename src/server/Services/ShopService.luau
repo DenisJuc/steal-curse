@@ -13,7 +13,9 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AutoSell = require(ReplicatedStorage.Shared.AutoSell)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
 local DataService = require(script.Parent.DataService)
 local GamePassService = require(script.Parent.GamePassService)
 local GameEvents = require(script.Parent.GameEvents)
@@ -88,9 +90,14 @@ local function claimStarter(player: Player)
 	if data.TitleChoice == "Auto" then
 		data.TitleChoice = starter.RewardTitle
 	end
+	-- Favourited first, so auto-sell and Sell All never take the one copy there will ever be.
+	local relic = starter.Relic
+	data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
 	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
 	ItemService.Grant(player, starter.Potions, "Starter Pack")
 	TitleService.Refresh(player)
+	-- Last: the relic reveal plays on the client and the pipeline saves and refreshes pedestals.
+	DiscoveryPipeline.GrantBatch(player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
 	DataService.RequestSave(player)
 end
 

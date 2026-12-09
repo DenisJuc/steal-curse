@@ -12,9 +12,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local HudTile = require(script.Parent.HudTile)
+local RelicViewport = require(script.Parent.RelicViewport)
 local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
@@ -34,6 +36,7 @@ type Entry = {
 	Tag: string?,
 	Event: string?,
 	Contents: { { Icon: string, Text: string } }?,
+	Relic: { Id: string, Mutation: string? }?,
 }
 
 local function rgb(values: { number }?): Color3
@@ -102,7 +105,38 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		Motion.shineLoop(frame, 3 + (index % 3) * 0.7)
 
 		local iconSize = if featured then 110 elseif event then 64 else 76
-		local icon = Icons.image(frame, entry.Icon or "Luck", iconSize)
+		local icon: GuiObject? = nil
+		if featured and entry.Relic then
+			-- The pack's exclusive relic as its big picture: a slowly turning 3D render on a dark disc
+			-- ringed in the variant's colour, the render itself tinted the same way.
+			local relic = entry.Relic
+			local mutation = relic.Mutation and MutationConfig.ById[relic.Mutation]
+			local glow = if mutation then Color3.fromHex(mutation.Color) else tint
+			local holder = UIKit.create("Frame", {
+				Name = "Relic",
+				BackgroundColor3 = Color3.fromRGB(28, 18, 44),
+				BackgroundTransparency = 0.15,
+				Size = UDim2.fromOffset(iconSize, iconSize),
+				Parent = frame,
+			}, {
+				UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+				UIKit.create("UIStroke", { Color = glow, Thickness = 3 }),
+			})
+			local render = RelicViewport.new(relic.Id, {
+				ImageColor3 = Color3.new(1, 1, 1):Lerp(glow, 0.4),
+				Size = UDim2.fromScale(1.15, 1.15),
+				Position = UDim2.fromScale(-0.075, -0.075),
+				Parent = holder,
+			})
+			RunService.Heartbeat:Connect(function(dt)
+				if panel.Visible then
+					RelicViewport.spin(render, dt * 0.8)
+				end
+			end)
+			icon = holder
+		else
+			icon = Icons.image(frame, entry.Icon or "Luck", iconSize)
+		end
 		if icon then
 			if event then
 				icon.AnchorPoint = Vector2.new(0.5, 0)
