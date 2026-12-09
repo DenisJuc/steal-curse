@@ -7,13 +7,15 @@ phase first. Think about the Christmas event at the same time.
 
 | Day | Work |
 |---|---|
-| Tue Dec 8 | Starter Pack exclusive relic (done). Denis: create the StarterPack pass, set the new prices |
-| Wed Dec 9 | Christmas event (if approved, below). Make purchases safe to retry (receipt hardening) |
+| Tue Dec 8 | Starter Pack exclusive relic, pass id and pass image (done). Denis: set the new prices |
+| Wed Dec 9 | Make purchases safe to retry (receipt hardening); leftover review fixes |
 | Thu Dec 10 | Test phase (checklist below): Denis plus 2 or 3 friends, phone and PC |
 | Fri Dec 11 | Fix what the test found. Denis publishes. Icon, thumbnails, promo ad image |
 | Sat Dec 12 | Promos start |
 
-## Christmas event: "Winter Festival" (proposal, needs Denis's OK)
+## Christmas event: "Winter Festival" (after launch)
+
+Denis (Dec 8): keep the event for after launch. Target: the first update, around Dec 18.
 
 Same idea as the Starter Pack: objects you can only get now. It reuses parts that already work
 (timed zone events, exclusive variants, the login calendar), so it is about half a day of work.
@@ -47,11 +49,10 @@ Each line: who checks, pass or fail.
   title are all still there, and the Moonlit relic survives Rebirth and Sell All.
 - **Phone:** shop, Starter Pack card, HUD and menus on a phone screen, both orientations.
 - **Several players:** 2 to 4 in one server: events, rare find banners, Server Luck, plots.
-- **Christmas** (if built): Snowfall shows up, Frosted finds drop, the login gift pays.
 - **Long session:** 20 minutes on a low-end phone, no slowdown or crash.
 
 ## Still needed from Denis
 
-- StarterPack pass id (and Summon Snowfall product id if the event is approved).
+- Summon Snowfall product id, when the event is built after launch.
 - New prices set in the Creator Dashboard (docs/STORE_SETUP_GUIDE.md).
 - Icon and thumbnails for the promo ads.
