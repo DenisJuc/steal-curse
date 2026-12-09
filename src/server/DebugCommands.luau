@@ -663,7 +663,7 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				return
 			end
 			local on = string.lower(args[2] or "on") ~= "off"
-			GamePassService.SetOwned(player, name, on)
+			GamePassService.SetOwned(player, name, on, true)
 			reply(player, `Game pass {name}: {if on then "owned" else "not owned"} (this session).`)
 		end,
 

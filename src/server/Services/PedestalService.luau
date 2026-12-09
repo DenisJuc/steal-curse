@@ -980,17 +980,21 @@ function PedestalService.Init()
 		wirePlot(plot)
 		PedestalService.Refresh(player)
 	end)
-	-- Buying the pass switches Auto-equip on straight away.
-	GameEvents.On("GamePassChanged", function(player: Player, name: string, on: boolean)
+	-- Buying the pass switches Auto-equip on straight away. A pass found at join keeps the saved
+	-- toggle (Dec 8 review: it used to switch a saved "off" back on whenever the ownership check
+	-- finished after the profile loaded).
+	GameEvents.On("GamePassChanged", function(player: Player, name: string, on: boolean, purchased: boolean?)
 		local data = DataService.Get(player)
-		if name ~= "AutoEquip" or not data or not displayed[player] then
+		if name ~= "AutoEquip" or not data then
 			return
 		end
-		if on then
+		if on and purchased then
 			data.Settings.AutoEquip = true
-			PedestalService.AutoEquip(player)
 		end
-		PedestalService.Refresh(player)
+		if displayed[player] then
+			PedestalService.AutoEquip(player)
+			PedestalService.Refresh(player)
+		end
 	end)
 	GameEvents.On("MultipliersChanged", function(player: Player)
 		PedestalService.Refresh(player)

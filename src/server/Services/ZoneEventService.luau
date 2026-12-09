@@ -128,14 +128,17 @@ function ZoneEventService.Force(id: string): boolean
 end
 
 -- Bought events (ShopService): start now for a full Duration, next to anything already running;
--- the same event bought again restarts at a full Duration. Returns "Started" (or "Renewed").
+-- buying one that is already running (free or bought) adds a full Duration to its end (Dec 8
+-- review: it used to restart at a full Duration, so a buy with 4 minutes left added 1).
+-- Returns "Started" (or "Renewed").
 function ZoneEventService.Summon(id: string): string?
 	if not ZoneEvents.byId(options, id) then
 		return nil
 	end
 	local now = workspace:GetServerTimeNow()
-	local renewed = endsOf(id, now) ~= nil
-	bought[id] = now + options.Duration
+	local current = endsOf(id, now)
+	local renewed = current ~= nil
+	bought[id] = (current or now) + options.Duration
 	publish()
 	return if renewed then "Renewed" else "Started"
 end

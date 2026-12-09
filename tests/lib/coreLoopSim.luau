@@ -156,6 +156,8 @@ export type LiveState = {
 	CE: number,
 	RebirthCost: number,
 	Luck: number,
+	-- Lasting Luck (Core Luck, Rebirth, Codex, Showcases, 2x Luck pass): what zone gates check.
+	LastingLuck: number,
 	ShopEmpty: boolean,
 	Slots: number,
 	Moments: { Moment },
@@ -170,6 +172,13 @@ local TIER_I = RarityConfig.IndexById
 local RARE_I = TIER_I.Rare or 3
 local ECO = Config.Economy
 local REBIRTH_SETTINGS = Config.Rebirth
+
+-- Relic ids per tier, for the live Huge order rule (SizeConfig.gate, as RollService applies it).
+local idsByTier: { [string]: { string } } = {}
+for _, relic in RelicConfig.Relics do
+	idsByTier[relic.Tier] = idsByTier[relic.Tier] or {}
+	table.insert(idsByTier[relic.Tier], relic.Id)
+end
 
 local frozenBase: { [string]: number } = {}
 for _, relic in RelicConfig.Relics do
@@ -335,6 +344,8 @@ function CoreLoop.run(options: Options): Result
 	local equipGaps = 0
 	local lastEquipSec = 0
 	local hugeN, titanicN, mutN = 0, 0, 0
+	-- Tiers that have produced a Huge or Titanic (the live gate makes a tier's first one Huge).
+	local hugeTiers: { [string]: boolean } = {}
 	local firstTier: { [string]: number } = {}
 	local minToR1: number? = nil
 	local rebirthTimes: { number } = {}
@@ -408,6 +419,14 @@ function CoreLoop.run(options: Options): Result
 		local perFriend = Config.Friends.LuckPerFriend + SkillConfig.kindredBonus(skills.Kindred or 0)
 		local friendLuck = 1 + friendCount * perFriend
 		return core * reb * (1 + codexLuckBonus) * (1 + showLuck) * potion * passLuck * lightning * friendLuck
+	end
+
+	local function lastingLuck(): number
+		local core = Formulas.coreLuck(skills.CoreLuck, luckDiv)
+		local reb = Rebirth.luckMultiplier(REBIRTH_SETTINGS, rebirths)
+		local _, showLuck = showcaseStats()
+		local passLuck = if passLuckOn and passActive then SHOP.DoubleLuckFactor else 1
+		return core * reb * (1 + codexBonuses()) * (1 + showLuck) * passLuck
 	end
 
 	local function scanInterval(): number
@@ -847,8 +866,25 @@ function CoreLoop.run(options: Options): Result
 			SkillConfig.hugeChanceMult(skills.HugeAttunement),
 			SkillConfig.titanicChanceMult(skills.TitanicAttunement)
 		)
-		if options.SizeGate and size then
-			size = options.SizeGate(id, tier, size, discovered)
+		if options.SizeGate then
+			if size then
+				size = options.SizeGate(id, tier, size, discovered)
+			end
+		elseif SizeConfig.enabled() then
+			-- Live rule (Dec 8 hybrid gate): set tiers need the whole set, later tiers the relic
+			-- itself; the find that completes the Commons is the first Huge.
+			local ids = idsByTier[tier] or {}
+			size = SizeConfig.gate(size, tier, id, discovered, ids, hugeTiers[tier] == true)
+			if not discovered[id] and tier == "Common" then
+				discovered[id] = true
+				if SizeConfig.allowed("Common", id, discovered, ids) then
+					size = size or "Huge"
+				end
+				discovered[id] = nil
+			end
+			if size then
+				hugeTiers[tier] = true
+			end
 		end
 		local mut = rollMutation()
 		if mut then
@@ -1062,6 +1098,7 @@ function CoreLoop.run(options: Options): Result
 			CE = ce,
 			RebirthCost = Rebirth.cost(REBIRTH_SETTINGS, rebirths),
 			Luck = fullLuck(),
+			LastingLuck = lastingLuck(),
 			ShopEmpty = shopIsEmpty(),
 			Slots = slots,
 			Moments = moments,

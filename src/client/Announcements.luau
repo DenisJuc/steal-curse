@@ -60,7 +60,7 @@ function Announcements.Start()
 			return
 		end
 		local minutes = math.floor(Config.ZoneEvents.Duration / 60)
-		local suffix = if renewed == true then ` Its timer is back to {minutes} minutes.` else ""
+		local suffix = if renewed == true then ` {minutes} more minutes added.` else ""
 		local channels = TextChatService:FindFirstChild("TextChannels")
 		local general = channels and channels:FindFirstChild("RBXGeneral")
 		if general and general:IsA("TextChannel") then
