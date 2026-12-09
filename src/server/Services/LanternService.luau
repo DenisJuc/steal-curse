@@ -49,8 +49,9 @@ function LanternService.Owns(player: Player, id: string): boolean
 end
 
 -- Unlocks a lantern colour. Returns true if it was new. `equip` puts it on at once and skips the
--- "pick it at the Spirit Wardrobe" message (a bought lantern, Starter Pack).
-function LanternService.Grant(player: Player, id: string, reason: string?, equip: boolean?): boolean
+-- "pick it at the Spirit Wardrobe" message (a bought lantern, Starter Pack); `silent` skips the
+-- message too (free gifts show it in their reward pop).
+function LanternService.Grant(player: Player, id: string, reason: string?, equip: boolean?, silent: boolean?): boolean
 	local data = DataService.Get(player)
 	if not data or not byId[id] or LanternService.Owns(player, id) then
 		return false
@@ -61,7 +62,7 @@ function LanternService.Grant(player: Player, id: string, reason: string?, equip
 	end
 	LanternService.Mirror(player)
 	DataService.RequestSave(player)
-	if equip then
+	if equip or silent then
 		return true
 	end
 	Notify:FireClient(

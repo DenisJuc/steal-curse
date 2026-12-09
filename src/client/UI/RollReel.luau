@@ -1,8 +1,9 @@
 -- The roll animation above the bottom bar (Slice 9, restyled). Every reward is already rolled and
 -- saved by the server; the animation only plays out to it, in the style picked in Settings
 -- ("RollStyle": Omikuji, Flicker or Flame, see UI/RollStyles). Plain scan batches (up to
--- Config.Scan.MaxCatchUpScans finds) roll first and land on the rarest find; big batches skip
--- the roll. A hunt's batch (capture + bonus finds) waits for HuntController, which rolls it on
+-- Config.Scan.MaxCatchUpScans finds) and Fortune Slips (free gifts, PlaytimeService) roll first and
+-- land on the rarest find; big batches skip the roll. Other batches that arrive while a roll is
+-- playing (a gift relic) wait for it to land. A hunt's batch (capture + bonus finds) waits for HuntController, which rolls it on
 -- the hunt papers (HuntRolls) after the capture animation.
 -- This module owns the DiscoveryResult connection for the feed and the reveals: they receive each
 -- batch through RollReel.OnResults once the roll has landed (right away when there is no roll).
@@ -56,6 +57,8 @@ local rng = Random.new()
 local style: RollKit.Style? = nil
 local spinning = false
 local spinTicket = 0
+-- os.clock() when the playing roll lands.
+local landAt = 0
 local enabled = true
 local manualAt = -math.huge
 local reelFrame: Frame? = nil
@@ -107,6 +110,7 @@ local function spin(target: { Id: string, Mutation: string? }, seconds: number):
 	local result = RollKit.info(target.Id, target.Mutation)
 	local suspense = RollKit.suspense(result) * (if Settings.Get("RollAnimation") == "Fast" then 0.5 else 1)
 	seconds += suspense
+	landAt = os.clock() + seconds
 	current.Play({
 		Result = result,
 		Teasers = ReelStrip.strip(target.Id, nextNumber, roster, stripOptions),
@@ -129,14 +133,17 @@ local function spin(target: { Id: string, Mutation: string? }, seconds: number):
 	return seconds
 end
 
--- A plain scan batch the roll can play for: returns the rarest find, else nil.
+-- Sources the roll plays for: plain scans and Fortune Slips.
+local ROLLED_SOURCES = { Scan = true, ["Fortune Slip"] = true }
+
+-- A scan or Fortune Slip batch the roll can play for: returns the rarest find, else nil.
 local function rollTarget(results: { any }): any?
 	if #results == 0 or #results > Config.Scan.MaxCatchUpScans then
 		return nil
 	end
 	local best = nil
 	for _, result in results do
-		if type(result) ~= "table" or result.Source ~= "Scan" or type(result.Id) ~= "string" then
+		if type(result) ~= "table" or not ROLLED_SOURCES[result.Source] or type(result.Id) ~= "string" then
 			return nil
 		end
 		if not best or tierIndex(result.Id) > tierIndex(best.Id) then
@@ -167,7 +174,12 @@ local function onResults(results: any)
 	local allowed = enabled or os.clock() - manualAt < MANUAL_WINDOW
 	local seconds = if target and allowed and not spinning and style then rollSeconds() else 0
 	if seconds <= 0 then
-		dispatch(results)
+		local wait = landAt - os.clock()
+		if spinning and not target and wait > 0 then
+			task.delay(wait, dispatch, results)
+		else
+			dispatch(results)
+		end
 		return
 	end
 	task.delay(spin(target, seconds), dispatch, results)

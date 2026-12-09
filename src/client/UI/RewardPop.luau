@@ -34,7 +34,7 @@ local function tween(object: Instance, seconds: number, goal: { [string]: any },
 	return t
 end
 
--- Turns a reward summary ({ CE, Rolls, Potions, Lantern }, as the server sends it) into icons.
+-- Turns a reward summary ({ CE, Rolls, Potions, Lantern, Title }, as the server sends it) into icons.
 function RewardPop.entries(reward: { [string]: any }): { Entry }
 	local list: { Entry } = {}
 	if type(reward.CE) == "number" and reward.CE > 0 then
@@ -53,6 +53,9 @@ function RewardPop.entries(reward: { [string]: any }): { Entry }
 	end
 	if type(reward.Lantern) == "string" then
 		table.insert(list, { Icon = "Lantern" })
+	end
+	if type(reward.Title) == "string" then
+		table.insert(list, { Icon = "Crown" })
 	end
 	return list
 end

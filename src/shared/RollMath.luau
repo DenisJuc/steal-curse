@@ -332,8 +332,14 @@ end
 -- Chained conditional ladder: step from tier i to i+1 with probability Q(i+1)/Q(i).
 -- P(result >= tier k) = Q(k), and no single draw has to resolve a probability near 1e-15.
 function RollMath.rollTierIndex(tiers: { Tier }, luck: number, nextNumber: () -> number): number
-	local index = 1
-	for nextIndex = 2, #tiers do
+	return RollMath.rollTierIndexFrom(tiers, luck, 1, nextNumber)
+end
+
+-- The same walk up the tiers, starting at `start`: the tier given that it is at least tiers[start]
+-- (each step up keeps its usual odds, so the result is the normal roll with nothing below start).
+function RollMath.rollTierIndexFrom(tiers: { Tier }, luck: number, start: number, nextNumber: () -> number): number
+	local index = math.clamp(start, 1, #tiers)
+	for nextIndex = index + 1, #tiers do
 		local currentQ = RollMath.cumulative(tiers[index].Denominator, luck)
 		local nextQ = RollMath.cumulative(tiers[nextIndex].Denominator, luck)
 		if nextQ <= 0 then
@@ -400,6 +406,44 @@ function RollMath.roll(ctx: Context, nextNumber: () -> number): (Relic, string?)
 	local index = RollMath.rollTierIndex(ctx.Tiers, ctx.Luck, nextNumber)
 	-- validate() guarantees every tier has relics; walking down only guards a broken config.
 	while index > 1 and not ctx.ByTier[ctx.Tiers[index].Id] do
+		index -= 1
+	end
+	local relic = RollMath.pickWeighted(ctx.ByTier[ctx.Tiers[index].Id], function(entry)
+		return RollMath.relicWeight(ctx, entry)
+	end, nextNumber)
+	return relic, RollMath.rollMutation(ctx, nextNumber)
+end
+
+-- A roll that can't land below `floorTierId` (Fortune Slips): the player's normal roll with every
+-- tier under the floor taken out, so the odds above the floor keep their usual proportions. On the
+-- tier ladder that is the tier walk started at the floor; with the SoftCap sampler (the shipped
+-- trial) each relic at or above the floor by its SoftCap chance. Then the mutation as usual.
+function RollMath.rollAtLeast(ctx: Context, floorTierId: string, nextNumber: () -> number): (Relic, string?)
+	local start = RollMath.tierIndexOf(ctx.Tiers, floorTierId) or 1
+	if ctx.Sampler == "SoftCap" then
+		local SoftCapRarity = if script ~= nil
+			then require(script.Parent.SoftCapRarity)
+			else require("./SoftCapRarity")
+		local chances = SoftCapRarity.probabilities(
+			ctx.Luck,
+			ctx.Frequency,
+			ctx.FrequencyMultiplier,
+			ctx.HuntQuarryId,
+			ctx.HuntQuarryMult
+		)
+		local candidates = {}
+		for tierIndex = start, #ctx.Tiers do
+			for _, relic in ctx.ByTier[ctx.Tiers[tierIndex].Id] or {} do
+				table.insert(candidates, relic)
+			end
+		end
+		local relic = RollMath.pickWeighted(candidates, function(entry)
+			return chances[entry.Id] or 0
+		end, nextNumber)
+		return relic, RollMath.rollMutation(ctx, nextNumber)
+	end
+	local index = RollMath.rollTierIndexFrom(ctx.Tiers, ctx.Luck, start, nextNumber)
+	while index > start and not ctx.ByTier[ctx.Tiers[index].Id] do
 		index -= 1
 	end
 	local relic = RollMath.pickWeighted(ctx.ByTier[ctx.Tiers[index].Id], function(entry)

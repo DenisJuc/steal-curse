@@ -185,6 +185,18 @@ function RollService.Roll(player: Player): RollResult
 	return RollService.RollMany(player, 1)[1]
 end
 
+-- A Fortune Slip (free gifts): one roll that can't land below `floorTier`, with the player's luck
+-- and mutation chance (RollMath.rollAtLeast). Never Huge or Titanic, so the Huge order rules stay
+-- whole; nil for an unknown tier.
+function RollService.RollSlip(player: Player, floorTier: string): RollResult?
+	local ctx = RollService.BuildContext(player)
+	if not RollMath.tierIndexOf(ctx.Tiers, floorTier) then
+		return nil
+	end
+	local relic, mutation = RollMath.rollAtLeast(ctx, floorTier, numberSource(rngFor(player)))
+	return { Id = relic.Id, Mutation = mutation }
+end
+
 -- Debug only: picks a relic of the given tier directly (normal frequency weights, no mutation).
 function RollService.RollFromTier(player: Player, tierId: string): string?
 	local list = RollRules.ByTier[tierId]

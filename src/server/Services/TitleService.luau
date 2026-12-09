@@ -1,5 +1,6 @@
 -- Titles over players' heads (PlayerTitles). Earned from purified zones (Curse), zone mastery
--- (ZoneMastery), Codex milestones and the Starter Pack (Config.Shop.Starter, ShopService); the player picks one at the Spirit Wardrobe in the hub
+-- (ZoneMastery), Codex milestones, the Starter Pack (Config.Shop.Starter, ShopService) and free gifts
+-- (a gift's Title part, saved as data.ItemRewards["Title_<name>"] by PlaytimeService); the player picks one at the Spirit Wardrobe in the hub
 -- (SetTitle remote: an earned title, "Auto" for the best one or "Off"). Mirrored as:
 --   Title          the title shown (nil = none)
 --   TitleChoice    the saved choice
@@ -24,6 +25,23 @@ local SetTitle = Remotes:WaitForChild("SetTitle") :: RemoteEvent
 local GetTitles = Remotes:WaitForChild("GetTitles") :: RemoteFunction
 
 local TitleService = {}
+
+-- Titles given by free gifts, with where they come from (Wardrobe "how to earn" line).
+local giftTitles: { { Title: string, Source: string } } = {}
+for _, gift in Config.PlaytimeGifts do
+	if gift.Title then
+		table.insert(giftTitles, { Title = gift.Title, Source = `Claim the {gift.Minutes}-minute playtime gift` })
+	end
+end
+for day, gift in Config.LoginCalendar do
+	if gift.Title then
+		table.insert(giftTitles, { Title = gift.Title, Source = `Claim day {day} of the login calendar` })
+	end
+end
+
+local function giftTitleEarned(data: any, title: string): boolean
+	return data.ItemRewards[`Title_{title}`] ~= nil
+end
 
 local areaOrder: { string } = {}
 local areaNames: { [string]: string } = {}
@@ -93,7 +111,19 @@ local function catalogOf(data: any): { Titles.Entry }
 			Earned = bought,
 		},
 	}
-	return Titles.catalog({ purify, mastery, codex, pack })
+	local gifts = {}
+	for _, entry in giftTitles do
+		local earned = giftTitleEarned(data, entry.Title)
+		table.insert(gifts, {
+			Title = entry.Title,
+			Source = entry.Source,
+			Have = if earned then 1 else 0,
+			Need = 1,
+			Unit = "gift",
+			Earned = earned,
+		})
+	end
+	return Titles.catalog({ purify, mastery, codex, pack, gifts })
 end
 
 local function earnedOf(data: any): { string }
@@ -109,11 +139,18 @@ local function earnedOf(data: any): { string }
 		levels[area] = (ZoneMastery.level(xp, Config.Mastery :: any))
 	end
 	local starter = Config.Shop.Starter
+	local fromGifts = {}
+	for _, entry in giftTitles do
+		if giftTitleEarned(data, entry.Title) then
+			table.insert(fromGifts, entry.Title)
+		end
+	end
 	return Titles.earned({
 		purified,
 		ZoneMastery.titles(levels, areaOrder, Config.Mastery :: any),
 		Codex.titles(CodexBook, data.CodexMilestones),
 		if data.ItemRewards[starter.Name] ~= nil then { starter.RewardTitle } else {},
+		fromGifts,
 	})
 end
 

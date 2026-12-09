@@ -438,33 +438,54 @@ Config.DevProducts = {
 Config.SkillTreeUI = true
 
 -- Playtime gifts (PlaytimeService): one gift per step of today's play time (AFK counts, saved, so
--- rejoining doesn't restart it), claimed from the gift button. Resets each UTC day.
--- CEMinutes = minutes of current income. The first gift is ready at once (Dec 5, Denis: the
--- tutorial points at the gift button around minute 3 and you couldn't claim anything yet).
+-- rejoining doesn't restart it), claimed from the Gifts menu. Resets each UTC day. The first gift is
+-- ready at once (Dec 5, Denis: the tutorial points at the gift button around minute 3).
 -- 7-day login calendar (Dec 8, Denis: "add a weekly gift not just by 2h playtime"): one gift each
 -- UTC day you claim, day 7 the big one, then it starts over. Missing a day doesn't reset it; the
--- next gift just waits. Same reward kinds as the playtime gifts (CEMinutes = minutes of income).
+-- next gift just waits.
+-- Gift parts (GiftRewards): Potions, CEMinutes (minutes of current income), Slip (a Fortune Slip: a
+-- free roll that can't land below that tier, played on the roll), Mystery (one outcome of a
+-- Config.MysteryGifts pool, odds shown on the tile), Lantern and Title (cosmetics, kept for good).
+-- Dec 9 (Denis approved "all four"): Fortune Slips and Mystery gifts replace most CE gifts, the
+-- 120-minute gift adds the Starlight lantern and the Night Owl title, and the first week's day 7
+-- adds a Sunlit relic (Config.LoginRelic). CE gifts were halved Dec 6 (economy step 2).
 Config.LoginCalendar = {
 	{ Potions = { LuckPotion = 1 } },
-	{ CEMinutes = 3 },
+	{ Mystery = "Gift" },
 	{ Potions = { HastePotion = 1 } },
-	{ CEMinutes = 5 },
+	{ Slip = "Rare" },
 	{ Potions = { FortunePotion = 1 } },
-	{ CEMinutes = 8 },
-	{ CEMinutes = 12, Potions = { LuckPotion = 2, FortunePotion = 1 } },
+	{ Mystery = "Gift" },
+	{ CEMinutes = 12, Potions = { LuckPotion = 2, FortunePotion = 1 }, Slip = "Legendary" },
 }
+
+-- Given once, the first time day 7 is claimed (saved as data.ItemRewards.LoginRelic), with that
+-- day's gift: Rengoku's Nichirin Blade in the Sunlit variant (MutationConfig.Exclusive), which
+-- nothing else gives. Favourited so selling never takes it.
+Config.LoginRelic = { Id = "FlameNichirenBlade", Mutation = "Sunlit" }
 
 Config.PlaytimeGifts = {
 	{ Minutes = 0, Potions = { LuckPotion = 1 } },
-	-- CE gifts halved Dec 6 (economy step 2: they were about a quarter of all CE and set when
-	-- players could Rebirth; were 5 / 10 / 20 / 30).
-	{ Minutes = 10, CEMinutes = 2.5 },
+	{ Minutes = 10, Mystery = "Gift" },
 	{ Minutes = 15, Potions = { HastePotion = 1 } },
-	{ Minutes = 25, CEMinutes = 5 },
+	{ Minutes = 25, Slip = "Rare" },
 	{ Minutes = 40, Potions = { FortunePotion = 1 } },
 	{ Minutes = 60, CEMinutes = 10, Potions = { LuckPotion = 1, HastePotion = 1 } },
-	{ Minutes = 90, CEMinutes = 15 },
-	{ Minutes = 120, Potions = { LuckPotion = 1, FortunePotion = 1 } },
+	{ Minutes = 90, Slip = "Epic" },
+	{ Minutes = 120, Lantern = "Starlight", Title = "Night Owl", Potions = { LuckPotion = 1, FortunePotion = 1 } },
+}
+
+-- Mystery gift pools: one outcome by Weight. The tile shows the odds grouped (GiftRewards.odds):
+-- any potion 60%, CE 30%, a Rare+ Fortune Slip 9%, a Legendary+ one 1%.
+Config.MysteryGifts = {
+	Gift = {
+		{ Weight = 20, Potions = { LuckPotion = 1 } },
+		{ Weight = 20, Potions = { HastePotion = 1 } },
+		{ Weight = 20, Potions = { FortunePotion = 1 } },
+		{ Weight = 30, CEMinutes = 5 },
+		{ Weight = 9, Slip = "Rare" },
+		{ Weight = 1, Slip = "Legendary" },
+	},
 }
 
 -- Friend bonus (FriendService): extra Luck for each Roblox friend in the same server, capped.
@@ -944,6 +965,8 @@ Config.Lanterns = {
 		{ Id = "Void", Name = "Void", Color = { 130, 90, 170 } },
 		-- Starter Pack only (Config.Shop.Starter), the palette's spirit violet #BE96F0.
 		{ Id = "Moonlit", Name = "Moonlit", Color = { 190, 150, 240 } },
+		-- The 120-minute playtime gift (Config.PlaytimeGifts): a pale starlight gold.
+		{ Id = "Starlight", Name = "Starlight", Color = { 255, 236, 180 } },
 	},
 }
 

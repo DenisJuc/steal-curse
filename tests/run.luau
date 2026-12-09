@@ -14,6 +14,7 @@ local suites = {
 	{ Name = "distribution", Tests = require("./specs/distribution_spec") },
 	{ Name = "data", Tests = require("./specs/data_spec") },
 	{ Name = "login_calendar", Tests = require("./specs/login_calendar_spec") },
+	{ Name = "gift_rewards", Tests = require("./specs/gift_rewards_spec") },
 	{ Name = "rarewait", Tests = require("./specs/rarewait_spec") },
 	{ Name = "economy", Tests = require("./specs/economy_spec") },
 	{ Name = "income", Tests = require("./specs/income_spec") },

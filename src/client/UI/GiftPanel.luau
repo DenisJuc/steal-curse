@@ -4,6 +4,12 @@
 --   UTC midnight (the server's day: os.time() // 86400).
 --   Playtime (PlaytimeService): today's play time and when it resets, then one tile per step with
 --   its reward and a timer that turns into CLAIM!.
+-- Rewards (GiftRewards): potions and CE show their icon; a Fortune Slip is a paper fortune banded in
+-- its rarity colour ("Rare+ Fortune Slip"); a Mystery gift is the gift box with a "?" and its odds
+-- underneath (icon + %); a lantern is drawn in its colour. Extra rewards sit as small icons beside
+-- the picture. Day 7 shows the Sunlit relic (Config.LoginRelic) until it has been given.
+-- A claim pops the gift chest with what came out (RewardPop); a Fortune Slip closes the menu so its
+-- roll shows.
 -- A tab with a gift ready carries a red dot; opening the menu jumps to a tab with a gift ready
 -- (Daily first). The GIFTS button under SHOP counts down to the next playtime gift and shows a red
 -- dot when any gift is ready; the BOUNTIES button next to it opens the bounties menu.
@@ -14,10 +20,15 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local GiftRewards = require(ReplicatedStorage.Shared.GiftRewards)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local IconAssets = require(script.Parent.IconAssets)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
+local RelicViewport = require(script.Parent.RelicViewport)
+local RewardPop = require(script.Parent.RewardPop)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Toasts = require(script.Parent.Toasts)
 local HudTile = require(script.Parent.HudTile)
@@ -47,19 +58,88 @@ local STATE_TOP = {
 local TILE_BOTTOM = Color3.fromRGB(16, 12, 24)
 local SOFT_TEXT = Color3.fromRGB(230, 222, 240)
 
--- The tile's picture: the first potion, else Cursed Energy.
-local function iconOf(gift: any): string
-	for id in gift.Potions or {} do
-		local item = ItemConfig.ById[id]
-		if item then
-			return `Potion{item.Effect}`
-		end
-	end
-	return "CursedEnergy"
+local INK = Color3.fromRGB(70, 44, 96)
+local PAPER = Color3.fromRGB(244, 232, 200)
+
+-- What a picture shows: an icon image, a Fortune Slip of a tier, the mystery box or a lantern.
+type Art = { Icon: string?, Slip: string?, Mystery: boolean?, Lantern: string? }
+type Part = { Art: Art, Text: string, Count: number? }
+
+local function tierColor(tierId: string): Color3
+	local tier = RarityConfig.Get(tierId)
+	return if tier then Color3.fromHex(tier.Color) else UIKit.Colors.Gold
 end
 
--- A few words for a tile: "Luck Potion", "5 min of CE", "2 potions + CE".
+local function tierName(tierId: string): string
+	local tier = RarityConfig.Get(tierId)
+	return if tier then tier.Name else tierId
+end
+
+local lanterns: { [string]: { Name: string, Color: { number } } } = {}
+for _, lantern in Config.Lanterns.List do
+	lanterns[lantern.Id] = lantern
+end
+
+local function sameArt(a: Art, b: Art): boolean
+	return a.Icon == b.Icon and a.Slip == b.Slip and a.Mystery == b.Mystery and a.Lantern == b.Lantern
+end
+
+-- The tile's main picture: a cosmetic, the mystery box, a Fortune Slip, a potion, else CE.
+local function artOf(gift: any): Art
+	if gift.Lantern then
+		return { Lantern = gift.Lantern }
+	elseif gift.Mystery then
+		return { Mystery = true }
+	elseif gift.Slip then
+		return { Slip = gift.Slip }
+	end
+	for _, item in ItemConfig.Items do
+		if gift.Potions and gift.Potions[item.Id] then
+			return { Icon = `Potion{item.Effect}` }
+		end
+	end
+	return { Icon = "CursedEnergy" }
+end
+
+-- Every part of a gift as a picture and a short count, potions first, the Fortune Slip last.
+local function partsOf(gift: any): { Part }
+	local parts: { Part } = {}
+	for _, item in ItemConfig.Items do
+		local count = gift.Potions and gift.Potions[item.Id]
+		if count then
+			table.insert(parts, { Art = { Icon = `Potion{item.Effect}` }, Text = `x{count}`, Count = count })
+		end
+	end
+	if gift.CEMinutes then
+		table.insert(parts, { Art = { Icon = "CursedEnergy" }, Text = `{gift.CEMinutes}m CE` })
+	end
+	if gift.Mystery then
+		table.insert(parts, { Art = { Mystery = true }, Text = "Mystery" })
+	end
+	if gift.Lantern then
+		table.insert(parts, { Art = { Lantern = gift.Lantern }, Text = "Lantern" })
+	end
+	if gift.Title then
+		table.insert(parts, { Art = { Icon = "Crown" }, Text = "Title" })
+	end
+	if gift.Slip then
+		table.insert(parts, { Art = { Slip = gift.Slip }, Text = `{tierName(gift.Slip)}+ Fortune Slip` })
+	end
+	return parts
+end
+
+-- A few words for a tile (rich text): "Luck Potion", "Rare+ Fortune Slip", "Night Owl title + lantern".
 local function shortReward(gift: any): string
+	if gift.Title then
+		return `{gift.Title} title{if gift.Lantern then " + lantern" else ""}`
+	elseif gift.Lantern then
+		local lantern = lanterns[gift.Lantern]
+		return `{if lantern then lantern.Name else gift.Lantern} lantern`
+	elseif gift.Mystery then
+		return "Mystery gift"
+	elseif gift.Slip then
+		return `<font color="#{tierColor(gift.Slip):ToHex()}">{tierName(gift.Slip)}+</font> Fortune Slip`
+	end
 	local potions = 0
 	local name = nil
 	for id, count in gift.Potions or {} do
@@ -77,19 +157,213 @@ local function shortReward(gift: any): string
 	return `{potions} potions`
 end
 
--- Every part of a gift as an icon and a count, for the big day-7 tile.
-local function rewardParts(gift: any): { { Icon: string, Text: string } }
-	local parts = {}
-	for _, item in ItemConfig.Items do
-		local count = gift.Potions and gift.Potions[item.Id]
-		if count then
-			table.insert(parts, { Icon = `Potion{item.Effect}`, Text = `x{count}` })
+local function piece(parent: Instance, props: { [string]: any }, corner: number?): Frame
+	props.BorderSizePixel = 0
+	props.Parent = parent
+	return UIKit.create("Frame", props, {
+		UIKit.create("UICorner", { CornerRadius = if corner then UDim.new(corner, 0) else UDim.new(0, 3) }),
+	})
+end
+
+-- A Fortune Slip: a paper fortune, tilted, banded and outlined in its rarity colour, a gold seal.
+local function drawSlip(parent: GuiObject, tierId: string)
+	local color = tierColor(tierId)
+	local paper = piece(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.5, 0.88),
+		Rotation = -10,
+		BackgroundColor3 = PAPER,
+	})
+	UIKit.create("UIStroke", { Color = color, Thickness = 2, Parent = paper })
+	piece(paper, { Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.18), BackgroundColor3 = color }, 0)
+	for line, width in { 0.56, 0.4, 0.48 } do
+		piece(paper, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0.36 + (line - 1) * 0.12),
+			Size = UDim2.fromScale(width, 0.05),
+			BackgroundColor3 = INK,
+		}, 1)
+	end
+	piece(paper, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.84),
+		Size = UDim2.fromScale(0.36, 0.2),
+		BackgroundColor3 = UIKit.Colors.Gold,
+	}, 1)
+end
+
+-- The mystery gift: the gift box with a violet "?" badge.
+local function drawMystery(parent: GuiObject)
+	local gift = IconAssets.Color.Gift
+	if gift and gift ~= "" then
+		UIKit.create("ImageLabel", {
+			Image = gift,
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			Size = UDim2.fromScale(0.86, 0.86),
+			Parent = parent,
+		})
+	end
+	local badge = piece(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.72, 0.68),
+		Size = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = Color3.fromRGB(84, 50, 130),
+	}, 1)
+	UIKit.create("UIStroke", { Color = UIKit.Colors.Gold, Thickness = 2, Parent = badge })
+	UIKit.label({
+		Text = "?",
+		FontFace = UIKit.TitleFont,
+		TextScaled = true,
+		TextColor3 = UIKit.Colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromScale(0.1, 0.08),
+		Size = UDim2.fromScale(0.8, 0.84),
+		Parent = badge,
+	})
+end
+
+-- A paper lantern in its colour (there is no lantern image yet), with a soft glow behind it.
+local function drawLantern(parent: GuiObject, lanternId: string)
+	local entry = lanterns[lanternId]
+	local color = if entry then Color3.fromRGB(table.unpack(entry.Color)) else UIKit.Colors.Gold
+	local glow = piece(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.56),
+		Size = UDim2.fromScale(0.9, 0.9),
+		BackgroundColor3 = color,
+		BackgroundTransparency = 0.8,
+	}, 1)
+	glow.ZIndex = 1
+	piece(parent, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.02),
+		Size = UDim2.fromScale(0.04, 0.16),
+		BackgroundColor3 = Color3.fromRGB(60, 36, 30),
+	}, 0)
+	local body = piece(parent, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.56),
+		Size = UDim2.fromScale(0.52, 0.62),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+	}, 0.45)
+	UIKit.create("UIGradient", {
+		Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.35), color:Lerp(Color3.fromRGB(200, 120, 40), 0.6)),
+		Rotation = 90,
+		Parent = body,
+	})
+	for _, y in { 0.24, 0.88 } do
+		piece(parent, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, y),
+			Size = UDim2.fromScale(0.36, 0.08),
+			BackgroundColor3 = Color3.fromRGB(60, 36, 30),
+		})
+	end
+end
+
+-- A picture in a `size` px box: a CanvasGroup, so a claimed tile fades it whole.
+local function picture(parent: Instance, art: Art, size: number): CanvasGroup
+	local group = UIKit.create("CanvasGroup", {
+		Name = "Picture",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(size, size),
+		Parent = parent,
+	})
+	if art.Slip then
+		drawSlip(group, art.Slip)
+	elseif art.Mystery then
+		drawMystery(group)
+	elseif art.Lantern then
+		drawLantern(group, art.Lantern)
+	else
+		local id = art.Icon and IconAssets.Color[art.Icon]
+		if id and id ~= "" then
+			UIKit.create("ImageLabel", {
+				Image = id,
+				BackgroundTransparency = 1,
+				ScaleType = Enum.ScaleType.Fit,
+				Size = UDim2.fromScale(1, 1),
+				Parent = group,
+			})
 		end
 	end
-	if gift.CEMinutes then
-		table.insert(parts, { Icon = "CursedEnergy", Text = `{gift.CEMinutes}m CE` })
+	return group
+end
+
+-- A mystery pool's odds under its picture: two rows of icon + chance ("60%"), slips in their
+-- rarity colour. Returns the pictures (for fading).
+local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObject }
+	local pool = (Config.MysteryGifts :: any)[poolId] or {}
+	local holder = UIKit.create("Frame", {
+		Name = "Odds",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(4, y),
+		Size = UDim2.new(1, -8, 0, 36),
+		Parent = parent,
+	}, {
+		UIKit.create("UIGridLayout", {
+			CellSize = UDim2.fromOffset(52, 17),
+			CellPadding = UDim2.fromOffset(4, 2),
+			FillDirectionMaxCells = 2,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local pictures = {}
+	for order, group in GiftRewards.odds(pool) do
+		local art: Art = if group.Kind == "Slip"
+			then { Slip = group.Tier }
+			elseif group.Kind == "CE" then { Icon = "CursedEnergy" }
+			else { Icon = "PotionLuck" }
+		local chip = UIKit.create("Frame", { LayoutOrder = order, BackgroundTransparency = 1, Parent = holder })
+		local icon = picture(chip, art, 17)
+		table.insert(pictures, icon)
+		UIKit.label({
+			Text = GiftRewards.percent(group.Chance),
+			FontFace = UIKit.TitleFont,
+			TextSize = 14,
+			TextColor3 = if group.Tier then tierColor(group.Tier) else SOFT_TEXT,
+			TextStrokeTransparency = 0.5,
+			Position = UDim2.fromOffset(20, 0),
+			Size = UDim2.new(1, -20, 1, 0),
+			Parent = chip,
+		})
 	end
-	return parts
+	return pictures
+end
+
+-- A tile's picture at (centre, y) plus its extra rewards as small icons on both sides (left,
+-- right, left, right). A mystery gift gets a smaller picture and its odds below. Returns the
+-- pictures (for fading) and the y just below what it drew.
+local function tileArt(card: Frame, gift: any, y: number, size: number): ({ GuiObject }, number)
+	local main = artOf(gift)
+	local pictures: { GuiObject } = {}
+	local mainSize = if main.Mystery then size - 8 else size
+	local icon = picture(card, main, mainSize)
+	icon.AnchorPoint = Vector2.new(0.5, 0)
+	icon.Position = UDim2.new(0.5, 0, 0, y)
+	table.insert(pictures, icon)
+	local slot = 0
+	for _, part in partsOf(gift) do
+		if not sameArt(part.Art, main) and slot < 4 then
+			local left = slot % 2 == 0
+			local extra = picture(card, part.Art, 24)
+			extra.AnchorPoint = Vector2.new(if left then 0 else 1, 0)
+			extra.Position = UDim2.new(if left then 0 else 1, if left then 8 else -8, 0, y + 2 + (slot // 2) * 26)
+			table.insert(pictures, extra)
+			slot += 1
+		end
+	end
+	local below = y + mainSize + 2
+	if main.Mystery then
+		for _, odds in oddsRows(card, gift.Mystery, below) do
+			table.insert(pictures, odds)
+		end
+		below += 36
+	end
+	return pictures, below
 end
 
 -- "05:12:33"
@@ -172,7 +446,7 @@ local function tile(parent: Instance, name: string, order: number?): (Frame, UIS
 end
 
 -- Restyles a tile for its state (only when the state changes). `gold` keeps a gold outline.
-local function paint(card: Frame, stroke: UIStroke, icons: { ImageLabel }, state: string, gold: boolean?)
+local function paint(card: Frame, stroke: UIStroke, icons: { GuiObject }, state: string, gold: boolean?)
 	if card:GetAttribute("State") == state then
 		return
 	end
@@ -182,8 +456,13 @@ local function paint(card: Frame, stroke: UIStroke, icons: { ImageLabel }, state
 	gradient.Color = ColorSequence.new(STATE_TOP[state], TILE_BOTTOM)
 	stroke.Color = if state == "Ready" or gold then UIKit.Colors.Gold else UIKit.Colors.Trim
 	stroke.Transparency = if state == "Claimed" then 0.7 else 0.1
+	local faded = if state == "Claimed" then 0.65 else 0
 	for _, icon in icons do
-		icon.ImageTransparency = if state == "Claimed" then 0.65 else 0
+		if icon:IsA("CanvasGroup") then
+			icon.GroupTransparency = faded
+		elseif icon:IsA("ImageLabel") or icon:IsA("ViewportFrame") then
+			(icon :: any).ImageTransparency = faded
+		end
 	end
 	if state == "Ready" then
 		Motion.pop(card, 0, 0.8)
@@ -305,6 +584,26 @@ function GiftPanel.Start(
 		end
 	end
 
+	-- A claim answers { Text, Reward, Rolled } (PlaytimeService), or a reason string. Plays the
+	-- sound and the gift chest with what came out; a Fortune Slip closes the menu so its roll shows.
+	local function afterClaim(ok: boolean, answer: any, card: Frame?): boolean
+		if not ok or type(answer) ~= "table" then
+			Toasts.Show(if ok and type(answer) == "string" then answer else "Try again in a moment.")
+			return false
+		end
+		Sounds.Play("Collect")
+		if card then
+			Motion.flash(card, colors.Gold, 0.2)
+		end
+		if type(answer.Reward) == "table" then
+			RewardPop.Show(RewardPop.entries(answer.Reward), colors.Gold, true)
+		end
+		if answer.Rolled == true then
+			panel.Visible = false
+		end
+		return true
+	end
+
 	local pages: { [string]: ScrollingFrame } = {}
 	local currentTab = "Daily"
 	local refreshAll: () -> ()
@@ -341,7 +640,9 @@ function GiftPanel.Start(
 		Parent = daily,
 	})
 	local lastDay = #Config.LoginCalendar
-	local dayTiles: { { Card: Frame, Stroke: UIStroke, Check: Frame, Icons: { ImageLabel }, Today: Frame } } = {}
+	local dayTiles: { { Card: Frame, Stroke: UIStroke, Check: Frame, Icons: { GuiObject }, Today: Frame } } = {}
+	-- Day 7's relic (shown until it has been given) and its other rewards (centred once it has).
+	local bigGift: { Relic: Frame, Parts: Frame }? = nil
 	for day, gift in Config.LoginCalendar do
 		local big = day == lastDay
 		local card, stroke = tile(dayGrid, `Day{day}`)
@@ -352,64 +653,147 @@ function GiftPanel.Start(
 			return card:GetAttribute("Ready") == true
 		end)
 		title(card, if big then `DAY {day}  \u{00B7}  BIG GIFT` else `DAY {day}`, 16, 6)
-		local icons = {}
+		local icons: { GuiObject } = {}
 		if big then
-			-- The big gift's contents side by side, each with its count.
+			-- The big gift: the Sunlit relic on the left until it has been given, then the potions
+			-- and CE side by side with their counts, and the Fortune Slip on a line below.
+			local relic = Config.LoginRelic
+			local relicFrame = UIKit.create("Frame", {
+				Name = "Relic",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(8, 26),
+				Size = UDim2.fromOffset(92, 98),
+				Parent = card,
+			})
+			local mutation = relic and MutationConfig.ById[relic.Mutation]
+			local accent = if mutation then Color3.fromHex(mutation.Color) else colors.Gold
+			-- A dark medallion ringed in the variant's colour, so the relic stands out on the tile.
+			local medallion = piece(relicFrame, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(46, 40),
+				Size = UDim2.fromOffset(78, 78),
+				BackgroundColor3 = Color3.new(1, 1, 1),
+			}, 1)
+			UIKit.create("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(accent:Lerp(TILE_BOTTOM, 0.55), accent:Lerp(TILE_BOTTOM, 0.85)),
+				Parent = medallion,
+			})
+			UIKit.create("UIStroke", { Color = accent, Thickness = 2.5, Transparency = 0.1, Parent = medallion })
+			if relic then
+				local view = RelicViewport.new(relic.Id, {
+					Position = UDim2.fromOffset(4, 0),
+					Size = UDim2.fromOffset(84, 80),
+					ZIndex = 2,
+				})
+				view.Parent = relicFrame
+				table.insert(icons, view)
+			end
+			UIKit.label({
+				Text = if mutation then string.upper(mutation.Name) else "",
+				FontFace = UIKit.TitleFont,
+				TextSize = 15,
+				TextColor3 = accent,
+				TextStrokeTransparency = 0.3,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Position = UDim2.fromOffset(0, 80),
+				Size = UDim2.new(1, 0, 0, 18),
+				Parent = relicFrame,
+			})
+			local partsFrame = UIKit.create("Frame", {
+				Name = "Parts",
+				BackgroundTransparency = 1,
+				Position = UDim2.fromOffset(102, 28),
+				Size = UDim2.new(1, -108, 0, 86),
+				Parent = card,
+			})
 			local row = UIKit.create("Frame", {
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(0, 32),
-				Size = UDim2.new(1, 0, 0, 78),
-				Parent = card,
+				Size = UDim2.new(1, 0, 0, 56),
+				Parent = partsFrame,
 			}, {
 				UIKit.create("UIListLayout", {
 					FillDirection = Enum.FillDirection.Horizontal,
 					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					Padding = UDim.new(0, 10),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 6),
 				}),
 			})
-			for order, part in rewardParts(gift) do
-				local slot = UIKit.create("Frame", {
-					LayoutOrder = order,
-					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(58, 78),
-					Parent = row,
-				})
-				local icon = Icons.image(slot, part.Icon, 54)
-				if icon then
+			local slipLine = nil
+			for order, part in partsOf(gift) do
+				if part.Art.Slip then
+					slipLine = UIKit.create("Frame", {
+						BackgroundTransparency = 1,
+						Position = UDim2.fromOffset(0, 60),
+						Size = UDim2.new(1, 0, 0, 26),
+						Parent = partsFrame,
+					}, {
+						UIKit.create("UIListLayout", {
+							FillDirection = Enum.FillDirection.Horizontal,
+							HorizontalAlignment = Enum.HorizontalAlignment.Center,
+							VerticalAlignment = Enum.VerticalAlignment.Center,
+							SortOrder = Enum.SortOrder.LayoutOrder,
+							Padding = UDim.new(0, 4),
+						}),
+					})
+					local slipIcon = picture(slipLine, part.Art, 26)
+					slipIcon.LayoutOrder = 1
+					table.insert(icons, slipIcon)
+					local slipText = UIKit.label({
+						LayoutOrder = 2,
+						Text = `<font color="#{tierColor(part.Art.Slip):ToHex()}">{tierName(part.Art.Slip)}+</font> Slip`,
+						RichText = true,
+						FontFace = UIKit.TitleFont,
+						TextSize = 15,
+						TextColor3 = SOFT_TEXT,
+						TextStrokeTransparency = 0.4,
+						AutomaticSize = Enum.AutomaticSize.X,
+						Size = UDim2.fromOffset(0, 22),
+						Parent = slipLine,
+					})
+					slipText.Name = "SlipText"
+				else
+					local slot = UIKit.create("Frame", {
+						LayoutOrder = order,
+						BackgroundTransparency = 1,
+						Size = UDim2.fromOffset(50, 56),
+						Parent = row,
+					})
+					local icon = picture(slot, part.Art, 38)
 					icon.AnchorPoint = Vector2.new(0.5, 0)
 					icon.Position = UDim2.fromScale(0.5, 0)
 					table.insert(icons, icon)
+					UIKit.label({
+						Text = part.Text,
+						FontFace = UIKit.TitleFont,
+						TextSize = 14,
+						TextColor3 = SOFT_TEXT,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						TextStrokeTransparency = 0.4,
+						Position = UDim2.fromOffset(-8, 38),
+						Size = UDim2.new(1, 16, 0, 18),
+						Parent = slot,
+					})
 				end
-				UIKit.label({
-					Text = part.Text,
-					FontFace = UIKit.TitleFont,
-					TextSize = 16,
+			end
+			bigGift = { Relic = relicFrame, Parts = partsFrame }
+		else
+			local pictures, below = tileArt(card, gift, 26, 54)
+			icons = pictures
+			if not gift.Mystery then
+				local reward = UIKit.label({
+					Text = shortReward(gift),
+					RichText = true,
 					TextColor3 = SOFT_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Center,
-					TextStrokeTransparency = 0.4,
-					Position = UDim2.fromOffset(-6, 56),
-					Size = UDim2.new(1, 12, 0, 20),
-					Parent = slot,
+					TextWrapped = true,
+					TextScaled = true,
+					Position = UDim2.fromOffset(6, below + 4),
+					Size = UDim2.new(1, -12, 0, 28),
+					Parent = card,
 				})
+				UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = reward })
 			end
-		else
-			local icon = Icons.image(card, iconOf(gift), 56)
-			if icon then
-				icon.AnchorPoint = Vector2.new(0.5, 0)
-				icon.Position = UDim2.new(0.5, 0, 0, 28)
-				table.insert(icons, icon)
-			end
-			local reward = UIKit.label({
-				Text = shortReward(gift),
-				TextColor3 = SOFT_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextWrapped = true,
-				TextScaled = true,
-				Position = UDim2.fromOffset(6, 88),
-				Size = UDim2.new(1, -12, 0, 30),
-				Parent = card,
-			})
-			UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = reward })
 		end
 		-- "TODAY" pill along the bottom of the gift that can be claimed now.
 		local today = UIKit.create("Frame", {
@@ -453,13 +837,7 @@ function GiftPanel.Start(
 		Size = UDim2.fromOffset(330, 46),
 		Parent = footer,
 	}, function()
-		local ok, message = pcall(ClaimLoginDay.InvokeServer, ClaimLoginDay)
-		local gotGift = ok and type(message) == "string" and string.find(message, "Gift", 1, true) == 1
-		if gotGift then
-			Sounds.Play("Collect")
-		else
-			Toasts.Show(if ok and type(message) == "string" then message else "Try again in a moment.")
-		end
+		afterClaim(pcall(ClaimLoginDay.InvokeServer, ClaimLoginDay))
 	end)
 	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 30), Parent = claimDay })
 	local claimIcon = Icons.image(claimDay, "Clock", 30)
@@ -475,6 +853,12 @@ function GiftPanel.Start(
 		-- Days already taken this cycle: everything before the next one (all 7 right after day 7
 		-- is claimed today).
 		local taken = if not ready and upcoming == 1 then #dayTiles else upcoming - 1
+		if bigGift then
+			local relicDue = Config.LoginRelic ~= nil and player:GetAttribute("LoginRelicDone") ~= true
+			bigGift.Relic.Visible = relicDue
+			bigGift.Parts.Position = UDim2.fromOffset(if relicDue then 102 else 8, 28)
+			bigGift.Parts.Size = UDim2.new(1, if relicDue then -108 else -16, 0, 86)
+		end
 		for day, entry in dayTiles do
 			local state = if day <= taken then "Claimed" elseif day == upcoming and ready then "Ready" else "Waiting"
 			paint(entry.Card, entry.Stroke, entry.Icons, state, day == lastDay)
@@ -508,7 +892,7 @@ function GiftPanel.Start(
 		Size = UDim2.new(1, -10, 0, math.ceil(#Config.PlaytimeGifts / COLUMNS) * (TILE_HEIGHT + GAP)),
 		Parent = playtime,
 	})
-	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icons: { ImageLabel } } } = {}
+	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icons: { GuiObject } } } = {}
 	for index, gift in Config.PlaytimeGifts do
 		local card, stroke = tile(grid, `Gift{index}`, index)
 		card.Position, card.Size = cell((index - 1) % COLUMNS + 1, (index - 1) // COLUMNS + 1)
@@ -516,24 +900,21 @@ function GiftPanel.Start(
 			return card:GetAttribute("Ready") == true
 		end)
 		title(card, if gift.Minutes <= 0 then "FREE" else `{gift.Minutes} MIN`, 16, 6)
-		local icons = {}
-		local icon = Icons.image(card, iconOf(gift), 52)
-		if icon then
-			icon.AnchorPoint = Vector2.new(0.5, 0)
-			icon.Position = UDim2.new(0.5, 0, 0, 26)
-			table.insert(icons, icon)
+		local icons, below = tileArt(card, gift, 26, 50)
+		if not gift.Mystery then
+			local label = UIKit.label({
+				Text = shortReward(gift),
+				RichText = true,
+				TextColor3 = SOFT_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextWrapped = true,
+				TextScaled = true,
+				Position = UDim2.fromOffset(4, below + 2),
+				Size = UDim2.new(1, -8, 0, 26),
+				Parent = card,
+			})
+			UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = label })
 		end
-		local label = UIKit.label({
-			Text = shortReward(gift),
-			TextColor3 = SOFT_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextWrapped = true,
-			TextScaled = true,
-			Position = UDim2.fromOffset(4, 80),
-			Size = UDim2.new(1, -8, 0, 26),
-			Parent = card,
-		})
-		UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = label })
 		local button = UIKit.button({
 			Text = "",
 			FontFace = UIKit.TitleFont,
@@ -544,15 +925,8 @@ function GiftPanel.Start(
 			ZIndex = 3,
 			Parent = card,
 		}, function()
-			local ok, message = pcall(ClaimPlaytimeGift.InvokeServer, ClaimPlaytimeGift, index)
-			local gotGift = ok and type(message) == "string" and string.find(message, "Gift", 1, true) == 1
-			-- A claim plays its sound and flash; only problems get a toast.
-			if gotGift then
-				Sounds.Play("Collect")
-				Motion.flash(card, colors.Gold, 0.2)
-			else
-				Toasts.Show(if ok and type(message) == "string" then message else "Try again in a moment.")
-			end
+			local ok, answer = pcall(ClaimPlaytimeGift.InvokeServer, ClaimPlaytimeGift, index)
+			afterClaim(ok, answer, card)
 		end)
 		table.insert(rows, { Button = button, Index = index, Card = card, Stroke = stroke, Icons = icons })
 	end

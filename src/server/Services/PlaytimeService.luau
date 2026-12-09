@@ -2,17 +2,30 @@
 -- with ClaimPlaytimeGift(index). Saved in data.Playtime (UTC day, seconds played, claimed steps), so
 -- rejoining keeps the clock and the claims; a new UTC day starts over. AFK time counts.
 -- Mirrors PlaytimeStart (server time the day's play "started", now - seconds) and PlaytimeClaimed
--- ("1,3" = claimed indices) for the HUD button.
+-- ("1,3" = claimed indices) for the HUD button, plus LoginNext / LoginReady for the calendar and
+-- LoginRelicDone once the week-one Sunlit relic (Config.LoginRelic) is given.
+-- Gift parts (GiftRewards): potions, CE as minutes of income, a Fortune Slip (RollService.RollSlip,
+-- granted through DiscoveryPipeline so the client plays it on the roll), a Mystery outcome, a
+-- lantern and a title (data.ItemRewards["Title_<name>"], read by TitleService).
+-- A claim answers { Text, Reward, Rolled }: Reward is the RewardPop summary, Rolled says a Fortune
+-- Slip is rolling (the menu closes so the roll shows).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AutoSell = require(ReplicatedStorage.Shared.AutoSell)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local GiftRewards = require(ReplicatedStorage.Shared.GiftRewards)
+local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
+local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local ItemService = require(script.Parent.ItemService)
+local LanternService = require(script.Parent.LanternService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
+local RollService = require(script.Parent.RollService)
+local TitleService = require(script.Parent.TitleService)
 
 local ClaimPlaytimeGift = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimPlaytimeGift") :: RemoteFunction
 local ClaimLoginDay = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimLoginDay") :: RemoteFunction
@@ -23,6 +36,8 @@ local PlaytimeService = {}
 local TICK_SECONDS = 1
 local MIRROR_SECONDS = 15
 local SECONDS_PER_DAY = 86400
+
+local rng = Random.new()
 
 local function today(): number
 	return os.time() // SECONDS_PER_DAY
@@ -61,26 +76,111 @@ local function mirror(player: Player)
 	if calendar then
 		player:SetAttribute("LoginNext", LoginCalendar.nextDay(calendar))
 		player:SetAttribute("LoginReady", LoginCalendar.ready(calendar, today()))
+		player:SetAttribute("LoginRelicDone", data.ItemRewards.LoginRelic ~= nil)
 	end
 end
 
--- Pays one gift (playtime or login): CE as minutes of income, potions. Returns its parts.
-local function grant(player: Player, gift: any): { string }
-	local parts = {}
+export type Paid = {
+	Parts: { string },
+	-- RewardPop summary: { CE, Potions, Lantern, Title } (a Fortune Slip shows on the roll instead).
+	Reward: { [string]: any },
+	-- Fortune Slip results, granted after everything else (the menu closes so the roll shows).
+	Slips: { { Id: string, Mutation: string?, Source: string } },
+	-- Relics given outright (the week-one Sunlit relic), granted after the slips: the client holds
+	-- a batch that arrives mid-roll until the roll lands (RollReel).
+	Relics: { { Id: string, Mutation: string?, Source: string } },
+}
+
+local function tierName(tierId: string): string
+	local tier = RarityConfig.Get(tierId)
+	return if tier then tier.Name else tierId
+end
+
+-- Pays one gift's parts into `paid` (a Mystery pays the outcome it draws). Fortune Slips are rolled
+-- here and granted by `finish`, so every other part lands first.
+local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
+	if gift.Mystery then
+		local pool = (Config.MysteryGifts :: any)[gift.Mystery]
+		if pool then
+			local outcome = GiftRewards.pick(pool, function()
+				return rng:NextNumber()
+			end)
+			pay(player, outcome, paid)
+		end
+	end
+	if gift.Potions then
+		ItemService.Grant(player, gift.Potions, "gift", true)
+		table.insert(paid.Parts, ItemService.Describe(gift.Potions))
+		local potions = paid.Reward.Potions or {}
+		for id, count in gift.Potions do
+			potions[id] = (potions[id] or 0) + count
+		end
+		paid.Reward.Potions = potions
+	end
 	if gift.CEMinutes then
 		local amount =
 			math.max(Config.Bounties.MinCE, math.floor(gift.CEMinutes * 60 * EconomyService.GetRewardIncomePerSec(player)))
 		EconomyService.Add(player, amount)
-		table.insert(parts, `{Format.ce(amount)} CE`)
+		table.insert(paid.Parts, `{Format.ce(amount)} CE`)
+		paid.Reward.CE = (paid.Reward.CE or 0) + amount
 	end
-	if gift.Potions then
-		ItemService.Grant(player, gift.Potions, "gift", true)
-		table.insert(parts, 1, ItemService.Describe(gift.Potions))
+	if gift.Lantern and LanternService.Grant(player, gift.Lantern, "Playtime gift", false, true) then
+		table.insert(paid.Parts, `the {LanternService.NameOf(gift.Lantern)} lantern`)
+		paid.Reward.Lantern = gift.Lantern
 	end
-	return parts
+	if gift.Title then
+		local data = DataService.Get(player)
+		local key = `Title_{gift.Title}`
+		if data and not data.ItemRewards[key] then
+			data.ItemRewards[key] = os.time()
+			TitleService.Refresh(player)
+			table.insert(paid.Parts, `the {gift.Title} title`)
+			paid.Reward.Title = gift.Title
+		end
+	end
+	if gift.Slip then
+		local result = RollService.RollSlip(player, gift.Slip)
+		if result then
+			table.insert(paid.Slips, { Id = result.Id, Mutation = result.Mutation, Source = "Fortune Slip" })
+			table.insert(paid.Parts, `a {tierName(gift.Slip)}+ Fortune Slip`)
+		end
+	end
 end
 
-local function claim(player: Player, index: unknown): string
+-- Grants the Fortune Slips (one batch per slip so each plays its own roll), saves and answers.
+local function finish(player: Player, paid: Paid): { [string]: any }
+	DataService.RequestSave(player)
+	mirror(player)
+	for _, entry in paid.Slips do
+		DiscoveryPipeline.GrantBatch(player, { entry })
+	end
+	for _, entry in paid.Relics do
+		DiscoveryPipeline.GrantBatch(player, { entry })
+	end
+	return {
+		Text = `Gift: {table.concat(paid.Parts, " + ")}!`,
+		Reward = paid.Reward,
+		Rolled = #paid.Slips > 0,
+	}
+end
+
+local function newPaid(): Paid
+	return { Parts = {}, Reward = {}, Slips = {}, Relics = {} }
+end
+
+-- The week-one Sunlit relic, once (the first day-7 claim): favourited, granted by `finish`.
+local function giveLoginRelic(data: any, paid: Paid)
+	local relic = Config.LoginRelic
+	if not relic or data.ItemRewards.LoginRelic ~= nil then
+		return
+	end
+	data.ItemRewards.LoginRelic = os.time()
+	data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
+	table.insert(paid.Relics, { Id = relic.Id, Mutation = relic.Mutation, Source = "Login Gift" })
+	table.insert(paid.Parts, `a {relic.Mutation} relic`)
+end
+
+local function claim(player: Player, index: unknown): any
 	local playtime = record(player)
 	local gift = type(index) == "number" and Config.PlaytimeGifts[index]
 	if not playtime or not gift then
@@ -95,13 +195,12 @@ local function claim(player: Player, index: unknown): string
 		return `Ready in {Format.duration(math.ceil(left))}.`
 	end
 	playtime.Claimed[key] = true
-	local parts = grant(player, gift)
-	DataService.RequestSave(player)
-	mirror(player)
-	return `Gift: {table.concat(parts, " + ")}!`
+	local paid = newPaid()
+	pay(player, gift, paid)
+	return finish(player, paid)
 end
 
-local function claimLogin(player: Player): string
+local function claimLogin(player: Player): any
 	local data = DataService.Get(player)
 	local calendar = data and data.LoginCalendar
 	if not calendar then
@@ -111,10 +210,12 @@ local function claimLogin(player: Player): string
 	if not day then
 		return "Come back tomorrow for the next gift."
 	end
-	local parts = grant(player, Config.LoginCalendar[day])
-	DataService.RequestSave(player)
-	mirror(player)
-	return `Gift: {table.concat(parts, " + ")}!`
+	local paid = newPaid()
+	pay(player, Config.LoginCalendar[day], paid)
+	if day == #Config.LoginCalendar then
+		giveLoginRelic(data, paid)
+	end
+	return finish(player, paid)
 end
 
 function PlaytimeService.Init()
