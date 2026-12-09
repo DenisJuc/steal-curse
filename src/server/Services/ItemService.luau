@@ -71,7 +71,8 @@ end
 
 -- Adds potions (capped at ItemConfig.MaxStack each) and tells the player why, unless `silent`
 -- (the caller already names them in its own single message).
-function ItemService.Grant(player: Player, rewards: { [string]: number }, reason: string?, silent: boolean?)
+-- `paid` (purchases and the Starter Pack) skips the cap: a player at MaxStack still gets what they paid for.
+function ItemService.Grant(player: Player, rewards: { [string]: number }, reason: string?, silent: boolean?, paid: boolean?)
 	local data = DataService.Get(player)
 	if not data then
 		return
@@ -80,7 +81,10 @@ function ItemService.Grant(player: Player, rewards: { [string]: number }, reason
 	for id, count in rewards do
 		if ItemConfig.ById[id] and count > 0 then
 			local before = data.Items[id] or 0
-			local after = math.min(ItemConfig.MaxStack, before + math.floor(count))
+			local after = before + math.floor(count)
+			if not paid then
+				after = math.max(before, math.min(ItemConfig.MaxStack, after))
+			end
 			data.Items[id] = after
 			given[id] = after - before
 		end

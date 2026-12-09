@@ -39,6 +39,7 @@
 --   /rebirths <n>      set your Rebirth count (income and luck multipliers) without resetting anything
 --   /gamepass <name> [on|off]   pretend you own (or don't own) a game pass, e.g. /gamepass autoequip
 --   /buy <product>     grant a developer product without Roblox, e.g. /buy serverluck
+--   /receipt <product> <purchaseId>   run the real receipt path (same id twice = granted once)
 --   /friends <n>       pretend n friends are in the server (friend luck bonus)
 --   /gifts <minutes>   move this session's playtime clock forward (playtime gifts)
 --   /give <relicId> [mutation|none] [huge|titanic|normal] [count]   grant copies (Size optional; Studio SoftCap)
@@ -689,6 +690,20 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				end
 			end
 			reply(player, "Usage: /buy <luckpotion|potionbundle|serverluck|eventbloodmoon|eventspiritstorm|eventstarfall>")
+		end,
+
+		receipt = function(player, args)
+			local wanted = string.lower(args[1] or "")
+			local purchaseId = args[2]
+			for name in Config.DevProducts do
+				if string.lower(name) == wanted and purchaseId then
+					task.spawn(function()
+						reply(player, `Receipt {purchaseId} for {name}: {ShopService.DebugReceipt(player, name, purchaseId)}`)
+					end)
+					return
+				end
+			end
+			reply(player, "Usage: /receipt <product> <purchaseId>, e.g. /receipt luckpotion test1")
 		end,
 
 		give = function(player, args)

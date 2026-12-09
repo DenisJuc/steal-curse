@@ -1,9 +1,11 @@
 -- Shop (Config.GamePasses, Config.DevProducts, Config.Shop).
 --   Pass effects: DoubleLuck (Luck x2), FasterSeal (scan interval x0.75), MoreIncome (+50% income).
 --   AutoEquip is handled by PedestalService.
---   Developer products go through one ProcessReceipt. Each grant records its PurchaseId in
---   data.PurchaseIdCache and the receipt is only confirmed once that id is in the SAVED data
---   (ProfileStore's dev-product pattern), so a purchase is never lost or paid twice.
+--   Developer products go through one ProcessReceipt (rules in Receipts.luau): each PurchaseId is
+--   granted once, retries wait for a grant in progress, and the receipt is only confirmed once
+--   the id is in the SAVED data, so a purchase is never lost or paid twice. Every grant makes
+--   its one change last and announces it with task.spawn, so nothing after the change can fail
+--   the receipt and get the change repeated. Paid potions ignore the 99 stack cap.
 --   Server Luck: workspace attribute ServerLuckEndsAt (server time); everyone's Luck x2 until then.
 --   Event products (Config.Shop.Events): start that zone event for everyone now.
 --   Starter Pack (StarterPack pass, Config.Shop.Starter): potions, lantern and title, given once
@@ -16,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AutoSell = require(ReplicatedStorage.Shared.AutoSell)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
+local Receipts = require(script.Parent.Parent.Receipts)
 local DataService = require(script.Parent.DataService)
 local GamePassService = require(script.Parent.GamePassService)
 local GameEvents = require(script.Parent.GameEvents)
@@ -27,7 +30,6 @@ local TitleService = require(script.Parent.TitleService)
 
 local ShopService = {}
 
-local PURCHASE_ID_CACHE_SIZE = 100
 local SHOP = Config.Shop
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -45,21 +47,33 @@ local function refreshAll()
 	end
 end
 
--- Product name -> grant(player). A grant that errors leaves the receipt unprocessed (retried).
+-- Potions for a purchase. Errors (so the receipt is retried) when the save isn't loaded rather
+-- than confirming a purchase that gave nothing.
+local function grantPotions(player: Player, potions: { [string]: number })
+	if not DataService.Get(player) then
+		error("no data loaded")
+	end
+	ItemService.Grant(player, potions, "purchase", false, true)
+end
+
+-- Product name -> grant(player). A grant that errors leaves the receipt unprocessed (retried), so
+-- each one errors only before its change, and announces after it on another thread.
 local grants: { [string]: (Player) -> () } = {
 	LuckPotion = function(player)
-		ItemService.Grant(player, { LuckPotion = 1 }, "purchase")
+		grantPotions(player, { LuckPotion = 1 })
 	end,
 	PotionBundle = function(player)
-		ItemService.Grant(player, SHOP.PotionBundle, "purchase")
+		grantPotions(player, SHOP.PotionBundle)
 	end,
 	ServerLuck = function(player)
 		local now = workspace:GetServerTimeNow()
 		local ends = workspace:GetAttribute("ServerLuckEndsAt")
 		local from = if type(ends) == "number" and ends > now then ends else now
 		workspace:SetAttribute("ServerLuckEndsAt", from + SHOP.ServerLuckSeconds)
-		refreshAll()
-		ServerLuckBought:FireAllClients(player.DisplayName, SHOP.ServerLuckSeconds)
+		task.spawn(function()
+			refreshAll()
+			ServerLuckBought:FireAllClients(player.DisplayName, SHOP.ServerLuckSeconds)
+		end)
 		-- Luck falls back when it ends.
 		task.delay(from + SHOP.ServerLuckSeconds - now + 0.5, refreshAll)
 	end,
@@ -74,7 +88,9 @@ for _, entry in SHOP.Events do
 		if not result then
 			error(`unknown zone event {entry.Event}`)
 		end
-		EventSummoned:FireAllClients(player.DisplayName, entry.Event, result == "Renewed")
+		task.spawn(function()
+			EventSummoned:FireAllClients(player.DisplayName, entry.Event, result == "Renewed")
+		end)
 	end
 end
 
@@ -94,7 +110,7 @@ local function claimStarter(player: Player)
 	local relic = starter.Relic
 	data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
 	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
-	ItemService.Grant(player, starter.Potions, "Starter Pack")
+	ItemService.Grant(player, starter.Potions, "Starter Pack", false, true)
 	TitleService.Refresh(player)
 	-- Last: the relic reveal plays on the client and the pipeline saves and refreshes pedestals.
 	DiscoveryPipeline.GrantBatch(player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
@@ -110,60 +126,41 @@ local function productName(productId: number): string?
 	return nil
 end
 
-local function purchaseIdCheck(profile: any, purchaseId: string, grant: () -> ()): Enum.ProductPurchaseDecision
-	if not profile:IsActive() then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	local cache = profile.Data.PurchaseIdCache
-	if table.find(cache, purchaseId) == nil then
-		local ok, err = pcall(grant)
-		if not ok then
-			warn(`[ShopService] Grant failed for {purchaseId}: {err}`)
-			return Enum.ProductPurchaseDecision.NotProcessedYet
-		end
-		while #cache >= PURCHASE_ID_CACHE_SIZE do
-			table.remove(cache, 1)
-		end
-		table.insert(cache, purchaseId)
-	end
-	local function saved(): boolean
-		local last = profile.LastSavedData
-		local savedCache = last and last.PurchaseIdCache
-		return savedCache ~= nil and table.find(savedCache, purchaseId) ~= nil
-	end
-	while profile:IsActive() do
-		if saved() then
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
-		local last = profile.LastSavedData
-		profile:Save()
-		if profile.LastSavedData == last then
-			profile.OnAfterSave:Wait()
-		end
-		if saved() then
-			return Enum.ProductPurchaseDecision.PurchaseGranted
-		end
-		if profile:IsActive() then
-			task.wait(10)
-		end
-	end
-	return Enum.ProductPurchaseDecision.NotProcessedYet
-end
+local RECEIPT_DEPS: Receipts.Deps = {
+	wait = function(seconds)
+		task.wait(seconds)
+	end,
+	warn = function(message)
+		warn(`[ShopService] {message}`)
+	end,
+}
 
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
+	if not player then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
 	local name = productName(receipt.ProductId)
 	local grant = name and grants[name]
-	if not player or not grant then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	local profile = DataService.GetProfile(player)
-	if not profile then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	return purchaseIdCheck(profile, receipt.PurchaseId, function()
-		grant(player)
-	end)
+	local decision = Receipts.process(DataService.GetProfile(player), receipt.PurchaseId, if grant
+		then function()
+			grant(player)
+		end
+		else nil, RECEIPT_DEPS)
+	return if decision == "Granted"
+		then Enum.ProductPurchaseDecision.PurchaseGranted
+		else Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+-- Studio /receipt command: the full receipt path for a product, as if Roblox sent it. The same
+-- purchaseId twice must grant once.
+function ShopService.DebugReceipt(player: Player, name: string, purchaseId: string): string
+	local decision = processReceipt({
+		PlayerId = player.UserId,
+		ProductId = Config.DevProducts[name] or 0,
+		PurchaseId = purchaseId,
+	})
+	return decision.Name
 end
 
 -- Studio /buy command: runs a product's grant without Roblox (no receipt).

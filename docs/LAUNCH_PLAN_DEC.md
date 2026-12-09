@@ -7,8 +7,8 @@ phase first. Think about the Christmas event at the same time.
 
 | Day | Work |
 |---|---|
-| Tue Dec 8 | Starter Pack exclusive relic, pass id and pass image (done). Denis: set the new prices |
-| Wed Dec 9 | Make purchases safe to retry (receipt hardening); leftover review fixes |
+| Tue Dec 8 | Starter Pack exclusive relic, pass id and pass image; purchases safe to retry (all done). Denis set the new prices |
+| Wed Dec 9 | Denis: the "Before the test phase" list below. Claude: leftover review fixes |
 | Thu Dec 10 | Test phase (checklist below): Denis plus 2 or 3 friends, phone and PC |
 | Fri Dec 11 | Fix what the test found. Denis publishes. Icon, thumbnails, promo ad image |
 | Sat Dec 12 | Promos start |
@@ -35,6 +35,24 @@ Frosted relics don't count as Codex variants, like Moonlit.
 
 If the test phase finds problems with it, turn it off for launch and ship it on Dec 18 as the
 first update (a second reason to buy promos).
+
+## Before the test phase
+
+- Paste the new descriptions on every pass and product (docs/STORE_SETUP_GUIDE.md).
+- Upload store/icons/passes/StarterPack.png as the Starter Pack image.
+- Create the 5 badges that still have no id (Codex25, Codex50, Codex100, FirstMythic,
+  FirstCosmic; icons in store/icons/badges) and send the ids. Until then those 5 never award.
+- Push the commits and publish this build to the place, kept private, for the testers.
+- Decide whether the testers start from fresh saves. Saves from before the Dec 8 gate rescale can
+  show the wrong zones open, which would look like a bug in the test. A new save store
+  (Config.Save.StoreName) gives everyone a clean start; launch can get one more fresh store.
+- Optional: turn on the in-game tester notes (Config.Feedback.Enabled) for the test only, so
+  testers can send notes from inside the game; off again for launch.
+
+Purchases (Dec 8): each receipt is granted once even when Roblox sends it again or a retry
+overlaps a slow grant, and is confirmed only after the save (src/server/Receipts.luau, 7 tests,
+checked in Studio with /receipt). Paid potions ignore the 99 stack cap. Known limit: a live boost
+(Server Luck, an event) ends early if the server shuts down, e.g. when an update restarts servers.
 
 ## Test phase checklist (Thu Dec 10)
 
