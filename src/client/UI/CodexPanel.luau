@@ -14,6 +14,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local RollMath = require(ReplicatedStorage.Shared.RollMath)
 local Banner = require(script.Parent.Banner)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
@@ -85,6 +86,176 @@ local function shortGoal(milestone: Codex.Milestone): string
 		return `mutated {milestone.Tier}`
 	end
 	return Codex.goalText(CodexBook, milestone)
+end
+
+-- Mutations block (Dec 9, Denis: "looks very ugly ... keep mutations with multipliers ... but show it
+-- better, also we should show the rarities"): one dark card per variant, most common first. The gem
+-- in the variant's colour carries the income multiplier (x2 = the relic earns double CE); beside it
+-- the name and the player's odds per new find at their Mutation Resonance, from RollMath with the
+-- server's own roll rules (Odds.current), or a lock and the rank that unlocks it. Exclusive variants
+-- close the grid with where they come from. The rarest ones shine.
+local MUTATION_CARD_HEIGHT = 62
+local SHINY_MULTIPLIER = 3
+
+local function mutationCard(grid: Instance, order: number, mutation: any, unlocked: boolean, line: string, lineColor: Color3)
+	local colors = UIKit.Colors
+	local tint = Color3.fromHex(mutation.Color)
+	local black, white = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
+	local cell = UIKit.create("Frame", {
+		Name = mutation.Id,
+		LayoutOrder = order,
+		BackgroundColor3 = white,
+		ClipsDescendants = true,
+		Parent = grid,
+	}, {
+		UIKit.corner(10),
+		UIKit.create("UIGradient", {
+			Color = if unlocked
+				then ColorSequence.new(black:Lerp(tint, 0.42), colors.Panel)
+				else ColorSequence.new(Color3.fromRGB(34, 30, 42), colors.Panel),
+		}),
+		UIKit.stroke(tint, if unlocked then 1.5 else 1, if unlocked then 0.2 else 0.65),
+	})
+	local gem = UIKit.create("Frame", {
+		Name = "Gem",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 8, 0.5, 0),
+		Size = UDim2.fromOffset(46, 46),
+		BackgroundColor3 = white,
+		BackgroundTransparency = if unlocked then 0 else 0.55,
+		Parent = cell,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(tint:Lerp(white, 0.5), tint:Lerp(black, 0.3)),
+		}),
+		UIKit.stroke(tint:Lerp(white, 0.55), 2, if unlocked then 0.05 else 0.6),
+	})
+	UIKit.label({
+		Name = "Multiplier",
+		Text = `x{string.format("%g", mutation.IncomeMultiplier)}`,
+		FontFace = UIKit.TitleFont,
+		TextSize = 19,
+		TextColor3 = white,
+		TextTransparency = if unlocked then 0 else 0.35,
+		TextStrokeColor3 = tint:Lerp(black, 0.6),
+		TextStrokeTransparency = 0.1,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 2,
+		Parent = gem,
+	})
+	if not unlocked then
+		local lock = Icons.image(gem, "Lock", 22)
+		if lock then
+			lock.AnchorPoint = Vector2.new(0.5, 0.5)
+			lock.Position = UDim2.new(1, -4, 1, -4)
+			lock.ZIndex = 3
+		end
+	end
+	UIKit.label({
+		Name = "MutationName",
+		Text = mutation.Name,
+		FontFace = UIKit.TitleFont,
+		TextSize = 17,
+		TextColor3 = if unlocked then tint:Lerp(white, 0.15) else tint:Lerp(colors.SubText, 0.5),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(62, 9),
+		Size = UDim2.new(1, -68, 0, 20),
+		Parent = cell,
+	})
+	UIKit.label({
+		Name = "Odds",
+		Text = line,
+		RichText = true,
+		TextSize = 14,
+		TextColor3 = lineColor,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(62, 32),
+		Size = UDim2.new(1, -68, 0, 18),
+		Parent = cell,
+	})
+	if unlocked and mutation.IncomeMultiplier >= SHINY_MULTIPLIER then
+		Motion.shineLoop(cell, 2.4 + order * 0.3)
+	end
+end
+
+local function mutationBlock(parent: Instance, layoutOrder: number): Frame
+	local colors = UIKit.Colors
+	local rank = Players.LocalPlayer:GetAttribute("MutationRank")
+	local odds = RollMath.mutationProbabilities(Odds.current())
+	local chance = 1 - (odds.Normal or 1)
+	local block = UIKit.create("Frame", {
+		Name = "Mutations",
+		LayoutOrder = layoutOrder,
+		Size = UDim2.new(1, -10, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = colors.Card,
+		Parent = parent,
+	}, {
+		UIKit.corner(12),
+		UIKit.stroke(colors.Trim, 1, 0.55),
+		UIKit.create("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 10),
+			PaddingRight = UDim.new(0, 10),
+		}),
+		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+	})
+	UIKit.label({
+		LayoutOrder = 1,
+		Text = "MUTATIONS",
+		FontFace = UIKit.TitleFont,
+		TextSize = 20,
+		TextColor3 = colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 22),
+		Parent = block,
+	})
+	local percent = string.format("%g%%", math.floor(chance * 1000 + 0.5) / 10)
+	UIKit.label({
+		LayoutOrder = 2,
+		RichText = true,
+		Text = if chance > 0
+			then `A mutated relic earns its gem's multiplier (x2 = double CE). Your finds mutate <font color="#F0C268"><b>{percent}</b></font> of the time.`
+			else "A mutated relic earns its gem's multiplier (x2 = double CE). Unlock them with Mutation Resonance in Upgrades.",
+		TextSize = 14,
+		TextWrapped = true,
+		TextColor3 = colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 36),
+		Parent = block,
+	})
+	local grid = UIKit.create("Frame", {
+		Name = "Grid",
+		LayoutOrder = 3,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = block,
+	}, {
+		UIKit.create("UIGridLayout", {
+			CellSize = UDim2.new(1 / 3, -6, 0, MUTATION_CARD_HEIGHT),
+			CellPadding = UDim2.fromOffset(8, 8),
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local resonance = if type(rank) == "number" then rank else 0
+	for index, mutation in MutationConfig.Mutations do
+		local unlocked = resonance >= mutation.UnlockRank
+		if unlocked then
+			mutationCard(grid, index, mutation, true, `<b>{Format.odds(odds[mutation.Id] or 0)}</b> finds`, colors.Text)
+		else
+			mutationCard(grid, index, mutation, false, `Resonance {mutation.UnlockRank} unlocks`, colors.SubText)
+		end
+	end
+	for index, mutation in MutationConfig.Exclusive do
+		mutationCard(grid, #MutationConfig.Mutations + index, mutation, true, `{mutation.Exclusive} only`, colors.Gold)
+	end
+	return block
 end
 
 function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
@@ -560,81 +731,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		sizeBar.LayoutOrder = 3
 		sizeBar.Size = UDim2.new(1, -10, 0, UIKit.TAB_HEIGHT)
 		tabButtons = sizeButtons
-		-- Dec 8 (Denis: "not really understanding what mutations do"): what each mutation pays and
-		-- what unlocks it, coloured like the mutation; ones you can't roll yet are dimmed.
-		local mutationRank = player:GetAttribute("MutationRank") or 0
-		local mutationCard = UIKit.create("Frame", {
-			Name = "Mutations",
-			LayoutOrder = 2,
-			Size = UDim2.new(1, -10, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = colors.Card,
-			Parent = relicsBody,
-		}, {
-			UIKit.corner(10),
-			UIKit.stroke(colors.Trim, 1, 0.6),
-			UIKit.create("UIPadding", {
-				PaddingTop = UDim.new(0, 6),
-				PaddingBottom = UDim.new(0, 8),
-				PaddingLeft = UDim.new(0, 8),
-				PaddingRight = UDim.new(0, 8),
-			}),
-			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
-		})
-		UIKit.label({
-			LayoutOrder = 1,
-			Text = "MUTATIONS: a mutated relic earns more",
-			TextSize = 16,
-			TextColor3 = colors.Gold,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.new(1, 0, 0, 20),
-			Parent = mutationCard,
-		})
-		local chips = UIKit.create("Frame", {
-			LayoutOrder = 2,
-			BackgroundTransparency = 1,
-			Size = UDim2.fromScale(1, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Parent = mutationCard,
-		}, {
-			UIKit.create("UIGridLayout", {
-				CellSize = UDim2.new(0.2, -5, 0, 46),
-				CellPadding = UDim2.fromOffset(6, 6),
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-		})
-		for index, mutation in MutationConfig.Mutations do
-			local unlocked = mutationRank >= mutation.UnlockRank
-			local tint = Color3.fromHex(mutation.Color)
-			local chip = UIKit.create("Frame", {
-				LayoutOrder = index,
-				BackgroundColor3 = if unlocked then tint else colors.Panel,
-				BackgroundTransparency = if unlocked then 0.1 else 0.2,
-				Parent = chips,
-			}, {
-				UIKit.corner(8),
-				UIKit.stroke(tint, if unlocked then 0 else 1.5, if unlocked then 1 else 0.3),
-			})
-			UIKit.label({
-				Text = `{mutation.Name} x{string.format("%g", mutation.IncomeMultiplier)}`,
-				TextSize = 15,
-				TextColor3 = if unlocked then colors.Panel else tint,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				Size = UDim2.new(1, 0, 0, 24),
-				Parent = chip,
-			})
-			UIKit.label({
-				Text = if unlocked then "can roll" else `Mutation Resonance {mutation.UnlockRank}`,
-				TextSize = 11,
-				TextWrapped = true,
-				TextColor3 = if unlocked then colors.Panel else colors.SubText,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				Position = UDim2.fromOffset(0, 22),
-				Size = UDim2.new(1, 0, 0, 22),
-				Parent = chip,
-			})
-		end
+		-- What each mutation pays and how rare it is (mutationBlock, above Start).
+		mutationBlock(relicsBody, 2)
 		relicList = UIKit.create("Frame", {
 			Name = "RelicList",
 			LayoutOrder = 4,

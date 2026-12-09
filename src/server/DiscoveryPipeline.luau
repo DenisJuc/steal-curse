@@ -144,12 +144,17 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 	local results = {}
 	local items = {}
 	local firsts: { [number]: boolean } = {}
+	-- First copy of a relic + mutation: auto-sell always keeps it (AutoSell "NewVariant").
+	local variants: { [number]: boolean } = {}
 	local needsSave, codexChanged = false, false
 	for _, entry in entries do
 		local item, first, priority, newVariant, newSize = DiscoveryPipeline.ApplyEntry(data, entry, now)
 		needsSave = needsSave or priority
 		codexChanged = codexChanged or first or newVariant or newSize
 		firsts[item.Uid] = first
+		if newVariant then
+			variants[item.Uid] = true
+		end
 		table.insert(items, item)
 		table.insert(results, {
 			Uid = item.Uid,
@@ -182,7 +187,7 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 			end
 		end
 	end
-	local sold = AutoSellService.Apply(player, items, firsts, shown)
+	local sold = AutoSellService.Apply(player, items, firsts, shown, variants)
 	local afk = data.AfkLog
 	for _, result in results do
 		local sale = sold[result.Uid]

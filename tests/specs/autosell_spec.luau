@@ -48,13 +48,14 @@ return {
 		Run = function()
 			local defaults = AutoSell.defaults(TIER_IDS)
 			local saved = DataTemplate.Template.Settings.AutoSell
-			for _, key in { "SellWeak", "KeepFrom", "ProtectMutated", "ProtectSized" } do
+			for _, key in { "SellWeak", "KeepFrom", "KeepMutated", "ProtectSized" } do
 				expect.equal((saved :: any)[key], (defaults :: any)[key], `saved {key}`)
 			end
 			expect.equal(defaults.SellWeak, false, "auto-sell is opt-in")
 			expect.equal(defaults.KeepFrom, "Legendary", "Legendary and rarer kept by default")
 			local sell = AutoSell.decide(defaults, facts({ Weak = true }))
 			expect.equal(sell, false, "default rules keep a weak find")
+			expect.equal(defaults.KeepMutated, false, "mutated finds are not all kept by default (Dec 9)")
 		end,
 	},
 	{
@@ -68,13 +69,20 @@ return {
 				{ "switch off keeps weak finds", rules(), facts({ Weak = true }), false, "NoRule" },
 				{ "favorite beats weak", on, facts({ Weak = true, Favorite = true }), false, "Favorite" },
 				{ "first discovery is never sold", on, facts({ Weak = true, First = true }), false, "FirstDiscovery" },
-				{ "protected mutation kept", on, facts({ Weak = true, Mutated = true }), false, "Mutated" },
 				{
-					"unprotected mutation sells when weak",
-					rules({ SellWeak = true, ProtectMutated = false }),
+					"first copy of a variant is never sold",
+					on,
+					facts({ Weak = true, Mutated = true, NewVariant = true }),
+					false,
+					"NewVariant",
+				},
+				{ "a weak duplicate mutation sells by default", on, facts({ Weak = true, Mutated = true }), true, "Weak" },
+				{
+					"All mutations switch keeps every mutated find",
+					rules({ SellWeak = true, KeepMutated = true }),
 					facts({ Weak = true, Mutated = true }),
-					true,
-					"Weak",
+					false,
+					"Mutated",
 				},
 				{ "protected Huge/Titanic kept", on, facts({ Weak = true, Sized = true }), false, "Sized" },
 				{
@@ -111,17 +119,20 @@ return {
 			local clean = AutoSell.sanitize({
 				SellWeak = "yes",
 				KeepFrom = "Bogus",
-				ProtectMutated = false,
+				KeepMutated = true,
 			}, TIER_IDS, base)
 			expect.equal(clean.SellWeak, true, "non-boolean switch keeps previous")
 			expect.equal(clean.KeepFrom, "Epic", "unknown tier keeps previous")
-			expect.equal(clean.ProtectMutated, false, "valid toggle applied")
+			expect.equal(clean.KeepMutated, true, "valid toggle applied")
 			expect.equal(clean.ProtectSized, true, "missing toggle keeps previous")
 			local garbage = AutoSell.sanitize("nope", TIER_IDS, base)
 			expect.equal(garbage.KeepFrom, "Epic", "non-table input keeps previous")
 			-- A pre-Dec 8 save: old fields are ignored, new ones come from the base.
 			local old = AutoSell.sanitize({ Tiers = { Common = "SellAll" }, SellAllDuplicates = true }, TIER_IDS, rules())
 			expect.equal(old.SellWeak, false, "old rules don't switch selling on")
+			-- A pre-Dec 9 save: ProtectMutated = true no longer keeps every mutated find.
+			local before = AutoSell.sanitize({ ProtectMutated = true }, TIER_IDS, rules())
+			expect.equal(before.KeepMutated, false, "old ProtectMutated is ignored")
 		end,
 	},
 	{

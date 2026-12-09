@@ -98,7 +98,7 @@ export type Data = {
 		AutoSell: {
 			SellWeak: boolean,
 			KeepFrom: string,
-			ProtectMutated: boolean,
+			KeepMutated: boolean,
 			ProtectSized: boolean,
 		},
 		-- Presentation settings (ClientSettings schema): string or number values.
@@ -229,7 +229,7 @@ DataTemplate.Template = {
 		AutoSell = {
 			SellWeak = false,
 			KeepFrom = "Legendary",
-			ProtectMutated = true,
+			KeepMutated = false,
 			ProtectSized = true,
 		},
 		-- Must equal ClientSettings.defaults() (checked by a Lune test).

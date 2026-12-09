@@ -297,9 +297,9 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				Padding = UDim.new(0, 8),
 			}),
 		})
-		switchCard(protect, 1, "Mutations", rules.ProtectMutated, function(on)
+		switchCard(protect, 1, "All mutations", rules.KeepMutated, function(on)
 			save(function(draft)
-				draft.ProtectMutated = on
+				draft.KeepMutated = on
 			end)
 		end)
 		switchCard(protect, 2, "Huge & Titanic", rules.ProtectSized, function(on)
@@ -307,7 +307,7 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				draft.ProtectSized = on
 			end)
 		end)
-		line("New discoveries, favorites, locked and placed relics are always safe.", colors.SubText, 15)
+		line("New discoveries, new variants, favorites, locked and placed relics are always safe.", colors.SubText, 15)
 
 		local text, color = nextFindLine()
 		if text ~= "" then

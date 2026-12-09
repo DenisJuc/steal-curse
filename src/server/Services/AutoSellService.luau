@@ -65,13 +65,15 @@ function AutoSellService.BaseOneIn(relicId: string): number
 end
 
 -- Pipeline stage. `items` are the batch's new items (already in the inventory, in grant order),
--- `firsts[uid]` marks first Codex discoveries, `shown[uid]` marks items now on a pedestal.
+-- `firsts[uid]` marks first Codex discoveries, `shown[uid]` marks items now on a pedestal and
+-- `variants[uid]` the first copy of a relic + mutation (a new Codex variant; always kept).
 -- Returns the auto-sold items: [uid] = { Earned, Reason }.
 function AutoSellService.Apply(
 	player: Player,
 	items: { any },
 	firsts: { [number]: boolean },
-	shown: { [number]: boolean }
+	shown: { [number]: boolean },
+	variants: { [number]: boolean }?
 ): { [number]: Sale }
 	local sales: { [number]: Sale } = {}
 	local data = DataService.Get(player)
@@ -108,11 +110,13 @@ function AutoSellService.Apply(
 		end
 		local relic = RelicConfig.ById[item.Id]
 		local first = firsts[item.Uid] == true
+		local newVariant = variants ~= nil and variants[item.Uid] == true
 		local ikey = AutoSell.favoriteKey(item.Id, item.Mutation, item.Size)
 		local sized = item.Size == "Huge" or item.Size == "Titanic"
 		local sizedDuplicate = sized and (identityHeld[ikey] or 0) >= 1
 		local sell, reason = AutoSell.decide(rules, {
 			First = first,
+			NewVariant = newVariant,
 			Favorite = data.Favorites[ikey] == true,
 			Mutated = item.Mutation ~= nil,
 			Sized = sized,
@@ -123,7 +127,7 @@ function AutoSellService.Apply(
 		if
 			not sell
 			and held + 1 > Config.Inventory.Capacity
-			and not AutoSellService.KeepsOnOverflow(item, first, sizedDuplicate)
+			and not AutoSellService.KeepsOnOverflow(item, first or newVariant, sizedDuplicate)
 		then
 			sell, finalReason = true, "InventoryFull"
 		end

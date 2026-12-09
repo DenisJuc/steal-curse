@@ -9,14 +9,21 @@
 -- replace, or its stack is already full) and every unlocked pedestal already has a relic. A first
 -- discovery is never weak: the Codex records it either way, but you'd want to see it.
 --
+-- Dec 9 (Denis: "why is it that they're not getting auto sold"): keeping EVERY mutated find was
+-- on by default (ProtectMutated), so weak mutated Commons piled up. The switch is now KeepMutated,
+-- off by default (a new key, so every save starts from the new default). The first copy of each
+-- variant (relic + mutation) is still always kept, and a strong mutated find goes on the board, so
+-- only weak duplicate variants sell.
+--
 -- Precedence (first match wins):
 --   1. Favorite relic (relic + mutation + size)     -> keep
 --   2. First discovery                              -> keep
---   3. Mutated, if ProtectMutated is on             -> keep
---   4. Huge / Titanic, if ProtectSized is on        -> keep
---   5. Its rarity is KeepFrom or rarer              -> keep
---   6. Weak, with SellWeak on                       -> sell
---   7. Otherwise                                     -> keep
+--   3. First of this variant (relic + mutation)     -> keep
+--   4. Mutated, if KeepMutated is on                -> keep
+--   5. Huge / Titanic, if ProtectSized is on        -> keep
+--   6. Its rarity is KeepFrom or rarer              -> keep
+--   7. Weak, with SellWeak on                       -> sell
+--   8. Otherwise                                     -> keep
 -- Displayed and locked items never reach decide(); the Codex records a find before this runs.
 -- CodexSizes is written at grant time and is never cleared by selling.
 
@@ -27,12 +34,15 @@ export type Rules = {
 	SellWeak: boolean,
 	-- Finds of this rarity or rarer are always kept (a tier id).
 	KeepFrom: string,
-	ProtectMutated: boolean,
+	-- Keep every mutated find, weak or not (off by default since Dec 9).
+	KeepMutated: boolean,
 	ProtectSized: boolean,
 }
 
 export type Facts = {
 	First: boolean,
+	-- First time this relic was found with this mutation (a new Codex variant).
+	NewVariant: boolean?,
 	Favorite: boolean,
 	Mutated: boolean,
 	-- Huge / Titanic stamp.
@@ -43,11 +53,12 @@ export type Facts = {
 	Weak: boolean,
 }
 
-export type Reason = "Favorite" | "FirstDiscovery" | "Mutated" | "Sized" | "KeepTier" | "Weak" | "NoRule"
+export type Reason = "Favorite" | "FirstDiscovery" | "NewVariant" | "Mutated" | "Sized" | "KeepTier" | "Weak" | "NoRule"
 
 AutoSell.ReasonText = {
 	Favorite = "favorite",
 	FirstDiscovery = "first discovery",
+	NewVariant = "new variant",
 	Mutated = "mutated",
 	Sized = "Huge/Titanic",
 	KeepTier = "rarity kept",
@@ -61,13 +72,14 @@ function AutoSell.defaults(tierIds: { string }): Rules
 	return {
 		SellWeak = false,
 		KeepFrom = if table.find(tierIds, "Legendary") then "Legendary" else tierIds[#tierIds],
-		ProtectMutated = true,
+		KeepMutated = false,
 		ProtectSized = true,
 	}
 end
 
 -- Builds a clean rule set from untrusted input; anything missing or invalid falls back to `base`.
--- Old saves still carry the pre-Dec 8 fields (Tiers, SellAllDuplicates...); they are ignored.
+-- Old saves still carry the pre-Dec 8 fields (Tiers, SellAllDuplicates...) and the pre-Dec 9
+-- ProtectMutated; they are ignored.
 function AutoSell.sanitize(raw: any, tierIds: { string }, base: Rules): Rules
 	local source = if type(raw) == "table" then raw else {}
 	local function flag(value: any, fallback: boolean): boolean
@@ -80,7 +92,7 @@ function AutoSell.sanitize(raw: any, tierIds: { string }, base: Rules): Rules
 	return {
 		SellWeak = flag(source.SellWeak, base.SellWeak),
 		KeepFrom = keepFrom,
-		ProtectMutated = flag(source.ProtectMutated, base.ProtectMutated),
+		KeepMutated = flag(source.KeepMutated, base.KeepMutated),
 		ProtectSized = flag(source.ProtectSized, base.ProtectSized),
 	}
 end
@@ -100,7 +112,10 @@ function AutoSell.decide(rules: Rules, facts: Facts): (boolean, Reason)
 	if facts.First then
 		return false, "FirstDiscovery"
 	end
-	if facts.Mutated and rules.ProtectMutated then
+	if facts.NewVariant then
+		return false, "NewVariant"
+	end
+	if facts.Mutated and rules.KeepMutated then
 		return false, "Mutated"
 	end
 	if facts.Sized and rules.ProtectSized then
