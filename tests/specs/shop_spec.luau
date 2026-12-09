@@ -68,6 +68,19 @@ return {
 		end,
 	},
 	{
+		Name = "every variant explains what it does, with its income multiplier",
+		Run = function()
+			for id, mutation in MutationConfig.ById do
+				local text = MutationConfig.effectText(id)
+				expect.truthy(text ~= nil, `{id} has an effect line`)
+				local multiplier = `x{string.format("%g", mutation.IncomeMultiplier)}`
+				expect.truthy(string.find(text or "", multiplier, 1, true) ~= nil, `{id} line names {multiplier}`)
+			end
+			expect.equal(MutationConfig.effectText("Corrupted"), "Corrupted: x2 income from this relic", "wording")
+			expect.equal(MutationConfig.effectText(nil), nil, "plain relic has no line")
+		end,
+	},
+	{
 		Name = "every shop card names a configured pass or product",
 		Run = function()
 			for _, entry in SHOP.Passes do

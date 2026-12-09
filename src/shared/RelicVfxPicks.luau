@@ -142,10 +142,10 @@ export type Style = {
 
 -- stylua: ignore
 RelicVfxPicks.Style = {
-	BlackenedRope = { Effect = "P010_End", Boost = 0.5 },
+	BlackenedRope = { Effect = "P010_End", Boost = 0.25, Density = 0.5 }, -- Dec 9 (Denis: "reduce gojo effect by like 50%"): was Boost 0.5, full rate
 	DeosDiary = { Effect = "P106_Unnamed", Boost = 2.5 },
 	GoraGoraFruit = { Effect = "A24_Unnamed24", Tint = "#FFDC3C", TintStrength = 0.85 },
-	PekaPekaFruit = { Effect = "P062_Stuff", Boost = 0.25, Density = 0.12, Tint = "#FFEB78", TintStrength = 0.8 }, -- Dec 8: Boost was 1.6, full rate (Denis: too strong; still a screen-filling flash at 0.7 on a Titanic)
+	PekaPekaFruit = { Effect = "P062_Stuff", Boost = 0.12, Density = 0.05, Tint = "#FFEB78", TintStrength = 0.85 }, -- Dec 8: Boost was 1.6, full rate (Denis: too strong; still a screen-filling flash at 0.7 on a Titanic). Dec 9: 0.25 / 0.12 was still too strong (Denis), so a few soft pulses a second
 	HanafudaEarrings = { Effect = "P034_AuraRainbFlame", Boost = 2.4, Tint = "#FF781E", TintStrength = 0.7 },
 	OpiOpiFruit = { Effect = "A25_Unnamed25", Boost = 1.6, Tint = "#5AC8FF", TintStrength = 1 },
 	TengensCleavers = { Effect = "P095_Model", Boost = 2 },

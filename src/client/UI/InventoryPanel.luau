@@ -75,10 +75,9 @@ local LACQUER_TOP = Color3.fromRGB(30, 23, 40)
 local LACQUER_BOTTOM = Color3.fromRGB(15, 11, 20)
 local CARD_TINT = 0.13
 
-local function relicColor(relicId: string, mutation: string?): Color3
-	if mutation then
-		return UIKit.mutationColor(mutation)
-	end
+-- Cards and the detail name always take the relic's RARITY colour (Dec 9, Denis: a Common in a
+-- gold variant "looking like legendary ones"). The variant shows only on its tag and the detail line.
+local function relicColor(relicId: string): Color3
 	local relic = RelicConfig.ById[relicId]
 	return if relic then UIKit.tierColor(relic.Tier) else UIKit.Colors.Text
 end
@@ -685,7 +684,7 @@ function InventoryPanel.Start(
 		end
 		actions.Visible = true
 		detailIncome.Visible = true
-		local color = relicColor(group.Id, group.Mutation)
+		local color = relicColor(group.Id)
 		local sizeId = SizeConfig.normalize(group.Size)
 		if detailView:GetAttribute("RelicId") ~= group.Id or detailView:GetAttribute("Size") ~= (sizeId or "") then
 			RelicViewport.show(detailView, group.Id, sizeId)
@@ -707,7 +706,14 @@ function InventoryPanel.Start(
 		end
 		table.insert(parts, `x{held(group)}`)
 		table.insert(parts, Format.odds(yours))
-		local lines = { table.concat(parts, "  ·  ") }
+		local lines = {}
+		-- What the variant does (Dec 9, Denis: "what does x2 mean"), in its colour.
+		local effect = MutationConfig.effectText(group.Mutation)
+		local variant = group.Mutation and MutationConfig.ById[group.Mutation]
+		if effect and variant then
+			table.insert(lines, `<font color="{variant.Color}">{escape(effect)}</font>`)
+		end
+		table.insert(lines, table.concat(parts, "  ·  "))
 		if placed > 0 then
 			local where = if group.Count == 0
 				then (if placed == 1 then "On your pedestal" else "All on your pedestals")
@@ -772,7 +778,7 @@ function InventoryPanel.Start(
 	end
 	local function makeCard(index: number, group: any)
 		local selected = pickSlot == nil and groupKey(group) == selectedKey
-		local color = relicColor(group.Id, group.Mutation)
+		local color = relicColor(group.Id)
 		local sizeId = SizeConfig.normalize(group.Size)
 		local strokeColor = if sizeId == "Titanic"
 			then colors.Gold
@@ -926,7 +932,7 @@ function InventoryPanel.Start(
 				TextColor3 = colors.Panel,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				BackgroundTransparency = 0.08,
-				BackgroundColor3 = color,
+				BackgroundColor3 = UIKit.mutationColor(mutation.Id),
 				Position = UDim2.fromOffset(6, 58),
 				Size = UDim2.new(1, -12, 0, 16),
 				ZIndex = 3,

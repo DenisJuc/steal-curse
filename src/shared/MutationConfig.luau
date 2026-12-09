@@ -13,6 +13,8 @@ export type Mutation = {
 	Color: string,
 	-- Set on exclusive variants only: where they come from (shown in menus).
 	Exclusive: string?,
+	-- Optional one-line effect for menus, replacing the default "xN income" wording (effectText).
+	Effect: string?,
 	-- Exclusive variants only: the pedestal / floating aura (Effects/PedestalAuras), worn instead of
 	-- the relic's own RelicVfxPicks effect so every relic in that variant has the same signature look.
 	Aura: { AuraLayer }?,
@@ -53,9 +55,20 @@ MutationConfig.Exclusive = {
 		-- Dec 9 (Denis: "put a better aura on him"): a violet vortex under the relic with its floating
 		-- orb and rising streaks, and a small swirl of crescents around the relic, both pulled to the
 		-- Moonlit violet. The swirl stays small and thin (Boost / Density) so the relic still shows.
+		-- Same day, Denis: "reduce gojo effect by like 50%": both layers at half size and half rate
+		-- (the swirl's size stops at RelicAura's MIN_SCALE, about half of what it was).
 		Aura = {
-			{ Effect = "A21_VortexFreeVFX", Tint = "#BE96F0", TintStrength = 0.5 },
-			{ Effect = "A26_Aura", Tint = "#BE96F0", TintStrength = 0.9, Boost = 0.55, Density = 0.5 },
+			{ Effect = "A21_VortexFreeVFX", Tint = "#BE96F0", TintStrength = 0.5, Boost = 0.5, Density = 0.5 },
+			{ Effect = "A26_Aura", Tint = "#BE96F0", TintStrength = 0.9, Boost = 0.3, Density = 0.25 },
+		},
+	},
+	{
+		Id = "Sunlit", Name = "Sunlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 2.5, Color = "#FFB43C", Exclusive = "7-day login",
+		-- Dec 9: the free week-one login relic (Config.LoginRelic). Moonlit's sun-gold twin: the same
+		-- vortex pulled to amber, with a low crown of flame for Rengoku's blade.
+		Aura = {
+			{ Effect = "A21_VortexFreeVFX", Tint = "#FFB43C", TintStrength = 0.6, Boost = 0.5, Density = 0.5 },
+			{ Effect = "P017_AuraFlameCrown", Tint = "#FFB43C", TintStrength = 0.5, Boost = 0.45, Density = 0.5 },
 		},
 	},
 } :: { Mutation }
@@ -77,6 +90,20 @@ end
 function MutationConfig.isExclusive(mutationId: string?): boolean
 	local mutation = mutationId and MutationConfig.ById[mutationId]
 	return mutation ~= nil and mutation.Exclusive ~= nil
+end
+
+-- What a variant does, as one line for menus (backpack detail): "Corrupted: x2 income from this
+-- relic". Today every variant only multiplies its relic's income; a variant with its own Effect
+-- text shows that instead, so the wording follows the config.
+function MutationConfig.effectText(mutationId: string?): string?
+	local mutation = mutationId and MutationConfig.ById[mutationId]
+	if not mutation then
+		return nil
+	end
+	if mutation.Effect then
+		return `{mutation.Name}: {mutation.Effect}`
+	end
+	return `{mutation.Name}: x{string.format("%g", mutation.IncomeMultiplier)} income from this relic`
 end
 
 function MutationConfig.ChanceAt(rank: number): number

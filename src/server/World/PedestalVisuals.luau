@@ -65,6 +65,13 @@ local STACK_SEGMENTS = 48
 local STACK_COPY_SCALE = 0.5
 local STACK_COPY_RADIUS = 1.9
 local STACK_COPY_HOVER = 0.35
+-- Variant rim: a thin neon ring tracing the stand's top edge (segments, like the stack rings).
+local RING_SEGMENTS = 40
+local RING_OUTSET = 0.06
+local RING_WIDTH = 0.14
+local RING_THICKNESS = 0.08
+local RING_LIFT = 0.04
+local RING_TRANSPARENCY = 0.35
 
 -- A spot on an attachment of the pedestal `top` (the relic turns and bobs on clients, so the
 -- lights stay on the stand), placed at `offset` in the plot's axes and aimed at the relic.
@@ -125,30 +132,37 @@ local function buildDisplay(pedestal: Model, top: BasePart, relicId: string, mut
 		BuildUtil.sparkles(part, mutationColor, 10)
 		BuildUtil.light(part, mutationColor, 10, 2)
 		-- Dec 8 (Denis: "make mutations look better, actually worth it"): a glowing rim in the
-		-- mutation's colour around the pedestal top (a thin disc just under the top surface and a
-		-- little wider, so only its edge shows) and soft wisps rising off the relic.
-		local ring = Instance.new("Part")
+		-- mutation's colour around the pedestal top and soft wisps rising off the relic.
+		-- Dec 9 (Denis: "what are these ugly looking discs"): the rim was a neon disc sized from the
+		-- top's world bounding box, so on turned plots it stuck out past the stand as a big glowing
+		-- plate. It is now a thin ring of segments on the stand's real top edge.
+		local cf = top.CFrame
+		-- The stand top is a cylinder: its height is the axis nearest world up, its width the others.
+		local axes = {
+			{ Dot = math.abs(cf.RightVector.Y), Size = top.Size.X },
+			{ Dot = math.abs(cf.UpVector.Y), Size = top.Size.Y },
+			{ Dot = math.abs(cf.LookVector.Y), Size = top.Size.Z },
+		}
+		table.sort(axes, function(a, b)
+			return a.Dot > b.Dot
+		end)
+		local face = top.Position.Y + axes[1].Size / 2
+		local radius = math.min(axes[2].Size, axes[3].Size) / 2 + RING_OUTSET
+		local length = 2 * math.pi * radius / RING_SEGMENTS + 0.03
+		local ring = Instance.new("Model")
 		ring.Name = "MutationRing"
-		ring.Shape = Enum.PartType.Cylinder
-		ring.Anchored = true
-		ring.CanCollide = false
-		ring.CanQuery = false
-		ring.CanTouch = false
-		ring.CastShadow = false
-		ring.Material = Enum.Material.Neon
-		ring.Color = mutationColor
-		ring.Transparency = 0.2
-		-- The top is often a rotated cylinder (its height on X), so measure it in world axes.
-		local function extent(axis: Vector3): number
-			local cf = top.CFrame
-			return math.abs(cf.RightVector:Dot(axis)) * top.Size.X
-				+ math.abs(cf.UpVector:Dot(axis)) * top.Size.Y
-				+ math.abs(cf.LookVector:Dot(axis)) * top.Size.Z
+		for i = 1, RING_SEGMENTS do
+			local angle = (i - 0.5) / RING_SEGMENTS * math.pi * 2
+			local at = Vector3.new(top.Position.X + math.cos(angle) * radius, face + RING_LIFT, top.Position.Z + math.sin(angle) * radius)
+			BuildUtil.decor(BuildUtil.part(ring, {
+				Name = "RingSegment",
+				Size = Vector3.new(length, RING_THICKNESS, RING_WIDTH),
+				CFrame = CFrame.new(at) * CFrame.Angles(0, -angle + math.pi / 2, 0),
+				Color = mutationColor,
+				Material = Enum.Material.Neon,
+				Transparency = RING_TRANSPARENCY,
+			}))
 		end
-		local rim = math.max(extent(Vector3.xAxis), extent(Vector3.zAxis)) + 0.9
-		ring.Size = Vector3.new(0.2, rim, rim)
-		ring.CFrame = CFrame.new(top.Position + Vector3.new(0, extent(Vector3.yAxis) / 2 - 0.12, 0))
-			* CFrame.Angles(0, 0, math.pi / 2)
 		ring.Parent = part
 		local wisps = Instance.new("ParticleEmitter")
 		wisps.Name = "MutationWisps"
