@@ -421,6 +421,10 @@ Config.GamePasses = {
 	-- Starter Pack (Config.Shop.Starter), bought once: potions, the Moonlit lantern and the Shrine
 	-- Keeper title (ShopService). 0 until the pass is created on the Creator Dashboard.
 	StarterPack = 2113253397,
+	-- Golden Pedestal (Dec 9, Denis: "selling a 7th slot is fine for this genre"): a 7th pedestal
+	-- at the level of your best pedestal, no upgrades of its own (PedestalService). 0 until the pass
+	-- is created on the Creator Dashboard.
+	GoldenPedestal = 0,
 }
 
 -- Developer products (ShopService.ProcessReceipt): name -> product id (0 = not on sale yet).
@@ -544,6 +548,7 @@ Config.Shop = {
 		{ Name = "FasterSeal", Title = "Faster Rolls", Text = "33% more rolls, forever", Icon = "PotionHaste", Color = { 120, 200, 255 } },
 		{ Name = "MoreIncome", Title = "+50% Income", Text = "More CE from every pedestal", Icon = "CursedEnergy", Color = { 200, 120, 255 } },
 		{ Name = "AutoEquip", Title = "Auto Equip", Text = "Your best relics placed for you", Icon = "Pedestals", Color = { 255, 170, 90 } },
+		{ Name = "GoldenPedestal", Title = "Golden Pedestal", Text = "A 7th pedestal at your best level", Icon = "Pedestals", Color = { 255, 206, 90 }, Tag = "7TH SLOT" },
 	},
 	Products = {
 		{ Name = "PotionBundle", Title = "Potion Bundle", Text = "Luck + Haste + Fortune", Icon = "PotionFortune", Color = { 255, 196, 80 }, Tag = "3 IN 1" },
@@ -1272,6 +1277,10 @@ Config.Plots = {
 	},
 	StartingPedestals = 3,
 	MaxPedestals = 6,
+	-- The Golden Pedestal pass slot: at the head of the reflecting pool, its collect pad on the back
+	-- cross lane (PlotBuilder shortens the pool to make room).
+	GoldenSlot = 7,
+	GoldenOffset = { 0, 7 },
 	-- Base interior (reworked 2026-11-08 evening): two lanes. A pedestal row on each side, each with
 	-- its own paved lane on the inside and a reflecting pool between the lanes, joined at the front
 	-- (by the gate) and the back (by the resonator steps): walk up the left lane collecting 1-3-5,

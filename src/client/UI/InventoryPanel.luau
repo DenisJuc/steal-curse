@@ -160,6 +160,8 @@ function InventoryPanel.Start(
 	-- The card just tapped gets a bounce when the grid is rebuilt.
 	local justSelected: string? = nil
 	local pickSlot: number? = nil
+	-- The last pedestal snapshot (ShrineState): picking a relic for a pedestal previews the change.
+	local shrine: any = nil
 	local renders = RelicViewport.cache(MAX_LIVE_RENDERS)
 
 	local panel, content =
@@ -932,11 +934,32 @@ function InventoryPanel.Start(
 			Active = false,
 			Parent = card,
 		})
+		-- Picking for a pedestal: the change in CE/sec if this relic goes there (Dec 9, first-10-minutes
+		-- pass: "preview the income change before a swap"). A relic already on show stacks where it is.
+		local incomeText, incomeColor = `+{Format.rate(group.IncomePerSec)}`, colors.Gold
+		local target = nil
+		if pickSlot and shrine and type(shrine.Slots) == "table" then
+			for _, entry in shrine.Slots do
+				if entry.Slot == pickSlot and entry.Owned then
+					target = entry
+				end
+			end
+		end
+		if target and (group.Placed or 0) > 0 then
+			-- Already on show: it stacks on its own pedestal instead (GPT 6.2 review: the base rate
+			-- read as a gain here).
+			incomeText, incomeColor = "Stacks", colors.SubText
+		elseif target then
+			local global = tonumber(shrine.IncomeMultiplier) or 1
+			local delta = (group.IncomePerSec * (target.Multiplier or 1) - (target.IncomePerSec or 0)) * global
+			incomeText = if delta >= 0 then `+{Format.rate(delta)}` else `-{Format.rate(-delta)}`
+			incomeColor = if delta > 0 then colors.Jade else colors.SubText
+		end
 		UIKit.label({
 			Name = "Income",
-			Text = `+{Format.rate(group.IncomePerSec)}`,
+			Text = incomeText,
 			TextSize = 16,
-			TextColor3 = colors.Gold,
+			TextColor3 = incomeColor,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Position = UDim2.new(0, 5, 1, -19),
 			Size = UDim2.new(0.6, 0, 0, 16),
@@ -1124,7 +1147,8 @@ function InventoryPanel.Start(
 		end)
 	end
 	player:GetAttributeChangedSignal("InventoryCount"):Connect(queueRefresh)
-	ShrineState.OnClientEvent:Connect(function()
+	ShrineState.OnClientEvent:Connect(function(snapshot)
+		shrine = snapshot
 		if panel.Visible then
 			load()
 		end

@@ -48,7 +48,14 @@ local TERRACE_H = 1.0
 local PAD_STONE = Color3.fromRGB(30, 26, 36)
 local PAD_GOLD = Color3.fromRGB(196, 150, 78)
 
-local function buildCollectPad(model: Model, at: (number, number, number) -> CFrame, x: number, z: number, pedestalX: number)
+local function buildCollectPad(
+	model: Model,
+	at: (number, number, number) -> CFrame,
+	x: number,
+	z: number,
+	pedestalX: number,
+	pedestalZ: number?
+)
 	local size = Config.Plots.PadSize
 	-- Diamond seal plate (a square turned 45 degrees) under the disc: four gold points show.
 	local plate = BuildUtil.part(model, {
@@ -113,17 +120,30 @@ local function buildCollectPad(model: Model, at: (number, number, number) -> CFr
 			rune(half * 2 + 0.1, 0.1, at(cx, FLOOR_TOP + 0.415 + square * 0.01, cz) * CFrame.Angles(0, -angle + math.pi / 2, 0))
 		end
 	end
-	-- Gold inlay from the pad's rim to the pedestal's dais.
-	local from = x + (if pedestalX > x then size / 2 else -size / 2)
-	local to = pedestalX - (if pedestalX > x then 2.75 else -2.75)
-	BuildUtil.decor(BuildUtil.part(model, {
-		Name = "CollectLink",
-		-- Between the floor top (+0.06) and the lane top (+0.15), touching neither.
-		Size = Vector3.new(math.abs(to - from), 0.06, 0.5),
-		CFrame = at((from + to) / 2, FLOOR_TOP + 0.08, z),
-		Material = Enum.Material.Metal,
-		Color = PAD_GOLD,
-	}))
+	-- Gold inlay from the pad's rim to the pedestal's dais (along z for the Golden Pedestal, whose
+	-- pad sits behind it on the back cross lane).
+	if pedestalZ then
+		local from = z + (if pedestalZ > z then size / 2 else -size / 2)
+		local to = pedestalZ - (if pedestalZ > z then 2.75 else -2.75)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "CollectLink",
+			Size = Vector3.new(0.5, 0.06, math.abs(to - from)),
+			CFrame = at(x, FLOOR_TOP + 0.08, (from + to) / 2),
+			Material = Enum.Material.Metal,
+			Color = PAD_GOLD,
+		}))
+	else
+		local from = x + (if pedestalX > x then size / 2 else -size / 2)
+		local to = pedestalX - (if pedestalX > x then 2.75 else -2.75)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "CollectLink",
+			-- Between the floor top (+0.06) and the lane top (+0.15), touching neither.
+			Size = Vector3.new(math.abs(to - from), 0.06, 0.5),
+			CFrame = at((from + to) / 2, FLOOR_TOP + 0.08, z),
+			Material = Enum.Material.Metal,
+			Color = PAD_GOLD,
+		}))
+	end
 	local trigger = BuildUtil.part(model, {
 		Name = "CollectTrigger",
 		Size = Vector3.new(size - 0.6, 5, size - 0.6),
@@ -136,12 +156,19 @@ local function buildCollectPad(model: Model, at: (number, number, number) -> CFr
 	trigger.CanTouch = true
 end
 
+-- The Golden Pedestal (pass slot): gold stand and an amber neon ring (a paler gold read as lime
+-- under bloom).
+local GOLD_STAND = Color3.fromRGB(232, 178, 70)
+local GOLD_TRIM = Color3.fromRGB(255, 168, 56)
+
 local function buildPedestal(parent: Instance, at: (number, number, number) -> CFrame, slot: number)
-	local offset = Config.Plots.PedestalOffsets[slot]
+	local golden = slot == Config.Plots.GoldenSlot
+	local offset = if golden then Config.Plots.GoldenOffset else Config.Plots.PedestalOffsets[slot]
 	local x, z = offset[1], offset[2]
 	local model = Instance.new("Model")
 	model.Name = "Pedestal" .. slot
 	model:SetAttribute("Slot", slot)
+	model:SetAttribute("Golden", golden)
 
 	-- Thin shrine pad around the pedestal (does not change pedestal Y — relic math uses FLOOR_TOP).
 	BuildUtil.part(model, {
@@ -153,21 +180,21 @@ local function buildPedestal(parent: Instance, at: (number, number, number) -> C
 	})
 	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.22, z), 0.08, 4.6, {
 		Name = "DaisRing",
-		Material = Enum.Material.Metal,
-		Color = Color3.fromRGB(180, 150, 90),
+		Material = if golden then Enum.Material.Neon else Enum.Material.Metal,
+		Color = if golden then GOLD_TRIM else Color3.fromRGB(180, 150, 90),
 	}))
 
 	local width, height = MapPropConfig.size("RelicPedestal")
 	local imported = MapProps.has("RelicPedestal")
 	BuildUtil.cylinder(model, at(x, FLOOR_TOP + (height - 0.4) / 2, z), height - 0.4, width * 0.85, {
 		Name = "Base",
-		Material = Enum.Material.Marble,
-		Color = MARBLE,
+		Material = if golden then Enum.Material.Foil else Enum.Material.Marble,
+		Color = if golden then GOLD_STAND else MARBLE,
 	})
 	BuildUtil.cylinder(model, at(x, FLOOR_TOP + height - 0.2, z), 0.4, width, {
 		Name = "Top",
-		Material = Enum.Material.Slate,
-		Color = STONE,
+		Material = if golden then Enum.Material.Foil else Enum.Material.Slate,
+		Color = if golden then GOLD_TRIM else STONE,
 	})
 	-- A small sigil under the relic (PedestalVisuals tints it by rarity), not a full neon plate.
 	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + height + 0.05, z), 0.1, width * 0.32, {
@@ -188,8 +215,12 @@ local function buildPedestal(parent: Instance, at: (number, number, number) -> C
 	up.Name = "PedestalUplight"
 	up.Enabled = false
 	-- In the pedestal's lane, level with it.
-	local side = if x < 0 then -1 else 1
-	buildCollectPad(model, at, side * Config.Plots.PadX, z, x)
+	if golden then
+		buildCollectPad(model, at, x, Config.Plots.LaneBackZ, x, z)
+	else
+		local side = if x < 0 then -1 else 1
+		buildCollectPad(model, at, side * Config.Plots.PadX, z, x)
+	end
 	-- Sealed lid over a locked slot (PedestalVisuals shows it on slots past the next buyable one).
 	local lid = BuildUtil.cylinder(model, at(x, FLOOR_TOP + height + 0.35, z), 0.7, width * 1.02, {
 		Name = "SealLid",
@@ -214,6 +245,20 @@ local function buildPedestal(parent: Instance, at: (number, number, number) -> C
 			local collider = look:FindFirstChild("Collider")
 			if collider then
 				collider:Destroy()
+			end
+			if golden then
+				-- The stand's painted texture (SurfaceAppearance) would hide the gold.
+				for _, part in look:GetDescendants() do
+					if part:IsA("SurfaceAppearance") or part:IsA("Decal") or part:IsA("Texture") then
+						part:Destroy()
+					elseif part:IsA("BasePart") and part.Name ~= "LightAnchor" then
+						part.Color = GOLD_STAND
+						part.Material = Enum.Material.Foil
+						if part:IsA("MeshPart") then
+							part.TextureID = ""
+						end
+					end
+				end
 			end
 		end
 	end
@@ -439,7 +484,9 @@ local POOL_WATER = Color3.fromRGB(46, 66, 112)
 local function buildPool(parent: Instance, at: (number, number, number) -> CFrame)
 	local plots = Config.Plots
 	local w = plots.PoolHalfWidth * 2
-	local z0, z1 = plots.LaneFrontZ + plots.LaneWidth / 2 + 1.5, plots.LaneBackZ - plots.LaneWidth / 2 - 1.5
+	-- The pool stops short of the Golden Pedestal at its head.
+	local z0 = plots.LaneFrontZ + plots.LaneWidth / 2 + 1.5
+	local z1 = math.min(plots.LaneBackZ - plots.LaneWidth / 2 - 1.5, plots.GoldenOffset[2] - 4.5)
 	local depth = z1 - z0
 	local cz = (z0 + z1) / 2
 	local kerbH, kerbT = 0.9, 0.9
@@ -920,6 +967,7 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 	for slot = 1, Config.Plots.MaxPedestals do
 		buildPedestal(pedestals, at, slot)
 	end
+	buildPedestal(pedestals, at, Config.Plots.GoldenSlot)
 	PedestalVisuals.Reset(model)
 
 	local spawnOffset = Config.Plots.SpawnOffset

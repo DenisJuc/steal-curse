@@ -11,6 +11,7 @@
 -- Buying levels: each row's price button buys one level (the x1 / x10 / Max toggle was removed on
 -- 2026-11-09).
 
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -410,7 +411,9 @@ function ShrinePanel.Start(
 	local lastSeen: { [number]: { Owned: boolean, Level: number, Locked: boolean } } = {}
 
 	local function card(slot: any, height: number): Frame
-		local holder = UIKit.slot(slotsFrame, `Pedestal{slot.Slot}`, UDim2.new(1, -10, 0, height), slot.Slot)
+		-- An owned Golden Pedestal sits right after the bought pedestals, above the sealed ones.
+		local order = if slot.Golden and slot.Owned then (slot.AfterSlot or 6) * 10 + 5 else slot.Slot * 10
+		local holder = UIKit.slot(slotsFrame, `Pedestal{slot.Slot}`, UDim2.new(1, -10, 0, height), order)
 		local frame = UIKit.create("Frame", {
 			Name = "Card",
 			BackgroundColor3 = colors.Card,
@@ -418,7 +421,7 @@ function ShrinePanel.Start(
 			Parent = holder,
 		}, { UIKit.corner(12) })
 		UIKit.fill(frame)
-		UIKit.skinCard(frame, if slot.Locked then colors.Gold else nil)
+		UIKit.skinCard(frame, if slot.Locked or slot.Golden then colors.Gold else nil)
 		frame:SetAttribute("PopIn", true)
 		rowsBySlot[slot.Slot] = frame
 		return frame
@@ -572,6 +575,25 @@ function ShrinePanel.Start(
 			})
 		end
 
+		if slot.Golden then
+			-- No upgrades: the Golden Pedestal follows the best pedestal's level.
+			sideLabel(`x{Format.multiplier(slot.Multiplier)} income boost`, 14, 16, colors.Gold)
+			local tag = UIKit.label({
+				Text = "GOLDEN · BEST LEVEL",
+				TextSize = 16,
+				TextColor3 = colors.Panel,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				BackgroundTransparency = 0,
+				BackgroundColor3 = colors.Gold,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -12, 0, 44),
+				Size = UDim2.fromOffset(SIDE_WIDTH, 36),
+				Parent = frame,
+			})
+			UIKit.corner(8).Parent = tag
+			return
+		end
+
 		if not slot.UpgradeCost then
 			sideLabel(`x{Format.multiplier(slot.Multiplier)} income boost`, 14, 16, colors.Gold)
 			-- At this Rebirth's cap (not the hard max): a Rebirth icon and how much the next one adds.
@@ -636,7 +658,71 @@ function ShrinePanel.Start(
 		end
 	end
 
+	-- The Golden Pedestal pass card (not owned): a 7th pedestal at the best pedestal's level.
+	local function goldenCard(slot: any)
+		local frame = card(slot, LOCKED_CARD_HEIGHT)
+		UIKit.skinCard(frame, colors.Gold)
+		local thumb = thumbnail(frame, slot, LOCKED_CARD_HEIGHT - 20)
+		local icon = UIKit.create("Frame", {
+			Name = "Icon",
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.7, 0.7),
+			Parent = thumb,
+		})
+		Icons.draw(icon, "Pedestals")
+		local textWidth = UDim2.new(1, -(LOCKED_CARD_HEIGHT + 4 + SIDE_WIDTH + 20), 0, 24)
+		UIKit.label({
+			Text = "Golden Pedestal",
+			TextSize = 20,
+			TextColor3 = colors.Gold,
+			Position = UDim2.fromOffset(LOCKED_CARD_HEIGHT + 4, 14),
+			Size = textWidth,
+			Parent = frame,
+		})
+		UIKit.label({
+			Text = "A 7th pedestal, always at your best level",
+			TextSize = 15,
+			TextColor3 = colors.SubText,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Position = UDim2.fromOffset(LOCKED_CARD_HEIGHT + 4, 42),
+			Size = textWidth,
+			Parent = frame,
+		})
+		local id = tonumber(slot.PassId) or 0
+		local buy = UIKit.button({
+			Name = "Buy",
+			Text = if id > 0 then "Get" else "Soon",
+			FontFace = UIKit.TitleFont,
+			TextSize = 18,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			Size = UDim2.fromOffset(SIDE_WIDTH, 38),
+			Parent = frame,
+		}, function()
+			if id > 0 then
+				MarketplaceService:PromptGamePassPurchase(player, id)
+			end
+		end)
+		UIKit.skinButton(buy, if id > 0 then "Gold" else "Dark")
+		if id > 0 then
+			task.spawn(function()
+				local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, id, Enum.InfoType.GamePass)
+				if ok and type(info) == "table" and type(info.PriceInRobux) == "number" and buy.Parent then
+					buy.Text = `R$ {info.PriceInRobux}`
+				end
+			end)
+		else
+			buy.TextColor3 = colors.SubText
+		end
+	end
+
 	local function lockedCard(slot: any)
+		if slot.Golden then
+			goldenCard(slot)
+			return
+		end
 		local frame = card(slot, LOCKED_CARD_HEIGHT)
 		local thumb = thumbnail(frame, slot, LOCKED_CARD_HEIGHT - 20)
 		Icons.padlock(thumb, 28, if slot.IsNext then colors.Gold else colors.SubText)
@@ -719,7 +805,7 @@ function ShrinePanel.Start(
 				)
 			else
 				local rebirths = player:GetAttribute("Rebirths") or 0
-				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}:{rebirths >= (slot.NeedsRebirths or 0)}`)
+				table.insert(parts, `L{slot.Slot}:{slot.IsNext}:{slot.Price}:{rebirths >= (slot.NeedsRebirths or 0)}:{slot.PassId}`)
 			end
 		end
 		return table.concat(parts, "|")
@@ -754,7 +840,14 @@ function ShrinePanel.Start(
 		if not snapshot then
 			return
 		end
+		local bought = 0
 		for _, slot in snapshot.Slots do
+			if slot.Owned and not slot.Golden then
+				bought = math.max(bought, slot.Slot)
+			end
+		end
+		for _, slot in snapshot.Slots do
+			slot.AfterSlot = bought
 			if slot.Owned then
 				ownedCard(slot)
 			else

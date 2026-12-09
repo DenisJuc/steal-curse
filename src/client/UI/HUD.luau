@@ -169,12 +169,31 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	local ceLabel = UIKit.label({
 		Name = "Amount",
 		TextColor3 = colors.Gold,
-		TextSize = 30,
+		TextSize = 28,
 		TextStrokeTransparency = 0.4,
-		Position = UDim2.fromOffset(50, 0),
-		Size = UDim2.new(1, -60, 1, 0),
+		Position = UDim2.fromOffset(50, 3),
+		Size = UDim2.new(1, -60, 0, 30),
 		Parent = cePill,
 	})
+	-- Income per second under the total (Dec 9, first-10-minutes pass: new players couldn't see
+	-- what their pedestals earn without opening the Pedestals menu).
+	local rateLabel = UIKit.label({
+		Name = "Rate",
+		Text = "",
+		TextColor3 = colors.Jade,
+		TextSize = 16,
+		TextStrokeTransparency = 0.4,
+		Position = UDim2.fromOffset(51, 31),
+		Size = UDim2.new(1, -60, 0, 16),
+		Parent = cePill,
+	})
+	local function refreshRate()
+		local perSecond = player:GetAttribute("IncomePerSec") or 0
+		rateLabel.Text = if perSecond > 0 then `+{Format.rate(perSecond)}` else "Place a relic to earn CE"
+		rateLabel.TextColor3 = if perSecond > 0 then colors.Jade else colors.SubText
+	end
+	player:GetAttributeChangedSignal("IncomePerSec"):Connect(refreshRate)
+	refreshRate()
 	local setCE = Motion.counter(ceLabel, function(value: number): string
 		return `{Format.ce(value)} CE`
 	end)
@@ -239,6 +258,45 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 
 	local shrineButton = iconButton(buttons, "ShrineButton", 3, "Pedestals", "Pedestals")
 	shrineButton.Activated:Connect(callbacks.OnShrine)
+	-- "!" while the next pedestal can be bought (Dec 9, first-10-minutes pass: pedestal 4 is the
+	-- biggest early jump and new players didn't find it). Pedestal levels don't light it: one is
+	-- almost always affordable, so it would never go out.
+	local slotBadge = UIKit.label({
+		Name = "SlotBadge",
+		Text = "!",
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		BackgroundTransparency = 0,
+		BackgroundColor3 = colors.Red,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -4, 0, 4),
+		Size = UDim2.fromOffset(24, 24),
+		ZIndex = 10,
+		Visible = false,
+		Parent = shrineButton,
+	})
+	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = slotBadge })
+	UIKit.stroke(colors.Text, 2, 0).Parent = slotBadge
+	Motion.badge(slotBadge)
+	local nextSlotPrice: number? = nil
+	local function refreshSlotBadge()
+		local ready = nextSlotPrice ~= nil and (player:GetAttribute("CE") or 0) + 1e-9 >= nextSlotPrice
+		if ready and not slotBadge.Visible then
+			Motion.pop(slotBadge, 0, 0.2)
+		end
+		slotBadge.Visible = ready
+	end
+	local shrineState = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ShrineState") :: RemoteEvent
+	shrineState.OnClientEvent:Connect(function(state: any)
+		nextSlotPrice = nil
+		for _, slot in if type(state) == "table" and type(state.Slots) == "table" then state.Slots else {} do
+			if not slot.Owned and slot.IsNext and slot.Price and not slot.Gated then
+				nextSlotPrice = slot.Price
+			end
+		end
+		refreshSlotBadge()
+	end)
+	player:GetAttributeChangedSignal("CE"):Connect(refreshSlotBadge)
 
 	-- Luck readout (read-only; the Luck/Focus menu was removed 2026-11-08): "x494 Luck" with the
 	-- friends bonus beside it.

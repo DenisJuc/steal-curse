@@ -19,6 +19,10 @@
 -- data, so nothing is lost on leave). The owner walks onto the pedestal's collect pad to claim it;
 -- IncomeCollected tells their client to play the coin burst. Visitors can't collect.
 --
+-- Golden Pedestal (game pass "GoldenPedestal", Dec 9): a 7th slot (Config.Plots.GoldenSlot) at the
+-- level of the player's best pedestal, with no upgrades of its own. Saved apart from the bought slots
+-- (data.GoldenPedestal) so slots 4-6 still unlock in order; boardOf() lists it with them.
+--
 -- Client intents arrive on ShrineAction (action name + arguments); every argument is validated and
 -- every handler is synchronous, so rapid clicks are processed one at a time against current CE.
 
@@ -60,6 +64,36 @@ local function relicIncome(item: any): number
 	return RelicIncome.of(item.Id, item.Mutation, item.Size)
 end
 PedestalService.RelicIncome = relicIncome
+
+local GOLDEN = Config.Plots.GoldenSlot
+
+local function ownsGolden(player: Player): boolean
+	return GamePassService.Owns(player, "GoldenPedestal")
+end
+
+local function bestLevel(data: any): number
+	local best = 1
+	for _, pedestal in data.Pedestals do
+		best = math.max(best, tonumber(pedestal.Level) or 1)
+	end
+	return best
+end
+
+-- Every pedestal the player can use, by slot: the bought ones, plus the Golden one with the pass
+-- (its level kept equal to the best bought pedestal's).
+local function boardOf(player: Player, data: any): { [number]: any }
+	local board: { [number]: any } = table.clone(data.Pedestals)
+	if ownsGolden(player) then
+		local golden = data.GoldenPedestal
+		if type(golden) ~= "table" then
+			golden = { Level = 1, Locked = false }
+			data.GoldenPedestal = golden
+		end
+		golden.Level = bestLevel(data)
+		board[GOLDEN] = golden
+	end
+	return board
+end
 
 -- Copies that stack together: same relic, mutation and size. Huge and Titanic copies stack only
 -- with copies of their own size, never with Normal ones (Dec 5, Denis).
@@ -126,7 +160,8 @@ local function rebuild(player: Player)
 	end
 	local cache = {}
 	local used = {}
-	for slot, pedestal in data.Pedestals do
+	local board = boardOf(player, data)
+	for slot, pedestal in board do
 		pedestal.Level = math.clamp(math.floor(tonumber(pedestal.Level) or 1), 1, settings.PedestalMaxLevel)
 		pedestal.Locked = pedestal.Locked == true
 		pedestal.Stored = math.max(0, Economy.safeCE(tonumber(pedestal.Stored) or 0))
@@ -140,7 +175,7 @@ local function rebuild(player: Player)
 	end
 	-- Stacks after every main relic, so a Uid shown as a main never also sits in a stack.
 	local stacks = {}
-	for slot, pedestal in data.Pedestals do
+	for slot, pedestal in board do
 		local main = cache[slot]
 		local list, uids = {}, {}
 		if main and type(pedestal.Stack) == "table" then
@@ -169,7 +204,7 @@ local function contributionsBySlot(player: Player): { [number]: number }
 		return list
 	end
 	local mastery = BalanceTrials.pedestalMasteryIncomeMult(data.Skills.PedestalMastery or 0)
-	for slot, pedestal in data.Pedestals do
+	for slot, pedestal in boardOf(player, data) do
 		local item = cache[slot]
 		if item then
 			-- Mastery is Studio Phase 3+ only (×1 live).
@@ -222,9 +257,16 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 	local slots = {}
 	local rebirths = data.Rebirths or 0
 	local levelCap = Economy.maxLevel(settings, rebirths)
-	for slot = 1, Config.Plots.MaxPedestals do
-		local pedestal = data.Pedestals[slot]
-		if pedestal then
+	local board = boardOf(player, data)
+	for slot = 1, GOLDEN do
+		local pedestal = board[slot]
+		local golden = slot == GOLDEN
+		if golden and not pedestal then
+			-- Not owned: the pass card (PassId 0 = not on sale yet).
+			table.insert(slots, { Slot = slot, Owned = false, Golden = true, PassId = Config.GamePasses.GoldenPedestal })
+		elseif slot > Config.Plots.MaxPedestals and not golden then
+			continue
+		elseif pedestal then
 			local item = cache[slot]
 			local mult = multiplier(pedestal)
 			table.insert(slots, {
@@ -241,12 +283,14 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 				StackMax = stackMax(),
 				IncomePerSec = if item then stackBase(player, slot, item) * mult else 0,
 				Stored = pedestal.Stored or 0,
+				-- The Golden Pedestal: no upgrades, its level follows the best pedestal.
+				Golden = golden or nil,
 				-- MaxLevel = this Rebirth's cap; a Rebirth raises it until HardMaxLevel.
 				MaxLevel = levelCap,
 				HardMaxLevel = settings.PedestalMaxLevel,
 				-- Levels the next Rebirth adds (economy step 7: the step shrinks in the late game).
 				CapPerRebirth = Economy.maxLevel(settings, rebirths + 1) - levelCap,
-				UpgradeCost = if pedestal.Level < levelCap
+				UpgradeCost = if not golden and pedestal.Level < levelCap
 					then Economy.upgradeCost(settings, pedestal.Level, slot)
 					else nil,
 			})
@@ -302,8 +346,9 @@ function PedestalService.StoreIncome(player: Player, earned: number)
 		return
 	end
 	local plot = PlotService.GetPlot(player)
+	local board = boardOf(player, data)
 	for slot, value in shares do
-		local pedestal = data.Pedestals[slot]
+		local pedestal = board[slot]
 		if pedestal then
 			pedestal.Stored = Economy.safeCE((pedestal.Stored or 0) + earned * value / total)
 			PedestalVisuals.SetStored(plot, slot, pedestal.Stored)
@@ -314,7 +359,7 @@ end
 -- Pays a pedestal's stored CE to its owner. Returns the amount (0 when empty).
 function PedestalService.Collect(player: Player, slot: number): number
 	local data = DataService.Get(player)
-	local pedestal = data and data.Pedestals[slot]
+	local pedestal = data and boardOf(player, data)[slot]
 	if not pedestal then
 		return 0
 	end
@@ -386,8 +431,9 @@ local function setDisplay(player: Player, slot: number, item: any?, extras: { an
 	for _, extra in list do
 		table.insert(uids, extra.Uid)
 	end
-	data.Pedestals[slot].Uid = if item then item.Uid else nil
-	data.Pedestals[slot].Stack = if #uids > 0 then uids else nil
+	local pedestal = boardOf(player, data)[slot]
+	pedestal.Uid = if item then item.Uid else nil
+	pedestal.Stack = if #uids > 0 then uids else nil
 	displayed[player][slot] = item
 	stacked[player] = stacked[player] or {}
 	stacked[player][slot] = list
@@ -424,7 +470,7 @@ end
 local function planBoard(player: Player, data: any)
 	local cache = displayed[player] or {}
 	local views, lockedUids, lockedGroups, topUps = {}, {}, {}, {}
-	for slot, pedestal in data.Pedestals do
+	for slot, pedestal in boardOf(player, data) do
 		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal) }
 		local main = cache[slot]
 		if pedestal.Locked and main then
@@ -472,7 +518,7 @@ function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boo
 	end
 	local plan, stacks, _, topUps = planBoard(player, data)
 	local full = true
-	for slot, pedestal in data.Pedestals do
+	for slot, pedestal in boardOf(player, data) do
 		if pedestal.Locked then
 			local main = displayed[player][slot]
 			if main then
@@ -516,7 +562,7 @@ function PedestalService.EquipBest(player: Player): (number, number, { number })
 	local changed = 0
 	-- The slots whose relic or stack changed (the client lights each one up).
 	local changedSlots = {}
-	for slot, pedestal in data.Pedestals do
+	for slot, pedestal in boardOf(player, data) do
 		local extras = {}
 		if pedestal.Locked then
 			local main = cache[slot]
@@ -557,7 +603,8 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 		return 0
 	end
 	local empty = {}
-	for slot, pedestal in data.Pedestals do
+	local board = boardOf(player, data)
+	for slot, pedestal in board do
 		if not pedestal.Locked and not cache[slot] and not (keptEmpty[player] and keptEmpty[player][slot]) then
 			table.insert(empty, slot)
 		end
@@ -584,7 +631,11 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 	end)
 	-- Best relic on the best empty pedestal.
 	table.sort(empty, function(a, b)
-		return multiplier(data.Pedestals[a]) > multiplier(data.Pedestals[b])
+		local ma, mb = multiplier(board[a]), multiplier(board[b])
+		if ma ~= mb then
+			return ma > mb
+		end
+		return a < b
 	end)
 	local before = EconomyService.GetIncomePerSec(player)
 	local nextEmpty = 1
@@ -615,8 +666,8 @@ function PedestalService.AutoEquip(player: Player): number
 	return (PedestalService.EquipBest(player))
 end
 
-local function validSlot(data: any, slot: any): number?
-	if type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 1 or slot > #data.Pedestals then
+local function validSlot(player: Player, data: any, slot: any): number?
+	if type(slot) ~= "number" or slot ~= math.floor(slot) or boardOf(player, data)[slot] == nil then
 		return nil
 	end
 	return slot
@@ -723,8 +774,12 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 
 	Upgrade = function(player, data, slotArg, mode)
 		local Analytics = require(script.Parent.PlaytestAnalyticsService)
-		local slot = validSlot(data, slotArg)
+		local slot = validSlot(player, data, slotArg)
 		if not slot or (mode ~= "One" and mode ~= "Ten" and mode ~= "Max") then
+			return
+		end
+		if slot == GOLDEN then
+			fail(player, "The Golden Pedestal is always at your best pedestal's level.")
 			return
 		end
 		local pedestal = data.Pedestals[slot]
@@ -785,7 +840,7 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 	end,
 
 	DisplayGroup = function(player, data, slotArg, relicId, mutationId, sizeId)
-		local slot = validSlot(data, slotArg)
+		local slot = validSlot(player, data, slotArg)
 		if not slot or not validGroup(relicId, mutationId, sizeId) then
 			return
 		end
@@ -824,7 +879,7 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		end
 		local cache = displayed[player]
 		local views = {}
-		for slot, pedestal in data.Pedestals do
+		for slot, pedestal in boardOf(player, data) do
 			local current = cache[slot]
 			views[slot] = {
 				Locked = pedestal.Locked,
@@ -843,7 +898,7 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 	-- Hold E on a pedestal: take its relic (it floats and goes back to the backpack), place the
 	-- floating relic on an empty pedestal, or swap the two.
 	Grab = function(player, data, slotArg)
-		local slot = validSlot(data, slotArg)
+		local slot = validSlot(player, data, slotArg)
 		if not slot then
 			return
 		end
@@ -894,7 +949,7 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 	end,
 
 	Clear = function(player, data, slotArg)
-		local slot = validSlot(data, slotArg)
+		local slot = validSlot(player, data, slotArg)
 		if slot then
 			setDisplay(player, slot, nil)
 			keptEmpty[player] = keptEmpty[player] or {}
@@ -902,10 +957,10 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		end
 	end,
 
-	Lock = function(_player, data, slotArg, locked)
-		local slot = validSlot(data, slotArg)
+	Lock = function(player, data, slotArg, locked)
+		local slot = validSlot(player, data, slotArg)
 		if slot and type(locked) == "boolean" then
-			data.Pedestals[slot].Locked = locked
+			boardOf(player, data)[slot].Locked = locked
 		end
 	end,
 
@@ -974,8 +1029,12 @@ function PedestalService.Init()
 		-- Rebirth resets CE, so CE waiting on the pads goes with it.
 		local data = DataService.Get(player)
 		if data then
-			for _, pedestal in data.Pedestals do
+			for _, pedestal in boardOf(player, data) do
 				pedestal.Stored = 0
+			end
+			-- Also when the pass check hasn't finished yet (GPT 6.2 review).
+			if type(data.GoldenPedestal) == "table" then
+				data.GoldenPedestal.Stored = 0
 			end
 		end
 		PedestalService.AutoEquip(player)
@@ -990,6 +1049,17 @@ function PedestalService.Init()
 	-- finished after the profile loaded).
 	GameEvents.On("GamePassChanged", function(player: Player, name: string, on: boolean, purchased: boolean?)
 		local data = DataService.Get(player)
+		if name == "GoldenPedestal" and data and displayed[player] then
+			-- The 7th pedestal joins (or leaves) the board; bought just now, it fills straight away.
+			rebuild(player)
+			if on and purchased then
+				PedestalService.EquipBest(player)
+			else
+				PedestalService.AutoEquip(player)
+			end
+			PedestalService.Refresh(player)
+			return
+		end
 		if name ~= "AutoEquip" or not data then
 			return
 		end
@@ -1015,7 +1085,7 @@ end
 -- Debug: set a pedestal's level directly.
 function PedestalService.SetLevel(player: Player, slot: number, level: number): boolean
 	local data = DataService.Get(player)
-	if not data or not validSlot(data, slot) then
+	if not data or not validSlot(player, data, slot) or slot == GOLDEN then
 		return false
 	end
 	data.Pedestals[slot].Level = math.clamp(math.floor(level), 1, settings.PedestalMaxLevel)

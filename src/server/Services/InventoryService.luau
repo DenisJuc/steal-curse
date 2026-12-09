@@ -170,7 +170,7 @@ function InventoryService.State(player: Player)
 	end
 	return {
 		Groups = InventoryService.Groups(player),
-		Count = DataService.BackpackCount(data),
+		Count = DataService.BackpackCount(data, player),
 		Capacity = Config.Inventory.Capacity,
 		AutoSell = AutoSellService.Rules(player),
 		SellAll = sellAllPreview(player, data),

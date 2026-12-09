@@ -153,13 +153,19 @@ function DataService.Increment(player: Player, key: string, amount: number)
 end
 
 -- Relics in the backpack: everything held except the ones on pedestals (those don't use slots).
-function DataService.BackpackCount(data: any): number
+-- `player` decides whether the Golden Pedestal counts (only with its pass, GamePassService's
+-- "PassGoldenPedestal" attribute): before the pass check finishes its relic is in the backpack.
+function DataService.BackpackCount(data: any, player: Player?): number
 	local held = {}
 	for _, item in data.Inventory do
 		held[item.Uid] = true
 	end
 	local onPedestals = 0
-	for _, pedestal in data.Pedestals do
+	local all = table.clone(data.Pedestals)
+	if type(data.GoldenPedestal) == "table" and player and player:GetAttribute("PassGoldenPedestal") == true then
+		table.insert(all, data.GoldenPedestal)
+	end
+	for _, pedestal in all do
 		if pedestal.Uid and held[pedestal.Uid] then
 			onPedestals += 1
 			-- Stacked copies sit on the pedestal too (only counted with a displayed relic).
@@ -185,7 +191,7 @@ function DataService.MirrorAttributes(player: Player)
 	end
 	player:SetAttribute("TotalScans", data.TotalScans)
 	player:SetAttribute("TotalCaptures", data.TotalCaptures)
-	player:SetAttribute("InventoryCount", DataService.BackpackCount(data))
+	player:SetAttribute("InventoryCount", DataService.BackpackCount(data, player))
 	player:SetAttribute("DiscoveredCount", discovered)
 end
 

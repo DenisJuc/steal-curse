@@ -51,6 +51,9 @@ export type Data = {
 	Inventory: { Item },
 	-- One entry per OWNED pedestal, in slot order.
 	Pedestals: { Pedestal },
+	-- The Golden Pedestal pass slot (Config.Plots.GoldenSlot), kept apart so slots 4-6 still unlock
+	-- in order. Its Level copies the best pedestal's (PedestalService); only used with the pass.
+	GoldenPedestal: Pedestal,
 	-- Income snapshot refreshed every economy tick; pays offline earnings on the next join.
 	Offline: {
 		IncomePerSec: number,
@@ -195,6 +198,7 @@ DataTemplate.Template = {
 		{ Level = 1, Locked = false },
 		{ Level = 1, Locked = false },
 	},
+	GoldenPedestal = { Level = 1, Locked = false },
 	Offline = {
 		IncomePerSec = 0,
 		At = 0,

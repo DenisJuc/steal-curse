@@ -44,7 +44,7 @@ function ScanService.Room(player: Player): number
 	if not data then
 		return 0
 	end
-	return math.max(0, Config.Inventory.Capacity - DataService.BackpackCount(data))
+	return math.max(0, Config.Inventory.Capacity - DataService.BackpackCount(data, player))
 end
 
 function ScanService.GetInterval(player: Player): number

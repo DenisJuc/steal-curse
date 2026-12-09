@@ -55,6 +55,8 @@ export type SlotState = {
 	Gated: boolean?,
 	-- Copies on the pedestal (1 = just the relic; PedestalService stacks).
 	Stack: number?,
+	-- The Golden Pedestal pass slot.
+	Golden: boolean?,
 }
 
 -- Stack rings: radius and height above the stand's top face, one per extra copy.
@@ -512,6 +514,16 @@ local function updateInfo(top: BasePart, state: SlotState)
 	gui.StudsOffset = Vector3.new(0, height, 0)
 	updateBadges(top, state)
 
+	if not state.Owned and state.Golden then
+		-- The pass slot: a gold dais with its name up close, never a price.
+		gui.Enabled = true
+		gui.MaxDistance = NEAR_INFO_DISTANCE
+		stats.Visible = false
+		name.Text, name.TextColor3 = "Golden Pedestal", GOLD
+		level.Visible = false
+		tag.Text = "Game pass: a 7th pedestal"
+		return
+	end
 	if not state.Owned then
 		local isNext = state.IsNext == true
 		-- Only the next pedestal to buy shows a label (2026-11-09: every sealed slot showing its
@@ -747,6 +759,7 @@ function PedestalVisuals.Reset(plot: Model?)
 			Price = Config.Economy.SlotPrices[slot],
 		})
 	end
+	table.insert(slots, { Slot = Config.Plots.GoldenSlot, Owned = false, Golden = true })
 	PedestalVisuals.Apply(plot, slots)
 	local folder = plot and plot:FindFirstChild("Pedestals")
 	if folder then
