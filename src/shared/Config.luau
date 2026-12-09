@@ -397,15 +397,15 @@ Config.Offline = {
 -- Badges.Rules (checked by a Lune test).
 Config.Badges = {
 	FirstSeal = 4265132551632805, -- find your first relic
-	Codex25 = 0, -- 25 relics in the Codex
+	Codex25 = 445987151808080, -- 25 relics in the Codex
 	FirstShowcase = 2828330325119257, -- own a Showcase
 	HuntStreak2 = 3140029763737873, -- reach a x2 hunt streak
 	FirstLegendary = 794644797383624, -- find a Legendary (or rarer)
-	Codex50 = 0,
+	Codex50 = 4432294760483315,
 	FirstRebirth = 4114731774597939,
-	FirstMythic = 0, -- find a Mythic (or rarer)
-	Codex100 = 0, -- the whole Normal Codex
-	FirstCosmic = 0, -- find a Cosmic
+	FirstMythic = 3290500738680918, -- find a Mythic (or rarer)
+	Codex100 = 1492960612544819, -- the whole Normal Codex
+	FirstCosmic = 3155906820346128, -- find a Cosmic
 }
 
 -- Game passes: name -> pass id (0 = not on sale yet; ids come from the Creator Dashboard).
