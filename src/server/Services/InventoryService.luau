@@ -176,6 +176,9 @@ function InventoryService.State(player: Player)
 		SellAll = sellAllPreview(player, data),
 		-- A new copy earning less than this would be weak (0 = a pedestal is still empty).
 		WeakBelow = weakBelow(player, data),
+		-- The Auto-equip pass switch, shown in the backpack footer to pass owners (Dec 9: it moved
+		-- here from the Pedestals menu). Toggled with ShrineAction "SetAutoEquip".
+		AutoEquip = data.Settings.AutoEquip == true,
 	}
 end
 

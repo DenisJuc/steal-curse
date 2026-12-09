@@ -5,7 +5,8 @@
 -- count, income, mutation gem, lock / favorite / floating markers) with a detail panel on the right
 -- for the selected card: base and current 1-in-X odds (RollMath via Odds), income, sell value and
 -- the actions: equip (best pedestal), float (one copy hovers beside you; display only), sell,
--- lock and favorite. Equip Best, Auto-Sell (the rules) and the slot count sit in the footer. The
+-- lock and favorite. Equip Best, the Auto-equip switch (only with the Auto-equip pass; Dec 9 it
+-- moved here from the Pedestals menu), Auto-Sell (the rules) and the slot count sit in the footer. The
 -- header has "Sell all" (everything but locked, favorite and floating relics; tap twice to confirm)
 -- and a link to the auto-sell rules. The Items tab lists potions.
 -- The Shrine's "Choose" opens this menu in pick mode: tapping a card places it on that pedestal.
@@ -45,6 +46,8 @@ export type State = {
 	AutoSell: any,
 	-- What "Sell all" sells right now.
 	SellAll: { Count: number, Value: number, Sized: number? }?,
+	-- The Auto-equip pass setting (footer switch).
+	AutoEquip: boolean?,
 }
 
 export type Hooks = {
@@ -423,6 +426,31 @@ function InventoryPanel.Start(
 	-- Equip Best feedback (pillars on the changed pedestals, a shine and the gain on this button)
 	-- is EquipFlourish's; Dec 5 it replaced the "Equipped 5 relics" pop and its toast.
 	EquipFlourish.Register(equipBest)
+	-- Auto-equip (Dec 9, Denis: Equip Best and the switch were "duplicated for no reason" in the
+	-- Pedestals menu): a card with a label and a switch, only for owners of the Auto-equip pass. On,
+	-- Equip Best runs after every find, purchase and upgrade.
+	local autoEquip = UIKit.create("Frame", {
+		Name = "AutoEquip",
+		BackgroundColor3 = colors.Card,
+		Visible = false,
+		Parent = footer,
+	}, { UIKit.corner(10) })
+	UIKit.skinCard(autoEquip)
+	local autoEquipLabel = UIKit.label({
+		Text = "Auto-equip",
+		TextSize = 16,
+		TextScaled = true,
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -86, 1, 0),
+		Parent = autoEquip,
+	})
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = autoEquipLabel })
+	local _, setAutoEquip = UIKit.switch(autoEquip, false, function(on)
+		ShrineAction:FireServer("SetAutoEquip", on)
+	end, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -8, 0.5, 0),
+	})
 	-- Auto-sell: name on top, the current rule under it in its rarity colour ("Off" grey).
 	local autoSell = UIKit.button({
 		Name = "AutoSell",
@@ -454,6 +482,33 @@ function InventoryPanel.Start(
 		Size = UDim2.fromScale(1, 0.42),
 		Parent = autoSell,
 	})
+	-- Footer columns: count | Equip Best | Auto-sell, and with the pass count | Equip Best |
+	-- Auto-equip | Auto-sell (the count gets narrower; the warning icon still marks a full backpack).
+	local function hasAutoEquip(): boolean
+		return player:GetAttribute("PassAutoEquip") == true
+	end
+	local function layoutFooter()
+		local owned = hasAutoEquip()
+		local columns = if owned then { 0.2, 0.25, 0.3, 0.25 } else { 0.4, 0.3, 0, 0.3 }
+		countLabel.Size = UDim2.new(columns[1], -4, 1, 0)
+		equipBest.Position = UDim2.fromScale(columns[1], 0)
+		equipBest.Size = UDim2.new(columns[2], -4, 1, 0)
+		autoEquip.Position = UDim2.fromScale(columns[1] + columns[2], 0)
+		autoEquip.Size = UDim2.new(columns[3], -4, 1, 0)
+		autoSell.Size = UDim2.new(columns[4], -4, 1, 0)
+		autoEquip.Visible = owned and pickSlot == nil
+		setAutoEquip(owned and state ~= nil and state.AutoEquip == true)
+	end
+	-- The pass can arrive after the first snapshot: redraw so the count text matches the new layout.
+	player:GetAttributeChangedSignal("PassAutoEquip"):Connect(function()
+		if state then
+			render(state)
+		else
+			layoutFooter()
+		end
+	end)
+	layoutFooter()
+
 	-- "Weak" in coral while the weak-find rule is on, "Off" in grey otherwise (Dec 8).
 	function refreshAutoSellButton()
 		local on = state and state.AutoSell and state.AutoSell.SellWeak == true
@@ -987,7 +1042,8 @@ function InventoryPanel.Start(
 		end
 		local over = newState.Count - newState.Capacity
 		local full = over >= 0
-		countLabel.Text = `{if full then "FULL " else ""}{newState.Count} / {newState.Capacity}{if over > 0
+		-- The narrow count (Auto-equip pass) leaves out "FULL": the red colour and icon say it.
+		countLabel.Text = `{if full and not hasAutoEquip() then "FULL " else ""}{newState.Count} / {newState.Capacity}{if over > 0
 			then ` (+{over})`
 			else ""}`
 		countLabel.TextColor3 = if full then colors.Red else colors.Gold
@@ -996,6 +1052,7 @@ function InventoryPanel.Start(
 			countPadding.PaddingLeft = UDim.new(0, if full then 24 else 0)
 		end
 		refreshSellAll()
+		layoutFooter()
 		if not selectedGroup() then
 			selectedKey = nil
 			-- Nothing picked: show the best relic (first card) instead of an empty pane (Dec 5
@@ -1028,6 +1085,7 @@ function InventoryPanel.Start(
 		countLabel.Visible = slot == nil
 		equipBest.Visible = slot == nil
 		autoSell.Visible = slot == nil
+		autoEquip.Visible = slot == nil and hasAutoEquip()
 		sellAll.Visible = slot == nil and currentTab == "Relics"
 		sortButton.Visible = sellAll.Visible
 		emptyPedestal.Visible = slot ~= nil
