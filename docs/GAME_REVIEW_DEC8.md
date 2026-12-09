@@ -159,10 +159,15 @@ suggested retiring the paid events; Denis preferred making them cheap.
 | Server Luck | 199 → 149 |
 | Blood Moon / Spirit Storm / Star Fall | 149 → 49 each |
 
-Not built yet (need a go-ahead, and a new product id for the pack):
-- Starter Pack (new, once, 79): lantern skin + title + 3 potions.
-- Shrine cosmetic theme (new, no stats, 99).
-- Shop order: 2x Luck as the first card, Server Luck and events below the passes.
+Built Dec 8 (Denis approved):
+- Starter Pack (StarterPack pass, once, 79): Moonlit lantern (put on at once), Shrine Keeper title
+  and 9 potions (3 Luck, 3 Haste, 3 Fortune). First card in the shop until owned, with its
+  contents as icons. Hidden until its pass id is set. Checked in Studio with `/gamepass
+  starterpack on`: card hides, lantern and title shown, potions given; given again after a wipe.
+- Shop order: Starter Pack, Passes (2x Luck first), Potions, then Server Luck and the events
+  under "For the whole server".
+
+Not built yet: shrine cosmetic theme (new, no stats, 99).
 
 Purchase moments, with no pop-ups or toasts (an in-panel link only, at most one a session,
 24 h snooze when dismissed):

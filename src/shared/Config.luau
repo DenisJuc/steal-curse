@@ -416,6 +416,9 @@ Config.GamePasses = {
 	FasterSeal = 2111396743,
 	-- +50% CE income (ShopService).
 	MoreIncome = 2111152775,
+	-- Starter Pack (Config.Shop.Starter), bought once: potions, the Moonlit lantern and the Shrine
+	-- Keeper title (ShopService). 0 until the pass is created on the Creator Dashboard.
+	StarterPack = 0,
 }
 
 -- Developer products (ShopService.ProcessReceipt): name -> product id (0 = not on sale yet).
@@ -478,9 +481,32 @@ Config.Shop = {
 	-- Server Luck: x2 luck for everyone in the server; buying again while active adds time.
 	ServerLuckFactor = 2,
 	ServerLuckSeconds = 900,
-	-- Menu order, text, icon (IconAssets key), card colour and an optional ribbon. Price comes
-	-- from Roblox (GetProductInfo). Event = the zone event a product starts.
-	Featured = { Name = "ServerLuck", Title = "SERVER LUCK x2", Text = "Everyone in the server, 15 minutes", Icon = "Luck", Color = { 255, 196, 70 }, Tag = "SERVER-WIDE" },
+	-- Starter Pack (the StarterPack game pass, so Roblox only sells it once): given the first time
+	-- the pass is seen (bought now, bought on the website, or after a data wipe). The lantern is
+	-- put on straight away and the title shown, unless the player had picked a title (Dec 8, Denis).
+	-- Contents = the icons drawn on its shop card.
+	Starter = {
+		Name = "StarterPack",
+		Title = "STARTER PACK",
+		Text = "Moonlit lantern, Shrine Keeper title and 9 potions",
+		Icon = "Gift",
+		Color = { 255, 196, 70 },
+		Tag = "ONCE ONLY",
+		Potions = { LuckPotion = 3, HastePotion = 3, FortunePotion = 3 },
+		Lantern = "Moonlit",
+		RewardTitle = "Shrine Keeper",
+		Contents = {
+			{ Icon = "PotionLuck", Text = "x3" },
+			{ Icon = "PotionHaste", Text = "x3" },
+			{ Icon = "PotionFortune", Text = "x3" },
+			{ Icon = "AuraPurple", Text = "Lantern" },
+			{ Icon = "Crown", Text = "Title" },
+		},
+	},
+	-- Menu (Dec 8 review): Starter Pack (until owned), Passes (2x Luck first), Potions, then the
+	-- server-wide buys (Server Luck and the events). Text, icon (IconAssets key), card colour and an
+	-- optional ribbon. Price comes from Roblox (GetProductInfo). Event = the zone event it starts.
+	ServerLuck = { Name = "ServerLuck", Title = "SERVER LUCK x2", Text = "Everyone in the server, 15 minutes", Icon = "Luck", Color = { 255, 196, 70 }, Tag = "SERVER-WIDE" },
 	Events = {
 		{ Name = "EventBloodMoon", Event = "BloodMoon", Icon = "Shrine" },
 		{ Name = "EventSpiritStorm", Event = "SpiritStorm", Icon = "Lightning" },
@@ -910,6 +936,8 @@ Config.Lanterns = {
 		{ Id = "Sakura", Name = "Sakura", Color = { 255, 170, 210 } },
 		{ Id = "GoldLeaf", Name = "Gold Leaf", Color = { 255, 215, 110 } },
 		{ Id = "Void", Name = "Void", Color = { 130, 90, 170 } },
+		-- Starter Pack only (Config.Shop.Starter), the palette's spirit violet #BE96F0.
+		{ Id = "Moonlit", Name = "Moonlit", Color = { 190, 150, 240 } },
 	},
 }
 

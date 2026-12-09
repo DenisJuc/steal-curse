@@ -48,15 +48,22 @@ function LanternService.Owns(player: Player, id: string): boolean
 	return id == Config.Lanterns.Default or (data ~= nil and data.Lanterns.Owned[id] ~= nil)
 end
 
--- Unlocks a lantern colour. Returns true if it was new.
-function LanternService.Grant(player: Player, id: string, reason: string?): boolean
+-- Unlocks a lantern colour. Returns true if it was new. `equip` puts it on at once and skips the
+-- "pick it at the Spirit Wardrobe" message (a bought lantern, Starter Pack).
+function LanternService.Grant(player: Player, id: string, reason: string?, equip: boolean?): boolean
 	local data = DataService.Get(player)
 	if not data or not byId[id] or LanternService.Owns(player, id) then
 		return false
 	end
 	data.Lanterns.Owned[id] = os.time()
+	if equip then
+		data.Lanterns.Active = id
+	end
 	LanternService.Mirror(player)
 	DataService.RequestSave(player)
+	if equip then
+		return true
+	end
 	Notify:FireClient(
 		player,
 		`New lantern colour: {byId[id].Name}{if reason then ` ({reason})` else ""} - pick it at the Spirit Wardrobe in town`,

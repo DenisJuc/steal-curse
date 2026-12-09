@@ -1,13 +1,15 @@
--- Shop menu (ShopService), laid out like a store front: one big glowing featured card (Server
--- Luck), a row of event summons (start a zone event for everyone), then passes and potions as
--- coloured cards with a big icon, a ribbon on the best deals and a slow shine. Prices come from
--- Roblox; an item whose id is still 0 shows "Soon" and can't be bought. Owned passes show
--- "Owned" (Pass<Name> attributes from GamePassService). Opened by the gold SHOP button under the
--- travel bar (top right).
+-- Shop menu (ShopService), laid out like a store front (Dec 8 review order): the Starter Pack as
+-- a big glowing card with its contents as icons (gone once owned), then passes (2x Luck first)
+-- and potions as coloured cards with a big icon, a ribbon on the best deals and a slow shine, and
+-- last the server-wide buys: Server Luck and a row of event summons. Prices come from Roblox; an
+-- item whose id is still 0 shows "Soon" and can't be bought (the Starter Pack is hidden instead,
+-- outside Studio). Owned passes show "Owned" (Pass<Name> attributes from GamePassService). Opened
+-- by the gold SHOP button under the travel bar (top right).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Icons = require(script.Parent.Icons)
@@ -31,6 +33,7 @@ type Entry = {
 	Color: { number }?,
 	Tag: string?,
 	Event: string?,
+	Contents: { { Icon: string, Text: string } }?,
 }
 
 local function rgb(values: { number }?): Color3
@@ -135,6 +138,44 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 				Parent = frame,
 			})
 		end
+		-- What's inside, as icons (Starter Pack), under the text and left of the buy button.
+		if entry.Contents then
+			local strip = UIKit.create("Frame", {
+				Name = "Contents",
+				BackgroundTransparency = 1,
+				Position = UDim2.new(0, textLeft, 1, -54),
+				Size = UDim2.new(1, -textLeft - 190, 0, 46),
+				Parent = frame,
+			}, {
+				UIKit.create("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal,
+					Padding = UDim.new(0, 8),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+			})
+			for slot, item in entry.Contents do
+				local cell = UIKit.create("Frame", {
+					LayoutOrder = slot,
+					BackgroundTransparency = 1,
+					Size = UDim2.fromOffset(52, 46),
+					Parent = strip,
+				})
+				local image = Icons.image(cell, item.Icon, 30)
+				if image then
+					image.AnchorPoint = Vector2.new(0.5, 0)
+					image.Position = UDim2.fromScale(0.5, 0)
+				end
+				UIKit.label({
+					Text = item.Text,
+					TextSize = 13,
+					TextStrokeTransparency = 0.4,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					Position = UDim2.fromOffset(0, 31),
+					Size = UDim2.new(1, 0, 0, 15),
+					Parent = cell,
+				})
+			end
+		end
 		if entry.Tag then
 			local ribbon = UIKit.label({
 				Name = "Ribbon",
@@ -213,9 +254,33 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		return frame
 	end
 
-	card(list, nextOrder(), Config.Shop.Featured, false, "Featured")
+	-- Starter Pack: first, until owned (and hidden while its pass has no id, except in Studio).
+	local starter = Config.Shop.Starter
+	local starterId = Config.GamePasses[starter.Name] or 0
+	if starterId > 0 or RunService:IsStudio() then
+		local starterCard = card(list, nextOrder(), starter, true, "Featured")
+		local attribute = `Pass{starter.Name}`
+		local function showStarter()
+			starterCard.Visible = player:GetAttribute(attribute) ~= true
+		end
+		player:GetAttributeChangedSignal(attribute):Connect(showStarter)
+		showStarter()
+	end
 
-	heading("Summon an event")
+	heading("Passes")
+	local passes = row(CARD_HEIGHT, 2, #Config.Shop.Passes)
+	for index, entry in Config.Shop.Passes do
+		card(passes, index, entry, true, "Card")
+	end
+
+	heading("Potions")
+	local products = row(CARD_HEIGHT, 2, #Config.Shop.Products)
+	for index, entry in Config.Shop.Products do
+		card(products, index, entry, false, "Card")
+	end
+
+	heading("For the whole server")
+	card(list, nextOrder(), Config.Shop.ServerLuck, false, "Featured")
 	local events = row(EVENT_HEIGHT, 3, #Config.Shop.Events)
 	for index, entry in Config.Shop.Events do
 		local zone = nil
@@ -231,18 +296,6 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			Icon = entry.Icon,
 			Color = if zone then zone.Color else nil,
 		}, false, "Event")
-	end
-
-	heading("Passes")
-	local passes = row(CARD_HEIGHT, 2, #Config.Shop.Passes)
-	for index, entry in Config.Shop.Passes do
-		card(passes, index, entry, true, "Card")
-	end
-
-	heading("Potions")
-	local products = row(CARD_HEIGHT, 2, #Config.Shop.Products)
-	for index, entry in Config.Shop.Products do
-		card(products, index, entry, false, "Card")
 	end
 
 	HudTile.make(screen, "ShopButton", 1, "Shop", "Shop", onOpen)

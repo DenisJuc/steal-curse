@@ -6,6 +6,8 @@
 --   (ProfileStore's dev-product pattern), so a purchase is never lost or paid twice.
 --   Server Luck: workspace attribute ServerLuckEndsAt (server time); everyone's Luck x2 until then.
 --   Event products (Config.Shop.Events): start that zone event for everyone now.
+--   Starter Pack (StarterPack pass, Config.Shop.Starter): potions, lantern and title, given once
+--   (data.ItemRewards.StarterPack) the first time the pass is seen with the profile loaded.
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -16,8 +18,10 @@ local DataService = require(script.Parent.DataService)
 local GamePassService = require(script.Parent.GamePassService)
 local GameEvents = require(script.Parent.GameEvents)
 local ItemService = require(script.Parent.ItemService)
+local LanternService = require(script.Parent.LanternService)
 local MultiplierService = require(script.Parent.MultiplierService)
 local ScanService = require(script.Parent.ScanService)
+local TitleService = require(script.Parent.TitleService)
 
 local ShopService = {}
 
@@ -60,7 +64,7 @@ local grants: { [string]: (Player) -> () } = {
 }
 
 -- Event products: start that zone event for the whole server now, next to any running event;
--- buying one that is running restarts its timer (ZoneEventService.Summon).
+-- buying one that is running adds a full Duration (ZoneEventService.Summon).
 for _, entry in SHOP.Events do
 	grants[entry.Name] = function(player)
 		local ZoneEventService = require(script.Parent.ZoneEventService)
@@ -70,6 +74,24 @@ for _, entry in SHOP.Events do
 		end
 		EventSummoned:FireAllClients(player.DisplayName, entry.Event, result == "Renewed")
 	end
+end
+
+-- Gives the Starter Pack once: needs the pass and a loaded profile (called from both, so the
+-- order they arrive in doesn't matter).
+local function claimStarter(player: Player)
+	local starter = SHOP.Starter
+	local data = DataService.Get(player)
+	if not data or data.ItemRewards[starter.Name] ~= nil or not GamePassService.Owns(player, starter.Name) then
+		return
+	end
+	data.ItemRewards[starter.Name] = os.time()
+	if data.TitleChoice == "Auto" then
+		data.TitleChoice = starter.RewardTitle
+	end
+	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
+	ItemService.Grant(player, starter.Potions, "Starter Pack")
+	TitleService.Refresh(player)
+	DataService.RequestSave(player)
 end
 
 local function productName(productId: number): string?
@@ -163,10 +185,14 @@ function ShopService.Init()
 	GameEvents.On("GamePassChanged", function(player: Player, name: string)
 		if name == "FasterSeal" then
 			ScanService.RefreshInterval(player)
+		elseif name == SHOP.Starter.Name then
+			claimStarter(player)
 		else
 			MultiplierService.Refresh(player)
 		end
 	end)
+	DataService.OnPlayerLoaded(claimStarter)
+	GameEvents.On("DataReset", claimStarter)
 	MarketplaceService.ProcessReceipt = processReceipt
 end
 

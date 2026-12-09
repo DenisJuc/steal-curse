@@ -1,5 +1,5 @@
 -- Titles over players' heads (PlayerTitles). Earned from purified zones (Curse), zone mastery
--- (ZoneMastery) and Codex milestones; the player picks one at the Spirit Wardrobe in the hub
+-- (ZoneMastery), Codex milestones and the Starter Pack (Config.Shop.Starter, ShopService); the player picks one at the Spirit Wardrobe in the hub
 -- (SetTitle remote: an earned title, "Auto" for the best one or "Off"). Mirrored as:
 --   Title          the title shown (nil = none)
 --   TitleChoice    the saved choice
@@ -81,7 +81,19 @@ local function catalogOf(data: any): { Titles.Entry }
 			})
 		end
 	end
-	return Titles.catalog({ purify, mastery, codex })
+	local starter = Config.Shop.Starter
+	local bought = data.ItemRewards[starter.Name] ~= nil
+	local pack = {
+		{
+			Title = starter.RewardTitle,
+			Source = "Starter Pack in the Shop",
+			Have = if bought then 1 else 0,
+			Need = 1,
+			Unit = "pack",
+			Earned = bought,
+		},
+	}
+	return Titles.catalog({ purify, mastery, codex, pack })
 end
 
 local function earnedOf(data: any): { string }
@@ -96,10 +108,12 @@ local function earnedOf(data: any): { string }
 	for area, xp in data.Mastery do
 		levels[area] = (ZoneMastery.level(xp, Config.Mastery :: any))
 	end
+	local starter = Config.Shop.Starter
 	return Titles.earned({
 		purified,
 		ZoneMastery.titles(levels, areaOrder, Config.Mastery :: any),
 		Codex.titles(CodexBook, data.CodexMilestones),
+		if data.ItemRewards[starter.Name] ~= nil then { starter.RewardTitle } else {},
 	})
 end
 
