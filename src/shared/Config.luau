@@ -476,7 +476,7 @@ Config.PlaytimeGifts = {
 }
 
 -- Mystery gift pools: one outcome by Weight. The tile shows the odds grouped (GiftRewards.odds):
--- any potion 60%, CE 30%, a Rare+ Fortune Slip 9%, a Legendary+ one 1%.
+-- each potion 20%, CE 30%, a Rare+ Fortune Slip 9%, a Legendary+ one 1%.
 Config.MysteryGifts = {
 	Gift = {
 		{ Weight = 20, Potions = { LuckPotion = 1 } },

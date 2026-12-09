@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
@@ -96,6 +97,21 @@ end
 -- close the grid with where they come from. The rarest ones shine.
 local MUTATION_CARD_HEIGHT = 62
 local SHINY_MULTIPLIER = 3
+-- Below this grid width (small phone screens) the cards go two to a row so the odds still fit.
+local MUTATION_TWO_COLUMNS_BELOW = 440
+
+-- True while `gui` and every GUI above it are visible (the Codex is open on the Relics tab), so the
+-- rare cards don't keep shining behind a closed panel or another tab.
+local function onScreen(gui: GuiObject): boolean
+	local node: Instance? = gui
+	while node and node:IsA("GuiObject") do
+		if not node.Visible then
+			return false
+		end
+		node = node.Parent
+	end
+	return node ~= nil
+end
 
 local function mutationCard(grid: Instance, order: number, mutation: any, unlocked: boolean, line: string, lineColor: Color3)
 	local colors = UIKit.Colors
@@ -177,14 +193,36 @@ local function mutationCard(grid: Instance, order: number, mutation: any, unlock
 		Parent = cell,
 	})
 	if unlocked and mutation.IncomeMultiplier >= SHINY_MULTIPLIER then
-		Motion.shineLoop(cell, 2.4 + order * 0.3)
+		Motion.shineLoop(cell, 2.4 + order * 0.3, function()
+			return onScreen(cell)
+		end)
 	end
+end
+
+-- Running world events (Star Fall) multiply everyone's mutation chance, as RollService.BuildContext
+-- does on the server. Returns the factor and the name of the event giving it.
+local function eventMutationFactor(): (number, string?)
+	local factor, name = 1, nil
+	local now = workspace:GetServerTimeNow()
+	for _, event in Config.ZoneEvents.Events do
+		local ends = workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)
+		if type(ends) == "number" and ends > now and (event.Mutation or 1) ~= 1 then
+			factor *= event.Mutation
+			name = event.Name
+		end
+	end
+	return factor, name
 end
 
 local function mutationBlock(parent: Instance, layoutOrder: number): Frame
 	local colors = UIKit.Colors
 	local rank = Players.LocalPlayer:GetAttribute("MutationRank")
-	local odds = RollMath.mutationProbabilities(Odds.current())
+	local ctx = Odds.current()
+	local eventFactor, eventName = eventMutationFactor()
+	if eventFactor ~= 1 then
+		ctx.MutationChance = math.min(1, ctx.MutationChance * eventFactor)
+	end
+	local odds = RollMath.mutationProbabilities(ctx)
 	local chance = 1 - (odds.Normal or 1)
 	local block = UIKit.create("Frame", {
 		Name = "Mutations",
@@ -215,11 +253,12 @@ local function mutationBlock(parent: Instance, layoutOrder: number): Frame
 		Parent = block,
 	})
 	local percent = string.format("%g%%", math.floor(chance * 1000 + 0.5) / 10)
+	local during = if eventName and chance > 0 then ` ({eventName} x{eventFactor} now)` else ""
 	UIKit.label({
 		LayoutOrder = 2,
 		RichText = true,
 		Text = if chance > 0
-			then `A mutated relic earns its gem's multiplier (x2 = double CE). Your finds mutate <font color="#F0C268"><b>{percent}</b></font> of the time.`
+			then `A mutated relic earns its gem's multiplier (x2 = double CE). At your Resonance, <font color="#F0C268"><b>{percent}</b></font> of finds mutate{during}.`
 			else "A mutated relic earns its gem's multiplier (x2 = double CE). Unlock them with Mutation Resonance in Upgrades.",
 		TextSize = 14,
 		TextWrapped = true,
@@ -237,6 +276,7 @@ local function mutationBlock(parent: Instance, layoutOrder: number): Frame
 		Parent = block,
 	}, {
 		UIKit.create("UIGridLayout", {
+			Name = "Layout",
 			CellSize = UDim2.new(1 / 3, -6, 0, MUTATION_CARD_HEIGHT),
 			CellPadding = UDim2.fromOffset(8, 8),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -249,12 +289,21 @@ local function mutationBlock(parent: Instance, layoutOrder: number): Frame
 		if unlocked then
 			mutationCard(grid, index, mutation, true, `<b>{Format.odds(odds[mutation.Id] or 0)}</b> finds`, colors.Text)
 		else
-			mutationCard(grid, index, mutation, false, `Resonance {mutation.UnlockRank} unlocks`, colors.SubText)
+			mutationCard(grid, index, mutation, false, `Resonance {mutation.UnlockRank}`, colors.SubText)
 		end
 	end
 	for index, mutation in MutationConfig.Exclusive do
 		mutationCard(grid, #MutationConfig.Mutations + index, mutation, true, `{mutation.Exclusive} only`, colors.Gold)
 	end
+	local layout = grid:FindFirstChild("Layout") :: UIGridLayout
+	local function fitColumns()
+		local two = grid.AbsoluteSize.X > 0 and grid.AbsoluteSize.X < MUTATION_TWO_COLUMNS_BELOW
+		layout.CellSize = if two
+			then UDim2.new(0.5, -4, 0, MUTATION_CARD_HEIGHT)
+			else UDim2.new(1 / 3, -6, 0, MUTATION_CARD_HEIGHT)
+	end
+	grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitColumns)
+	fitColumns()
 	return block
 end
 
@@ -863,6 +912,9 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	player:GetAttributeChangedSignal("EffectiveLuck"):Connect(queueRefresh)
 	player:GetAttributeChangedSignal("FullLuck"):Connect(queueRefresh)
 	player:GetAttributeChangedSignal("RaritySampler"):Connect(queueRefresh)
+	-- Mutation cards: odds follow Mutation Resonance and running world events (Star Fall).
+	player:GetAttributeChangedSignal("MutationRank"):Connect(queueRefresh)
+	workspace:GetAttributeChangedSignal("ZoneEvent"):Connect(queueRefresh)
 
 	return {
 		Toggle = function()

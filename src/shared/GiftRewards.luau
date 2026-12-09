@@ -35,10 +35,11 @@ function GiftRewards.pick(pool: { Outcome }, nextNumber: () -> number): (Outcome
 	return pool[#pool], #pool
 end
 
-export type OddsGroup = { Kind: string, Tier: string?, Chance: number }
+export type OddsGroup = { Kind: string, Tier: string?, Item: string?, Chance: number }
 
--- A pool's odds grouped the way the tile shows them: every potion together, CE, then each Fortune
--- Slip tier. Chances add up to 1, in pool order of first appearance.
+-- A pool's odds grouped the way the tile shows them: each potion, CE, each Fortune Slip tier.
+-- Chances add up to 1, in pool order of first appearance. A potion outcome is expected to hold one
+-- kind of potion (gift_rewards_spec checks the config).
 function GiftRewards.odds(pool: { Outcome }): { OddsGroup }
 	local total = 0
 	for _, outcome in pool do
@@ -47,20 +48,23 @@ function GiftRewards.odds(pool: { Outcome }): { OddsGroup }
 	local groups: { OddsGroup } = {}
 	local byKey: { [string]: OddsGroup } = {}
 	for _, outcome in pool do
-		local kind, tier
+		local kind, tier, item
 		if outcome.Slip then
 			kind, tier = "Slip", outcome.Slip
 		elseif outcome.Potions then
 			kind = "Potion"
+			for id in outcome.Potions do
+				item = if item == nil or id < item then id else item
+			end
 		elseif outcome.CEMinutes then
 			kind = "CE"
 		else
 			kind = "Other"
 		end
-		local key = kind .. (tier or "")
+		local key = kind .. (tier or "") .. (item or "")
 		local group = byKey[key]
 		if not group then
-			group = { Kind = kind, Tier = tier, Chance = 0 }
+			group = { Kind = kind, Tier = tier, Item = item, Chance = 0 }
 			byKey[key] = group
 			table.insert(groups, group)
 		end

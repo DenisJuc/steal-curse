@@ -117,7 +117,9 @@ return {
 			expect.near(sum, 1, 1e-9, "odds sum")
 			local odds = GiftRewards.odds(pool)
 			expect.equal(odds[1].Kind, "Potion", "potions first")
-			expect.equal(GiftRewards.percent(odds[1].Chance), "60%", "potions 60%")
+			expect.equal(odds[1].Item, "LuckPotion", "each potion has its own odds")
+			expect.equal(GiftRewards.percent(odds[1].Chance), "20%", "Luck Potion 20%")
+			expect.equal(#odds, 6, "three potions, CE, two slip tiers")
 			expect.equal(GiftRewards.percent(0.005), "0.5%", "small odds keep a decimal")
 		end,
 	},
@@ -150,6 +152,12 @@ return {
 			expect.equal(table.concat(problems, "; "), "", "no config problems")
 			for _, outcome in Config.MysteryGifts.Gift do
 				expect.truthy(outcome.Mystery == nil, "a mystery outcome never opens another mystery")
+				local kinds = 0
+				for _ in outcome.Potions or {} do
+					kinds += 1
+				end
+				-- The tile shows one icon and chance per potion outcome (GiftRewards.odds).
+				expect.truthy(kinds <= 1, "a mystery outcome holds at most one kind of potion")
 			end
 			local relic = Config.LoginRelic
 			expect.truthy(RelicConfig.ById[relic.Id] ~= nil, "login relic exists")

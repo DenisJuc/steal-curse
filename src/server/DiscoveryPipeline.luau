@@ -144,7 +144,9 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 	local results = {}
 	local items = {}
 	local firsts: { [number]: boolean } = {}
-	-- First copy of a relic + mutation: auto-sell always keeps it (AutoSell "NewVariant").
+	-- First copy of a relic + mutation: auto-sell always keeps it (AutoSell "NewVariant"). Exclusive
+	-- variants (shop packs, events) aren't in the Codex, so `newVariant` is never set for them; they
+	-- are never rolled either, so every copy counts and is kept.
 	local variants: { [number]: boolean } = {}
 	local needsSave, codexChanged = false, false
 	for _, entry in entries do
@@ -152,7 +154,7 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 		needsSave = needsSave or priority
 		codexChanged = codexChanged or first or newVariant or newSize
 		firsts[item.Uid] = first
-		if newVariant then
+		if newVariant or MutationConfig.isExclusive(item.Mutation) then
 			variants[item.Uid] = true
 		end
 		table.insert(items, item)

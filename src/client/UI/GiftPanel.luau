@@ -304,34 +304,54 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 		Parent = parent,
 	}, {
 		UIKit.create("UIGridLayout", {
-			CellSize = UDim2.fromOffset(52, 17),
-			CellPadding = UDim2.fromOffset(4, 2),
-			FillDirectionMaxCells = 2,
+			CellSize = UDim2.fromOffset(40, 17),
+			CellPadding = UDim2.fromOffset(2, 2),
+			FillDirectionMaxCells = 3,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 	local pictures = {}
 	for order, group in GiftRewards.odds(pool) do
+		local item = group.Item and ItemConfig.ById[group.Item]
 		local art: Art = if group.Kind == "Slip"
 			then { Slip = group.Tier }
 			elseif group.Kind == "CE" then { Icon = "CursedEnergy" }
-			else { Icon = "PotionLuck" }
+			elseif item then { Icon = `Potion{item.Effect}` }
+			else { Icon = "Gift" }
 		local chip = UIKit.create("Frame", { LayoutOrder = order, BackgroundTransparency = 1, Parent = holder })
-		local icon = picture(chip, art, 17)
+		local icon = picture(chip, art, 16)
 		table.insert(pictures, icon)
 		UIKit.label({
 			Text = GiftRewards.percent(group.Chance),
 			FontFace = UIKit.TitleFont,
-			TextSize = 14,
+			TextSize = 13,
 			TextColor3 = if group.Tier then tierColor(group.Tier) else SOFT_TEXT,
 			TextStrokeTransparency = 0.5,
-			Position = UDim2.fromOffset(20, 0),
-			Size = UDim2.new(1, -20, 1, 0),
+			Position = UDim2.fromOffset(17, 0),
+			Size = UDim2.new(1, -17, 1, 0),
 			Parent = chip,
 		})
 	end
 	return pictures
+end
+
+-- The gift as a claim pays it now: a lantern or title the player already has is left out (the
+-- 120-minute gift claimed on a later day pays only its potions).
+local function shownGift(gift: any): any
+	if not gift.Lantern and not gift.Title then
+		return gift
+	end
+	local shown = table.clone(gift)
+	local ownedLanterns = string.split(tostring(player:GetAttribute("LanternsOwned") or ""), ",")
+	local titles = string.split(tostring(player:GetAttribute("TitlesEarned") or ""), "\n")
+	if gift.Lantern and table.find(ownedLanterns, gift.Lantern) then
+		shown.Lantern = nil
+	end
+	if gift.Title and table.find(titles, gift.Title) then
+		shown.Title = nil
+	end
+	return shown
 end
 
 -- A tile's picture at (centre, y) plus its extra rewards as small icons on both sides (left,
@@ -892,7 +912,7 @@ function GiftPanel.Start(
 		Size = UDim2.new(1, -10, 0, math.ceil(#Config.PlaytimeGifts / COLUMNS) * (TILE_HEIGHT + GAP)),
 		Parent = playtime,
 	})
-	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icons: { GuiObject } } } = {}
+	local rows: { { Button: TextButton, Index: number, Card: Frame, Stroke: UIStroke, Icons: { GuiObject }, Shown: string } } = {}
 	for index, gift in Config.PlaytimeGifts do
 		local card, stroke = tile(grid, `Gift{index}`, index)
 		card.Position, card.Size = cell((index - 1) % COLUMNS + 1, (index - 1) // COLUMNS + 1)
@@ -900,21 +920,6 @@ function GiftPanel.Start(
 			return card:GetAttribute("Ready") == true
 		end)
 		title(card, if gift.Minutes <= 0 then "FREE" else `{gift.Minutes} MIN`, 16, 6)
-		local icons, below = tileArt(card, gift, 26, 50)
-		if not gift.Mystery then
-			local label = UIKit.label({
-				Text = shortReward(gift),
-				RichText = true,
-				TextColor3 = SOFT_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextWrapped = true,
-				TextScaled = true,
-				Position = UDim2.fromOffset(4, below + 2),
-				Size = UDim2.new(1, -8, 0, 26),
-				Parent = card,
-			})
-			UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = label })
-		end
 		local button = UIKit.button({
 			Text = "",
 			FontFace = UIKit.TitleFont,
@@ -928,7 +933,49 @@ function GiftPanel.Start(
 			local ok, answer = pcall(ClaimPlaytimeGift.InvokeServer, ClaimPlaytimeGift, index)
 			afterClaim(ok, answer, card)
 		end)
-		table.insert(rows, { Button = button, Index = index, Card = card, Stroke = stroke, Icons = icons })
+		table.insert(rows, { Button = button, Index = index, Card = card, Stroke = stroke, Icons = {}, Shown = "" })
+	end
+
+	-- Draws a playtime tile's picture and words for the gift as it pays now (shownGift); redrawn
+	-- when that changes, e.g. the next day once the 120-minute cosmetics are owned.
+	local function drawPlaytimeArt(row: any)
+		local shown = shownGift(Config.PlaytimeGifts[row.Index])
+		local key = `{shown.Lantern or ""}|{shown.Title or ""}`
+		if key == row.Shown then
+			return
+		end
+		row.Shown = key
+		local old = row.Card:FindFirstChild("Art")
+		if old then
+			old:Destroy()
+		end
+		local art = UIKit.create("Frame", {
+			Name = "Art",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Parent = row.Card,
+		})
+		local icons, below = tileArt(art, shown, 26, 50)
+		if not shown.Mystery then
+			local label = UIKit.label({
+				Text = shortReward(shown),
+				RichText = true,
+				TextColor3 = SOFT_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextWrapped = true,
+				TextScaled = true,
+				Position = UDim2.fromOffset(4, below + 2),
+				Size = UDim2.new(1, -8, 0, 26),
+				Parent = art,
+			})
+			UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = label })
+		end
+		row.Icons = icons
+		-- Repaint on the next refresh so the new pictures get the tile's fade.
+		row.Card:SetAttribute("State", nil)
+	end
+	for _, row in rows do
+		drawPlaytimeArt(row)
 	end
 
 	local function refreshPlaytime()
@@ -939,6 +986,9 @@ function GiftPanel.Start(
 		for _, row in rows do
 			local left = secondsLeft(row.Index)
 			local state = if claimed(row.Index) then "Claimed" elseif left and left <= 0 then "Ready" else "Waiting"
+			if state ~= "Claimed" then
+				drawPlaytimeArt(row)
+			end
 			if state == "Claimed" then
 				row.Button.Text = "\u{2713} Claimed"
 				skin(row.Button, "Dark")

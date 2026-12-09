@@ -18,7 +18,7 @@
 -- Precedence (first match wins):
 --   1. Favorite relic (relic + mutation + size)     -> keep
 --   2. First discovery                              -> keep
---   3. First of this variant (relic + mutation)     -> keep
+--   3. First of this variant, or an exclusive one   -> keep
 --   4. Mutated, if KeepMutated is on                -> keep
 --   5. Huge / Titanic, if ProtectSized is on        -> keep
 --   6. Its rarity is KeepFrom or rarer              -> keep
@@ -41,7 +41,8 @@ export type Rules = {
 
 export type Facts = {
 	First: boolean,
-	-- First time this relic was found with this mutation (a new Codex variant).
+	-- First time this relic was found with this mutation (a new Codex variant), or an exclusive variant
+	-- (shop pack or event; never rolled, so every copy is kept).
 	NewVariant: boolean?,
 	Favorite: boolean,
 	Mutated: boolean,

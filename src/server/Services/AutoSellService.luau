@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AutoSell = require(ReplicatedStorage.Shared.AutoSell)
 local Config = require(ReplicatedStorage.Shared.Config)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicIncome = require(ReplicatedStorage.Shared.RelicIncome)
@@ -36,11 +37,13 @@ end
 -- Finds that may go over the inventory limit instead of being sold.
 -- Sized stamps only overflow-keep when they are the first owned copy of that identity
 -- (excess Huge/Titanic sell under InventoryFull so the bag cannot brick acquisitions).
+-- Exclusive variants (Starter Pack, 7-day login relic) are one-time and always kept.
 function AutoSellService.KeepsOnOverflow(item: any, first: boolean, sizedDuplicate: boolean?): boolean
 	local index = tierIndex(item.Id)
 	local sized = item.Size == "Huge" or item.Size == "Titanic"
 	local keepSized = sized and not sizedDuplicate
 	return first
+		or MutationConfig.isExclusive(item.Mutation)
 		or keepSized
 		or index >= KEEP_TIER
 		or (item.Mutation ~= nil and index >= KEEP_MUTATED_TIER)

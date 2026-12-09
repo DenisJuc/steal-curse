@@ -72,10 +72,17 @@ end
 -- Adds potions (capped at ItemConfig.MaxStack each) and tells the player why, unless `silent`
 -- (the caller already names them in its own single message).
 -- `paid` (purchases and the Starter Pack) skips the cap: a player at MaxStack still gets what they paid for.
-function ItemService.Grant(player: Player, rewards: { [string]: number }, reason: string?, silent: boolean?, paid: boolean?)
+-- Returns what was actually added ({} when nothing fit).
+function ItemService.Grant(
+	player: Player,
+	rewards: { [string]: number },
+	reason: string?,
+	silent: boolean?,
+	paid: boolean?
+): { [string]: number }
 	local data = DataService.Get(player)
 	if not data then
-		return
+		return {}
 	end
 	local given: { [string]: number } = {}
 	for id, count in rewards do
@@ -91,7 +98,7 @@ function ItemService.Grant(player: Player, rewards: { [string]: number }, reason
 	end
 	local text = describe(given)
 	if text == "" then
-		return
+		return given
 	end
 	mirror(player)
 	DataService.RequestSave(player)
@@ -99,6 +106,7 @@ function ItemService.Grant(player: Player, rewards: { [string]: number }, reason
 	if not silent then
 		ItemPop:FireClient(player, { Potions = given, Reason = reason })
 	end
+	return given
 end
 
 local function use(player: Player, itemId: string): { Ok: boolean, Message: string }

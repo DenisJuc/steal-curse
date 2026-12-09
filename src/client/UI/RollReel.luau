@@ -171,6 +171,11 @@ local function onResults(results: any)
 		return
 	end
 	local target = rollTarget(results)
+	-- A Fortune Slip that lands while another roll plays waits for it, then gets its own roll.
+	if target and target.Source == "Fortune Slip" and spinning and style then
+		task.delay(math.max(0.05, landAt - os.clock() + 0.05), onResults, results)
+		return
+	end
 	local allowed = enabled or os.clock() - manualAt < MANUAL_WINDOW
 	local seconds = if target and allowed and not spinning and style then rollSeconds() else 0
 	if seconds <= 0 then

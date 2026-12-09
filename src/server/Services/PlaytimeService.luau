@@ -109,13 +109,18 @@ local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 		end
 	end
 	if gift.Potions then
-		ItemService.Grant(player, gift.Potions, "gift", true)
-		table.insert(paid.Parts, ItemService.Describe(gift.Potions))
+		-- The pop shows what fit (potions stop at ItemConfig.MaxStack), not the configured count.
+		local given = ItemService.Grant(player, gift.Potions, "gift", true)
 		local potions = paid.Reward.Potions or {}
-		for id, count in gift.Potions do
-			potions[id] = (potions[id] or 0) + count
+		local any = false
+		for id, count in given do
+			if count > 0 then
+				potions[id] = (potions[id] or 0) + count
+				any = true
+			end
 		end
 		paid.Reward.Potions = potions
+		table.insert(paid.Parts, if any then ItemService.Describe(given) else "potions (your stacks are full)")
 	end
 	if gift.CEMinutes then
 		local amount =
