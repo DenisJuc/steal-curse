@@ -418,7 +418,7 @@ Config.GamePasses = {
 	MoreIncome = 2111152775,
 	-- Starter Pack (Config.Shop.Starter), bought once: potions, the Moonlit lantern and the Shrine
 	-- Keeper title (ShopService). 0 until the pass is created on the Creator Dashboard.
-	StarterPack = 0,
+	StarterPack = 2113253397,
 }
 
 -- Developer products (ShopService.ProcessReceipt): name -> product id (0 = not on sale yet).

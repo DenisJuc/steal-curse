@@ -116,9 +116,9 @@ def paste_icons(img, names, has_tag):
         img.alpha_composite(icon, (round(x - s / 2), round(y - s / 2)))
 
 
-def tag(img, text):
+def tag(img, text, size=None):
     d = ImageDraw.Draw(img)
-    font = ImageFont.truetype(FONT, 78 if len(text) <= 3 else 64)
+    font = ImageFont.truetype(FONT, size or (78 if len(text) <= 3 else 64))
     box = d.textbbox((0, 0), text, font=font)
     w, h = box[2] - box[0], box[3] - box[1]
     pad_x, pad_y = 26, 12
