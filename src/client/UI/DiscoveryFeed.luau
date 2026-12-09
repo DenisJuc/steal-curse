@@ -154,13 +154,8 @@ local function showExceptional(list: Frame, result: Result)
 	elseif sizeId == "Huge" then
 		title = "HUGE! " .. title
 	end
-	local color = if sizeId == "Titanic"
-		then Color3.fromRGB(255, 210, 90)
-		elseif sizeId == "Huge"
-		then Color3.fromRGB(160, 210, 255)
-		elseif result.Mutation
-		then UIKit.mutationColor(result.Mutation)
-		else UIKit.tierColor(relic.Tier)
+	-- Rarity colour always (Dec 9: a mutated Common must not look Legendary).
+	local color = UIKit.tierColor(relic.Tier)
 	local worth = RewardPresentation.worthKeeping(result, relic.Tier)
 	local subtitle = worth
 	if subtitle == "" then
@@ -183,7 +178,7 @@ local function showNotable(list: Frame, result: Result)
 	end
 	local sizeId = SizeConfig.normalize(result.Size)
 	local title = Odds.displayName(relic.Id, result.Mutation, sizeId)
-	local color = if result.Mutation then UIKit.mutationColor(result.Mutation) else UIKit.tierColor(relic.Tier)
+	local color = UIKit.tierColor(relic.Tier)
 	local worth = RewardPresentation.worthKeeping(result, relic.Tier)
 	local subtitle = if worth ~= "" then worth else Odds.describe(relic.Id, result.Mutation)
 	if result.Sold then

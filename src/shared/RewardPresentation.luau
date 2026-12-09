@@ -17,6 +17,8 @@ export type Result = {
 	First: boolean?,
 	NewVariant: boolean?,
 	NewSize: boolean?,
+	-- The find now heads a pedestal, or would with Equip Best (server, Dec 9).
+	Upgrade: boolean?,
 	Sold: number?,
 	SoldReason: string?,
 	Tier: string?, -- optional; when omitted, callers pass tier via relicTier()

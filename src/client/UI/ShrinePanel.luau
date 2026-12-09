@@ -2,10 +2,10 @@
 -- it earns per second and its level as a bar ("Lv 12/50"). The Upgrade side shows the next level
 -- ("Lv 3 -> 4") and a small gold boost (+10%) above one big price button ("+N Lv"). The padlock
 -- keeps a pedestal's relic during Equip Best.
--- The header holds the free Equip Best button and, only for owners of the Auto-equip game pass, an
--- Auto-equip switch (on: Equip Best runs after every find, purchase and upgrade; switched on by the
--- server when the pass is bought). Players without the pass never see it (the Shop sells it); "Showcases" opens the Showcase menu (GDD 6.7). Selling, item locks and
--- favorites live in the Relics menu.
+-- Under the CE pills, a Showcases banner opens the Showcase menu (GDD 6.7). Dec 9 (Denis): Equip Best
+-- and the Auto-equip switch were duplicated here and in the Backpack, so they live in the Backpack
+-- only, and their row became the banner so players find Showcases. Selling, item locks and
+-- favorites live in the Backpack too.
 -- The client only sends intents; the server validates costs and pushes the new state back on
 -- ShrineState.
 -- Buying levels: each row's price button buys one level (the x1 / x10 / Max toggle was removed on
@@ -13,12 +13,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
-local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
+local ShowcaseConfig = require(ReplicatedStorage.Shared.ShowcaseConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
@@ -32,9 +33,17 @@ local ShrineState = Remotes:WaitForChild("ShrineState") :: RemoteEvent
 local ShrinePanel = {}
 
 local PANEL_WIDTH = 580
-local LIST_TOP = 96
 local ROW2_Y = 42
-local ROW2_HEIGHT = 44
+local BANNER_HEIGHT = 70
+local LIST_TOP = ROW2_Y + BANNER_HEIGHT + 10
+local BANNER_THUMB = 60
+-- Cheapest Showcase sold for CE: the banner's red dot lights up once you can afford it.
+local CHEAPEST_SHOWCASE = math.huge
+for _, showcase in ShowcaseConfig.Showcases do
+	if showcase.Unlock.Kind == "CE" and showcase.Unlock.Price then
+		CHEAPEST_SHOWCASE = math.min(CHEAPEST_SHOWCASE, showcase.Unlock.Price)
+	end
+end
 local CARD_HEIGHT = 116
 local LOCKED_CARD_HEIGHT = 84
 local THUMB = 88
@@ -152,7 +161,7 @@ function ShrinePanel.Start(
 	local header = UIKit.create("Frame", {
 		Name = "Header",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -150, 0, 32),
+		Size = UDim2.new(1, 0, 0, 32),
 		Parent = content,
 	}, {
 		UIKit.create("UIListLayout", {
@@ -164,58 +173,198 @@ function ShrinePanel.Start(
 	})
 	local balanceLabel = pill(header, 1)
 	local incomeLabel = pill(header, 2)
-	local showcases = UIKit.button({
-		Name = "Showcases",
-		Text = "Showcases",
-		TextSize = 18,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -4, 0, 0),
-		Size = UDim2.fromOffset(136, 32),
+	-- Showcases banner (Dec 9, Denis: "bring more attention to showcases cause i feel liek currently
+	-- players wouldnt even know about it"): the whole card opens the Showcase menu. A turning preview
+	-- of your Showcase (or the first one while you have none), what it gives, and a red dot and a
+	-- shine while you can afford to unlock or upgrade one.
+	local banner = UIKit.button({
+		Name = "ShowcaseBanner",
+		Text = "",
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		ClipsDescendants = true,
+		Position = UDim2.fromOffset(0, ROW2_Y),
+		Size = UDim2.new(1, -4, 0, BANNER_HEIGHT),
 		Parent = content,
 	}, onShowcases)
-	UIKit.skinButton(showcases, "Gold")
-
-	local equipBest = UIKit.button({
-		Name = "EquipBest",
-		Text = "Equip Best",
-		TextSize = 19,
-		Position = UDim2.fromOffset(0, ROW2_Y),
-		Size = UDim2.fromOffset(124, ROW2_HEIGHT),
-		Parent = content,
-	}, function()
-		ShrineAction:FireServer("EquipBest")
-	end)
-	UIKit.skinButton(equipBest, "Equip")
-	EquipFlourish.Register(equipBest)
-	-- Auto-equip: a label and a switch, shown only with the game pass.
-	local autoEquip = UIKit.create("Frame", {
-		Name = "AutoEquip",
-		Position = UDim2.fromOffset(132, ROW2_Y),
-		Size = UDim2.fromOffset(196, ROW2_HEIGHT),
-		BackgroundColor3 = colors.Card,
-		Visible = false,
-		Parent = content,
-	}, { UIKit.corner(10) })
-	UIKit.skinCard(autoEquip)
-	UIKit.label({
-		Text = "Auto-equip",
-		TextSize = 18,
-		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.new(1, -88, 1, 0),
-		Parent = autoEquip,
-	})
-	local _, setAutoEquip = UIKit.switch(autoEquip, false, function(on)
-		ShrineAction:FireServer("SetAutoEquip", on)
-	end, {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -8, 0.5, 0),
-	})
-	local function refreshAutoEquip()
-		local owned = snapshot ~= nil and snapshot.AutoEquipOwned == true
-		autoEquip.Visible = owned
-		setAutoEquip(owned and snapshot ~= nil and snapshot.AutoEquip == true)
+	-- The button's own sheen is a UIGradient too, and only the first one counts: without removing it
+	-- the white base showed through (Studio check, Dec 9).
+	for _, child in banner:GetChildren() do
+		if child:IsA("UIGradient") then
+			child:Destroy()
+		end
 	end
-	refreshAutoEquip()
+	UIKit.create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 46, 24)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(38, 25, 50)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 15, 32)),
+		}),
+		Parent = banner,
+	})
+	local bannerCorner = banner:FindFirstChildOfClass("UICorner")
+	if bannerCorner then
+		bannerCorner.CornerRadius = UDim.new(0, 12)
+	end
+	UIKit.stroke(colors.Gold, 2, 0.1).Parent = banner
+	local thumbHolder = UIKit.create("Frame", {
+		Name = "Thumb",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.fromOffset(BANNER_THUMB, BANNER_THUMB),
+		BackgroundColor3 = Color3.fromRGB(20, 14, 28),
+		BackgroundTransparency = 0.2,
+		Parent = banner,
+	}, { UIKit.corner(10), UIKit.stroke(colors.Trim, 1, 0.4) })
+	UIKit.label({
+		Name = "Heading",
+		Text = "SHOWCASES",
+		FontFace = UIKit.TitleFont,
+		TextSize = 20,
+		TextColor3 = colors.Gold,
+		Position = UDim2.fromOffset(BANNER_THUMB + 16, 10),
+		Size = UDim2.new(1, -(BANNER_THUMB + 16 + 130), 0, 22),
+		Parent = banner,
+	})
+	local bannerLine = UIKit.label({
+		Name = "Status",
+		Text = "",
+		RichText = true,
+		TextSize = 15,
+		TextWrapped = true,
+		TextColor3 = colors.Text,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(BANNER_THUMB + 16, 34),
+		Size = UDim2.new(1, -(BANNER_THUMB + 16 + 130), 0, 32),
+		Parent = banner,
+	})
+	local bannerAction = UIKit.label({
+		Name = "Action",
+		Text = "OPEN",
+		FontFace = UIKit.TitleFont,
+		TextSize = 17,
+		TextColor3 = colors.Panel,
+		BackgroundTransparency = 0,
+		BackgroundColor3 = colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(112, 38),
+		Parent = banner,
+	})
+	UIKit.corner(10).Parent = bannerAction
+	local bannerDot = UIKit.create("Frame", {
+		Name = "Ready",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -2, 0, 2),
+		Size = UDim2.fromOffset(18, 18),
+		BackgroundColor3 = colors.Red,
+		Visible = false,
+		ZIndex = 5,
+		Parent = bannerAction,
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	UIKit.stroke(colors.Text, 2, 0).Parent = bannerDot
+	Motion.badge(bannerDot)
+	Motion.shineLoop(banner, 3, function()
+		return bannerDot.Visible and panel.Visible
+	end)
+
+	-- The preview model ({id}_{level} in ReplicatedStorage.ShowcasePreviews, ShowcaseVisuals),
+	-- rebuilt only when the Showcase or its level changes; it turns slowly while the menu is open.
+	local thumbKey = ""
+	local thumbModel: Model? = nil
+	local thumbCamera: Camera? = nil
+	local thumbBox: CFrame = CFrame.identity
+	local thumbDistance = 1
+	local function refreshThumb(id: string, level: number)
+		local key = `{id}_{math.max(level, 1)}`
+		if key == thumbKey then
+			return
+		end
+		thumbKey = key
+		for _, child in thumbHolder:GetChildren() do
+			if child:IsA("ViewportFrame") then
+				child:Destroy()
+			end
+		end
+		thumbModel, thumbCamera = nil, nil
+		local folder = ReplicatedStorage:FindFirstChild("ShowcasePreviews")
+		local source = folder and folder:FindFirstChild(key)
+		if not source or not source:IsA("Model") then
+			-- The server builds the previews after join: try again once they arrive.
+			thumbKey = ""
+			return
+		end
+		local frame = UIKit.create("ViewportFrame", {
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Ambient = Color3.fromRGB(190, 180, 210),
+			LightColor = Color3.new(1, 1, 1),
+			LightDirection = Vector3.new(-1, -1, 1),
+			Parent = thumbHolder,
+		})
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 40
+		camera.Parent = frame
+		frame.CurrentCamera = camera
+		local model = source:Clone()
+		model.Parent = frame
+		local box, size = model:GetBoundingBox()
+		local radius = math.max(size.X, size.Y, size.Z) * 0.5
+		thumbBox = box
+		thumbDistance = radius / math.tan(math.rad(camera.FieldOfView / 2)) * 1.05
+		thumbModel, thumbCamera = model, camera
+	end
+	local thumbSpin = 0
+	RunService.RenderStepped:Connect(function(dt)
+		if not panel.Visible or not thumbModel or not thumbCamera then
+			return
+		end
+		thumbSpin += dt * 0.5
+		local offset = Vector3.new(math.sin(thumbSpin), 0.45, -math.cos(thumbSpin)) * thumbDistance
+		thumbCamera.CFrame = CFrame.lookAt(thumbBox.Position + offset, thumbBox.Position)
+	end)
+
+	local function percent(value: number): string
+		return `{string.format("%g", math.floor(value * 1000 + 0.5) / 10)}%`
+	end
+	local function refreshBanner()
+		local active = player:GetAttribute("ShowcaseActive")
+		local level = player:GetAttribute("ShowcaseLevel")
+		local id = if type(active) == "string" then active else ""
+		local lv = if type(level) == "number" then level else 0
+		local showcase = ShowcaseConfig.ById[id]
+		local ce = player:GetAttribute("CE") or 0
+		local ready: boolean
+		if showcase and lv >= 1 then
+			local now = ShowcaseConfig.Levels[math.min(lv, ShowcaseConfig.MaxLevel)]
+			local nextLevel = ShowcaseConfig.Levels[lv + 1]
+			bannerLine.Text = `{showcase.Name} <font color="#F0C268">Lv {lv}/{ShowcaseConfig.MaxLevel}</font>: +{percent(now.Income)} income, +{percent(now.Luck)} luck`
+			ready = nextLevel ~= nil and nextLevel.Cost ~= nil and ce + 1e-9 >= nextLevel.Cost
+			bannerAction.Text = if nextLevel then "UPGRADE" else "OPEN"
+			refreshThumb(id, lv)
+		else
+			local first = ShowcaseConfig.Levels[1]
+			bannerLine.Text = `Pose on your podium for +{percent(first.Income)} income and +{percent(first.Luck)} luck, up to +{percent(ShowcaseConfig.Levels[ShowcaseConfig.MaxLevel].Income)}`
+			ready = ce + 1e-9 >= CHEAPEST_SHOWCASE
+			bannerAction.Text = "UNLOCK"
+			refreshThumb(ShowcaseConfig.Showcases[1].Id, 1)
+		end
+		if bannerDot.Visible ~= ready then
+			bannerDot.Visible = ready
+			if ready then
+				Motion.pop(bannerDot, 0, 0.2)
+			end
+		end
+	end
+	player:GetAttributeChangedSignal("ShowcaseActive"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("ShowcaseLevel"):Connect(refreshBanner)
+	player:GetAttributeChangedSignal("CE"):Connect(refreshBanner)
+	ReplicatedStorage.ChildAdded:Connect(function(child)
+		if child.Name == "ShowcasePreviews" then
+			task.defer(refreshBanner)
+		end
+	end)
+	refreshBanner()
 
 	local refreshAffordability: () -> ()
 
@@ -624,7 +773,6 @@ function ShrinePanel.Start(
 			return
 		end
 		snapshot = state
-		refreshAutoEquip()
 		renderSlots()
 		celebrate()
 	end)

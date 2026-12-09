@@ -76,6 +76,16 @@ local function rootPart(): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
+-- The glade is only for the intro. Once it is over (done, skipped, or an old save) it is taken off
+-- this client, so it can't be seen floating past the map edge (Dec 9, Denis). The server keeps it
+-- for players still in their intro; streaming is off, so it never comes back here.
+local function hideGlade()
+	local glade = workspace:FindFirstChild("IntroGlade", true)
+	if glade then
+		glade.Parent = nil
+	end
+end
+
 function IntroController.Start(screen: ScreenGui)
 	task.spawn(function()
 		-- Wait for the loading screen and the server's verdict.
@@ -87,6 +97,7 @@ function IntroController.Start(screen: ScreenGui)
 			waited += task.wait(0.2)
 		end
 		if player:GetAttribute("IntroPending") ~= true then
+			hideGlade()
 			return
 		end
 		IntroController.Run(screen)
@@ -581,6 +592,7 @@ function IntroController.Run(screen: ScreenGui)
 			showPedestal()
 		end
 		cleanup()
+		hideGlade()
 	end
 	-- "Skip intro": ends the intro the same way as sealing the spirit (the Fox Mask is still granted);
 	-- the tips that follow are left on.

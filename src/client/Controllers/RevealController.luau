@@ -59,6 +59,8 @@ local SOURCE_TEXT: { [string]: string } = {
 	Scan = "Found by your Spirit Resonator",
 	Capture = "Sealed with Hold to Bind",
 	Bonus = "Bonus discovery from a hunt",
+	["Fortune Slip"] = "From a Fortune Slip gift",
+	["Login Gift"] = "7-day login gift",
 	Debug = "Debug grant",
 }
 
@@ -74,6 +76,11 @@ type Ui = {
 	Flash: Frame,
 	Card: Frame,
 	Stroke: UIStroke,
+	Halo: UIStroke,
+	Picture: Frame,
+	PictureTint: UIGradient,
+	PictureEdge: UIStroke,
+	NameShine: UIGradient,
 	Rays: Frame,
 	Viewport: ViewportFrame,
 	TierLabel: TextLabel,
@@ -83,6 +90,22 @@ type Ui = {
 	NoteLabel: TextLabel,
 	SkipButton: TextButton,
 }
+
+-- Dec 9 card look (Denis: "see how clean these images are"): near-black card with a thin glowing
+-- edge in the rarity colour, the relic in its own framed picture, a serif name and a spaced-out
+-- rarity line in the rarity colour.
+local SERIF = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
+local THIN_SPACE = utf8.char(0x2009)
+local PICTURE_SIZE = Vector2.new(300, 218)
+local DARK = Color3.fromRGB(10, 8, 14)
+
+local function spaced(text: string): string
+	local chars = {}
+	for _, code in utf8.codes(text) do
+		table.insert(chars, utf8.char(code))
+	end
+	return table.concat(chars, THIN_SPACE)
+end
 
 local ui: Ui
 local queue = Presentation.newQueue(Config.Reveal.MaxQueued)
@@ -229,8 +252,19 @@ local function build(screen: ScreenGui): Ui
 	local stroke = UIKit.stroke(colors.Accent, 3, 0)
 	stroke.Parent = card
 	UIKit.skinPanel(card)
-	stroke.Thickness = 3
-	stroke.Transparency = 0
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.05
+	-- Soft glow just outside the edge.
+	local haloFrame = UIKit.create("Frame", {
+		Name = "Halo",
+		Position = UDim2.fromOffset(-17, -17),
+		Size = UDim2.new(1, 34, 1, 34),
+		BackgroundTransparency = 1,
+		ZIndex = 1,
+		Parent = card,
+	}, { UIKit.corner(20) })
+	local halo = UIKit.stroke(colors.Accent, 6, 0.82)
+	halo.Parent = haloFrame
 
 	-- Backdrop: the card is lit by the find (tier-tinted gradient, a glow behind the relic, sparks
 	-- drifting up) instead of one flat color. Colors are set per reveal.
@@ -247,14 +281,29 @@ local function build(screen: ScreenGui): Ui
 		UIKit.create("UIGradient", { Name = "Tint", Rotation = 90 }),
 	})
 	-- Soft radial glow behind the relic: stacked faint rings, brightest in the middle.
+	-- The relic's framed picture: tinted by the rarity, its own thin glowing edge, the glow rings and
+	-- rays clipped inside it.
+	local picture = UIKit.create("Frame", {
+		Name = "Picture",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 32),
+		Size = UDim2.fromOffset(PICTURE_SIZE.X, PICTURE_SIZE.Y),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		ClipsDescendants = true,
+		ZIndex = 2,
+		Parent = card,
+	}, { UIKit.corner(14) })
+	local pictureTint = UIKit.create("UIGradient", { Name = "Tint", Rotation = 90, Parent = picture })
+	local pictureEdge = UIKit.stroke(colors.Accent, 2, 0.05)
+	pictureEdge.Parent = picture
 	local backGlow = UIKit.create("Frame", {
 		Name = "Glow",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 156),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(300, 300),
 		BackgroundTransparency = 1,
-		ZIndex = 1,
-		Parent = backdrop,
+		ZIndex = 2,
+		Parent = picture,
 	})
 	for _, ring in GLOW_RINGS do
 		UIKit.create("Frame", {
@@ -263,7 +312,7 @@ local function build(screen: ScreenGui): Ui
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(ring[1], ring[1]),
 			BackgroundTransparency = ring[2],
-			ZIndex = 1,
+			ZIndex = 2,
 			Parent = backGlow,
 		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	end
@@ -283,11 +332,11 @@ local function build(screen: ScreenGui): Ui
 	local rays = UIKit.create("Frame", {
 		Name = "Rays",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 144),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(300, 300),
 		BackgroundTransparency = 1,
-		ZIndex = 32,
-		Parent = card,
+		ZIndex = 3,
+		Parent = picture,
 	})
 	for index = 0, 3 do
 		UIKit.create("Frame", {
@@ -296,9 +345,9 @@ local function build(screen: ScreenGui): Ui
 			Size = UDim2.new(1, 0, 0, 10),
 			Rotation = index * 45,
 			BackgroundColor3 = Color3.new(1, 1, 1),
-			BackgroundTransparency = 0.75,
+			BackgroundTransparency = 0.8,
 			BorderSizePixel = 0,
-			ZIndex = 32,
+			ZIndex = 3,
 			Parent = rays,
 		}, {
 			UIKit.create("UIGradient", {
@@ -321,15 +370,13 @@ local function build(screen: ScreenGui): Ui
 	})
 	local viewport = UIKit.create("ViewportFrame", {
 		Name = "Model",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 34),
-		Size = UDim2.fromOffset(320, 220),
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Ambient = Color3.fromRGB(205, 200, 215),
 		LightColor = Color3.new(1, 1, 1),
 		LightDirection = Vector3.new(-1, -1, -1),
-		ZIndex = 33,
-		Parent = card,
+		ZIndex = 4,
+		Parent = picture,
 	})
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 40
@@ -339,6 +386,7 @@ local function build(screen: ScreenGui): Ui
 
 	local nameLabel = UIKit.label({
 		Name = "RelicName",
+		FontFace = SERIF,
 		TextSize = 28,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -347,9 +395,12 @@ local function build(screen: ScreenGui): Ui
 		ZIndex = 34,
 		Parent = card,
 	})
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 28, Parent = nameLabel })
+	local nameShine = UIKit.create("UIGradient", { Rotation = 90, Parent = nameLabel })
 	local oddsLabel = UIKit.label({
 		Name = "Odds",
-		TextSize = 15,
+		FontFace = SERIF,
+		TextSize = 14,
 		TextColor3 = colors.SubText,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.fromOffset(0, 292),
@@ -407,6 +458,11 @@ local function build(screen: ScreenGui): Ui
 		Flash = flash,
 		Card = card,
 		Stroke = stroke,
+		Halo = halo,
+		Picture = picture,
+		PictureTint = pictureTint,
+		PictureEdge = pictureEdge,
+		NameShine = nameShine,
 		Rays = rays,
 		Viewport = viewport,
 		TierLabel = tierLabel,
@@ -424,7 +480,7 @@ local LINE_SHIFT = 22
 
 local function layoutLines(withExtraLine: boolean)
 	local shift = if withExtraLine then LINE_SHIFT else 0
-	ui.Viewport.Size = UDim2.fromOffset(320, 220 - shift)
+	ui.Picture.Size = UDim2.fromOffset(PICTURE_SIZE.X, PICTURE_SIZE.Y - shift)
 	ui.NameLabel.Position = UDim2.fromOffset(0, 258 - shift)
 	ui.OddsLabel.Position = UDim2.fromOffset(0, 292 - shift)
 	ui.MutationLabel.Position = UDim2.fromOffset(0, 312 - shift)
@@ -494,12 +550,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	if instant then
 		baseSeconds, mutationSeconds = 0, 0
 	end
-	local tierColor = UIKit.tierColor(relic.Tier)
-	local accent = if sizeId == "Titanic"
-		then Color3.fromRGB(255, 210, 90)
-		elseif sizeId == "Huge"
-		then Color3.fromRGB(160, 210, 255)
-		else tierColor
+	-- Dec 9 (Denis: "why is a Mythic in white"): the card is always in its rarity's colour. The
+	-- size is in the name and tier line, the mutation only colours its own line.
+	local accent = UIKit.tierColor(relic.Tier)
 	local tier = RarityConfig.Get(relic.Tier)
 	local low = Settings.LowEffects() or instant
 	local prefix = if result.First
@@ -516,12 +569,20 @@ local function play(entry: Presentation.Entry, dropped: number)
 	setModel(relic.Id, sizeId)
 	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
 	ui.TierLabel.TextColor3 = accent
-	ui.NameLabel.Text = prefix .. Odds.displayName(relic.Id, mutation, sizeId)
-	ui.NameLabel.TextColor3 = accent
-	ui.OddsLabel.Text = `Base odds {Odds.describe(relic.Id, nil)}`
+	ui.NameLabel.Text = string.upper(prefix .. Odds.displayName(relic.Id, mutation, sizeId))
+	ui.NameLabel.TextColor3 = Color3.new(1, 1, 1)
+	ui.NameShine.Color = ColorSequence.new(Color3.fromRGB(255, 250, 240), accent:Lerp(Color3.new(1, 1, 1), 0.45))
+	ui.OddsLabel.Text = spaced(string.upper((string.gsub(Odds.describe(relic.Id, nil), "|", "·"))))
+	ui.OddsLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.15)
 	ui.MutationLabel.Visible = false
 	layoutLines(false)
 	ui.Stroke.Color = accent
+	ui.Halo.Color = accent
+	ui.PictureEdge.Color = accent
+	ui.PictureTint.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, accent:Lerp(DARK, 0.45)),
+		ColorSequenceKeypoint.new(1, accent:Lerp(DARK, 0.85)),
+	})
 	-- The mutation is part of the find from the start: its line, colour and look on the model.
 	local mutationColor: Color3? = nil
 	if mutation then
@@ -532,8 +593,6 @@ local function play(entry: Presentation.Entry, dropped: number)
 		ui.MutationLabel.TextColor3 = mutationColor
 		ui.MutationLabel.Visible = true
 		layoutLines(true)
-		ui.NameLabel.TextColor3 = mutationColor
-		ui.Stroke.Color = mutationColor
 		if model then
 			MutationVFX.Apply(model, mutation, { Highlight = false, Particles = false })
 		end
@@ -552,9 +611,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Rays.Visible = not low
 	local tint = ui.Backdrop:FindFirstChild("Tint") :: UIGradient
 	tint.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accent:Lerp(Color3.fromRGB(10, 6, 16), 0.45)),
-		ColorSequenceKeypoint.new(0.55, accent:Lerp(Color3.fromRGB(10, 6, 16), 0.8)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 8, 18)),
+		ColorSequenceKeypoint.new(0, accent:Lerp(DARK, 0.8)),
+		ColorSequenceKeypoint.new(0.5, accent:Lerp(DARK, 0.93)),
+		ColorSequenceKeypoint.new(1, DARK),
 	})
 	for _, ring in ui.BackGlow:GetChildren() do
 		if ring:IsA("Frame") then
@@ -584,7 +643,8 @@ local function play(entry: Presentation.Entry, dropped: number)
 		local cardScale = ui.Card:FindFirstChildOfClass("UIScale")
 		local scale = if cardScale then cardScale.Scale else 1
 		local height = CARD_SIZE.Y * scale + 2 * (BAND_MARGIN + step * BAND_STEP_HEIGHT / 2)
-		ui.BandTitle.Text = string.upper(if tier then tier.Name else relic.Tier)
+		local tierName = string.upper(if tier then tier.Name else relic.Tier)
+		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
 		ui.BandTitle.TextColor3 = accent
 		ui.BandTitle.TextSize = 60 + step * 8
 		ui.BandOdds.Text = Format.odds(Odds.item(relic.Id))
@@ -736,26 +796,24 @@ local function onResults(results: { any }, hunt: boolean)
 		end
 		local index = tierIndex(result.Id)
 		local sizeId = SizeConfig.normalize(result.Size)
-		local isNew = result.First == true or result.NewVariant == true or result.NewSize == true
-		local category = Presentation.category(index, MEDIUM_INDEX, LARGE_INDEX, isNew)
-		-- Legendary and rarer always earn the overlay, repeats included.
-		if index >= BAND_INDEX and category == "Small" then
-			category = "Medium"
-		end
-		-- Size stamps always earn a centre-screen beat (Titanic matches Celestial drama).
-		if sizeId == "Titanic" then
-			category = "Large"
-		elseif sizeId == "Huge" and category == "Small" then
-			category = "Medium"
-		end
-		if hunt then
-			-- The hunt papers already showed every find: only new ones get their reveal, one by one.
-			if not isNew and not sizeId then
-				continue
-			end
+		-- Dec 9 (Denis: "mutations shouldn't cover the whole screen unless it's actually better than
+		-- what you have"): the centre card is only for a relic never found before or a find that now
+		-- heads a pedestal (result.Upgrade, from the server). New mutations, new sizes and repeats
+		-- get their line in the top feed (DiscoveryFeed) and nothing in the middle of the screen.
+		local big = result.First == true or result.Upgrade == true
+		local category: Presentation.Category = "Small"
+		if big then
+			category = Presentation.category(index, MEDIUM_INDEX, LARGE_INDEX, true)
 			if category == "Small" then
 				category = "Medium"
 			end
+			if sizeId == "Titanic" then
+				category = "Large"
+			end
+		end
+		if hunt and not big then
+			-- The hunt papers already showed every find.
+			continue
 		end
 		category = Presentation.applyMode(category, mode)
 		-- Reveal animation Off: only Legendary+ keep a card; the rest are in the feed already.

@@ -99,7 +99,17 @@ end
 local function claimStarter(player: Player)
 	local starter = SHOP.Starter
 	local data = DataService.Get(player)
-	if not data or data.ItemRewards[starter.Name] ~= nil or not GamePassService.Owns(player, starter.Name) then
+	if not data then
+		return
+	end
+	-- Dec 9 (Denis): the exclusive relic is locked as well as starred, so no sell or delete button
+	-- can take it. Also catches copies granted before this change.
+	for _, item in data.Inventory do
+		if item.Id == starter.Relic.Id and item.Mutation == starter.Relic.Mutation then
+			item.Locked = true
+		end
+	end
+	if data.ItemRewards[starter.Name] ~= nil or not GamePassService.Owns(player, starter.Name) then
 		return
 	end
 	data.ItemRewards[starter.Name] = os.time()
@@ -113,7 +123,14 @@ local function claimStarter(player: Player)
 	ItemService.Grant(player, starter.Potions, "Starter Pack", false, true)
 	TitleService.Refresh(player)
 	-- Last: the relic reveal plays on the client and the pipeline saves and refreshes pedestals.
-	DiscoveryPipeline.GrantBatch(player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
+	local granted = DiscoveryPipeline.GrantBatch(player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
+	for _, result in granted do
+		for _, item in data.Inventory do
+			if item.Uid == result.Uid then
+				item.Locked = true
+			end
+		end
+	end
 	DataService.RequestSave(player)
 end
 

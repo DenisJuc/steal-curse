@@ -460,12 +460,15 @@ end
 
 -- Dec 8 (auto-sell "weak" rule): the uids Equip Best would have on the board right now (locked
 -- pedestals keep theirs), and whether every unlocked pedestal would get a relic. A copy outside
--- this set, with no pedestal left empty, is weak: it would never be shown.
-function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boolean)
+-- this set, with no pedestal left empty, is weak: it would never be shown. The third result is only
+-- the main relic of each pedestal (not the stacked copies): a find there beats the board (Dec 9,
+-- the centre reveal card is only for those and for new relics).
+function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boolean, { [number]: boolean })
 	local data = DataService.Get(player)
 	local placed: { [number]: boolean } = {}
+	local mains: { [number]: boolean } = {}
 	if not data or not displayed[player] then
-		return placed, false
+		return placed, false, mains
 	end
 	local plan, stacks, _, topUps = planBoard(player, data)
 	local full = true
@@ -474,6 +477,7 @@ function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boo
 			local main = displayed[player][slot]
 			if main then
 				placed[main.Uid] = true
+				mains[main.Uid] = true
 				local copies = topUps[slot] or {}
 				table.sort(copies, byIncomeDesc)
 				for index = 1, math.min(stackMax() - 1, #copies) do
@@ -484,6 +488,7 @@ function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boo
 			local uid = plan[slot]
 			if uid then
 				placed[uid] = true
+				mains[uid] = true
 				for _, key in stacks[slot] or {} do
 					placed[key] = true
 				end
@@ -492,7 +497,7 @@ function PedestalService.WouldPlace(player: Player): ({ [number]: boolean }, boo
 			end
 		end
 	end
-	return placed, full
+	return placed, full, mains
 end
 
 -- Equip Best (GDD 6.4): fills every unlocked pedestal with the best relics the player holds,
