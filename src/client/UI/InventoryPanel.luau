@@ -757,7 +757,7 @@ function InventoryPanel.Start(
 		-- One short line: rarity (size), how many, your odds.
 		local parts = { if tier then tier.Name else "?" }
 		if sizeId then
-			table.insert(parts, `{SizeConfig.Label[sizeId]} x{SizeConfig.incomeMult(sizeId)}`)
+			table.insert(parts, `{SizeConfig.Label[sizeId]} x{SizeConfig.incomeMult(sizeId, relic and relic.Tier)}`)
 		end
 		table.insert(parts, `x{held(group)}`)
 		table.insert(parts, Format.odds(yours))

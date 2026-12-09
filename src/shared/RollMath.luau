@@ -32,6 +32,8 @@ export type Context = {
 	-- SoftCap hunt-only: relics found so far, and the weight for the rest inside the rolled tier.
 	Discovered: { [string]: any }?,
 	UndiscoveredWeight: number?,
+	-- Mutation chance x this for a find of that rarity, capped at 100% (MutationConfig.TierChanceMult).
+	MutationTierMult: { [string]: number }?,
 }
 
 export type Outcome = {
@@ -115,6 +117,7 @@ export type Rules = {
 	ByTier: { [string]: { Relic } },
 	Mutations: { Mutation },
 	MutationChanceByRank: { [number]: number },
+	MutationTierMult: { [string]: number }?,
 	FocusTierOrHigherChance: number,
 	FrequencyMultiplierByRank: { [number]: number },
 }
@@ -140,7 +143,7 @@ function RollMath.contextFor(rules: Rules, state: PlayerState): Context
 	local frequency = if state.Frequency == "All" then nil else state.Frequency
 	local frequencyRank = state.FrequencyRank or 0
 	local mutationRank = state.MutationRank or 0
-	return RollMath.newContext({
+	local ctx = RollMath.newContext({
 		Tiers = rules.Tiers,
 		ByTier = rules.ByTier,
 		Luck = RollMath.effectiveLuck(state.FullLuck, focusDenominator, rules.FocusTierOrHigherChance),
@@ -151,6 +154,8 @@ function RollMath.contextFor(rules: Rules, state: PlayerState): Context
 		MutationChance = rules.MutationChanceByRank[mutationRank] or 0,
 		Sampler = state.Sampler or "Ladder",
 	})
+	ctx.MutationTierMult = rules.MutationTierMult
+	return ctx
 end
 
 -- Returns a list of human-readable problems; empty means the config is valid.
@@ -264,10 +269,16 @@ function RollMath.unlockedMutations(ctx: Context): { Mutation }
 	return unlocked
 end
 
--- { Normal = p, [mutationId] = p } for one discovery; values sum to 1.
-function RollMath.mutationProbabilities(ctx: Context): { [string]: number }
+-- Mutation chance for a find of `tier` (nil = before the rarity factor).
+function RollMath.mutationChanceFor(ctx: Context, tier: string?): number
+	local mult = if tier and ctx.MutationTierMult then ctx.MutationTierMult[tier] or 1 else 1
+	return math.min(1, ctx.MutationChance * mult)
+end
+
+-- { Normal = p, [mutationId] = p } for one discovery of `tier`; values sum to 1.
+function RollMath.mutationProbabilities(ctx: Context, tier: string?): { [string]: number }
 	local unlocked = RollMath.unlockedMutations(ctx)
-	local chance = if #unlocked > 0 then ctx.MutationChance else 0
+	local chance = if #unlocked > 0 then RollMath.mutationChanceFor(ctx, tier) else 0
 	local result = { Normal = 1 - chance }
 	local weightSum = 0
 	for _, mutation in unlocked do
@@ -281,14 +292,23 @@ end
 
 -- Probability of this exact relic with this exact mutation (nil = no mutation).
 function RollMath.comboProbability(ctx: Context, relicId: string, mutationId: string?): number
-	local mutationChance = RollMath.mutationProbabilities(ctx)[mutationId or "Normal"] or 0
+	local relic = findRelic(ctx, relicId)
+	local mutationChance = RollMath.mutationProbabilities(ctx, relic and relic.Tier)[mutationId or "Normal"] or 0
 	return RollMath.itemProbability(ctx, relicId) * mutationChance
 end
 
 -- Every possible (relic, mutation) outcome with its probability.
 function RollMath.distribution(ctx: Context): { Outcome }
 	local outcomes = {}
-	local mutationOdds = RollMath.mutationProbabilities(ctx)
+	local oddsByTier: { [string]: { [string]: number } } = {}
+	local function mutationOddsFor(tier: string): { [string]: number }
+		local odds = oddsByTier[tier]
+		if not odds then
+			odds = RollMath.mutationProbabilities(ctx, tier)
+			oddsByTier[tier] = odds
+		end
+		return odds
+	end
 	if ctx.Sampler == "SoftCap" then
 		local SoftCapRarity = if script ~= nil
 			then require(script.Parent.SoftCapRarity)
@@ -301,7 +321,8 @@ function RollMath.distribution(ctx: Context): { Outcome }
 			ctx.HuntQuarryMult
 		)
 		for relicId, itemP in p do
-			for mutationId, mutationP in mutationOdds do
+			local relic = findRelic(ctx, relicId)
+			for mutationId, mutationP in mutationOddsFor(if relic then relic.Tier else "") do
 				table.insert(outcomes, {
 					RelicId = relicId,
 					Mutation = if mutationId == "Normal" then nil else mutationId,
@@ -317,7 +338,7 @@ function RollMath.distribution(ctx: Context): { Outcome }
 		local weightSum = tierWeightSum(ctx, tier.Id)
 		for _, relic in list do
 			local itemP = masses[index] * RollMath.relicWeight(ctx, relic) / weightSum
-			for mutationId, mutationP in mutationOdds do
+			for mutationId, mutationP in mutationOddsFor(tier.Id) do
 				table.insert(outcomes, {
 					RelicId = relic.Id,
 					Mutation = if mutationId == "Normal" then nil else mutationId,
@@ -369,12 +390,13 @@ function RollMath.pickWeighted<T>(list: { T }, weightOf: (T) -> number, nextNumb
 	return list[#list]
 end
 
-function RollMath.rollMutation(ctx: Context, nextNumber: () -> number): string?
+function RollMath.rollMutation(ctx: Context, nextNumber: () -> number, tier: string?): string?
 	local unlocked = RollMath.unlockedMutations(ctx)
-	if #unlocked == 0 or ctx.MutationChance <= 0 then
+	local chance = RollMath.mutationChanceFor(ctx, tier)
+	if #unlocked == 0 or chance <= 0 then
 		return nil
 	end
-	if nextNumber() >= ctx.MutationChance then
+	if nextNumber() >= chance then
 		return nil
 	end
 	return RollMath.pickWeighted(unlocked, function(mutation)
@@ -401,7 +423,7 @@ function RollMath.roll(ctx: Context, nextNumber: () -> number): (Relic, string?)
 		if not relic then
 			error(`[RollMath] SoftCap returned unknown relic {relicId}`)
 		end
-		return relic, RollMath.rollMutation(ctx, nextNumber)
+		return relic, RollMath.rollMutation(ctx, nextNumber, relic.Tier)
 	end
 	local index = RollMath.rollTierIndex(ctx.Tiers, ctx.Luck, nextNumber)
 	-- validate() guarantees every tier has relics; walking down only guards a broken config.
@@ -411,7 +433,7 @@ function RollMath.roll(ctx: Context, nextNumber: () -> number): (Relic, string?)
 	local relic = RollMath.pickWeighted(ctx.ByTier[ctx.Tiers[index].Id], function(entry)
 		return RollMath.relicWeight(ctx, entry)
 	end, nextNumber)
-	return relic, RollMath.rollMutation(ctx, nextNumber)
+	return relic, RollMath.rollMutation(ctx, nextNumber, relic.Tier)
 end
 
 -- A roll that can't land below `floorTierId` (Fortune Slips): the player's normal roll with every
@@ -440,7 +462,7 @@ function RollMath.rollAtLeast(ctx: Context, floorTierId: string, nextNumber: () 
 		local relic = RollMath.pickWeighted(candidates, function(entry)
 			return chances[entry.Id] or 0
 		end, nextNumber)
-		return relic, RollMath.rollMutation(ctx, nextNumber)
+		return relic, RollMath.rollMutation(ctx, nextNumber, relic.Tier)
 	end
 	local index = RollMath.rollTierIndexFrom(ctx.Tiers, ctx.Luck, start, nextNumber)
 	while index > start and not ctx.ByTier[ctx.Tiers[index].Id] do
@@ -449,7 +471,7 @@ function RollMath.rollAtLeast(ctx: Context, floorTierId: string, nextNumber: () 
 	local relic = RollMath.pickWeighted(ctx.ByTier[ctx.Tiers[index].Id], function(entry)
 		return RollMath.relicWeight(ctx, entry)
 	end, nextNumber)
-	return relic, RollMath.rollMutation(ctx, nextNumber)
+	return relic, RollMath.rollMutation(ctx, nextNumber, relic.Tier)
 end
 
 return RollMath

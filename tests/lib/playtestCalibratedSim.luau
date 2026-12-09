@@ -268,7 +268,7 @@ function Sim.run(options: { Seed: number, Sampler: Sampler, DurationSec: number?
 		local relicId, tierId, mut
 		if sampler == "SoftCap" then
 			relicId, tierId = SoftCapRarity.roll(L, rng, family, famMult)
-			mut = SoftCapRarity.rollMutation(mutRank, rng)
+			mut = SoftCapRarity.rollMutation(mutRank, rng, tierId)
 		else
 			local ctx = RollMath.contextFor(softACRules, {
 				FullLuck = L,

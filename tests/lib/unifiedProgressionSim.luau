@@ -798,7 +798,7 @@ function Unified.run(options: {
 			local relic, _mut = RollMath.roll(ctx, rng)
 			relicId, tierId = relic.Id, relic.Tier
 		end
-		local mut = SoftCapRarity.rollMutation(skills.MutRes, rng)
+		local mut = SoftCapRarity.rollMutation(skills.MutRes, rng, tierId)
 		-- Hunt Quarry metrics: raw hits vs useful (recipe/mut/catalyst/Codex) — not every dupe.
 		if hunt and sampler == "SoftCap" and collectionHud then
 			local qId = resolveActiveQuarry(charmFam)

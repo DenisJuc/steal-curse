@@ -258,13 +258,13 @@ local function mutationBlock(parent: Instance, layoutOrder: number): Frame
 		LayoutOrder = 2,
 		RichText = true,
 		Text = if chance > 0
-			then `A mutated relic earns its gem's multiplier (x2 = double CE). At your Resonance, <font color="#F0C268"><b>{percent}</b></font> of finds mutate{during}.`
+			then `A mutated relic earns its gem's multiplier (x2 = double CE). At your Resonance, <font color="#F0C268"><b>{percent}</b></font> of finds mutate{during}, more for rarer ones: Mythic x1.5, Celestial x2.5, Cosmic x4 (up to 100%).`
 			else "A mutated relic earns its gem's multiplier (x2 = double CE). Unlock them with Mutation Resonance in Upgrades.",
 		TextSize = 14,
 		TextWrapped = true,
 		TextColor3 = colors.SubText,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 36),
+		Size = UDim2.new(1, 0, 0, 54),
 		Parent = block,
 	})
 	local grid = UIKit.create("Frame", {

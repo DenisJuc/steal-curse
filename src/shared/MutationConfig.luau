@@ -116,4 +116,20 @@ function MutationConfig.ChanceAt(rank: number): number
 	return MutationConfig.ChanceByRank[math.clamp(math.floor(rank), 0, MutationConfig.MaxRank)] or 0
 end
 
+-- Rarer finds mutate more often: the mutation chance x this for the find's rarity, capped at 100%.
+-- Dec 9 (Denis: "926 hours is disgusting for a cosmic abyssal"): with 20% for everything, a Cosmic
+-- Abyssal took ~926 h AFK at max luck. Now at max rank Mythic 30%, Celestial 50%, Cosmic 80%, so a
+-- Cosmic Abyssal is about 1 Cosmic in 31 (~230 h) and Abyssal stays the rarest variant everywhere.
+MutationConfig.TierChanceMult = {
+	Mythic = 1.5,
+	Celestial = 2.5,
+	Cosmic = 4,
+} :: { [string]: number }
+
+-- Mutation chance for a find of `tier`, from the chance before rarity (rank, events).
+function MutationConfig.chanceFor(chance: number, tier: string?): number
+	local mult = if tier then MutationConfig.TierChanceMult[tier] or 1 else 1
+	return math.min(1, chance * mult)
+end
+
 return MutationConfig

@@ -45,17 +45,31 @@ return {
 		end,
 	},
 	{
-		Name = "income mult stays ×8 / ×15 across size profiles (Huge x5 -> x8 Dec 9)",
+		Name = "size income: x30 / x100 on Common..Epic, x8 / x15 from Legendary (Dec 9)",
 		Run = function()
 			expect.equal(SizeConfig.IncomeMult.Huge, 8, "huge power")
 			expect.equal(SizeConfig.IncomeMult.Titanic, 15, "titanic power")
-			local relic = RelicConfig.Relics[1]
-			expect.truthy(relic ~= nil, "has relic")
+			expect.equal(SizeConfig.incomeMult("Huge", "Epic"), 30, "Huge Epic")
+			expect.equal(SizeConfig.incomeMult("Titanic", "Common"), 100, "Titanic Common")
+			expect.equal(SizeConfig.incomeMult("Huge", "Legendary"), 8, "Huge Legendary")
+			expect.equal(SizeConfig.incomeMult("Titanic", "Cosmic"), 15, "Titanic Cosmic")
+			local high, early
+			for _, entry in RelicConfig.Relics do
+				if entry.Tier == "Mythic" and not high then
+					high = entry
+				elseif entry.Tier == "Rare" and not early then
+					early = entry
+				end
+			end
+			local relic = high :: any
 			local base = RelicIncome.of(relic.Id)
 			local huge = RelicIncome.of(relic.Id, nil, "Huge")
 			local titanic = RelicIncome.of(relic.Id, nil, "Titanic")
 			expect.near(huge / base, 8, 1e-9, "huge mult")
 			expect.near(titanic / base, 15, 1e-9, "titanic mult")
+			local earlyBase = RelicIncome.of(early.Id)
+			expect.near(RelicIncome.of(early.Id, nil, "Huge") / earlyBase, 30, 1e-9, "Huge Rare income")
+			expect.near(RelicIncome.of(early.Id, nil, "Titanic") / earlyBase, 100, 1e-9, "Titanic Rare income")
 			withTrial("SoftCap_P5_Size", true, function()
 				expect.equal(SizeConfig.IncomeMult.Huge, 8, "P5_Size huge power")
 				expect.equal(SizeConfig.IncomeMult.Titanic, 15, "P5_Size titanic power")
@@ -97,14 +111,15 @@ return {
 				expect.equal(BalanceTrials.sizeProfile(), "Balanced_Studio", "size profile")
 				expect.equal(SizeConfig.activeProfile(), "Balanced_Studio", "active")
 				local c = SizeConfig.ChanceByTier
-				nearProb(c.Common.Huge, 1 / 1000, "common huge")
+				-- Dec 9: Common..Epic sizes thinned by 29/7 (Huge) and 99/14 (Titanic) for x30 / x100.
+				nearProb(c.Common.Huge, 1 / (1000 * (29 / 7)), "common huge")
 				nearProb(c.Common.Titanic, 0, "no common titanic")
-				nearProb(c.Uncommon.Huge, 1 / 420, "unc huge")
-				nearProb(c.Uncommon.Titanic, 1 / 4000, "unc titanic")
-				nearProb(c.Rare.Huge, 1 / 170, "rare huge")
-				nearProb(c.Rare.Titanic, 1 / 2400, "rare titanic")
-				nearProb(c.Epic.Huge, 1 / 95, "epic huge")
-				nearProb(c.Epic.Titanic, 1 / 800, "epic titanic")
+				nearProb(c.Uncommon.Huge, 1 / (420 * (29 / 7)), "unc huge")
+				nearProb(c.Uncommon.Titanic, 1 / (4000 * (99 / 14)), "unc titanic")
+				nearProb(c.Rare.Huge, 1 / (170 * (29 / 7)), "rare huge")
+				nearProb(c.Rare.Titanic, 1 / (2400 * (99 / 14)), "rare titanic")
+				nearProb(c.Epic.Huge, 1 / (95 * (29 / 7)), "epic huge")
+				nearProb(c.Epic.Titanic, 1 / (800 * (99 / 14)), "epic titanic")
 				nearProb(c.Legendary.Huge, 1 / 75, "leg huge")
 				nearProb(c.Legendary.Titanic, 1 / 520, "leg titanic")
 				-- Mythic+ preserved from Baseline

@@ -95,13 +95,13 @@ function RewardPresentation.worthKeeping(result: Result, tier: string?, incomeMu
 		return "New Codex entry — kept for your collection"
 	end
 	if result.NewSize and sizeId then
-		return `First {sizeId} stamp — keep 1 · pedestal income ×{incomeMult or SizeConfig.incomeMult(sizeId)}`
+		return `First {sizeId} stamp — keep 1 · pedestal income ×{incomeMult or SizeConfig.incomeMult(sizeId, tier)}`
 	end
 	if sizeId == "Titanic" then
-		return `Titanic — keep 1 · pedestal income ×{incomeMult or SizeConfig.IncomeMult.Titanic}`
+		return `Titanic — keep 1 · pedestal income ×{incomeMult or SizeConfig.incomeMult("Titanic", tier)}`
 	end
 	if sizeId == "Huge" then
-		return `Huge — keep 1 · pedestal income ×{incomeMult or SizeConfig.IncomeMult.Huge}`
+		return `Huge — keep 1 · pedestal income ×{incomeMult or SizeConfig.incomeMult("Huge", tier)}`
 	end
 	if result.NewVariant and result.Mutation then
 		return `New {result.Mutation} mutation — Codex variant`

@@ -504,10 +504,10 @@ local function unlockedMutations(rank: number): { any }
 	return unlocked
 end
 
--- Standalone mutation draw for sims (same ChanceByRank / unlocked weights as RollMath).
-function SoftCapRarity.rollMutation(rank: number, nextNumber: () -> number): string?
+-- Standalone mutation draw for sims (same ChanceByRank / rarity factor / unlocked weights as RollMath).
+function SoftCapRarity.rollMutation(rank: number, nextNumber: () -> number, tier: string?): string?
 	local MutationConfig = mutationModules()
-	local chance = MutationConfig.ChanceByRank[rank] or 0
+	local chance = MutationConfig.chanceFor(MutationConfig.ChanceByRank[rank] or 0, tier)
 	if chance <= 0 or nextNumber() >= chance then
 		return nil
 	end

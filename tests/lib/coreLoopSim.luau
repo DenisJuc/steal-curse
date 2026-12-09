@@ -732,9 +732,9 @@ function CoreLoop.run(options: Options): Result
 		end
 	end
 
-	local function rollMutation(): string?
+	local function rollMutation(tier: string): string?
 		local mutRank = skills.MutationResonance
-		local mutChance = MutationConfig.ChanceAt(mutRank)
+		local mutChance = MutationConfig.chanceFor(MutationConfig.ChanceAt(mutRank), tier)
 		if mutRank <= 0 or mutChance <= 0 or rng() >= mutChance then
 			return nil
 		end
@@ -886,7 +886,7 @@ function CoreLoop.run(options: Options): Result
 				hugeTiers[tier] = true
 			end
 		end
-		local mut = rollMutation()
+		local mut = rollMutation(tier)
 		if mut then
 			mutN += 1
 		end

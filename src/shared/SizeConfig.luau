@@ -32,17 +32,35 @@ SizeConfig.Scale = {
 -- Dec 9 (Denis: "I haven't really seen any Huge ones getting equipped"): Huge x5 -> x8, so a Huge
 -- also beats the next tier's first finds more often. Simulated with the mutation cut: same Rebirth
 -- pace, income within ~20%.
+-- Since Dec 9 this is Legendary and up; Common..Epic use EarlyIncomeMult (incomeMult picks).
 SizeConfig.IncomeMult = {
 	Huge = 8,
 	Titanic = 15,
 }
 
+-- Dec 9 (Denis: "say I'm rolling Legendaries and get an Epic Huge, it should be good enough to be
+-- equipped ... a diversity of objects"): a rarity earns ~10x the one below, so on Common..Epic a
+-- Huge is x30 (about 1.5 rarities up: a Huge Epic earns ~3x a normal Legendary) and a Titanic x100
+-- (about 2 rarities up). Commons still never roll Titanic: a Titanic Common beating Legendaries
+-- would need ~x10,000. To keep the average size bonus per find the same, those sizes are rarer
+-- (EARLY_HUGE_THIN / EARLY_TITANIC_THIN below).
+SizeConfig.EarlyIncomeMult = {
+	Huge = 30,
+	Titanic = 100,
+}
+SizeConfig.EarlyTiers = { Common = true, Uncommon = true, Rare = true, Epic = true } :: { [string]: boolean }
+
+-- Odds 1-in-X for Common..Epic sizes are X times these, so (mult - 1) x chance stays as before:
+-- Huge (30 - 1) / (8 - 1), Titanic (100 - 1) / (15 - 1).
+local EARLY_HUGE_THIN = 29 / 7
+local EARLY_TITANIC_THIN = 99 / 14
+
 -- Original SoftCap Studio rates (size control).
 local BASELINE_CHANCE: { [string]: ChanceRow } = {
 	Common = { Huge = 0, Titanic = 0 },
-	Uncommon = { Huge = 1 / 450, Titanic = 0 },
-	Rare = { Huge = 1 / 160, Titanic = 1 / 2200 },
-	Epic = { Huge = 1 / 90, Titanic = 1 / 700 },
+	Uncommon = { Huge = 1 / (450 * EARLY_HUGE_THIN), Titanic = 0 },
+	Rare = { Huge = 1 / (160 * EARLY_HUGE_THIN), Titanic = 1 / (2200 * EARLY_TITANIC_THIN) },
+	Epic = { Huge = 1 / (90 * EARLY_HUGE_THIN), Titanic = 1 / (700 * EARLY_TITANIC_THIN) },
 	Legendary = { Huge = 1 / 70, Titanic = 1 / 450 },
 	Mythic = { Huge = 1 / 55, Titanic = 1 / 320 },
 	Celestial = { Huge = 1 / 45, Titanic = 1 / 220 },
@@ -52,10 +70,12 @@ local BASELINE_CHANCE: { [string]: ChanceRow } = {
 -- Balanced_Studio availability (eval recommendation). Mythic+ rates unchanged from Baseline.
 -- IncomeMult stays ×1.5 / ×2.5.
 local BALANCED_STUDIO_CHANCE: { [string]: ChanceRow } = {
-	Common = { Huge = 1 / 1000, Titanic = 0 },
-	Uncommon = { Huge = 1 / 420, Titanic = 1 / 4000 },
-	Rare = { Huge = 1 / 170, Titanic = 1 / 2400 },
-	Epic = { Huge = 1 / 95, Titanic = 1 / 800 },
+	-- Dec 9: Common..Epic thinned for the x30 / x100 early sizes (was 1/1000; 1/420, 1/4000;
+	-- 1/170, 1/2400; 1/95, 1/800).
+	Common = { Huge = 1 / (1000 * EARLY_HUGE_THIN), Titanic = 0 },
+	Uncommon = { Huge = 1 / (420 * EARLY_HUGE_THIN), Titanic = 1 / (4000 * EARLY_TITANIC_THIN) },
+	Rare = { Huge = 1 / (170 * EARLY_HUGE_THIN), Titanic = 1 / (2400 * EARLY_TITANIC_THIN) },
+	Epic = { Huge = 1 / (95 * EARLY_HUGE_THIN), Titanic = 1 / (800 * EARLY_TITANIC_THIN) },
 	Legendary = { Huge = 1 / 75, Titanic = 1 / 520 },
 	Mythic = { Huge = 1 / 55, Titanic = 1 / 320 },
 	Celestial = { Huge = 1 / 45, Titanic = 1 / 220 },
@@ -123,12 +143,14 @@ function SizeConfig.scaleOf(size: string?): number
 	return SizeConfig.Scale[id] or 1
 end
 
-function SizeConfig.incomeMult(size: string?): number
+-- Pedestal income multiplier for a size on a relic of `tier` (nil tier = Legendary-and-up values).
+function SizeConfig.incomeMult(size: string?, tier: string?): number
 	local id = SizeConfig.normalize(size)
 	if not id then
 		return 1
 	end
-	return SizeConfig.IncomeMult[id] or 1
+	local row = if tier and SizeConfig.EarlyTiers[tier] then SizeConfig.EarlyIncomeMult else SizeConfig.IncomeMult
+	return row[id] or 1
 end
 
 -- Prefer Titanic > Huge > Normal for "best stamp" comparisons.

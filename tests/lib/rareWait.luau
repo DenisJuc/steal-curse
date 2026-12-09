@@ -59,7 +59,7 @@ function RareWait.rows(active: boolean): { Row }
 	local topTier = RarityConfig.Tiers[#RarityConfig.Tiers]
 	local masses = RollMath.tierMasses(ctx.Tiers, ctx.Luck)
 	local anyTop = masses[#masses]
-	local mutationOdds = RollMath.mutationProbabilities(ctx)
+	local mutationOdds = RollMath.mutationProbabilities(ctx, topTier.Id)
 
 	local rows = {
 		row(`Any {topTier.Name}`, anyTop, rate),

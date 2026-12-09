@@ -62,7 +62,9 @@ local function effectText(nodeId: string, rank: number): string
 				unlocked += 1
 			end
 		end
-		return `{percent(MutationConfig.ChanceAt(rank))} mutated, {unlocked} variant{if unlocked == 1 then "" else "s"}`
+		local chance = MutationConfig.ChanceAt(rank)
+		local cosmic = MutationConfig.chanceFor(chance, "Cosmic")
+		return `{percent(chance)} mutated, more on Mythic+ (Cosmic {percent(cosmic)}), {unlocked} variant{if unlocked == 1 then "" else "s"}`
 	elseif nodeId == "EnergyConduction" then
 		return `+{percent(SkillConfig.incomeBonus(rank))} income`
 	elseif nodeId == "SpiritMerchant" then

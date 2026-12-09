@@ -717,7 +717,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 
 	local finished = waitUnlessSkipped(baseSeconds + mutationSeconds)
 	if finished and sizeId and not mutation then
-		ui.MutationLabel.Text = `+ {string.upper(sizeId)} SIZE  (×{SizeConfig.incomeMult(sizeId)} income)`
+		ui.MutationLabel.Text = `+ {string.upper(sizeId)} SIZE  (×{SizeConfig.incomeMult(sizeId, relic.Tier)} income)`
 		ui.MutationLabel.TextColor3 = accent
 		ui.MutationLabel.Visible = true
 		layoutLines(true)

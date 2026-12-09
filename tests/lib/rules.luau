@@ -11,6 +11,7 @@ local rules: RollMath.Rules = {
 	ByTier = RollMath.groupByTier(RelicConfig.Relics),
 	Mutations = MutationConfig.Mutations,
 	MutationChanceByRank = MutationConfig.ChanceByRank,
+	MutationTierMult = MutationConfig.TierChanceMult,
 	FocusTierOrHigherChance = Config.Focus.TierOrHigherChance,
 	FrequencyMultiplierByRank = Config.Frequency.MultiplierByRank,
 }

@@ -482,7 +482,8 @@ local function updateBadges(top: BasePart, state: SlotState)
 	if size then
 		sizePill.BackgroundColor3 = if size == "Titanic" then GOLD else HUGE_BLUE
 		local text = sizePill:FindFirstChild("Text") :: TextLabel
-		text.Text = `{string.upper(size)} {multiplierText(SizeConfig.incomeMult(size))}`
+		local relic = state.Id and RelicConfig.ById[state.Id]
+		text.Text = `{string.upper(size)} {multiplierText(SizeConfig.incomeMult(size, relic and relic.Tier))}`
 	end
 	mutationPill.Visible = mutation ~= nil
 	if mutation then
