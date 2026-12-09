@@ -46,8 +46,9 @@ first update (a second reason to buy promos).
 - Decide whether the testers start from fresh saves. Saves from before the Dec 8 gate rescale can
   show the wrong zones open, which would look like a bug in the test. A new save store
   (Config.Save.StoreName) gives everyone a clean start; launch can get one more fresh store.
-- Optional: turn on the in-game tester notes (Config.Feedback.Enabled) for the test only, so
-  testers can send notes from inside the game; off again for launch.
+- Tester notes are ON for the test (Config.Feedback.Enabled, Dec 8): a Notes button next to the
+  Settings gear. Notes land in the TesterFeedback_v1 data store; tools/fetch_feedback.py reads
+  them. Turn it OFF before launch (Config and the guard in tests/specs/rebirth_spec.luau).
 
 Purchases (Dec 8): each receipt is granted once even when Roblox sends it again or a retry
 overlaps a slow grant, and is confirmed only after the save (src/server/Receipts.luau, 7 tests,

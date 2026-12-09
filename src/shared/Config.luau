@@ -252,8 +252,10 @@ Config.RemoteLimits = {
 -- are and their progress. tools/fetch_feedback.py pulls them into docs/playtest/feedback/.
 -- Off for the public launch (Dec 7): no Notes pill and the server ignores notes. Turn it back on for
 -- a future playtest.
+-- On for the Dec 10 test phase (Denis, Dec 8): the Notes button next to the Settings gear.
+-- Turn it OFF again before the public launch.
 Config.Feedback = {
-	Enabled = false,
+	Enabled = true,
 	StoreName = "TesterFeedback_v1",
 	MaxChars = 1000,
 	CooldownSeconds = 6,

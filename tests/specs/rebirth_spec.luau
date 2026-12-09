@@ -90,7 +90,8 @@ return {
 			expect.equal(DataTemplate.Template.CE, 0, "no CE")
 			expect.equal(Config.Save.StoreName, "PlayerData_v3", "launch wipe: fresh DataStore for the Dec 7 economy")
 			expect.equal(Config.Save.LeaderboardVersion, 2, "hub boards start empty with the wipe")
-			expect.equal(Config.Feedback.Enabled, false, "tester notes off for the launch")
+			-- Dec 8: on for the Dec 10 test phase. For the launch set both this and Config back to false.
+			expect.equal(Config.Feedback.Enabled, true, "tester notes on for the test phase (false for launch)")
 			expect.truthy(Config.Codes.EARLYSPIRIT ~= nil, "thank-you code for the early testers")
 		end,
 	},
