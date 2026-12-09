@@ -79,11 +79,18 @@ end
 -- The glade is only for the intro. Once it is over (done, skipped, or an old save) it is taken off
 -- this client, so it can't be seen floating past the map edge (Dec 9, Denis). The server keeps it
 -- for players still in their intro; streaming is off, so it never comes back here.
-local function hideGlade()
+local function removeGlade()
 	local glade = workspace:FindFirstChild("IntroGlade", true)
 	if glade then
 		glade.Parent = nil
 	end
+end
+
+local function hideGlade()
+	removeGlade()
+	-- In case the glade replicates after the intro ended (GPT 6.2 review): look again a little later.
+	task.delay(5, removeGlade)
+	task.delay(20, removeGlade)
 end
 
 function IntroController.Start(screen: ScreenGui)

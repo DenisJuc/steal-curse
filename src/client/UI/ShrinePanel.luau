@@ -359,11 +359,26 @@ function ShrinePanel.Start(
 	player:GetAttributeChangedSignal("ShowcaseActive"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("ShowcaseLevel"):Connect(refreshBanner)
 	player:GetAttributeChangedSignal("CE"):Connect(refreshBanner)
-	ReplicatedStorage.ChildAdded:Connect(function(child)
-		if child.Name == "ShowcasePreviews" then
+	-- The server builds the previews after join; refresh when the folder or a model in it arrives
+	-- (GPT 6.2 review: the folder can land before the model the banner wants).
+	local function watchPreviews(folder: Instance)
+		folder.ChildAdded:Connect(function()
 			task.defer(refreshBanner)
-		end
-	end)
+		end)
+		task.defer(refreshBanner)
+	end
+	local previews = ReplicatedStorage:FindFirstChild("ShowcasePreviews")
+	if previews then
+		watchPreviews(previews)
+	else
+		local added
+		added = ReplicatedStorage.ChildAdded:Connect(function(child)
+			if child.Name == "ShowcasePreviews" then
+				added:Disconnect()
+				watchPreviews(child)
+			end
+		end)
+	end
 	refreshBanner()
 
 	local refreshAffordability: () -> ()

@@ -144,13 +144,19 @@ function RebirthWisps.Start()
 			local visible = (center - from).Magnitude <= MAX_DISTANCE
 			local n = #entry.Wisps
 			for index, item in entry.Wisps do
-				local angle = entry.Phase + now * SPIN * math.pi * 2 + (index - 1) / n * math.pi * 2
-				local bob = math.sin(now * 2.2 + index) * BOB
-				item.Part.CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * RADIUS, bob, math.sin(angle) * RADIUS))
-				item.Part.LocalTransparencyModifier = if visible then 0 else 1
 				local tail = visible and not entry.Low
 				if item.Tail.Enabled ~= tail then
 					item.Tail.Enabled = tail
+				end
+				local hidden = if visible then 0 else 1
+				if item.Part.LocalTransparencyModifier ~= hidden then
+					item.Part.LocalTransparencyModifier = hidden
+				end
+				-- Far rings are hidden and not moved (GPT 6.2 review: no per-frame work offscreen).
+				if visible then
+					local angle = entry.Phase + now * SPIN * math.pi * 2 + (index - 1) / n * math.pi * 2
+					local bob = math.sin(now * 2.2 + index) * BOB
+					item.Part.CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * RADIUS, bob, math.sin(angle) * RADIUS))
 				end
 			end
 		end
