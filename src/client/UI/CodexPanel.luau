@@ -914,7 +914,11 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	player:GetAttributeChangedSignal("RaritySampler"):Connect(queueRefresh)
 	-- Mutation cards: odds follow Mutation Resonance and running world events (Star Fall).
 	player:GetAttributeChangedSignal("MutationRank"):Connect(queueRefresh)
-	workspace:GetAttributeChangedSignal("ZoneEvent"):Connect(queueRefresh)
+	for _, event in Config.ZoneEvents.Events do
+		if (event.Mutation or 1) ~= 1 then
+			workspace:GetAttributeChangedSignal(`ZoneEventEnds_{event.Id}`):Connect(queueRefresh)
+		end
+	end
 
 	return {
 		Toggle = function()
