@@ -57,7 +57,6 @@ local HELP = {
 	"/grantshowcase &lt;id|all&gt; - unlock a Showcase, e.g. /grantshowcase crimsonthrone",
 	"/showcaselevel &lt;id&gt; &lt;1-4&gt; - set an owned Showcase's level",
 	"/focus &lt;tier|max&gt; - set Rarity Focus",
-	"/freq &lt;family|all&gt; - set Signal Frequency",
 	"/savestatus - save mode, last save time, relic counts",
 	"/runtests - run the persistence tests (mock store)",
 	"/ce &lt;amount&gt; - add CE; /ce set &lt;amount&gt;",

@@ -191,16 +191,6 @@ function Codex.bonuses(book: Book, claimed: { [string]: any }): (number, number)
 	return luck, income
 end
 
-function Codex.unlockedFrequencies(book: Book, claimed: { [string]: any }): { [string]: boolean }
-	local unlocked = {}
-	for _, milestone in book.Milestones do
-		if milestone.Kind == "Frequency" and milestone.Family and (claimed[milestone.Id] or milestone.Need == 0) then
-			unlocked[milestone.Family] = true
-		end
-	end
-	return unlocked
-end
-
 function Codex.titles(book: Book, claimed: { [string]: any }): { string }
 	local list = {}
 	for _, milestone in book.Milestones do

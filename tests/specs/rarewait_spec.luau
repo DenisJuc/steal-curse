@@ -34,15 +34,18 @@ return {
 		end,
 	},
 	{
-		Name = "any Cosmic with the rarest mutation stays at about 100 h or less (AFK mean)",
+		-- Dec 9 (Denis approved the mutation cut: 20% at max rank, Abyssal 1 find in 125): was 98.77 /
+		-- 49.38 / 14.81 h with 50% and equal Divine/Abyssal weights. Abyssal Cosmic is now the long
+		-- chase (~926 h AFK at max luck); the bound only guards against a broken config.
+		Name = "any Cosmic with a mutation: Abyssal is the long chase, under 1000 h (AFK mean)",
 		Run = function()
 			local rows = RareWait.rows(false)
-			expect.near(find(rows, "Any Cosmic, Abyssal").MeanHours, 98.77, 0.05, "Abyssal")
-			expect.near(find(rows, "Any Cosmic, Golden").MeanHours, 49.38, 0.05, "Golden")
-			expect.near(find(rows, "Any Cosmic, any mutation").MeanHours, 14.81, 0.02, "any mutation")
+			expect.near(find(rows, "Any Cosmic, Abyssal").MeanHours, 925.9, 0.5, "Abyssal")
+			expect.near(find(rows, "Any Cosmic, Golden").MeanHours, 92.59, 0.05, "Golden")
+			expect.near(find(rows, "Any Cosmic, any mutation").MeanHours, 37.04, 0.02, "any mutation")
 			for _, row in rows do
 				if string.find(row.Label, "^Any Cosmic, ") then
-					expect.truthy(row.MeanHours <= 100, `{row.Label} mean {row.MeanHours} h`)
+					expect.truthy(row.MeanHours <= 1000, `{row.Label} mean {row.MeanHours} h`)
 				end
 			end
 		end,

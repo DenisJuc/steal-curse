@@ -71,6 +71,8 @@ export type Data = {
 	CodexReady: { [string]: number },
 	-- Claimed Codex milestones; only these give rewards (never removed): [milestoneId] = time.
 	CodexMilestones: { [string]: number },
+	-- Repeats in a row per rarity since its last new relic (CodexFill guarantee).
+	CodexPity: { [string]: number },
 	-- Favorite relic + mutation keys (AutoSell.favoriteKey); protects future copies from auto-sell.
 	Favorites: { [string]: boolean },
 	RareHistory: { RareFind },
@@ -90,7 +92,6 @@ export type Data = {
 	},
 	Settings: {
 		RarityFocus: string,
-		Frequency: string,
 		-- Fire each full ROLL charge automatically (AFK players always auto-roll).
 		AutoRoll: boolean,
 		-- Run Equip Best after new finds, slot purchases and upgrades (locked pedestals are kept).
@@ -205,6 +206,7 @@ DataTemplate.Template = {
 	CodexSizes = {},
 	CodexReady = {},
 	CodexMilestones = {},
+	CodexPity = {},
 	Favorites = {},
 	RareHistory = {},
 	AfkLog = {
@@ -220,7 +222,6 @@ DataTemplate.Template = {
 	},
 	Settings = {
 		RarityFocus = "MaxLuck",
-		Frequency = "All",
 		-- New players start rolling by hand (the tutorial teaches ROLL, then Auto Roll).
 		AutoRoll = false,
 		-- Only used with the AutoEquip game pass (switched on when it is bought).

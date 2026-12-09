@@ -653,7 +653,20 @@ Config.Hunt = {
 	MaxBonusMultiplier = 3,
 	-- Captures and their bonus rolls favour relics you have not discovered yet, inside the tier
 	-- already rolled (tier odds never change): weight x this for an undiscovered relic.
-	UndiscoveredWeight = 1.25,
+	-- Dec 9 (Denis, Codex never fills): was 1.25. Hunting is the fast way to fill the Codex.
+	UndiscoveredWeight = 10,
+}
+
+-- Codex fill (Dec 9, Denis: "you always find the ones you were missing and in the end it evens out
+-- in the Codex"). See CodexFill. Rarity odds never change; both rules act inside the rolled rarity.
+Config.CodexFill = {
+	-- Every roll (AFK scans, Wild finds, bounties): an undiscovered relic weighs x this inside its
+	-- rarity. At luck 1e6 the rarest Common goes from 1 Common find in 71 to about 1 in 15 when it
+	-- is the last one missing. Hunts use Config.Hunt.UndiscoveredWeight instead.
+	UndiscoveredWeight = 5,
+	-- After this many repeats in a row in a rarity whose set has gaps, the next find in that rarity
+	-- is a missing relic (by its usual relative odds). Saved per rarity, kept through Rebirths.
+	RepeatsBeforeMissing = 11,
 }
 
 -- Hunt Streak: every capture on one trip into the wild raises a bonus-roll multiplier, more the

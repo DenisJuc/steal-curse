@@ -11,7 +11,6 @@ local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 local MultiplierService = require(script.Parent.MultiplierService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
-local RollService = require(script.Parent.RollService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local GetCodex = Remotes:WaitForChild("GetCodex") :: RemoteFunction
@@ -35,21 +34,6 @@ local function bonuses(player: Player): (number, number)
 	return Codex.bonuses(CodexBook, data.CodexMilestones)
 end
 
-function CodexService.UnlockedFrequencies(player: Player): { [string]: boolean }
-	local data = DataService.Get(player)
-	return Codex.unlockedFrequencies(CodexBook, if data then data.CodexMilestones else {})
-end
-
-function CodexService.IsFrequencyUnlocked(player: Player, frequency: string): boolean
-	return frequency == "All" or CodexService.UnlockedFrequencies(player)[frequency] == true
-end
-
--- What the player still needs for a locked frequency, e.g. "Discover 2 Demonic relics (Common-Legendary)".
-function CodexService.FrequencyGoal(frequency: string): string?
-	local milestone = CodexBook.ById[`Frequency_{frequency}`]
-	return if milestone then Codex.goalText(CodexBook, milestone) else nil
-end
-
 local function claimableCount(data: any): number
 	local count = 0
 	for id in data.CodexReady do
@@ -67,14 +51,8 @@ local function mirror(player: Player, data: any)
 			essential += 1
 		end
 	end
-	local unlocked = {}
-	for family in Codex.unlockedFrequencies(CodexBook, data.CodexMilestones) do
-		table.insert(unlocked, family)
-	end
-	table.sort(unlocked)
 	player:SetAttribute("CodexEssential", essential)
 	player:SetAttribute("CodexClaimable", claimableCount(data))
-	player:SetAttribute("FrequenciesUnlocked", table.concat(unlocked, ","))
 end
 
 -- Marks newly reached milestones as ready to claim. Call after anything that adds Codex entries.
@@ -114,10 +92,6 @@ function CodexService.Evaluate(player: Player)
 			data.CodexReady[id] = os.time()
 			changed = true
 		end
-	end
-	if not CodexService.IsFrequencyUnlocked(player, data.Settings.Frequency) then
-		data.Settings.Frequency = "All"
-		RollService.RefreshAttributes(player)
 	end
 	mirror(player, data)
 	if changed then

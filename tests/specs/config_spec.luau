@@ -121,7 +121,7 @@ return {
 			for rank = 1, MutationConfig.MaxRank do
 				expect.truthy(MutationConfig.ChanceAt(rank) > MutationConfig.ChanceAt(rank - 1), `rank {rank} rises`)
 			end
-			expect.equal(MutationConfig.ChanceAt(MutationConfig.MaxRank), 0.5, "max chance")
+			expect.equal(MutationConfig.ChanceAt(MutationConfig.MaxRank), 0.2, "max chance (Dec 9: was 0.5)")
 		end,
 	},
 }

@@ -8,6 +8,7 @@ local suites = {
 	{ Name = "format", Tests = require("./specs/format_spec") },
 	{ Name = "income_window", Tests = require("./specs/income_window_spec") },
 	{ Name = "hunt", Tests = require("./specs/hunt_spec") },
+	{ Name = "codex_fill", Tests = require("./specs/codex_fill_spec") },
 	{ Name = "relicvfx", Tests = require("./specs/relicvfx_spec") },
 	{ Name = "model_review", Tests = require("./specs/model_review_spec") },
 	{ Name = "relic_vfx_picks", Tests = require("./specs/relic_vfx_picks_spec") },

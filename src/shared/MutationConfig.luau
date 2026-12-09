@@ -34,15 +34,21 @@ export type AuraLayer = {
 MutationConfig.MaxRank = 5
 
 -- Total chance that a discovery is mutated, by Mutation Resonance rank.
-MutationConfig.ChanceByRank = { [0] = 0, [1] = 0.10, [2] = 0.20, [3] = 0.30, [4] = 0.40, [5] = 0.50 }
+-- Dec 9 (Denis: "basically every roll is a mutation"): was 10% per rank up to 50%, so half of all
+-- finds were mutated at max rank. Now 4% per rank up to 20% (1 find in 5). Simulated over 90 days
+-- (30 seeds, 1 h and 3 h a day): same Rebirth pace (23 / 26 at day 90), income within ~15%.
+MutationConfig.ChanceByRank = { [0] = 0, [1] = 0.04, [2] = 0.08, [3] = 0.12, [4] = 0.16, [5] = 0.20 }
 
 -- Weight = relative chance among UNLOCKED variants once a mutation happens.
+-- Dec 9: was 30/22/18/15/15, so Abyssal (x4) came as often as Divine. Now each step up is rarer:
+-- at max rank Golden 1 find in 12, Corrupted 1 in 18, Bloodmoon 1 in 28, Divine 1 in 50, Abyssal
+-- 1 in 125.
 MutationConfig.Mutations = {
-	{ Id = "Golden", Name = "Golden", UnlockRank = 1, Weight = 30, IncomeMultiplier = 1.5, Color = "#FFD34D" },
-	{ Id = "Corrupted", Name = "Corrupted", UnlockRank = 2, Weight = 22, IncomeMultiplier = 2, Color = "#A45CFF" },
+	{ Id = "Golden", Name = "Golden", UnlockRank = 1, Weight = 40, IncomeMultiplier = 1.5, Color = "#FFD34D" },
+	{ Id = "Corrupted", Name = "Corrupted", UnlockRank = 2, Weight = 28, IncomeMultiplier = 2, Color = "#A45CFF" },
 	{ Id = "Bloodmoon", Name = "Bloodmoon", UnlockRank = 3, Weight = 18, IncomeMultiplier = 2.5, Color = "#FF4050" },
-	{ Id = "Divine", Name = "Divine", UnlockRank = 4, Weight = 15, IncomeMultiplier = 3, Color = "#FFF2B8" },
-	{ Id = "Abyssal", Name = "Abyssal", UnlockRank = 5, Weight = 15, IncomeMultiplier = 4, Color = "#6E7BFF" },
+	{ Id = "Divine", Name = "Divine", UnlockRank = 4, Weight = 10, IncomeMultiplier = 3, Color = "#FFF2B8" },
+	{ Id = "Abyssal", Name = "Abyssal", UnlockRank = 5, Weight = 4, IncomeMultiplier = 4, Color = "#6E7BFF" },
 } :: { Mutation }
 
 -- Exclusive variants (Dec 8): never rolled, only given by a shop pack or an event. They are kept

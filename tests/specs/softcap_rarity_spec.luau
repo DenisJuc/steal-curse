@@ -162,7 +162,7 @@ return {
 			end
 			expect.truthy((counts.Common or 0) > 1500, "commons present")
 			expect.truthy((counts.Rare or 0) < 2000, "not Rare plateau")
-			expect.truthy((counts._mut or 0) > 200 and (counts._mut or 0) < 800, `mut~10% got={counts._mut}`)
+			expect.truthy((counts._mut or 0) > 80 and (counts._mut or 0) < 340, `mut~4% got={counts._mut}`)
 		end,
 	},
 	{

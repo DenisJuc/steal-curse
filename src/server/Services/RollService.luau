@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local CodexFill = require(ReplicatedStorage.Shared.CodexFill)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
@@ -88,7 +89,8 @@ end
 export type RollOptions = {
 	LuckFactor: number?,
 	MutationFactor: number?,
-	-- Hunt captures: undiscovered relics weigh Config.Hunt.UndiscoveredWeight inside the rolled tier.
+	-- Hunt captures: undiscovered relics weigh Config.Hunt.UndiscoveredWeight inside the rolled tier
+	-- (every other roll uses Config.CodexFill.UndiscoveredWeight).
 	FavourUndiscovered: boolean?,
 }
 
@@ -109,7 +111,8 @@ function RollService.BuildContext(player: Player, options: RollOptions?): RollMa
 		FullLuck = RollService.GetFullLuck(player) * (if options and options.LuckFactor then options.LuckFactor else 1),
 		-- Rarity Focus removed 2026-11-08 (full luck always); only the Attune craft still focuses.
 		RarityFocus = attuneFocus or "MaxLuck",
-		Frequency = familyAttune or (if data then data.Settings.Frequency else Config.Frequency.Default),
+		-- Family focus was removed for players (Dec 9 cleanup); only the retired Attune craft could set one.
+		Frequency = familyAttune or "All",
 		FrequencyRank = 0, -- Frequency Focus was removed (Dec 8)
 		MutationRank = mutationRank,
 		Sampler = BalanceTrials.raritySampler(),
@@ -119,11 +122,44 @@ function RollService.BuildContext(player: Player, options: RollOptions?): RollMa
 	if mutationFactor ~= 1 then
 		ctx.MutationChance = math.min(1, ctx.MutationChance * mutationFactor)
 	end
-	if options and options.FavourUndiscovered and data then
+	-- Missing relics first (CodexFill, Dec 9): every roll, more on hunts.
+	if data then
 		ctx.Discovered = data.Discovered
-		ctx.UndiscoveredWeight = Config.Hunt.UndiscoveredWeight
+		ctx.UndiscoveredWeight = if options and options.FavourUndiscovered
+			then Config.Hunt.UndiscoveredWeight
+			else Config.CodexFill.UndiscoveredWeight
 	end
 	return ctx
+end
+
+-- A relic of `tier` not in `discovered`, by its usual relative odds (CodexFill guarantee).
+local function pickMissing(ctx: RollMath.Context, tier: string, discovered: { [string]: any }, nextNumber: () -> number): RollMath.Relic?
+	local chances = if ctx.Sampler == "SoftCap"
+		then require(ReplicatedStorage.Shared.SoftCapRarity).probabilities(
+			ctx.Luck,
+			ctx.Frequency,
+			ctx.FrequencyMultiplier,
+			ctx.HuntQuarryId,
+			ctx.HuntQuarryMult
+		)
+		else nil
+	local function weightOf(entry: RollMath.Relic): number
+		if chances then
+			return chances[entry.Id] or 0
+		end
+		return RollMath.relicWeight(ctx, entry)
+	end
+	-- Only relics that can roll normally (GPT 6.2 review: never hand out a zero-chance relic).
+	local candidates = {}
+	for _, relic in ctx.ByTier[tier] or {} do
+		if discovered[relic.Id] == nil and weightOf(relic) > 0 then
+			table.insert(candidates, relic)
+		end
+	end
+	if #candidates == 0 then
+		return nil
+	end
+	return RollMath.pickWeighted(candidates, weightOf, nextNumber)
 end
 
 -- Rolls `count` discoveries with one shared context (a capture batch can't change luck mid-way).
@@ -138,6 +174,18 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 	local titanicMult = SkillConfig.titanicChanceMult(skills.TitanicAttunement or 0)
 	-- Huge order rules (SizeConfig.gate): what this batch has found so far counts too.
 	local discovered = setmetatable({}, { __index = if data then data.Discovered else {} })
+	-- Missing-first weighting sees this batch's own finds too, so one batch doesn't favour the same
+	-- missing relic over and over.
+	if ctx.Discovered then
+		ctx.Discovered = discovered
+	end
+	local pity: CodexFill.Pity? = nil
+	if data then
+		if type(data.CodexPity) ~= "table" then
+			data.CodexPity = {}
+		end
+		pity = data.CodexPity
+	end
 	local codexSizes = if data then data.CodexSizes or {} else {}
 	local hugeTiers: { [string]: boolean } = {}
 	local function hugeInTier(tier: string): boolean
@@ -162,11 +210,29 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 	end
 	for index = 1, count do
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
-		local rolled = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
 		local ids = tierIds(relic.Tier)
+		-- Guarantee: too many repeats in a rarity with gaps -> this find is one of the missing.
+		if pity then
+			local hasMissing = #CodexFill.missing(ids, discovered) > 0
+			local force = CodexFill.step(
+				pity,
+				relic.Tier,
+				discovered[relic.Id] == nil,
+				hasMissing,
+				Config.CodexFill.RepeatsBeforeMissing
+			)
+			if force then
+				relic = pickMissing(ctx, relic.Tier, discovered, nextNumber) or relic
+			end
+		end
+		local rolled = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
 		local size = SizeConfig.gate(rolled, relic.Tier, relic.Id, discovered, ids, hugeInTier(relic.Tier))
 		local isNew = discovered[relic.Id] == nil
 		discovered[relic.Id] = true
+		-- That find completed the set: drop its count from the save (GPT 6.2 review).
+		if isNew and pity and pity[relic.Tier] ~= nil and #CodexFill.missing(ids, discovered) == 0 then
+			pity[relic.Tier] = nil
+		end
 		-- The find that completes your Commons comes out Huge: your first Huge, in order.
 		if isNew and relic.Tier == "Common" and SizeConfig.enabled() and SizeConfig.allowed("Common", relic.Id, discovered, ids) then
 			size = size or "Huge"
@@ -225,8 +291,6 @@ function RollService.RefreshAttributes(player: Player)
 	player:SetAttribute("FullLuck", RollService.GetFullLuck(player))
 	player:SetAttribute("EffectiveLuck", ctx.Luck)
 	player:SetAttribute("RarityFocus", data.Settings.RarityFocus)
-	player:SetAttribute("Frequency", data.Settings.Frequency)
-	player:SetAttribute("FrequencyRank", 0)
 	player:SetAttribute("MutationRank", data.Skills.MutationResonance)
 	player:SetAttribute("RaritySampler", ctx.Sampler)
 end

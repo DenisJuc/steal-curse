@@ -301,15 +301,6 @@ local function showcaseIds(): string
 	return table.concat(ids, "|")
 end
 
-local function findFamily(text: string): string?
-	local lowered = string.lower(text)
-	for _, family in RelicConfig.Families do
-		if string.lower(family) == lowered then
-			return family
-		end
-	end
-	return nil
-end
 
 local function describeLuck(player: Player): string
 	return `Luck {Format.number(RollService.GetFullLuck(player))}x, effective {Format.number(
@@ -533,16 +524,6 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				return
 			end
 			reply(player, `Rarity Focus: {focus}. {describeLuck(player)}`)
-		end,
-
-		freq = function(player, args)
-			local argument = string.lower(args[1] or "")
-			local frequency = if argument == "all" then "All" else findFamily(argument)
-			if not frequency or not SettingsService.SetFrequency(player, frequency) then
-				reply(player, `Usage: /freq <all|{string.lower(table.concat(RelicConfig.Families, "|"))}>`)
-				return
-			end
-			reply(player, `Signal Frequency: {frequency}.`)
 		end,
 
 		savestatus = function(player)

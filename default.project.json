@@ -55,9 +55,6 @@
         "SetRarityFocus": {
           "$className": "RemoteEvent"
         },
-        "SetFrequency": {
-          "$className": "RemoteEvent"
-        },
         "ShrineAction": {
           "$className": "RemoteEvent"
         },

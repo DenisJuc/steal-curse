@@ -181,8 +181,9 @@ return {
 				end
 			end
 			local max = RollMath.mutationProbabilities(RollMath.contextFor(rules, { FullLuck = 1, MutationRank = 5 }))
-			expect.near(max.Golden, 0.15, 1e-12, "Golden at rank 5")
-			expect.near(max.Abyssal, 0.075, 1e-12, "Abyssal at rank 5")
+			-- Dec 9: 20% at max rank, weights 40/28/18/10/4.
+			expect.near(max.Golden, 0.08, 1e-12, "Golden at rank 5")
+			expect.near(max.Abyssal, 0.008, 1e-12, "Abyssal at rank 5")
 		end,
 	},
 	{
@@ -223,15 +224,15 @@ return {
 			local boostedEdges = checkBoundaries(boosted, `frequency {first}`)
 			expect.truthy(boostedEdges[1] > plainEdges[1], "a frequency on the first relic's family widens its range")
 
-			expect.equal(RollMath.rollMutation(ctx, sequence({ 0.4999, 0 })), "Golden", "mutated, first variant")
-			expect.equal(RollMath.rollMutation(ctx, sequence({ 0.5 })), nil, "u = chance is not mutated")
-			expect.equal(RollMath.rollMutation(ctx, sequence({ 0, 0.2999 })), "Golden", "just below Golden share")
-			expect.equal(RollMath.rollMutation(ctx, sequence({ 0, 0.30 })), "Corrupted", "at Golden share")
+			expect.equal(RollMath.rollMutation(ctx, sequence({ 0.1999, 0 })), "Golden", "mutated, first variant")
+			expect.equal(RollMath.rollMutation(ctx, sequence({ 0.2 })), nil, "u = chance is not mutated")
+			expect.equal(RollMath.rollMutation(ctx, sequence({ 0, 0.3999 })), "Golden", "just below Golden share")
+			expect.equal(RollMath.rollMutation(ctx, sequence({ 0, 0.40 })), "Corrupted", "at Golden share")
 			expect.equal(RollMath.rollMutation(ctx, sequence({ 0, 0.9999 })), "Abyssal", "top of range")
 
-			-- Full roll: stay Common (0.9 >= 1/4), pick the second Common relic, mutate (0.1 < 0.5),
-			-- Abyssal (0.95).
-			local relic, mutation = RollMath.roll(ctx, sequence({ 0.9, plainEdges[1] + EDGE, 0.1, 0.95 }))
+			-- Full roll: stay Common (0.9 >= 1/4), pick the second Common relic, mutate (0.1 < 0.2),
+			-- Abyssal (0.97, the top 4% of the weights).
+			local relic, mutation = RollMath.roll(ctx, sequence({ 0.9, plainEdges[1] + EDGE, 0.1, 0.97 }))
 			expect.equal(relic.Id, common[2].Id, "rolled relic")
 			expect.equal(mutation, "Abyssal", "rolled mutation")
 

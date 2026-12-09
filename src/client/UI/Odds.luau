@@ -54,8 +54,8 @@ function Odds.current(): RollMath.Context
 	return makeContext(
 		attribute("FullLuck", 1),
 		attribute("RarityFocus", "MaxLuck"),
-		attribute("Frequency", "All"),
-		attribute("FrequencyRank", 0),
+		"All",
+		0,
 		attribute("MutationRank", 0)
 	)
 end

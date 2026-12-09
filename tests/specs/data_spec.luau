@@ -50,7 +50,6 @@ return {
 			local template = DataTemplate.Template
 			expect.equal(template.DataVersion, DataTemplate.Version, "template version")
 			expect.equal(template.Settings.RarityFocus, Config.Focus.Default, "focus default")
-			expect.equal(template.Settings.Frequency, Config.Frequency.Default, "frequency default")
 			expect.equal(#template.Pedestals, Config.Plots.StartingPedestals, "free starting pedestals")
 			expect.equal(template.CE, 0, "starting CE")
 			isSaveSafe(template, "Data")

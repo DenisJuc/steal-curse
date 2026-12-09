@@ -29,8 +29,11 @@ SizeConfig.Scale = {
 -- (Epic -> Legendary is ~10x), and a Huge shows up long after the first finds of its tier, so a
 -- normal relic always beat it. Now a Huge tops its own tier and a Titanic usually beats the
 -- next tier's first finds: worth placing (Equip Best picks them by income).
+-- Dec 9 (Denis: "I haven't really seen any Huge ones getting equipped"): Huge x5 -> x8, so a Huge
+-- also beats the next tier's first finds more often. Simulated with the mutation cut: same Rebirth
+-- pace, income within ~20%.
 SizeConfig.IncomeMult = {
-	Huge = 5,
+	Huge = 8,
 	Titanic = 15,
 }
 
