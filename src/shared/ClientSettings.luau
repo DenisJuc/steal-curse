@@ -83,6 +83,14 @@ ClientSettings.Schema = {
 		Hidden = true,
 	},
 	{
+		-- Dec 10: Denis is choosing between the two rebirth companions (RebirthWisps).
+		Key = "RebirthLook",
+		Label = "Rebirth companions",
+		Help = "What follows you once you've reborn: paper seals or shrine lanterns. Everyone sees your pick.",
+		Options = { "Seals", "Lanterns" },
+		Default = "Seals",
+	},
+	{
 		Key = "Camera",
 		Label = "Camera effects",
 		Help = "Reduced removes camera zoom and shake during big reveals.",

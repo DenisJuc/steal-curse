@@ -1,71 +1,75 @@
--- Rebirth spirits (Dec 9, Denis: "like the halos in sell lemons but something related to spirits,
--- according to how many rebirths you did that's how many you have"): little hitodama, spirit
--- flames with a short tail. A small violet flame is one Rebirth and a big gold flame is five, so
--- R6 = one gold + one violet and R12 = two gold + two violet (at most 4 of each, R24+).
--- Dec 10, second pass (Denis: "i dont want to use auras on the player, i just want something cool
--- rotating around the character"): a spirit gyroscope. Glowing rings in the tier's colour circle
--- the chest, each tilted and slowly wobbling while it spins; every ring is four comet dashes chasing
--- each other. The flames ride the first ring like beads. More rings and richer colours at Rebirth
--- 1, 3, 6, 10, 16 and 25 (RingTiers). The moment you rebirth, the rings flare wide and spin fast
--- for a few seconds. Built on this client for every character (client-only parts in a workspace
--- folder), moved every frame, dropped far from the camera; Low effects drops the tails and the
--- extra rings.
+-- Rebirth companions (Dec 10, third pass). History: Dec 9 spirit flames circling the head; then a
+-- tiered aura (Denis: "i dont want to use auras on the player, i just want something cool rotating
+-- around the character"); then a gyroscope of thin rings ("better but still something is not
+-- satisfying"). Now two looks to choose between ("do both spirit and lantern so i can choose
+-- between", "dont limit yourself to surrounding yourself and orbiting around you"), picked per
+-- player in Settings (ClientSettings "RebirthLook"):
+--
+--   Seals: ofuda paper slips. Standing still they fan out behind your back like paper wings,
+--   breathing and fluttering; on the move they stream after you as a paper tail along the path you
+--   took. A rebirth whirls them round you, then they snap back into the fan with a burst of ink.
+--   Lanterns: little shrine lanterns with a glowing paper body. Standing still they hang about you
+--   in a loose cluster at shoulder and head height; walking, they follow in single file like a
+--   night procession, swinging as they go. A rebirth lifts them high and flares them bright.
+--
+-- Counting (same for both): a small prop is one Rebirth and a big one (folded bundle, big
+-- lantern) is five, at most 4 of each (R24+). The tier colour (blue, violet, gold, crimson, cyan,
+-- pink) comes from the Rebirth count; higher tiers glow more. Built on this client for every
+-- character (client-only parts in a workspace folder); each prop is one anchored part with its
+-- trim welded on, moved once a frame; hidden far from the camera; Low effects drops the sparkles.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Settings = require(script.Parent.Parent.Settings)
+local Sounds = require(script.Parent.Parent.Sounds)
 
 local RebirthWisps = {}
 
 local GOLD_EVERY = 5
 local MAX_EACH = 4
--- Full-colour Neon at part transparency: whiter tints bloom into plain white dots (Studio check).
-local SMALL = { Size = 0.3, Color = Color3.fromRGB(160, 110, 235) }
-local BIG = { Size = 0.46, Color = Color3.fromRGB(255, 176, 40) }
 local MAX_DISTANCE = 90
--- The flames' tails cost the most: only on players this near (GPT 6.2 review: crowded servers).
-local TAIL_DISTANCE = 45
+-- Sparkles cost the most: only on players this near.
+local SPARKLE_DISTANCE = 45
 -- With no torso to go by: the chest of a 5-stud body standing on the ground under the root.
 local BODY_HEIGHT = 5
 local CHEST = 0.35
--- A quarter circle as a Bezier curve: control points this far along the tangents (times radius).
-local ARC = 0.5523
--- Each ring: radius (studs), tilt (radians), how fast the tilt wobbles round and how fast the
--- ring spins (turns per second; negative turns the other way), its width and the wobble's start.
-type RingSpec = { Radius: number, Tilt: number, Wobble: number, Spin: number, Width: number, Phase: number }
-local RINGS: { RingSpec } = {
-	{ Radius = 2.1, Tilt = 0.24, Wobble = 0.16, Spin = 0.55, Width = 0.16, Phase = 0 },
-	{ Radius = 2.35, Tilt = 1.05, Wobble = -0.12, Spin = -0.45, Width = 0.12, Phase = math.pi / 2 },
-	{ Radius = 2.6, Tilt = -0.7, Wobble = 0.2, Spin = 0.7, Width = 0.1, Phase = math.pi },
-}
--- Rebirth moment: the rings flare out and spin fast, settling over a few seconds.
-local SURGE_SECONDS = 3.5
-local SURGE_WIDER = 0.45
-local SURGE_FASTER = 3
+-- Path samples kept per player (the trail follows the way they walked).
+local PATH_STEP = 0.3
+local PATH_MAX = 90
+-- Walking speed (studs/s) at which the props have fully switched to following.
+local FOLLOW_SPEED = 9
+local SURGE_SECONDS = 2.6
+local PAPER = Color3.fromRGB(242, 234, 214)
+local INK = Color3.fromRGB(34, 28, 36)
+local WOOD = Color3.fromRGB(58, 30, 34)
+local GLYPH = "封"
+local DEFAULT_LOOK = "Seals"
 
--- From this many Rebirths: this many rings in this colour (the rarity colours, Rare to Cosmic).
-export type RingTier = { From: number, Rings: number, Color: Color3, Name: string, Faster: number? }
-RebirthWisps.RingTiers = {
-	{ From = 1, Rings = 1, Color = Color3.fromRGB(80, 170, 255), Name = "Spirit Ring" },
-	{ From = 3, Rings = 1, Color = Color3.fromRGB(175, 100, 255), Name = "Violet Ring" },
-	{ From = 6, Rings = 2, Color = Color3.fromRGB(255, 190, 45), Name = "Golden Rings" },
-	{ From = 10, Rings = 2, Color = Color3.fromRGB(255, 70, 95), Name = "Crimson Rings" },
-	{ From = 16, Rings = 3, Color = Color3.fromRGB(90, 235, 255), Name = "Celestial Rings" },
-	{ From = 25, Rings = 3, Color = Color3.fromRGB(255, 110, 220), Name = "Cosmic Rings", Faster = 1.35 },
-} :: { RingTier }
+-- From this many Rebirths: this colour, and this much glow (0..1).
+export type Tier = { From: number, Color: Color3, Glow: number, Name: string }
+RebirthWisps.Tiers = {
+	{ From = 1, Color = Color3.fromRGB(80, 170, 255), Glow = 0, Name = "Spirit" },
+	{ From = 3, Color = Color3.fromRGB(175, 100, 255), Glow = 0.2, Name = "Violet" },
+	{ From = 6, Color = Color3.fromRGB(255, 190, 45), Glow = 0.4, Name = "Golden" },
+	{ From = 10, Color = Color3.fromRGB(255, 70, 95), Glow = 0.6, Name = "Crimson" },
+	{ From = 16, Color = Color3.fromRGB(90, 235, 255), Glow = 0.8, Name = "Celestial" },
+	{ From = 25, Color = Color3.fromRGB(255, 110, 220), Glow = 1, Name = "Cosmic" },
+} :: { Tier }
 
--- How many big (5) and small (1) spirits a Rebirth count shows.
+-- How many big (5) and small (1) props a Rebirth count shows.
 function RebirthWisps.counts(rebirths: number): (number, number)
 	local big = math.min(rebirths // GOLD_EVERY, MAX_EACH)
 	local small = math.min(rebirths - big * GOLD_EVERY, MAX_EACH)
 	return big, math.max(small, 0)
 end
 
--- The ring tier worn at this many Rebirths (nil before the first).
-function RebirthWisps.ringTier(rebirths: number): RingTier?
+-- The tier worn at this many Rebirths (nil before the first).
+function RebirthWisps.tier(rebirths: number): Tier?
 	local found = nil
-	for _, tier in RebirthWisps.RingTiers do
+	for _, tier in RebirthWisps.Tiers do
 		if rebirths >= tier.From then
 			found = tier
 		end
@@ -73,26 +77,49 @@ function RebirthWisps.ringTier(rebirths: number): RingTier?
 	return found
 end
 
-type Wisp = { Part: BasePart, Tail: ParticleEmitter }
-type Ring = { Part: BasePart, Beams: { Beam }, Attachments: { Attachment }, Spec: RingSpec, Grow: number, Angle: number }
+-- The look this player picked (their saved setting, mirrored to an attribute everyone sees).
+function RebirthWisps.look(player: Player): string
+	local value = ClientSettings.sanitize("RebirthLook", player:GetAttribute("Setting_RebirthLook"))
+	return if type(value) == "string" then value else DEFAULT_LOOK
+end
+
+type Prop = {
+	Root: BasePart,
+	Parts: { BasePart },
+	Guis: { SurfaceGui },
+	Sparkle: ParticleEmitter?,
+	Burst: ParticleEmitter?,
+	Big: boolean,
+	Order: number,
+	Pos: Vector3?,
+	Rot: CFrame,
+	Vel: Vector3,
+}
 type Entry = {
 	Root: BasePart,
 	Torso: BasePart?,
 	Humanoid: Humanoid?,
 	Key: string,
-	Wisps: { Wisp },
-	Rings: { Ring },
-	Phase: number,
-	Faster: number,
+	Look: string,
+	Tier: Tier,
+	Props: { Prop },
+	Path: { Vector3 },
+	Moving: number,
 	SurgeUntil: number,
+	Snapped: boolean,
 	Visible: boolean,
-	Tails: boolean,
+	Sparkles: boolean,
 	Low: boolean,
 }
 
-local function quietPart(name: string): Part
+local function quietPart(name: string, size: Vector3, color: Color3, material: Enum.Material?): Part
 	local part = Instance.new("Part")
 	part.Name = name
+	part.Size = size
+	part.Color = color
+	part.Material = material or Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -102,88 +129,179 @@ local function quietPart(name: string): Part
 	return part
 end
 
-local function wisp(folder: Instance, kind: { Size: number, Color: Color3 }): Wisp
-	local part = quietPart("Spirit")
-	part.Shape = Enum.PartType.Ball
-	part.Size = Vector3.one * kind.Size
-	part.Material = Enum.Material.Neon
-	part.Color = kind.Color
-	part.Transparency = 0.35
-	-- The flame's tail: soft puffs left behind as it circles, drifting up like a flame.
-	local tail = Instance.new("ParticleEmitter")
-	tail.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	tail.Color = ColorSequence.new(kind.Color)
-	tail.LightEmission = 0.4
-	tail.LightInfluence = 0
-	tail.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, kind.Size * 1.5),
+-- Trim rides the prop's root part: welded at this offset, unanchored, moved with it for free.
+local function attach(prop: Prop, part: BasePart, offset: CFrame)
+	part.Anchored = false
+	part.CFrame = prop.Root.CFrame * offset
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = prop.Root
+	weld.Part1 = part
+	weld.Parent = part
+	part.Parent = prop.Root
+	table.insert(prop.Parts, part)
+end
+
+local function newProp(root: BasePart, big: boolean, order: number): Prop
+	return {
+		Root = root,
+		Parts = { root },
+		Guis = {},
+		Sparkle = nil,
+		Burst = nil,
+		Big = big,
+		Order = order,
+		Pos = nil,
+		Rot = CFrame.identity,
+		Vel = Vector3.zero,
+	}
+end
+
+local function sparkles(part: BasePart, color: Color3, rate: number, size: number): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 0.6
+	emitter.LightInfluence = 0
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	tail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.5),
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.2),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	tail.Lifetime = NumberRange.new(0.45, 0.7)
-	tail.Rate = 28
-	tail.Speed = NumberRange.new(0)
-	tail.Acceleration = Vector3.new(0, 1.2, 0)
-	tail.LockedToPart = false
-	tail.Parent = part
-	part.Parent = folder
-	return { Part = part, Tail = tail }
+	emitter.Lifetime = NumberRange.new(0.6, 1.1)
+	emitter.Rate = rate
+	emitter.Speed = NumberRange.new(0.3, 0.8)
+	emitter.SpreadAngle = Vector2.new(40, 40)
+	emitter.Acceleration = Vector3.new(0, 1.4, 0)
+	emitter.Parent = part
+	return emitter
 end
 
--- Puts a ring's four attachments on a circle of this radius, each pointing along the tangent (the
--- beams curve along their attachments' X axes).
-local function placeRing(item: Ring, radius: number)
-	for i, at in item.Attachments do
-		local angle = (i - 1) * math.pi / 2
-		local position = Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius
-		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
-		at.CFrame = CFrame.fromMatrix(position, tangent, Vector3.yAxis)
-	end
-	for _, beam in item.Beams do
-		beam.CurveSize0 = radius * ARC
-		beam.CurveSize1 = radius * ARC
-	end
+-- A paper face: thin tier-coloured border, the stamp disc and the glyph. On both sides of a slip.
+local function paperFace(prop: Prop, part: BasePart, face: Enum.NormalId, tier: Tier, big: boolean)
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "Face"
+	surface.Face = face
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	surface.CanvasSize = Vector2.new(100, 160)
+	-- Lit like paper by a lantern, not by the night (it read violet-grey in the dark hub).
+	surface.LightInfluence = 0.4 - tier.Glow * 0.35
+	surface.Brightness = 1.1 + tier.Glow * 1.2
+	local sheet = Instance.new("Frame")
+	sheet.BorderSizePixel = 0
+	sheet.Size = UDim2.fromScale(1, 1)
+	sheet.BackgroundColor3 = PAPER
+	sheet.Parent = surface
+	local border = Instance.new("Frame")
+	border.BackgroundTransparency = 1
+	border.Position = UDim2.fromOffset(8, 8)
+	border.Size = UDim2.new(1, -16, 1, -16)
+	border.Parent = surface
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = if big then 7 else 5
+	stroke.Color = tier.Color
+	stroke.Parent = border
+	local stamp = Instance.new("Frame")
+	stamp.AnchorPoint = Vector2.new(0.5, 0.5)
+	stamp.Position = UDim2.fromScale(0.5, 0.55)
+	stamp.Size = UDim2.fromOffset(70, 70)
+	stamp.BackgroundColor3 = tier.Color
+	stamp.Parent = surface
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(1, 0)
+	round.Parent = stamp
+	local glyph = Instance.new("TextLabel")
+	glyph.BackgroundTransparency = 1
+	glyph.AnchorPoint = Vector2.new(0.5, 0.5)
+	glyph.Position = UDim2.fromScale(0.5, 0.5)
+	glyph.Size = UDim2.fromScale(0.8, 0.8)
+	glyph.Font = Enum.Font.GothamBlack
+	glyph.Text = GLYPH
+	glyph.TextScaled = true
+	glyph.TextColor3 = PAPER
+	glyph.Parent = stamp
+	local band = Instance.new("Frame")
+	band.BorderSizePixel = 0
+	band.Position = UDim2.fromOffset(8, 8)
+	band.Size = UDim2.new(1, -16, 0, 14)
+	band.BackgroundColor3 = INK
+	band.Parent = surface
+	surface.Parent = part
+	table.insert(prop.Guis, surface)
 end
 
--- A ring of four curved beams round an invisible part, in the part's XZ plane. Each quarter is
--- bright at its head and fades to its tail, so a spinning ring reads as four dashes chasing.
-local function ring(folder: Instance, spec: RingSpec, color: Color3): Ring
-	local part = quietPart("RebirthRing")
-	part.Size = Vector3.one * 0.2
-	part.Transparency = 1
-	local attachments = {}
-	for _ = 1, 4 do
-		local at = Instance.new("Attachment")
-		at.Parent = part
-		table.insert(attachments, at)
+-- A slip (one Rebirth) or a bound bundle of five (thicker, wrapped in a glowing cord).
+local function seal(folder: Instance, tier: Tier, big: boolean, order: number, low: boolean): Prop
+	local size = if big then Vector3.new(0.98, 1.55, 0.24) else Vector3.new(0.78, 1.24, 0.05)
+	local root = quietPart("Seal", size, PAPER)
+	local prop = newProp(root, big, order)
+	paperFace(prop, root, Enum.NormalId.Front, tier, big)
+	paperFace(prop, root, Enum.NormalId.Back, tier, big)
+	if big then
+		local cord = quietPart("Cord", Vector3.new(size.X + 0.06, 0.12, size.Z + 0.06), tier.Color, Enum.Material.Neon)
+		attach(prop, cord, CFrame.new(0, -0.45, 0))
 	end
-	local beams = {}
-	for i = 1, 4 do
-		local beam = Instance.new("Beam")
-		beam.Attachment0 = attachments[i]
-		beam.Attachment1 = attachments[i % 4 + 1]
-		beam.Segments = 16
-		beam.FaceCamera = true
-		beam.Width0 = spec.Width
-		beam.Width1 = spec.Width * 0.55
-		beam.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.25), color)
-		beam.LightEmission = 0.75
-		beam.LightInfluence = 0
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.05),
-			NumberSequenceKeypoint.new(0.55, 0.5),
-			NumberSequenceKeypoint.new(1, 0.9),
-		})
-		beam.Parent = part
-		table.insert(beams, beam)
+	-- From the gold tier a glowing edge shows round the paper.
+	if tier.Glow >= 0.4 then
+		local edge = quietPart(
+			"Edge",
+			Vector3.new(size.X + 0.12, size.Y + 0.12, size.Z * 0.5),
+			tier.Color,
+			Enum.Material.Neon
+		)
+		edge.Transparency = 0.25
+		attach(prop, edge, CFrame.identity)
 	end
-	local item = { Part = part, Beams = beams, Attachments = attachments, Spec = spec, Grow = 1, Angle = spec.Phase }
-	placeRing(item, spec.Radius)
-	part.Parent = folder
-	return item
+	-- Ink flecks for the rebirth snap.
+	local burst = sparkles(root, tier.Color:Lerp(INK, 0.35), 0, 0.28)
+	burst.Enabled = false
+	burst.Speed = NumberRange.new(4, 7)
+	burst.SpreadAngle = Vector2.new(180, 180)
+	burst.Acceleration = Vector3.new(0, -4, 0)
+	burst.Lifetime = NumberRange.new(0.35, 0.6)
+	prop.Burst = burst
+	if not low and tier.Glow >= 0.6 then
+		prop.Sparkle = sparkles(root, tier.Color, 3, 0.18)
+	end
+	root.Parent = folder
+	return prop
+end
+
+-- A chochin lantern: glowing paper body in the tier tint, dark ribs, wooden caps, a hook; big ones
+-- are larger with a glowing tassel.
+local function lantern(folder: Instance, tier: Tier, big: boolean, order: number, low: boolean): Prop
+	local scale = if big then 1.75 else 1.3
+	local glow = PAPER:Lerp(tier.Color, 0.72 + tier.Glow * 0.15)
+	local root = quietPart("Lantern", Vector3.new(0.62, 0.78, 0.62) * scale, glow, Enum.Material.Neon)
+	root.Transparency = 0.08
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = root
+	local prop = newProp(root, big, order)
+	local upright = CFrame.Angles(0, 0, math.pi / 2)
+	for _, y in { -0.16, 0.16 } do
+		local rib = quietPart("Rib", Vector3.new(0.04, 0.6, 0.6) * scale, INK)
+		rib.Shape = Enum.PartType.Cylinder
+		attach(prop, rib, CFrame.new(0, y * scale, 0) * upright)
+	end
+	for _, y in { -0.42, 0.42 } do
+		local cap = quietPart("Cap", Vector3.new(0.1, 0.36, 0.36) * scale, WOOD)
+		cap.Shape = Enum.PartType.Cylinder
+		attach(prop, cap, CFrame.new(0, y * scale, 0) * upright)
+	end
+	local hook = quietPart("Hook", Vector3.new(0.05, 0.22, 0.05) * scale, WOOD)
+	attach(prop, hook, CFrame.new(0, 0.56 * scale, 0))
+	if big then
+		local tassel = quietPart("Tassel", Vector3.new(0.08, 0.34, 0.08) * scale, tier.Color, Enum.Material.Neon)
+		attach(prop, tassel, CFrame.new(0, -0.64 * scale, 0))
+	end
+	if not low then
+		prop.Sparkle = sparkles(root, tier.Color:Lerp(Color3.new(1, 1, 1), 0.3), 2 + tier.Glow * 4, 0.14 * scale)
+	end
+	root.Parent = folder
+	return prop
 end
 
 -- Where the chest is: the torso (R15 UpperTorso, R6 Torso), else worked out from the root.
@@ -198,6 +316,90 @@ local function chest(entry: Entry): Vector3
 	return Vector3.new(root.Position.X, feet + BODY_HEIGHT / 2 + CHEST, root.Position.Z)
 end
 
+-- The point `distance` studs back along the path the player walked (straight out behind them once
+-- the path runs out), and the way the path heads there.
+local function alongPath(entry: Entry, from: Vector3, behind: Vector3, distance: number): (Vector3, Vector3)
+	local path = entry.Path
+	local prev = from
+	local left = distance
+	for i = #path, 1, -1 do
+		local point = path[i]
+		local step = point - prev
+		local length = step.Magnitude
+		if length > 1e-3 then
+			if length >= left then
+				return prev + step * (left / length), -step / length
+			end
+			left -= length
+			prev = point
+		end
+	end
+	return prev + behind * left, -behind
+end
+
+local function smooth(rate: number, dt: number): number
+	return 1 - math.exp(-rate * dt)
+end
+
+-- Where each prop wants to be this frame (position and facing), for both looks.
+local function targetOf(entry: Entry, prop: Prop, n: number, basis: CFrame, now: number): (Vector3, CFrame)
+	local i = prop.Order
+	local k = i - 1
+	local t = if n == 1 then 0 else k / (n - 1) * 2 - 1
+	local moving = entry.Moving
+	local centre = basis.Position
+	if entry.Look == "Lanterns" then
+		-- Standing: a loose cluster about the shoulders, each drifting and bobbing on its own.
+		local angle = t * math.min(2.1, 0.55 * (n - 1)) + 0.25 * math.sin(now * 0.35 + i * 1.9)
+		local radius = 2.6 + 0.25 * math.sin(now * 0.5 + i)
+		local height = (if prop.Big then 1.9 else 0.9 + (k % 2) * 0.6) + 0.22 * math.sin(now * 1.15 + i * 1.7)
+		local idle = basis * Vector3.new(math.sin(angle) * radius, height, math.cos(angle) * radius)
+		local spin = CFrame.Angles(0, now * 0.4 + i, 0)
+		if moving < 1e-3 then
+			return idle, spin
+		end
+		-- Walking: single file behind, at head height, bobbing like hung lanterns.
+		local point = alongPath(entry, centre, basis.ZVector, 2.1 + k * 1.55)
+		local follow = point + Vector3.new(0, 1.5 + 0.2 * math.sin(now * 2.2 + i * 1.3), 0)
+		return idle:Lerp(follow, moving), spin
+	end
+	-- Seals. Standing: a fan behind the back like paper wings, breathing and fluttering.
+	local spread = math.min(1.5, 0.45 * (n - 1))
+	local angle = t * spread
+	local radius = (2 + 0.08 * n) * (1 + 0.04 * math.sin(now * 1.6))
+	local offset = Vector3.new(math.sin(angle) * radius, 0.7 + (math.cos(angle) - 0.6) * radius * 0.8, 1.25)
+	local idle = basis * offset
+	local flutter = CFrame.Angles(0.16 * math.sin(now * 1.7 + i * 1.3), 0, 0.1 * math.sin(now * 2.3 + i))
+	local idleRot = basis.Rotation * CFrame.Angles(0, 0, -angle) * flutter
+	local position, rotation = idle, idleRot
+	if moving >= 1e-3 then
+		-- Moving: a paper tail streaming along the way you came, waving.
+		local point, heading = alongPath(entry, centre, basis.ZVector, 1.4 + k * 1.05)
+		local side = heading:Cross(Vector3.yAxis)
+		if side.Magnitude > 1e-3 then
+			side = side.Unit
+		end
+		local wave = side * 0.3 * math.sin(now * 3.1 + i * 0.9)
+		local follow = point + wave + Vector3.new(0, 0.9 + 0.25 * math.sin(now * 2.6 + i * 1.1), 0)
+		local followRot = CFrame.lookAt(Vector3.zero, -heading)
+			* CFrame.Angles(-0.4 + 0.2 * math.sin(now * 3.4 + i), 0, 0.45 * math.sin(now * 4 + i))
+		position = idle:Lerp(follow, moving)
+		rotation = idleRot:Lerp(followRot, moving)
+	end
+	-- Rebirth: a whirl round you, easing back into place.
+	local surge = math.clamp((entry.SurgeUntil - now) / SURGE_SECONDS, 0, 1)
+	local whirl = math.clamp((surge - 0.25) / 0.3, 0, 1)
+	if whirl > 0 then
+		local spinAngle = k / n * math.pi * 2 + now * 7
+		local around = Vector3.new(math.cos(spinAngle) * 2.8, 0.3 * math.sin(now * 5 + i), math.sin(spinAngle) * 2.8)
+		local face = CFrame.lookAt(Vector3.zero, Vector3.new(math.cos(spinAngle), 0, math.sin(spinAngle)))
+		whirl = whirl * whirl * (3 - 2 * whirl)
+		position = position:Lerp(centre + around, whirl)
+		rotation = rotation:Lerp(face, whirl)
+	end
+	return position, rotation
+end
+
 function RebirthWisps.Start()
 	local folder = Instance.new("Folder")
 	folder.Name = "RebirthWisps"
@@ -205,17 +407,14 @@ function RebirthWisps.Start()
 	local shown: { [Player]: Entry } = {}
 	-- Rebirths last seen per player: a rise is a rebirth that just happened (surge).
 	local lastRebirths: { [Player]: number } = {}
-	-- When each player's surge ends, kept apart from their effects so a respawn keeps it.
+	-- When each player's surge ends, kept apart from their props so a respawn keeps it.
 	local surgeUntil: { [Player]: number } = {}
 
 	local function clear(player: Player)
 		local entry = shown[player]
 		if entry then
-			for _, item in entry.Wisps do
-				item.Part:Destroy()
-			end
-			for _, item in entry.Rings do
-				item.Part:Destroy()
+			for _, prop in entry.Props do
+				prop.Root:Destroy()
 			end
 			shown[player] = nil
 		end
@@ -226,7 +425,7 @@ function RebirthWisps.Start()
 		surgeUntil[player] = nil
 	end)
 
-	-- Which players get rings and spirits (twice a second).
+	-- Which players get props, of which look (twice a second).
 	local check = 1
 	RunService.Heartbeat:Connect(function(dt)
 		check += dt
@@ -243,36 +442,32 @@ function RebirthWisps.Start()
 			local before = lastRebirths[player]
 			if type(rebirths) == "number" then
 				lastRebirths[player] = count
-				-- A rebirth just happened (not the first value, set when their data loads).
 				if before and count > before then
 					surgeUntil[player] = now + SURGE_SECONDS
 				end
 			end
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			local tier = RebirthWisps.ringTier(count)
+			local tier = RebirthWisps.tier(count)
 			if not tier or not (root and root:IsA("BasePart")) then
 				clear(player)
 				continue
 			end
+			local look = RebirthWisps.look(player)
 			local big, small = RebirthWisps.counts(count)
-			local key = `{big}|{small}|{low}|{tier.From}`
+			local key = `{look}|{big}|{small}|{low}|{tier.From}`
 			local entry = shown[player]
 			if not (entry and entry.Root == root and entry.Key == key) then
+				local path = if entry and entry.Root == root then entry.Path else {}
 				clear(player)
-				local made: { Ring } = {}
-				for i = 1, if low then 1 else tier.Rings do
-					table.insert(made, ring(folder, RINGS[i], tier.Color))
-				end
-				local wisps = {}
+				local build = if look == "Lanterns" then lantern else seal
+				local props: { Prop } = {}
+				-- Big ones in the middle of the fan / at the front of the line.
 				for _ = 1, big do
-					table.insert(wisps, wisp(folder, BIG))
+					table.insert(props, build(folder, tier, true, #props + 1, low))
 				end
 				for _ = 1, small do
-					table.insert(wisps, wisp(folder, SMALL))
-				end
-				for _, item in wisps do
-					item.Tail.Enabled = not low
+					table.insert(props, build(folder, tier, false, #props + 1, low))
 				end
 				local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
 				entry = {
@@ -280,27 +475,47 @@ function RebirthWisps.Start()
 					Torso = if torso and torso:IsA("BasePart") then torso else nil,
 					Humanoid = character:FindFirstChildOfClass("Humanoid"),
 					Key = key,
-					Wisps = wisps,
-					Rings = made,
-					Phase = math.random() * math.pi * 2,
-					Faster = tier.Faster or 1,
+					Look = look,
+					Tier = tier,
+					Props = props,
+					Path = path,
+					Moving = 0,
 					SurgeUntil = 0,
+					Snapped = true,
 					Visible = true,
-					Tails = not low,
+					Sparkles = not low,
 					Low = low,
 				}
 				shown[player] = entry
 			end
 			local current = entry :: Entry
-			current.SurgeUntil = surgeUntil[player] or 0
+			-- Rig parts that arrived after the props were built.
+			if not (current.Torso and current.Torso.Parent) then
+				local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+				current.Torso = if torso and torso:IsA("BasePart") then torso else nil
+			end
+			if not current.Humanoid then
+				current.Humanoid = character:FindFirstChildOfClass("Humanoid")
+			end
+			local surge = surgeUntil[player] or 0
+			if surge ~= current.SurgeUntil then
+				current.SurgeUntil = surge
+				-- Only a rebirth still playing arms the snap (a rebuild must not replay an old one).
+				current.Snapped = surge <= now
+				-- The lanterns' chime as they rise (the seals sound when they snap back).
+				if current.Look == "Lanterns" and surge > now and current.Props[1] then
+					Sounds.Play("OfferingChime", current.Props[1].Root, 1.1)
+				end
+			end
 		end
 	end)
 
-	-- Turn every player's rings and carry the spirits on the first one; far ones hidden.
-	RunService.RenderStepped:Connect(function(dt)
+	-- Move every prop toward where it wants to be, with a little lag so it feels carried.
+	RunService.RenderStepped:Connect(function(frameDt)
 		local camera = workspace.CurrentCamera
 		local from = if camera then camera.CFrame.Position else Vector3.zero
 		local now = os.clock()
+		local dt = math.min(frameDt, 0.1)
 		for _, entry in shown do
 			local root = entry.Root
 			local centre = chest(entry)
@@ -309,66 +524,110 @@ function RebirthWisps.Start()
 			local visible = root:IsDescendantOf(workspace) and distance <= MAX_DISTANCE
 			if visible ~= entry.Visible then
 				entry.Visible = visible
-				for _, item in entry.Rings do
-					for _, beam in item.Beams do
-						beam.Enabled = visible
+				for _, prop in entry.Props do
+					-- Coming back into view: start from where they belong, not where they froze.
+					prop.Pos = nil
+					prop.Vel = Vector3.zero
+					for _, part in prop.Parts do
+						part.LocalTransparencyModifier = if visible then 0 else 1
 					end
-				end
-				for _, item in entry.Wisps do
-					item.Part.LocalTransparencyModifier = if visible then 0 else 1
-				end
-			end
-			local tails = visible and not entry.Low and distance <= TAIL_DISTANCE
-			if tails ~= entry.Tails then
-				entry.Tails = tails
-				for _, item in entry.Wisps do
-					item.Tail.Enabled = tails
-					if not tails then
-						-- Disabling only stops new puffs: the old ones go too.
-						item.Tail:Clear()
+					for _, gui in prop.Guis do
+						gui.Enabled = visible
 					end
 				end
 			end
-			-- Far rings are hidden and not moved (no per-frame work offscreen).
+			local sparkle = visible and not entry.Low and distance <= SPARKLE_DISTANCE
+			if sparkle ~= entry.Sparkles then
+				entry.Sparkles = sparkle
+				for _, prop in entry.Props do
+					local emitter = prop.Sparkle
+					if emitter then
+						emitter.Enabled = sparkle
+						if not sparkle then
+							emitter:Clear()
+						end
+					end
+				end
+			end
+			-- The path walked (kept even while hidden, so the line is right when they come back).
+			local path = entry.Path
+			local last = path[#path]
+			if not last or (centre - last).Magnitude > 12 then
+				-- A teleport: a fresh path, and the props start where they belong.
+				table.clear(path)
+				table.insert(path, centre)
+				for _, prop in entry.Props do
+					prop.Pos = nil
+					prop.Vel = Vector3.zero
+				end
+			elseif (centre - last).Magnitude >= PATH_STEP then
+				table.insert(path, centre)
+				if #path > PATH_MAX then
+					table.remove(path, 1)
+				end
+			end
 			if not visible then
 				continue
 			end
-			-- 1 at the rebirth, easing to 0 as the surge ends.
+			local velocity = root.AssemblyLinearVelocity
+			local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+			local wantMoving = math.clamp((speed - 1.5) / FOLLOW_SPEED, 0, 1)
+			local rate = if wantMoving > entry.Moving then 5 else 2.5
+			entry.Moving += (wantMoving - entry.Moving) * smooth(rate, dt)
+			local look = root.CFrame.LookVector
+			local flat = Vector3.new(look.X, 0, look.Z)
+			if flat.Magnitude < 1e-3 then
+				flat = -Vector3.zAxis
+			end
+			local basis = CFrame.lookAt(centre, centre + flat.Unit)
 			local surge = math.clamp((entry.SurgeUntil - now) / SURGE_SECONDS, 0, 1)
-			surge *= surge
-			local grow = 1 + SURGE_WIDER * surge
-			local speed = entry.Faster * (1 + SURGE_FASTER * surge)
-			local first: CFrame? = nil
-			for index, item in entry.Rings do
-				local spec = item.Spec
-				local wobble = entry.Phase + spec.Phase + now * spec.Wobble * math.pi * 2
-				-- Spin builds up frame by frame, so a change of speed never jumps the ring.
-				item.Angle = (item.Angle + dt * spec.Spin * speed * math.pi * 2) % (math.pi * 2)
-				local spin = entry.Phase + item.Angle
-				local frame = CFrame.new(centre)
-					* CFrame.Angles(0, wobble, 0)
-					* CFrame.Angles(spec.Tilt, 0, 0)
-					* CFrame.Angles(0, spin, 0)
-				item.Part.CFrame = frame
-				if index == 1 then
-					first = frame
-				end
-				-- A surge widens and thickens the ring (only touched while it changes).
-				if math.abs(grow - item.Grow) > 0.004 or (surge == 0 and item.Grow ~= 1) then
-					item.Grow = grow
-					placeRing(item, spec.Radius * grow)
-					for _, beam in item.Beams do
-						beam.Width0 = spec.Width * (1 + surge)
-					end
+			local lanterns = entry.Look == "Lanterns"
+			local n = #entry.Props
+			-- Seals: the moment the whirl gives way, they snap back with ink and a stamp.
+			local snap = not entry.Snapped and not lanterns and surge < 0.3
+			if snap and now - entry.SurgeUntil > 0.5 then
+				-- Missed while out of view: dropped quietly.
+				entry.Snapped = true
+				snap = false
+			end
+			if snap then
+				entry.Snapped = true
+				if entry.Props[1] then
+					Sounds.Play("Seal", entry.Props[1].Root, 1.15)
 				end
 			end
-			-- The spirits ride the first ring, evenly spaced.
-			if first then
-				local radius = RINGS[1].Radius * grow
-				local n = #entry.Wisps
-				for index, item in entry.Wisps do
-					local angle = (index - 1) / n * math.pi * 2 + math.pi / 4
-					item.Part.CFrame = first * CFrame.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+			local tint = PAPER:Lerp(entry.Tier.Color, 0.72 + entry.Tier.Glow * 0.15)
+			for _, prop in entry.Props do
+				local target, rotation = targetOf(entry, prop, n, basis, now)
+				if lanterns and surge > 0 then
+					-- Rebirth: the lanterns rise and flare, then drift back down.
+					target += Vector3.new(0, 3.2 * math.sin(surge * math.pi * 0.5), 0)
+				end
+				local pos = prop.Pos
+				if not pos or (target - pos).Magnitude > 30 then
+					pos = target
+				end
+				local old = pos :: Vector3
+				local follow = if lanterns
+					then math.max(2.4, 5 - (prop.Order - 1) * 0.35)
+					else math.max(4, 9 - (prop.Order - 1) * 0.6)
+				local new = old:Lerp(target, smooth(follow, dt))
+				prop.Vel = prop.Vel:Lerp((new - old) / math.max(dt, 1e-3), smooth(8, dt))
+				prop.Pos = new
+				-- Lanterns hang: they swing back against the way they move.
+				if lanterns then
+					local swing = prop.Vel:Cross(Vector3.yAxis)
+					if swing.Magnitude > 0.05 then
+						local angle = math.clamp(prop.Vel.Magnitude * 0.06, 0, 0.55)
+						rotation = CFrame.fromAxisAngle(swing.Unit, -angle) * rotation
+					end
+					-- Flaring bright while they rise.
+					prop.Root.Color = tint:Lerp(Color3.new(1, 1, 1), 0.55 * surge)
+				end
+				prop.Rot = prop.Rot:Lerp(rotation, smooth(10, dt))
+				prop.Root.CFrame = CFrame.new(new) * prop.Rot
+				if snap and prop.Burst then
+					prop.Burst:Emit(if entry.Low then 3 else 6)
 				end
 			end
 		end

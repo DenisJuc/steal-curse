@@ -89,7 +89,7 @@ local function make(head: BasePart): Entry
 end
 
 function PlayerTitles.Start()
-	-- The spirit flames that circle reborn players' heads (one per Rebirth, a gold one per five).
+	-- Reborn players' companions: paper seals or shrine lanterns (one per Rebirth, a big one per five).
 	RebirthWisps.Start()
 	local shown: { [Player]: Entry } = {}
 	Players.PlayerRemoving:Connect(function(player)

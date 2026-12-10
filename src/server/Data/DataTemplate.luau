@@ -245,6 +245,7 @@ DataTemplate.Template = {
 			RevealSound = "On",
 			RollAnimation = "Full",
 			RollStyle = "Omikuji",
+			RebirthLook = "Seals",
 			Camera = "On",
 			Sound = 100,
 			Music = 70,
