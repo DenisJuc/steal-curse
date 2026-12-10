@@ -8,6 +8,9 @@
 --   so you still see how rare each one is. Tapping a tile shows the relic over the filter column.
 --   Rewards: milestones as rows of hex stamps (green = earned, gold = claim it, grey = locked), the
 --   next goal and its bar, Claim all and titles. Zones: curse progress, mastery, lore (ZonesPage).
+--   Tapping a family stamp (Demonic, Spiritual...) that is not ready to claim opens the Relics page
+--   showing only that family, still grouped by rarity with unknown relics hidden (Dec 10, Denis:
+--   "let the player know which they are (but dont show them)"). The X by the rail title shows all.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -207,6 +210,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local renders = RelicViewport.cache(#CodexBook.AllIds + 24)
 	local tileSize = TILE
 	local filterKind, filterId = "Size", "Normal"
+	-- Only this family's relics in the grid (nil = all).
+	local familyFilter: string? = nil
 	local lastState: Codex.State = { Discovered = {}, Mutations = {} }
 	local lastSizes: { [string]: { [string]: number } } = {}
 	local lastClaimed: { [string]: any } = {}
@@ -254,6 +259,20 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		Size = UDim2.new(1, 0, 0, 36),
 		Parent = header,
 	}, 3.5)
+	local clearFamily: () -> ()
+	local familyClose = UIKit.chunkyButton({
+		Name = "ShowAll",
+		Text = "X",
+		TextSize = 18,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -2, 0, 0),
+		Size = UDim2.fromOffset(32, 32),
+		Corner = 10,
+		Parent = header,
+	}, "Gray", function()
+		clearFamily()
+	end)
+	familyClose.Visible = false
 	local filterBlurb = UIKit.bodyLabel({
 		Name = "FilterBlurb",
 		LayoutOrder = 2,
@@ -560,14 +579,26 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		return seen ~= nil and seen[filterId] ~= nil
 	end
 
-	local function foundCount(): number
-		local found = 0
+	local function inFamily(relicId: string): boolean
+		if familyFilter == nil then
+			return true
+		end
+		local relic = RelicConfig.ById[relicId]
+		return relic ~= nil and relic.Family == familyFilter
+	end
+
+	-- Found and total of the relics the grid shows.
+	local function foundCount(): (number, number)
+		local found, total = 0, 0
 		for _, relicId in CodexBook.AllIds do
-			if known(relicId) then
-				found += 1
+			if inFamily(relicId) then
+				total += 1
+				if known(relicId) then
+					found += 1
+				end
 			end
 		end
-		return found
+		return found, total
 	end
 
 	local function sizeLine(sizeId: string): string
@@ -617,10 +648,16 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			local mutation = MutationConfig.ById[filterId]
 			name = if mutation then mutation.Name else filterId
 		end
-		filterTitle.Text = `{name} Codex`
-		filterCount.Text = `[{foundCount()}/{#CodexBook.AllIds}]`
+		local found, total = foundCount()
+		filterTitle.Text = if familyFilter
+			then (if filterKind == "Size" and filterId == "Normal" then familyFilter else `{familyFilter} {name}`)
+			else `{name} Codex`
+		filterCount.Text = `[{found}/{total}]`
 		filterCount.TextColor3 = filterColor()
-		if filterKind == "Mutation" then
+		familyClose.Visible = familyFilter ~= nil
+		if familyFilter and filterKind == "Size" and filterId == "Normal" then
+			filterBlurb.Text = `The <b>{familyFilter}</b> family by rarity. Unknown ones stay hidden until you find them.`
+		elseif filterKind == "Mutation" then
 			local mutation = MutationConfig.ById[filterId]
 			filterBlurb.Text = if mutation then mutationLine(mutation) else ""
 		elseif filterId == "Normal" then
@@ -927,7 +964,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			local ids = {}
 			for _, relicId in CodexBook.AllIds do
 				local relic = RelicConfig.ById[relicId]
-				if relic and relic.Tier == tier.Id then
+				if relic and relic.Tier == tier.Id and inFamily(relicId) then
 					table.insert(ids, relicId)
 				end
 			end
@@ -996,6 +1033,26 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 		end)
 	end)
+
+	-- A family stamp opens the grid on that family (Normal size); the rail's X (or reopening the
+	-- Codex) shows all again, keeping the size or variant filter.
+	local function setFamily(family: string?)
+		familyFilter = family
+		if family then
+			filterKind, filterId = "Size", "Normal"
+		end
+		closeDetail()
+		refreshRail()
+		renderGrid()
+		grid.CanvasPosition = Vector2.zero
+	end
+	function clearFamily()
+		setFamily(nil)
+	end
+	local function openFamily(family: string)
+		openTab("Relics")
+		setFamily(family)
+	end
 
 	-- ---------------------------------------------------------------- Rewards page
 	local order = 0
@@ -1068,6 +1125,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			}, if claimable then bright.Gold elseif done then DONE_COLOR else Color3.fromRGB(176, 170, 192), function()
 				if claimable then
 					claim(milestone.Id)
+				elseif milestone.Family and FAMILY_ICONS[milestone.Family] then
+					openFamily(milestone.Family)
 				end
 			end)
 			local picture = Icons.image(stamp, rewardIcon(milestone), 52)
@@ -1304,6 +1363,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	return {
 		Toggle = function()
 			if UIKit.toggle(panel) then
+				familyFilter = nil
 				load()
 			end
 		end,

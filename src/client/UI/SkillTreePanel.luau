@@ -44,8 +44,23 @@ local TILE_W = 104
 local VISIBLE_AHEAD = 2
 local TILE_H = math.round(TILE_W * UIKit.HEX_RATIO)
 local TILE_ICON = 40
+-- The hub tile in the middle of a branch map (its drag bounds).
 local HUB_W = 200
 local HUB_H = math.round(HUB_W * UIKit.HEX_RATIO)
+-- Hub page cards (Dec 10 glass redesign).
+local CARD_W, CARD_H, CARD_GAP = 270, 278, 28
+local CARD_HEX_W = 116
+local CARD_HEX_H = math.round(CARD_HEX_W * UIKit.HEX_RATIO)
+local HUB_ROW_W = 3 * CARD_W + 2 * CARD_GAP
+-- How see-through the window is on the hub page (the menu backdrop blurs and dims the world). The
+-- top stays solid: the HUD's CE counter and travel bar sit behind it and would show through.
+local GLASS = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.26, 0.04),
+	NumberSequenceKeypoint.new(0.4, 0.32),
+	NumberSequenceKeypoint.new(1, 0.32),
+})
+local SOLID = NumberSequence.new(0)
 local SPARKS = 10
 local WHITE = Color3.new(1, 1, 1)
 -- Zoom limits and the zoom a branch opens at (phones see more of the map).
@@ -220,13 +235,16 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		Size = UDim2.fromScale(1, 1),
 		Parent = content,
 	})
-	-- The row of hubs, centred and scaled to fit (a UIScale grows a frame from its anchor).
+	-- Dec 10 (Denis: the hub page was "bulky", "maybe translucent"): three slim glass cards instead
+	-- of the big gold hexes, over a see-through window (setGlass). Each card: a small hex in the
+	-- branch colour, the name, what it upgrades, a thin progress bar and the red "can buy" badge.
+	-- The whole card opens the branch.
 	local hubRow = UIKit.create("Frame", {
 		Name = "Row",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(3 * (HUB_W + 20) + 2 * 36, HUB_H + 110),
+		Size = UDim2.fromOffset(HUB_ROW_W, CARD_H),
 		Parent = hubPage,
 	}, {
 		UIKit.create("UIListLayout", {
@@ -234,11 +252,11 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 36),
+			Padding = UDim.new(0, CARD_GAP),
 		}),
 	})
 	local hubScale = UIKit.create("UIScale", { Name = "Fit", Parent = hubRow })
-	type HubView = { Frame: Frame, Progress: TextLabel, Badge: Frame, Hex: GuiObject }
+	type HubView = { Frame: GuiObject, Progress: TextLabel, Fill: Frame, Badge: Frame, Hex: GuiObject }
 	local hubViews: { [string]: HubView } = {}
 	local openBranch: (string) -> ()
 
@@ -250,90 +268,136 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			end
 		end
 		local color = BRANCH_COLORS[branchId] or bright.Purple
-		local holder = UIKit.create("Frame", {
+		-- The card sits in a plain slot so Motion.button can scale it on hover/press (it leaves
+		-- buttons that a layout places alone).
+		local slot = UIKit.create("Frame", {
 			Name = branchId,
 			LayoutOrder = order,
 			BackgroundTransparency = 1,
-			Size = UDim2.fromOffset(HUB_W + 20, HUB_H + 110),
+			Size = UDim2.fromOffset(CARD_W, CARD_H),
 			Parent = hubRow,
+		})
+		local card = UIKit.create("TextButton", {
+			Name = "Card",
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundColor3 = WHITE,
+			BackgroundTransparency = 0.12,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			Parent = slot,
+		}, {
+			UIKit.corner(24),
+			-- Glass: the branch colour washes down from the top into the night violet.
+			UIKit.create("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(color:Lerp(bright.Body, 0.45), bright.BodyLow:Lerp(Color3.new(0, 0, 0), 0.25)),
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0.25),
+					NumberSequenceKeypoint.new(0.55, 0.45),
+					NumberSequenceKeypoint.new(1, 0.5),
+				}),
+			}),
+		})
+		card:SetAttribute("NoGlow", true)
+		local edge = UIKit.create("UIStroke", {
+			Color = color:Lerp(WHITE, 0.25),
+			Thickness = 2,
+			Transparency = 0.45,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Parent = card,
+		})
+		Motion.button(card)
+		card.Activated:Connect(function()
+			openBranch(branchId)
+		end)
+		card.MouseEnter:Connect(function()
+			TweenService:Create(edge, TweenInfo.new(0.15), { Transparency = 0, Thickness = 3 }):Play()
+		end)
+		card.MouseLeave:Connect(function()
+			TweenService:Create(edge, TweenInfo.new(0.2), { Transparency = 0.45, Thickness = 2 }):Play()
+		end)
+
+		-- A soft halo behind the hex, then the hex itself in the branch colour.
+		UIKit.create("ImageLabel", {
+			Name = "Halo",
+			Image = UIKit.Images.HexTile,
+			ImageColor3 = color,
+			ImageTransparency = 0.8,
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 30 + CARD_HEX_H / 2),
+			Size = UDim2.fromOffset(CARD_HEX_W * 1.35, CARD_HEX_H * 1.35),
+			Parent = card,
 		})
 		local hex = UIKit.hexTile({
 			Name = "Hub",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0),
-			Size = UDim2.fromOffset(HUB_W, HUB_H),
-			Parent = holder,
-		}, HUB_GOLD, function()
-			openBranch(branchId)
-		end)
-		-- The branch's colour as a ring inside the gold hub.
-		UIKit.create("ImageLabel", {
-			Name = "Ring",
-			Image = UIKit.Images.HexTile,
-			ImageColor3 = color,
-			BackgroundTransparency = 1,
-			ScaleType = Enum.ScaleType.Fit,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(0.74, 0.74),
-			ImageTransparency = 0.1,
-			Parent = hex,
-		})
-		local icon = Icons.image(hex, BRANCH_ICONS[branchId] or "Upgrades", 76)
+			Position = UDim2.fromOffset(CARD_W / 2, 30),
+			Size = UDim2.fromOffset(CARD_HEX_W, CARD_HEX_H),
+			Parent = card,
+		}, color)
+		local icon = Icons.image(hex, BRANCH_ICONS[branchId] or "Upgrades", 64)
 		if icon then
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
-			icon.Position = UDim2.fromScale(0.5, 0.36)
+			icon.Position = UDim2.fromScale(0.5, 0.5)
 			icon.ZIndex = 3
 		end
-		UIKit.inkLabel({
-			Name = "Open",
-			Text = "OPEN",
-			TextSize = 26,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0.58),
-			Size = UDim2.new(1, 0, 0, 28),
-			ZIndex = 3,
-			Parent = hex,
-		}, 3)
-		local progress = UIKit.inkLabel({
-			Name = "Progress",
-			Text = "",
-			TextSize = 18,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0.76),
-			Size = UDim2.new(1, 0, 0, 22),
-			ZIndex = 3,
-			Parent = hex,
-		}, 2.5)
-		local badge = UIKit.countBadge(hex, 40)
-		badge.Position = UDim2.fromScale(0.86, 0.12)
+		local badge = UIKit.countBadge(card, 34)
+		badge.Position = UDim2.new(1, -18, 0, 18)
+
+		local nameTop = 30 + CARD_HEX_H + 16
 		UIKit.inkLabel({
 			Name = "BranchName",
 			Text = if info then info.Name else branchId,
-			TextSize = 32,
-			TextColor3 = color:Lerp(WHITE, 0.35),
+			TextSize = 30,
+			TextColor3 = color:Lerp(WHITE, 0.45),
 			TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, HUB_H + 6),
-			Size = UDim2.new(1, 20, 0, 36),
-			Parent = holder,
-		}, 3.5)
+			Position = UDim2.fromOffset(0, nameTop),
+			Size = UDim2.new(1, 0, 0, 34),
+			Parent = card,
+		}, 3)
 		UIKit.bodyLabel({
 			Name = "Blurb",
 			Text = if info then info.Blurb else "",
-			TextSize = 16,
+			TextSize = 15,
 			TextColor3 = bright.TextSoft,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, HUB_H + 44),
-			Size = UDim2.new(1, 10, 0, 60),
-			Parent = holder,
+			Position = UDim2.fromOffset(18, nameTop + 38),
+			Size = UDim2.new(1, -36, 0, 40),
+			Parent = card,
 		})
-		hubViews[branchId] = { Frame = holder, Progress = progress, Badge = badge, Hex = hex }
+		-- Progress: a thin bar in the branch colour with "bought / total" beside it.
+		local track = UIKit.create("Frame", {
+			Name = "Progress",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 22, 1, -26),
+			Size = UDim2.new(1, -110, 0, 8),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.55,
+			Parent = card,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		local fill = UIKit.create("Frame", {
+			Name = "Fill",
+			Size = UDim2.fromScale(0, 1),
+			BackgroundColor3 = color:Lerp(WHITE, 0.2),
+			Parent = track,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		local progress = UIKit.inkLabel({
+			Name = "Count",
+			Text = "",
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -20, 1, -30),
+			Size = UDim2.fromOffset(84, 20),
+			Parent = card,
+		}, 2)
+		hubViews[branchId] = { Frame = card, Progress = progress, Fill = fill, Badge = badge, Hex = card }
 	end
 
 	local function refreshHubs()
@@ -347,7 +411,21 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				end
 			end
 			view.Progress.Text = `{bought}/{total}`
+			view.Fill.Size = UDim2.fromScale(if total > 0 then bought / total else 0, 1)
 			UIKit.setBadge(view.Badge, ready)
+		end
+	end
+
+	-- The hub page is see-through glass over the blurred world; a branch map is solid so its tiles
+	-- read clearly.
+	local windowPattern = window:FindFirstChild("Pattern") :: ImageLabel?
+	local windowGradient = window:FindFirstChildOfClass("UIGradient")
+	local function setGlass(on: boolean)
+		if windowGradient then
+			windowGradient.Transparency = if on then GLASS else SOLID
+		end
+		if windowPattern then
+			windowPattern.Visible = not on
 		end
 	end
 
@@ -379,8 +457,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		if width <= 0 or height <= 0 then
 			return
 		end
-		local need = 3 * (HUB_W + 20) + 2 * 36
-		hubScale.Scale = math.clamp(math.min(width * 0.92 / need, height * 0.92 / (HUB_H + 110)), 0.4, 1.5)
+		hubScale.Scale = math.clamp(math.min(width * 0.9 / HUB_ROW_W, height * 0.84 / CARD_H), 0.2, 1.4)
 	end
 	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitHubs)
 
@@ -1478,6 +1555,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			clearMap()
 			branchPage.Visible = false
 			hubPage.Visible = true
+			setGlass(true)
 			refreshHubs()
 			fitHubs()
 			for i, view in SkillHoneycomb.BranchOrder do
@@ -1490,6 +1568,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		end
 		branch = branchId
 		hubPage.Visible = false
+		setGlass(false)
 		branchPage.Visible = true
 		local info = nil
 		for _, b in SkillConfig.Branches do

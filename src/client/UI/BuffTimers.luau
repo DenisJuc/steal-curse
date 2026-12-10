@@ -1,8 +1,7 @@
 -- Bottom-right buff timers (Slice 12): one pill per active buff with its time left, read from the
 -- BuffEnds_<id> attributes: every potion (timers only run while you are online; the server pauses
--- them offline) plus Lightning Luck from capturing lightning-struck spirits. Zone events get a pill
--- too (workspace attributes from ZoneEventService): "<event> in m:ss" during the warning, then
--- "<event> m:ss" while it runs, so players know when to head into the wild.
+-- them offline), Lightning Luck from capturing lightning-struck spirits and Server Luck. Zone events
+-- are not here (Dec 10, Denis: shown twice): the event card at the top (EventZoneChip) has them.
 -- On phones (UIKit compact) the right edge is full (travel bar, Shop/Gifts/Bounties, hunt buttons,
 -- jump button), so the timers become short icon + time pills in the free gap between the left
 -- buttons and the Shop/Gifts/Bounties row, three to a row (Dec 5, Denis's phone screenshot: the
@@ -83,26 +82,6 @@ local function buffList(): { Buff }
 			return workspace:GetAttribute("ServerLuckEndsAt")
 		end,
 	})
-	for _, event in Config.ZoneEvents.Events do
-		local function soon(): boolean
-			return workspace:GetAttribute("ZoneEventSoon") == event.Id
-		end
-		table.insert(list, {
-			Id = `Zone_{event.Id}`,
-			Icon = "",
-			Color = Color3.fromRGB(event.Color[1], event.Color[2], event.Color[3]),
-			Label = function()
-				return if soon() then `{event.Name} in` else event.Name
-			end,
-			Ends = function()
-				local ends = workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)
-				if type(ends) == "number" then
-					return ends
-				end
-				return if soon() then workspace:GetAttribute("ZoneEventStartsAt") else nil
-			end,
-		})
-	end
 	return list
 end
 
