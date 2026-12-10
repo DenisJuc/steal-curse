@@ -42,8 +42,38 @@ function SettingsService.MirrorClient(player: Player)
 		return
 	end
 	data.Settings.Client = ClientSettings.sanitizeAll(data.Settings.Client)
+	-- A choice still locked behind a Rebirth count (saved before the lock, or after a reset or a
+	-- lowered count) goes back to the default, so the menu and the effect agree.
+	local rebirths = if type(data.Rebirths) == "number" then data.Rebirths else 0
+	for key, value in data.Settings.Client do
+		if not ClientSettings.allowed(key, value, rebirths) then
+			data.Settings.Client[key] = ClientSettings.ByKey[key].Default
+		end
+	end
 	for key, value in data.Settings.Client do
 		player:SetAttribute(`Setting_{key}`, value)
+	end
+end
+
+-- The Rebirth count went from `before` to `after`. An option that this unlocks is put on (Rebirth
+-- 5: your companions become lanterns, shown off by that rebirth; Settings switches back); a lower
+-- count re-checks the locks.
+function SettingsService.RebirthsChanged(player: Player, before: number, after: number)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	if after < before then
+		SettingsService.MirrorClient(player)
+		return
+	end
+	for _, setting in ClientSettings.Schema do
+		for option, need in setting.RebirthsFor or {} do
+			if before < need and after >= need then
+				data.Settings.Client[setting.Key] = option
+				player:SetAttribute(`Setting_{setting.Key}`, option)
+			end
+		end
 	end
 end
 
@@ -51,6 +81,12 @@ function SettingsService.SetClient(player: Player, key: any, value: any): boolea
 	local data = DataService.Get(player)
 	local clean = ClientSettings.sanitize(key, value)
 	if not data or clean == nil then
+		return false
+	end
+	-- Options still locked behind a Rebirth count (Lantern companions) are refused.
+	local rebirths = if type(data.Rebirths) == "number" then data.Rebirths else 0
+	if not ClientSettings.allowed(key, clean, rebirths) then
+		player:SetAttribute(`Setting_{key}`, data.Settings.Client[key])
 		return false
 	end
 	data.Settings.Client[key] = clean
@@ -63,6 +99,11 @@ function SettingsService.Init()
 	RemoteGuard.Event(SetClientSetting, SettingsService.SetClient, "Settings")
 	DataService.OnPlayerLoaded(SettingsService.MirrorClient)
 	GameEvents.On("DataReset", SettingsService.MirrorClient)
+	GameEvents.On("Rebirthed", function(player: Player)
+		local data = DataService.Get(player)
+		local after = if data and type(data.Rebirths) == "number" then data.Rebirths else 0
+		SettingsService.RebirthsChanged(player, after - 1, after)
+	end)
 end
 
 return SettingsService

@@ -66,7 +66,14 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		for _, option in options do
 			table.insert(tabs, { Id = tostring(option), Text = ClientSettings.display(setting.Key, option) })
 		end
-		local bar, buttons, selectOption = UIKit.tabBar(frame, tabs, tostring(Settings.Get(setting.Key)), function(id)
+		local locked: { [string]: boolean } = {}
+		local bar, buttons, selectOption
+		bar, buttons, selectOption = UIKit.tabBar(frame, tabs, tostring(Settings.Get(setting.Key)), function(id)
+			if locked[id] then
+				Motion.deny(buttons[id])
+				selectOption(tostring(Settings.Get(setting.Key)))
+				return
+			end
 			for _, option in options do
 				if tostring(option) == id then
 					Settings.Set(setting.Key, option)
@@ -83,6 +90,41 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		bar.Name = setting.Key
 		for _, button in buttons do
 			button.TextSize = 18
+		end
+		-- Options still locked behind a Rebirth count: dimmed, with a small gold "R5" tag; picking
+		-- one shakes it and keeps the current choice.
+		local tags: { [string]: TextLabel } = {}
+		for _, option in options do
+			local need = ClientSettings.rebirthsFor(setting.Key, option)
+			local button = buttons[tostring(option)]
+			if need > 0 and button then
+				tags[tostring(option)] = UIKit.create("TextLabel", {
+					Name = "Needs",
+					Text = `R{need}`,
+					TextSize = 13,
+					FontFace = UIKit.TitleFont,
+					TextColor3 = Color3.fromRGB(40, 24, 10),
+					BackgroundColor3 = Color3.fromRGB(242, 180, 58),
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, 4, 0, -6),
+					Size = UDim2.fromOffset(30, 18),
+					ZIndex = button.ZIndex + 2,
+					Parent = button,
+				}, { UIKit.corner(9) }) :: TextLabel
+			end
+		end
+		local function refreshLocks()
+			local rebirths = player:GetAttribute("Rebirths")
+			for id, tag in tags do
+				local isLocked = not ClientSettings.allowed(setting.Key, id, if type(rebirths) == "number" then rebirths else 0)
+				locked[id] = isLocked
+				tag.Visible = isLocked
+				buttons[id].TextTransparency = if isLocked then 0.45 else 0
+			end
+		end
+		if next(tags) then
+			refreshLocks()
+			player:GetAttributeChangedSignal("Rebirths"):Connect(refreshLocks)
 		end
 		player:GetAttributeChangedSignal(`Setting_{setting.Key}`):Connect(function()
 			local id = tostring(Settings.Get(setting.Key))

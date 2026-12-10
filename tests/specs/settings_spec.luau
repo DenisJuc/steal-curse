@@ -20,6 +20,21 @@ return {
 		end,
 	},
 	{
+		Name = "lantern companions unlock at Rebirth 5; seals and other settings are always open",
+		Run = function()
+			expect.equal(ClientSettings.rebirthsFor("RebirthLook", "Lanterns"), 5, "lanterns need R5")
+			expect.equal(ClientSettings.rebirthsFor("RebirthLook", "Seals"), 0, "seals open")
+			expect.truthy(not ClientSettings.allowed("RebirthLook", "Lanterns", 4), "R4 locked")
+			expect.truthy(ClientSettings.allowed("RebirthLook", "Lanterns", 5), "R5 open")
+			expect.truthy(ClientSettings.allowed("RebirthLook", "Seals", 0), "seals at R0")
+			expect.truthy(ClientSettings.allowed("Effects", "Low", nil), "no rebirths needed")
+			-- Every default must be pickable by a brand-new player.
+			for _, setting in ClientSettings.Schema do
+				expect.truthy(ClientSettings.allowed(setting.Key, setting.Default, 0), setting.Key)
+			end
+		end,
+	},
+	{
 		Name = "every default is one of its own options",
 		Run = function()
 			for _, setting in ClientSettings.Schema do

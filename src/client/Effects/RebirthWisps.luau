@@ -77,10 +77,16 @@ function RebirthWisps.tier(rebirths: number): Tier?
 	return found
 end
 
--- The look this player picked (their saved setting, mirrored to an attribute everyone sees).
+-- The look this player picked (their saved setting, mirrored to an attribute everyone sees),
+-- if they have unlocked it.
 function RebirthWisps.look(player: Player): string
 	local value = ClientSettings.sanitize("RebirthLook", player:GetAttribute("Setting_RebirthLook"))
-	return if type(value) == "string" then value else DEFAULT_LOOK
+	local rebirths = player:GetAttribute("Rebirths")
+	local count = if type(rebirths) == "number" then rebirths else 0
+	if type(value) == "string" and ClientSettings.allowed("RebirthLook", value, count) then
+		return value
+	end
+	return DEFAULT_LOOK
 end
 
 type Prop = {

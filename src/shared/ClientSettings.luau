@@ -21,6 +21,8 @@ export type Setting = {
 	Hidden: boolean?,
 	-- Choosing this option also sets these other settings (the menu's one Animations row).
 	Also: { [string]: { [string]: Value } }?,
+	-- An option that needs this many Rebirths before it can be picked (the server checks too).
+	RebirthsFor: { [string]: number }?,
 }
 
 -- Interface size option -> UI scale multiplier.
@@ -83,12 +85,15 @@ ClientSettings.Schema = {
 		Hidden = true,
 	},
 	{
-		-- Dec 10: Denis is choosing between the two rebirth companions (RebirthWisps).
+		-- Dec 10 (Denis: "both are hella good looking ... both but one becomes unlockable"): the
+		-- rebirth companions (RebirthWisps). Seals from the first Rebirth; Lanterns unlock at
+		-- Rebirth 5, when the first big companion arrives (about 3-4 hours in).
 		Key = "RebirthLook",
 		Label = "Rebirth companions",
-		Help = "What follows you once you've reborn: paper seals or shrine lanterns. Everyone sees your pick.",
+		Help = "What follows you once you've reborn. Paper seals from your first Rebirth; shrine lanterns unlock at Rebirth 5. Everyone sees your pick.",
 		Options = { "Seals", "Lanterns" },
 		Default = "Seals",
+		RebirthsFor = { Lanterns = 5 },
 	},
 	{
 		Key = "Camera",
@@ -221,6 +226,18 @@ function ClientSettings.nextOption(key: string, current: any): Value?
 		end
 	end
 	return setting.Default
+end
+
+-- Rebirths needed before this option can be picked (0 when it is always open).
+function ClientSettings.rebirthsFor(key: string, value: Value): number
+	local setting = ClientSettings.ByKey[key]
+	local needs = setting and setting.RebirthsFor
+	return if needs then needs[tostring(value)] or 0 else 0
+end
+
+-- True if a player with this many Rebirths may pick this option.
+function ClientSettings.allowed(key: string, value: Value, rebirths: number?): boolean
+	return (rebirths or 0) >= ClientSettings.rebirthsFor(key, value)
 end
 
 function ClientSettings.display(key: string, value: Value): string

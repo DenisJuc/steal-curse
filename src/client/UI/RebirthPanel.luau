@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -280,6 +281,10 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 			if Economy.slotRebirths(eco, slot) == count + 1 then
 				unlockChip(3, "Pedestals", `<font color="{jade}">Pedestal {slot}</font>`)
 			end
+		end
+		-- The Rebirth that unlocks the lantern companions says so.
+		if ClientSettings.rebirthsFor("RebirthLook", "Lanterns") == count + 1 then
+			unlockChip(4, "Rebirth", `<font color="{jade}">Lantern companions</font>`)
 		end
 	end
 

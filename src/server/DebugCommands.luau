@@ -621,8 +621,10 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				reply(player, "Usage: /rebirths <n>, e.g. /rebirths 3")
 				return
 			end
+			local before = data.Rebirths or 0
 			data.Rebirths = math.floor(count)
 			player:SetAttribute("Rebirths", data.Rebirths)
+			SettingsService.RebirthsChanged(player, before, data.Rebirths)
 			MultiplierService.Refresh(player)
 			PedestalService.Refresh(player)
 			reply(player, `Rebirths set to {data.Rebirths}.`)
