@@ -97,7 +97,7 @@ local function makeLine(list: Frame, title: string, subtitle: string, color: Col
 	UIKit.label({
 		Name = "Title",
 		Text = title,
-		TextSize = if muted then 12 else 16,
+		TextSize = if muted then 13 else 16,
 		TextColor3 = if highlight then color elseif muted then UIKit.Colors.SubText else UIKit.Colors.Text,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Position = UDim2.fromOffset(18, 4),
@@ -118,7 +118,7 @@ local function makeLine(list: Frame, title: string, subtitle: string, color: Col
 		UIKit.label({
 			Name = "Subtitle",
 			Text = subtitle,
-			TextSize = 11,
+			TextSize = 13,
 			TextColor3 = UIKit.Colors.SubText,
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Position = UDim2.fromOffset(18, 4),

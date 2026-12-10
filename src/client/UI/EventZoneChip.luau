@@ -114,7 +114,7 @@ function EventZoneChip.Start(screen: ScreenGui)
 	UIKit.label({
 		Text = "ACTIVE",
 		FontFace = UIKit.TitleFont,
-		TextSize = 11,
+		TextSize = 13,
 		TextColor3 = Color3.fromRGB(20, 14, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),

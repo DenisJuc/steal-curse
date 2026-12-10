@@ -219,11 +219,16 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 
 		-- Always keep: the chosen rarity and everything rarer light up in their colours.
 		heading("Always keep")
+		local count = #RarityConfig.Tiers
+		-- One row of chips; two rows on phones (Dec 10 phone pass: eight across, "Legendary" shrank
+		-- to about 8 px).
+		local rows = if UIKit.isCompact() then 2 else 1
+		local perRow = math.ceil(count / rows)
 		local ladder = UIKit.create("Frame", {
 			Name = "KeepFrom",
 			LayoutOrder = nextOrder(),
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, -10, 0, LADDER_HEIGHT + 8),
+			Size = UDim2.new(1, -10, 0, rows * LADDER_HEIGHT + (rows - 1) * 5 + 8),
 			Parent = body,
 		}, {
 			-- Room for the chosen chip's thick outline (the list clips its edges).
@@ -233,13 +238,14 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				PaddingTop = UDim.new(0, 4),
 				PaddingBottom = UDim.new(0, 4),
 			}),
-			UIKit.create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal,
+			-- One unit of slack per cell: an exact fit rounds over and wraps the last chip.
+			UIKit.create("UIGridLayout", {
+				CellSize = UDim2.new(1 / perRow, -6 + 5 / perRow, 0, LADDER_HEIGHT),
+				CellPadding = UDim2.fromOffset(5, 5),
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
 				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 5),
 			}),
 		})
-		local count = #RarityConfig.Tiers
 		local fromIndex = table.find(TIER_IDS, rules.KeepFrom) or count
 		for index, tier in RarityConfig.Tiers do
 			local lit = index >= fromIndex
@@ -251,7 +257,6 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				Text = tier.Name,
 				TextSize = 15,
 				TextScaled = true,
-				Size = UDim2.new(1 / count, -5 + 5 / count, 1, 0),
 				Parent = ladder,
 			}, function()
 				save(function(draft)
@@ -333,6 +338,13 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 			end
 		end)
 	end
+
+	-- The rarity chips go to two rows on phones: rebuild if that switches while the menu is open.
+	UIKit.watchCompact(function()
+		if panel.Visible then
+			render()
+		end
+	end)
 
 	return {
 		Open = function()

@@ -71,7 +71,10 @@ local TILE = 100
 local TILE_H = math.round(TILE * UIKit.HEX_RATIO)
 local CELL_H = TILE_H + 20
 local DETAIL_HEX = 150
-local DETAIL_HEX_COMPACT = 96
+-- On phones the picture sits beside the name, rarity and income instead of above them (Dec 10
+-- phone pass: stacked, the column was ~90 px taller than the card and the info ran over the
+-- buttons).
+local DETAIL_HEX_COMPACT = 84
 local SELL_HEIGHT = 52
 local TOGGLE = 50
 local TOGGLE_ROW = TOGGLE + 16
@@ -512,12 +515,28 @@ function InventoryPanel.Start(
 		Parent = autoEquip,
 	})
 	UIKit.create("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 11, Parent = autoEquipLabel })
-	local _, setAutoEquip = UIKit.switch(autoEquip, false, function(on)
+	local autoEquipSwitch, setAutoEquip = UIKit.switch(autoEquip, false, function(on)
 		ShrineAction:FireServer("SetAutoEquip", on)
 	end, {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -8, 0.5, 0),
 	})
+	-- On phones the card is too narrow for the name beside the switch: name on top, switch under it.
+	UIKit.watchCompact(function(compact: boolean)
+		if compact then
+			autoEquipLabel.Position = UDim2.fromOffset(6, 2)
+			autoEquipLabel.Size = UDim2.new(1, -12, 0, 20)
+			autoEquipLabel.TextXAlignment = Enum.TextXAlignment.Center
+			autoEquipSwitch.AnchorPoint = Vector2.new(0.5, 1)
+			autoEquipSwitch.Position = UDim2.new(0.5, 0, 1, -4)
+		else
+			autoEquipLabel.Position = UDim2.fromOffset(10, 0)
+			autoEquipLabel.Size = UDim2.new(1, -86, 1, 0)
+			autoEquipLabel.TextXAlignment = Enum.TextXAlignment.Left
+			autoEquipSwitch.AnchorPoint = Vector2.new(1, 0.5)
+			autoEquipSwitch.Position = UDim2.new(1, -8, 0.5, 0)
+		end
+	end)
 
 	-- Auto-sell: opens the rules; says what is on ("Off" / "Weak finds").
 	local autoSell, autoSellLabel = iconButton({
@@ -581,6 +600,12 @@ function InventoryPanel.Start(
 		if picking then
 			place(emptyPedestal, 0, 0.5)
 			place(backButton, 0.5, 0.5)
+		elseif owned and UIKit.isCompact() then
+			-- Phones: the Auto-equip card gets a little more room for its name.
+			place(equipBest, 0, 0.26)
+			place(sellAll, 0.26, 0.26)
+			place(autoEquip, 0.52, 0.23)
+			place(autoSell, 0.75, 0.25)
 		elseif owned then
 			place(equipBest, 0, 0.28)
 			place(sellAll, 0.28, 0.27)
@@ -758,17 +783,38 @@ function InventoryPanel.Start(
 		hexSize = if compact then DETAIL_HEX_COMPACT else DETAIL_HEX
 		local hexHeight = math.round(hexSize * UIKit.HEX_RATIO)
 		detailHex.Size = UDim2.fromOffset(hexSize, hexHeight)
-		local top = hexHeight + 6
-		detailName.Position = UDim2.fromOffset(0, top)
-		detailName.Size = UDim2.new(1, 0, 0, if compact then 32 else 48)
-		top += if compact then 32 else 48
-		detailTier.Position = UDim2.fromOffset(0, top)
-		top += 24
-		detailIncome.Position = UDim2.fromOffset(0, top)
-		top += 38
+		local top
+		if compact then
+			-- Picture on the left, name / rarity / income stacked beside it.
+			local left = hexSize + 8
+			detailHex.AnchorPoint = Vector2.new(0, 0)
+			detailHex.Position = UDim2.fromOffset(0, 2)
+			detailName.Position = UDim2.fromOffset(left, 0)
+			detailName.Size = UDim2.new(1, -left, 0, 30)
+			detailTier.Position = UDim2.fromOffset(left, 30)
+			detailTier.Size = UDim2.new(1, -left, 0, 22)
+			detailIncome.Position = UDim2.fromOffset(left, 52)
+			detailIncome.Size = UDim2.new(1, -left, 0, 28)
+			top = math.max(hexHeight + 2, 80) + 4
+		else
+			detailHex.AnchorPoint = Vector2.new(0.5, 0)
+			detailHex.Position = UDim2.new(0.5, 0, 0, 2)
+			top = hexHeight + 6
+			detailName.Position = UDim2.fromOffset(0, top)
+			detailName.Size = UDim2.new(1, 0, 0, 48)
+			top += 48
+			detailTier.Position = UDim2.fromOffset(0, top)
+			detailTier.Size = UDim2.new(1, 0, 0, 22)
+			top += 24
+			detailIncome.Position = UDim2.fromOffset(0, top)
+			detailIncome.Size = UDim2.new(1, 0, 0, 34)
+			top += 38
+		end
 		detailInfo.Position = UDim2.fromOffset(0, top)
 		detailInfo.Size = UDim2.new(1, 0, 1, -(top + SELL_HEIGHT + 8 + TOGGLE_ROW + 4))
 		detailInfo.TextSize = if compact then 13 else 16
+		-- Three short lines fit above the buttons on a phone at single spacing.
+		detailInfo.LineHeight = if compact then 1 else 1.1
 	end)
 
 	local function selectedGroup(): any?

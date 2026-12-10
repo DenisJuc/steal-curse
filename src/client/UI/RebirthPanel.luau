@@ -96,7 +96,22 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 	local contentH = progressY + PROGRESS_HEIGHT + 32 + 60 + 12
 	-- Window chrome: 10 px padding top and bottom plus the 46 px header.
 	local panelH = contentH + 20 + 46
-	local panel, content = UIKit.modal(screen, "RebirthMenu", "REBIRTH", colors.Jade, Vector2.new(560, panelH), "Rebirth")
+	local panel, frame = UIKit.modal(screen, "RebirthMenu", "REBIRTH", colors.Jade, Vector2.new(560, panelH), "Rebirth")
+	-- The layout scrolls when the window is shorter than it (Dec 10 phone pass: on a phone the
+	-- window is about half as tall and the Rebirth button fell off the bottom). On a big screen the
+	-- window fits it and nothing scrolls.
+	local content = UIKit.create("ScrollingFrame", {
+		Name = "Scroll",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.fromOffset(0, contentH),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = colors.Trim,
+		Parent = frame,
+	})
 
 	local heading = UIKit.label({
 		Name = "Count",

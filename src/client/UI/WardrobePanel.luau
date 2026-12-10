@@ -177,7 +177,7 @@ function WardrobePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			})
 			UIKit.label({
 				Text = option.Source,
-				TextSize = 10,
+				TextSize = 12,
 				TextWrapped = true,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextColor3 = if selected then colors.Panel else colors.SubText,
@@ -257,7 +257,7 @@ function WardrobePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			})
 			UIKit.label({
 				Text = if have then (if lantern.Id == active then "Equipped" else "Owned") else lanternSource[lantern.Id] or "Sacred Offering",
-				TextSize = 11,
+				TextSize = 13,
 				TextWrapped = true,
 				TextColor3 = if lantern.Id == active then textColor else colors.SubText,
 				Position = UDim2.fromOffset(32, 24),

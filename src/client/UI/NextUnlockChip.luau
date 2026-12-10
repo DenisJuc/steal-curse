@@ -60,15 +60,73 @@ function NextUnlockChip.Start(screen: ScreenGui)
 
 	local menuOpen = false
 	local hasNext = false
+	-- A reveal card (or the roll's paper) reaching up over the chip (Dec 10 phone pass: on phones
+	-- the discovery card's top edge sat under the chip, which drew across it).
+	local covered = false
 	local function place()
-		chip.Visible = hasNext and not menuOpen
+		local shown = hasNext and not menuOpen
+		chip.Visible = shown and not covered
 		-- Room the discovery feed leaves at the top for the chip, in screen pixels (after UIScale).
-		screen:SetAttribute("TopChipHeight", if chip.Visible then TOP + chip.AbsoluteSize.Y + 6 else 0)
+		-- Kept while the chip only steps aside for a card, so the feed doesn't jump.
+		screen:SetAttribute("TopChipHeight", if shown then TOP + chip.AbsoluteSize.Y + 6 else 0)
 	end
 	chip:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
 	UIKit.watchMenus(screen, function(open: boolean)
 		menuOpen = open
 		place()
+	end)
+
+	local function shownOnScreen(gui: GuiObject): boolean
+		local node: Instance? = gui
+		while node and node ~= screen do
+			if node:IsA("GuiObject") and not node.Visible then
+				return false
+			end
+			node = node.Parent
+		end
+		return true
+	end
+	local function overlapsChip(gui: GuiObject): boolean
+		local a, aSize = chip.AbsolutePosition, chip.AbsoluteSize
+		local b, bSize = gui.AbsolutePosition, gui.AbsoluteSize
+		return a.X < b.X + bSize.X and b.X < a.X + aSize.X and a.Y < b.Y + bSize.Y and b.Y < a.Y + aSize.Y
+	end
+	local function isCovered(): boolean
+		for _, name in { "RevealCard", "RevealBand" } do
+			local cover = screen:FindFirstChild(name)
+			if cover and cover:IsA("GuiObject") and cover.Visible and overlapsChip(cover) then
+				return true
+			end
+		end
+		local reel = screen:FindFirstChild("RollReel")
+		if reel then
+			for _, part in reel:GetDescendants() do
+				if
+					(part.Name == "Paper" or part.Name == "RelicName")
+					and part:IsA("GuiObject")
+					and shownOnScreen(part)
+					and overlapsChip(part)
+				then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	task.spawn(function()
+		while chip.Parent do
+			if hasNext and not menuOpen then
+				local now = isCovered()
+				if now ~= covered then
+					covered = now
+					place()
+				end
+			elseif covered then
+				covered = false
+				place()
+			end
+			task.wait(0.1)
+		end
 	end)
 
 	local shownId: string? = nil

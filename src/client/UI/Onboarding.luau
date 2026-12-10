@@ -85,8 +85,12 @@ local BUBBLE_WIDTH = 320
 local BUBBLE_MIN_WIDTH = 230
 -- One line of text plus the Next/Skip row; longer tips grow (setText).
 local BUBBLE_MIN_HEIGHT = 72
--- Padding (10 top + 10 bottom) plus the Next/Skip row under the text.
-local BUBBLE_CHROME = 20 + 34
+-- Padding (10 top + 10 bottom); the Next/Skip row under the text adds its height.
+local BUBBLE_PADDING = 20
+-- The Next/Skip row, taller on phones (Dec 10 phone pass: 28 px buttons were about 22 px on a
+-- phone under the HUD's 0.8 scale, too small for a thumb).
+local ROW_HEIGHT = 34
+local ROW_COMPACT_HEIGHT = 60
 local TEXT_SIZE = 18
 -- Wild weight (Ambience) that counts as being out in the wild.
 local WILD_AT = 0.6
@@ -539,7 +543,7 @@ function Onboarding.Start(screen: ScreenGui)
 		Parent = bubble,
 	})
 	local stepLabel = UIKit.label({
-		TextSize = 12,
+		TextSize = 14,
 		TextColor3 = colors.SubText,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
@@ -577,6 +581,7 @@ function Onboarding.Start(screen: ScreenGui)
 	-- Grow the bubble to its text so long tips are never cut off (offsets are pre-UIScale, like
 	-- the bubble's own size, so the scaler keeps them in step).
 	local fittedText = ""
+	local rowHeight = ROW_HEIGHT
 	local function setText(text: string)
 		if text == fittedText then
 			return
@@ -586,7 +591,9 @@ function Onboarding.Start(screen: ScreenGui)
 		local line = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(10000, 1000))
 		local width = math.clamp(math.ceil(line.X) + 24, BUBBLE_MIN_WIDTH, BUBBLE_WIDTH)
 		local bounds = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(width - 20, 1000))
-		bubble.Size = UDim2.fromOffset(width, math.max(BUBBLE_MIN_HEIGHT, math.ceil(bounds.Y) + BUBBLE_CHROME + 4))
+		local minHeight = BUBBLE_MIN_HEIGHT + rowHeight - ROW_HEIGHT
+		bubble.Size =
+			UDim2.fromOffset(width, math.max(minHeight, math.ceil(bounds.Y) + BUBBLE_PADDING + rowHeight + 4))
 	end
 
 	local index = 0
@@ -644,6 +651,34 @@ function Onboarding.Start(screen: ScreenGui)
 	end)
 	UIKit.skinButton(skipButton, "Dark")
 
+	-- Next sits in the bottom-right corner; Skip takes its place when there is no Next, else sits
+	-- to its left.
+	local function placeButtons()
+		local compact = rowHeight > ROW_HEIGHT
+		local buttonHeight = rowHeight - 6
+		local nextWidth = if compact then 92 else 70
+		local skipWidth = if compact then 84 else 64
+		local y = -math.round(buttonHeight / 2)
+		nextButton.Size = UDim2.fromOffset(nextWidth, buttonHeight)
+		nextButton.Position = UDim2.new(1, -nextWidth / 2, 1, y)
+		nextButton.TextSize = if compact then 18 else 15
+		skipButton.Size = UDim2.fromOffset(skipWidth, buttonHeight)
+		local skipX = if nextButton.Visible then -(nextWidth + 10 + skipWidth / 2) else -nextWidth / 2
+		skipButton.Position = UDim2.new(1, skipX, 1, y)
+		skipButton.TextSize = if compact then 16 else 13
+		textLabel.Size = UDim2.new(1, 0, 1, -rowHeight)
+		stepLabel.Size = UDim2.fromOffset(60, buttonHeight)
+	end
+	UIKit.watchCompact(function(compact)
+		rowHeight = if compact then ROW_COMPACT_HEIGHT else ROW_HEIGHT
+		placeButtons()
+		local text = fittedText
+		fittedText = ""
+		if text ~= "" then
+			setText(text)
+		end
+	end)
+
 	local showStep: (number) -> ()
 	function showStep(stepIndex: number)
 		if stepIndex > #activeSteps then
@@ -670,7 +705,7 @@ function Onboarding.Start(screen: ScreenGui)
 		stepLabel.Text = `{stepIndex}/{#activeSteps}`
 		-- Action steps wait for the action (Skip leaves the tutorial); tips have Next.
 		nextButton.Visible = step.Done == nil
-		skipButton.Position = if step.Done then UDim2.new(1, -35, 1, -14) else UDim2.new(1, -112, 1, -14)
+		placeButtons()
 		Motion.shine(bubble, 0.6)
 		if step.Done == nil then
 			task.delay(STEP_SECONDS, function()
@@ -847,8 +882,16 @@ function Onboarding.Start(screen: ScreenGui)
 		bubble.Position = UDim2.fromOffset(point.X + shiftX, point.Y + shiftY)
 		-- The arrow stays level with the target when the bubble had to slide. Its offsets are inside
 		-- the bubble's UIScale, so screen pixels are divided by that scale.
+		-- Only along its own edge, and never past the bubble's corners (Dec 10 phone pass: on a small
+		-- phone the bubble slid sideways over its target and a side arrow followed it inside, onto Skip).
 		local scale = math.max(bubbleSize.X / math.max(bubble.Size.X.Offset, 1), 0.01)
-		arrow.Position -= UDim2.fromOffset(shiftX / scale, shiftY / scale)
+		if side == "Left" or side == "Right" then
+			local room = math.max(bubble.Size.Y.Offset / 2 - 14, 0)
+			arrow.Position += UDim2.fromOffset(0, math.clamp(-shiftY / scale, -room, room))
+		else
+			local room = math.max(bubble.Size.X.Offset / 2 - 14, 0)
+			arrow.Position += UDim2.fromOffset(math.clamp(-shiftX / scale, -room, room), 0)
+		end
 		bubble.Visible = true
 		-- Roll steps lift the reel so its bottom clears the bubble's top. Any other bubble that would
 		-- sit on the roll card (the last find) lifts it the same way, so a tip never hides a roll.

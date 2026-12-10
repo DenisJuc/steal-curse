@@ -36,7 +36,6 @@ local ShrinePanel = {}
 local PANEL_WIDTH = 580
 local ROW2_Y = 42
 local BANNER_HEIGHT = 70
-local LIST_TOP = ROW2_Y + BANNER_HEIGHT + 10
 local BANNER_THUMB = 60
 -- Cheapest Showcase sold for CE: the banner's red dot lights up once you can afford it.
 local CHEAPEST_SHOWCASE = math.huge
@@ -389,8 +388,16 @@ function ShrinePanel.Start(
 
 	local slotsFrame = UIKit.scrollList(content, 8)
 	slotsFrame.Name = "Slots"
-	slotsFrame.Position = UDim2.fromOffset(0, LIST_TOP)
-	slotsFrame.Size = UDim2.new(1, 0, 1, -LIST_TOP)
+	-- On phones the window's own CE chip shows the balance and each card its income, so the pill
+	-- row goes and the banner moves up (Dec 10 phone pass: the list showed about one card).
+	UIKit.watchCompact(function(compact: boolean)
+		local bannerY = if compact then 0 else ROW2_Y
+		local listTop = bannerY + BANNER_HEIGHT + (if compact then 8 else 10)
+		header.Visible = not compact
+		banner.Position = UDim2.fromOffset(0, bannerY)
+		slotsFrame.Position = UDim2.fromOffset(0, listTop)
+		slotsFrame.Size = UDim2.new(1, 0, 1, -listTop)
+	end)
 
 	function refreshAffordability()
 		local ce = player:GetAttribute("CE") or 0

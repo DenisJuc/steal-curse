@@ -226,7 +226,8 @@ local function build(screen: ScreenGui): Ui
 			}),
 		}),
 	})
-	UIKit.scaler(glow)
+	-- The card keeps the old 0.65 phone floor (the HUD's is 0.8) so it still fits inside its band.
+	UIKit.scaler(glow, 0.65)
 	local card = UIKit.create("Frame", {
 		Name = "RevealCard",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -238,7 +239,7 @@ local function build(screen: ScreenGui): Ui
 		ZIndex = 33,
 		Parent = screen,
 	}, { UIKit.corner(16), UIKit.padding(12) })
-	UIKit.scaler(card)
+	UIKit.scaler(card, 0.65)
 	local stroke = UIKit.stroke(colors.Accent, 3, 0)
 	stroke.Parent = card
 	UIKit.skinPanel(card)
@@ -421,6 +422,7 @@ local function build(screen: ScreenGui): Ui
 		ZIndex = 34,
 		Parent = card,
 	})
+	UIKit.create("UITextSizeConstraint", { Name = "Fit", MaxTextSize = 100, Parent = noteLabel })
 	local skipButton = UIKit.button({
 		Name = "Skip",
 		Text = "Skip",
@@ -467,12 +469,66 @@ end
 -- it: while that line shows, the model, name and odds move up to make room.
 local LINE_SHIFT = 22
 
+-- Where the lines under the picture sit. Phones (Dec 10 phone pass): the card stays at 0.65 to fit
+-- its band, so the odds and the note read as 5-9 px; there the picture gives up 42 px and the odds
+-- and the note (two lines) get bigger type.
+type Lines = {
+	Picture: number,
+	Name: number,
+	Odds: number,
+	OddsSize: number,
+	OddsHeight: number,
+	Mutation: number,
+	NoteHeight: number,
+	NoteMax: number,
+	Skip: Vector2,
+}
+local NORMAL_LINES: Lines = {
+	Picture = PICTURE_SIZE.Y,
+	Name = 258,
+	Odds = 292,
+	OddsSize = 14,
+	OddsHeight = 18,
+	Mutation = 312,
+	NoteHeight = 18,
+	NoteMax = 100,
+	Skip = Vector2.new(80, 30),
+}
+local COMPACT_LINES: Lines = {
+	Picture = PICTURE_SIZE.Y - 42,
+	Name = 216,
+	Odds = 250,
+	OddsSize = 18,
+	OddsHeight = 22,
+	Mutation = 274,
+	NoteHeight = 36,
+	NoteMax = 17,
+	Skip = Vector2.new(90, 36),
+}
+local lines = NORMAL_LINES
+local extraLine = false
+
 local function layoutLines(withExtraLine: boolean)
+	extraLine = withExtraLine
 	local shift = if withExtraLine then LINE_SHIFT else 0
-	ui.Picture.Size = UDim2.fromOffset(PICTURE_SIZE.X, PICTURE_SIZE.Y - shift)
-	ui.NameLabel.Position = UDim2.fromOffset(0, 258 - shift)
-	ui.OddsLabel.Position = UDim2.fromOffset(0, 292 - shift)
-	ui.MutationLabel.Position = UDim2.fromOffset(0, 312 - shift)
+	ui.Picture.Size = UDim2.fromOffset(PICTURE_SIZE.X, lines.Picture - shift)
+	ui.NameLabel.Position = UDim2.fromOffset(0, lines.Name - shift)
+	ui.OddsLabel.Position = UDim2.fromOffset(0, lines.Odds - shift)
+	ui.MutationLabel.Position = UDim2.fromOffset(0, lines.Mutation - shift)
+end
+
+local function applyLines(compact: boolean)
+	lines = if compact then COMPACT_LINES else NORMAL_LINES
+	ui.OddsLabel.TextSize = lines.OddsSize
+	ui.OddsLabel.Size = UDim2.new(1, 0, 0, lines.OddsHeight)
+	ui.NoteLabel.Size = UDim2.new(1, -(lines.Skip.X + 10), 0, lines.NoteHeight)
+	ui.NoteLabel.TextWrapped = compact
+	local fit = ui.NoteLabel:FindFirstChild("Fit") :: UITextSizeConstraint?
+	if fit then
+		fit.MaxTextSize = lines.NoteMax
+	end
+	ui.SkipButton.Size = UDim2.fromOffset(lines.Skip.X, lines.Skip.Y)
+	layoutLines(extraLine)
 end
 
 local function setModel(relicId: string, sizeId: string?)
@@ -870,6 +926,7 @@ end
 function RevealController.Start(screen: ScreenGui)
 	CameraFov.Rest()
 	ui = build(screen)
+	UIKit.watchCompact(applyLines)
 	RollReel.OnResults(onResults)
 
 	RunService.RenderStepped:Connect(function(dt)

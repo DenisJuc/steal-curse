@@ -286,17 +286,18 @@ end
 
 -- A small value pill on an icon button's top-left corner ("x1.72", "35/92"); hide it when empty.
 function UIKit.iconChip(button: GuiObject): TextLabel
+	-- 14 px (was 12): under the phone HUD scale (0.8) a 12 px chip read as 7-10 px.
 	local chip = UIKit.label({
 		Name = "Chip",
 		Text = "",
-		TextSize = 12,
+		TextSize = 14,
 		TextColor3 = UIKit.Colors.Gold,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		BackgroundTransparency = 0.05,
 		BackgroundColor3 = UIKit.Colors.Plum,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(-6, 2),
-		Size = UDim2.fromOffset(0, 18),
+		Size = UDim2.fromOffset(0, 20),
 		AutomaticSize = Enum.AutomaticSize.X,
 		ZIndex = 4,
 		Parent = button,
@@ -919,13 +920,20 @@ end
 local userScale = 1
 local scaleUpdaters: { () -> () } = {}
 
--- Keeps a panel readable on phones and not oversized on big monitors. Scales around the panel's AnchorPoint.
-function UIKit.scaler(panel: GuiObject): UIScale
+-- Smallest HUD scale (phones). Dec 10 phone pass: at 0.65 a phone (about 750 x 320 below the top
+-- bar) got 8-10 px captions and 26-36 px buttons; at 0.8 captions read and the tiles reach ~44 px,
+-- and the HUD still fits the smallest phone in the Device Simulator (iPhone 7, 666 x 316).
+local SCALE_FLOOR = 0.8
+
+-- Keeps a panel readable on phones and not oversized on big monitors. Scales around the panel's
+-- AnchorPoint. `floor` overrides the phone minimum (the reveal card keeps 0.65 so it fits its band).
+function UIKit.scaler(panel: GuiObject, floor: number?): UIScale
 	local scale = UIKit.create("UIScale", { Parent = panel })
 	local camera = getCamera()
+	local low = floor or SCALE_FLOOR
 	local function update()
 		local viewport = camera.ViewportSize
-		scale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 0.65, 1.3) * userScale
+		scale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), low, 1.3) * userScale
 	end
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
 	table.insert(scaleUpdaters, update)
@@ -933,9 +941,24 @@ function UIKit.scaler(panel: GuiObject): UIScale
 	return scale
 end
 
+-- Compact layout for small screens (phones in landscape are about 390 px tall).
+local COMPACT_HEIGHT = 520
+
+function UIKit.isCompact(): boolean
+	return getCamera().ViewportSize.Y < COMPACT_HEIGHT
+end
+
+-- Menu windows on phones (Dec 10 phone pass): a little under full size, so a window that fills the
+-- screen holds more rows while body text stays about 11-13 px.
+local COMPACT_MENU_SCALE = 0.9
+
 -- Resting scale for menu windows (MenuMotion springs to it): 1 on a 1280x720 screen, up to
--- 1.25x on big monitors so menu text is not tiny, times the player's interface size.
+-- 1.25x on big monitors so menu text is not tiny, COMPACT_MENU_SCALE on phones, times the
+-- player's interface size.
 function UIKit.menuScale(): number
+	if UIKit.isCompact() then
+		return COMPACT_MENU_SCALE * userScale
+	end
 	local viewport = getCamera().ViewportSize
 	return math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), 1, 1.25) * userScale
 end
@@ -945,13 +968,6 @@ function UIKit.SetUserScale(scale: number)
 	for _, update in scaleUpdaters do
 		update()
 	end
-end
-
--- Compact layout for small screens (phones in landscape are about 390 px tall).
-local COMPACT_HEIGHT = 520
-
-function UIKit.isCompact(): boolean
-	return getCamera().ViewportSize.Y < COMPACT_HEIGHT
 end
 
 -- Runs now and whenever the screen switches between compact and normal.
@@ -1248,11 +1264,23 @@ end
 
 local BRIGHT_TITLE_SIZE = 50
 local BRIGHT_TOP = 40
+-- Phones: the window fills the screen (fractions of it, after the menu scale), the title, CE
+-- chip, tabs and red X share one slim header inside the top edge.
+local COMPACT_WINDOW = Vector2.new(0.98, 0.96)
+local COMPACT_TITLE_SIZE = 30
+local COMPACT_TOP = 54
+local COMPACT_CLOSE = 48
+local COMPACT_TAB = Vector2.new(120, 48)
 
 -- Bright menu window (see the rules above). Like UIKit.modal it is a "Modal" window that
 -- MenuMotion opens and closes; it also has a red X. `tabs` (optional) are icon tabs on the top
 -- edge: { Id, Text, Icon } with `onTab(id)`. Returns the window, the content area and, with
 -- tabs, select(id) (restyles only) plus the tab buttons by id.
+-- Phones (UIKit.isCompact, Dec 10 phone pass): the window used to keep its desktop share of the
+-- screen at full size, so a 750 x 320 phone left Backpack one squashed row and cut off Rebirth's
+-- button. Now it fills the screen at UIKit.menuScale, the header items move inside it (nothing
+-- sticks out past the top edge or under the top bar), and a CE chip beside the title stands in
+-- for the HUD's CE pill, which the window covers there.
 function UIKit.window(
 	screen: ScreenGui,
 	name: string,
@@ -1300,18 +1328,73 @@ function UIKit.window(
 		Size = UDim2.new(1, -32, 1, -(BRIGHT_TOP + 14)),
 		Parent = window,
 	})
-	UIKit.inkLabel({
-		Name = "Title",
-		Text = title,
-		TextSize = BRIGHT_TITLE_SIZE,
+	-- Title (and, on phones, the CE chip) in a row on the top-left edge.
+	local header = UIKit.create("Frame", {
+		Name = "Header",
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(18, 2),
 		Size = UDim2.fromOffset(0, BRIGHT_TITLE_SIZE + 10),
 		AutomaticSize = Enum.AutomaticSize.X,
-		Rotation = -2,
 		Parent = window,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 12),
+		}),
+	})
+	local titleLabel = UIKit.inkLabel({
+		Name = "Title",
+		Text = title,
+		TextSize = BRIGHT_TITLE_SIZE,
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(0, BRIGHT_TITLE_SIZE + 10),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Rotation = -2,
+		Parent = header,
 	}, 5)
-	local close = UIKit.chunkyButton({
+	local titleInk = titleLabel:FindFirstChildOfClass("UIStroke")
+	local ceChip = UIKit.create("Frame", {
+		Name = "CEChip",
+		LayoutOrder = 2,
+		Size = UDim2.fromOffset(0, 34),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = bright.Inset,
+		Visible = false,
+		Parent = header,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 12) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+		}),
+	})
+	UIKit.ink(ceChip, 2.5, true)
+	local chipCoin = UIKit.coin(28)
+	chipCoin.LayoutOrder = 1
+	chipCoin.Parent = ceChip
+	local chipAmount = UIKit.label({
+		Name = "Amount",
+		LayoutOrder = 2,
+		TextSize = 19,
+		TextColor3 = bright.Ink,
+		Size = UDim2.fromOffset(0, 34),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Parent = ceChip,
+	})
+	local player = game:GetService("Players").LocalPlayer
+	local function refreshChip()
+		if ceChip.Visible then
+			chipAmount.Text = `{Format.ce(player:GetAttribute("CE") or 0)} CE`
+		end
+	end
+	local ceConnection = player:GetAttributeChangedSignal("CE"):Connect(refreshChip)
+	local close, closeLabel = UIKit.chunkyButton({
 		Name = "Close",
 		Text = "X",
 		TextSize = 34,
@@ -1325,10 +1408,100 @@ function UIKit.window(
 	end)
 	close.Rotation = 4
 
+	local bar: Frame? = nil
+	local tabButtons: { GuiButton } = {}
+	-- Selected tabs grow and the others shrink; on phones the others stay full size so every tab
+	-- stays thumb-sized.
+	local function tabGrow(on: boolean): number
+		if UIKit.isCompact() then
+			return if on then 1.04 else 1
+		end
+		return if on then 1.1 else 0.9
+	end
+	local function fit()
+		local compact = UIKit.isCompact()
+		-- An open menu rests at the new scale right away (MenuMotion only springs to it on open).
+		local juice = window:FindFirstChild("Juice") :: UIScale?
+		if juice and window.Visible then
+			juice.Scale = UIKit.menuScale()
+		end
+		if compact then
+			local scale = UIKit.menuScale()
+			window.Size = UDim2.fromScale(COMPACT_WINDOW.X / scale, COMPACT_WINDOW.Y / scale)
+			-- MenuMotion owns Position (0.5, 0.53) and scales around the anchor: this anchor puts the
+			-- scaled window's top edge at 2% of the screen and its bottom at 98%.
+			window.AnchorPoint = Vector2.new(0.5, (0.53 - (1 - COMPACT_WINDOW.Y) / 2) / COMPACT_WINDOW.Y)
+		else
+			window.Size = UDim2.fromScale(0.94, 0.84)
+			window.AnchorPoint = Vector2.new(0.5, 0.5)
+		end
+		local top = if compact then COMPACT_TOP else BRIGHT_TOP
+		content.Position = UDim2.fromOffset(if compact then 12 else 16, top)
+		content.Size = UDim2.new(1, if compact then -24 else -32, 1, -(top + (if compact then 8 else 14)))
+		local titleSize = if compact then COMPACT_TITLE_SIZE else BRIGHT_TITLE_SIZE
+		header.AnchorPoint = if compact then Vector2.new(0, 0) else Vector2.new(0, 0.5)
+		header.Position = UDim2.fromOffset(if compact then 14 else 18, if compact then 4 else 2)
+		header.Size = UDim2.fromOffset(0, titleSize + 10)
+		titleLabel.TextSize = titleSize
+		titleLabel.Size = UDim2.fromOffset(0, titleSize + 10)
+		if titleInk then
+			titleInk.Thickness = if compact then 3.5 else 5
+		end
+		ceChip.Visible = compact
+		refreshChip()
+		local closeSize = if compact then COMPACT_CLOSE else 54
+		close.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(0.5, 0.5)
+		close.Position = if compact then UDim2.new(1, -10, 0, 4) else UDim2.new(1, -8, 0, 8)
+		close.Size = UDim2.fromOffset(closeSize, closeSize)
+		closeLabel.TextSize = if compact then 28 else 34
+		if bar then
+			local tabSize = if compact then COMPACT_TAB else Vector2.new(88, 74)
+			bar.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(1, 1)
+			bar.Position = if compact then UDim2.new(1, -(14 + COMPACT_CLOSE + 8), 0, 4) else UDim2.new(1, -78, 0, 22)
+			bar.Size = UDim2.fromOffset(#tabButtons * (tabSize.X + 4), tabSize.Y)
+			for _, button in tabButtons do
+				button.Size = UDim2.fromOffset(tabSize.X, tabSize.Y)
+				local grow = button:FindFirstChild("Grow") :: UIScale?
+				if grow then
+					grow.Scale = tabGrow(button:GetAttribute("Selected") == true)
+				end
+				-- Phones: icon on the left, name beside it, so the tab fits the slim header.
+				local icon = button:FindFirstChild("Icon") :: GuiObject?
+				if icon then
+					local side = if compact then 36 else 50
+					icon.AnchorPoint = if compact then Vector2.new(0, 0.5) else Vector2.new(0.5, 0)
+					icon.Position = if compact then UDim2.new(0, 2, 0.5, 0) else UDim2.fromScale(0.5, 0)
+					icon.Size = UDim2.fromOffset(side, side)
+					local drawn = icon:FindFirstChildWhichIsA("GuiObject")
+					local iconScale = drawn and drawn:FindFirstChildOfClass("UIScale")
+					if iconScale then
+						iconScale.Scale = side / 48
+					end
+				end
+				local label = button:FindFirstChild("Label") :: TextLabel?
+				if label then
+					label.AnchorPoint = if compact then Vector2.new(0, 0.5) else Vector2.new(0.5, 1)
+					label.Position = if compact then UDim2.new(0, 40, 0.5, 0) else UDim2.fromScale(0.5, 1)
+					label.Size = if compact then UDim2.new(1, -40, 0, 22) else UDim2.new(1, 8, 0, 22)
+					label.TextXAlignment = if compact then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+				end
+			end
+		end
+	end
+	table.insert(scaleUpdaters, fit)
+	window.Destroying:Connect(function()
+		ceConnection:Disconnect()
+		local index = table.find(scaleUpdaters, fit)
+		if index then
+			table.remove(scaleUpdaters, index)
+		end
+	end)
+
 	if not tabs then
+		UIKit.watchCompact(fit)
 		return window, content, nil, {}
 	end
-	local bar = UIKit.create("Frame", {
+	local tabBar = UIKit.create("Frame", {
 		Name = "IconTabs",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 1),
@@ -1352,7 +1525,7 @@ function UIKit.window(
 			local scale = button:FindFirstChild("Grow") :: UIScale?
 			local label = button:FindFirstChild("Label") :: TextLabel?
 			if scale then
-				scale.Scale = if on then 1.1 else 0.9
+				scale.Scale = tabGrow(on)
 			end
 			if icon then
 				for _, image in icon:GetDescendants() do
@@ -1375,8 +1548,9 @@ function UIKit.window(
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
 			Size = UDim2.fromOffset(88, 74),
-			Parent = bar,
+			Parent = tabBar,
 		}, { UIKit.create("UIScale", { Name = "Grow" }) })
+		table.insert(tabButtons, button)
 		button:SetAttribute("NoGlow", true)
 		Motion.button(button)
 		if tab.Icon then
@@ -1418,6 +1592,8 @@ function UIKit.window(
 		buttons[tab.Id] = button
 	end
 	selectTab(tabs[1].Id)
+	bar = tabBar
+	UIKit.watchCompact(fit)
 	return window, content, selectTab, buttons
 end
 

@@ -38,6 +38,10 @@ local BOX_SIZE = Vector2.new(78, 102)
 -- The charge lights the lacquer up from the bottom (bright red over the dark box).
 local CHARGE_COLOR = Color3.fromRGB(235, 82, 58)
 local SIDE_SIZE = 76
+-- The Auto Roll switch under the box; taller on phones (Dec 10 phone pass: 26 read as a 17-21 px
+-- strip, too thin for a thumb; 54 is about 43 px under the HUD's 0.8 scale).
+local AUTO_HEIGHT = 26
+local AUTO_COMPACT_HEIGHT = 54
 
 local function sideButton(parent: Instance, name: string, caption: string, order: number): (TextButton, Frame)
 	local slot = UIKit.slot(parent, name .. "Slot", UDim2.fromOffset(SIDE_SIZE, SIDE_SIZE), order)
@@ -238,16 +242,18 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 		-- Dec 5 (Denis): the omikuji box stays in the bar with Auto Roll on too, so every roll still
 		-- shoots up out of it; the switch sits under the box either way and fills up as the next
 		-- roll charges. (Before, Auto Roll hid the box and left only a wide switch.)
-		local middleSize = Vector2.new(ROLL_SIZE, ROLL_SIZE + 30)
+		local compact = UIKit.isCompact()
+		local autoHeight = if compact then AUTO_COMPACT_HEIGHT else AUTO_HEIGHT
+		local middleSize = Vector2.new(ROLL_SIZE, ROLL_SIZE + 4 + autoHeight)
 		middle.Size = UDim2.fromOffset(middleSize.X, middleSize.Y)
 		bar.Size = UDim2.fromOffset(SIDE_SIZE * 2 + middleSize.X + 40, middleSize.Y)
 		roll.Visible = true
 		auto.AnchorPoint = Vector2.new(0.5, 0.5)
-		auto.Position = UDim2.new(0.5, 0, 1, -13)
-		auto.Size = UDim2.fromOffset(ROLL_SIZE, 26)
+		auto.Position = UDim2.new(0.5, 0, 1, -autoHeight / 2)
+		auto.Size = UDim2.fromOffset(ROLL_SIZE, autoHeight)
 		autoFill.Visible = on
 		autoLabel.Text = if on then "AUTO ROLL" else "Auto Roll: OFF"
-		autoLabel.TextSize = 14
+		autoLabel.TextSize = if compact then 18 else 14
 		UIKit.skinButton(auto, "Dark")
 		if wasAuto ~= nil and on ~= wasAuto then
 			Motion.pop(auto, 0, 0.4)
@@ -255,7 +261,9 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 		wasAuto = on
 	end
 	player:GetAttributeChangedSignal("AutoRoll"):Connect(refreshAuto)
-	refreshAuto()
+	UIKit.watchCompact(function()
+		refreshAuto()
+	end)
 	auto.Activated:Connect(function()
 		local on = not isAuto()
 		player:SetAttribute("AutoRoll", on)

@@ -34,6 +34,7 @@ local ROW_GAP = 16
 -- Settings: a small pill under the CE counter instead of big tiles (HUD declutter,
 -- 2026-11-08), so the big tiles are only the four everyday buttons.
 local PILL_SIZE = Vector2.new(132, 40)
+local PILL_COMPACT_HEIGHT = 56
 local CE_HEIGHT = 52
 -- A CE gain bigger than this many seconds of passive income counts as a windfall.
 local WINDFALL_SECONDS = 5
@@ -389,8 +390,29 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	end
 	settingsButton.Activated:Connect(callbacks.OnSettings)
 
+	-- Phones: the pills (Settings gear, Notes) grow to a thumb-sized height (Dec 10 phone pass: at
+	-- 40 they were 26-32 px on screen). Pills added later (Notes) are sized as they arrive.
+	local function sizePills()
+		local height = if UIKit.isCompact() then PILL_COMPACT_HEIGHT else PILL_SIZE.Y
+		pills.Size = UDim2.fromOffset(PILL_SIZE.X * 2 + 8, height)
+		for _, slot in pills:GetChildren() do
+			if slot:IsA("GuiObject") then
+				local width = if slot == settingsSlot then height else slot.Size.X.Offset
+				slot.Size = UDim2.fromOffset(width, height)
+			end
+		end
+		if gear then
+			local side = math.round(height * 0.65)
+			gear.Size = UDim2.fromOffset(side, side)
+		end
+	end
+	pills.ChildAdded:Connect(function()
+		task.defer(sizePills)
+	end)
+
 	-- Big tiles: Pedestals, Codex, Rebirth.
 	local function layoutButtons(compact: boolean)
+		sizePills()
 		local count = 3
 		-- Phones: one row of three tiles.
 		local perRow = if not compact then 1 else 3

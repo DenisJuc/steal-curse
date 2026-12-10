@@ -89,6 +89,8 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 	local busy = false
 
 	local render: (view: any) -> ()
+	-- The last view drawn (re-drawn when the phone layout switches while the menu is open).
+	local lastView: any = nil
 
 	local function act(action: string, argument: any)
 		if busy then
@@ -159,7 +161,7 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = pill })
 		UIKit.label({
 			Text = string.upper(entry.Difficulty),
-			TextSize = 11,
+			TextSize = 13,
 			TextColor3 = color,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
@@ -207,7 +209,7 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 		}, { UIKit.corner(7) })
 		UIKit.label({
 			Text = `{Format.number(entry.Progress)} / {Format.number(entry.Goal)}`,
-			TextSize = 11,
+			TextSize = 12,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 3,
@@ -229,13 +231,15 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 		Icons.image(reward, "Chest", 18)
 		UIKit.label({
 			Text = entry.Reward,
-			TextSize = 12,
+			TextSize = 14,
 			TextColor3 = colors.Gold,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
 			Parent = reward,
 		})
 		local button: TextButton? = nil
+		-- Thumb-sized on phones (Dec 10 phone pass: 34 px buttons were about 30 px on screen).
+		local compact = UIKit.isCompact()
 		if entry.Claimed then
 			UIKit.label({
 				Text = "Claimed",
@@ -253,7 +257,7 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 				TextSize = 16,
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.fromScale(1, 0.5),
-				Size = UDim2.fromOffset(104, 38),
+				Size = UDim2.fromOffset(104, if compact then 48 else 38),
 				Parent = card,
 			}, function()
 				act("Claim", slot)
@@ -263,10 +267,10 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 		elseif canReroll then
 			button = UIKit.button({
 				Text = "Reroll",
-				TextSize = 14,
+				TextSize = if compact then 16 else 14,
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.fromScale(1, 0.5),
-				Size = UDim2.fromOffset(104, 34),
+				Size = UDim2.fromOffset(104, if compact then 48 else 34),
 				Parent = card,
 			}, function()
 				act("Reroll", slot)
@@ -276,6 +280,7 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 	end
 
 	function render(view: any)
+		lastView = view
 		for _, child in list:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
@@ -329,6 +334,12 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 	BountiesUpdated.OnClientEvent:Connect(function(view)
 		if panel.Visible then
 			render(view)
+		end
+	end)
+	-- Buttons are thumb-sized on phones: rebuild if that switches while the menu is open.
+	UIKit.watchCompact(function()
+		if panel.Visible and lastView then
+			render(lastView)
 		end
 	end)
 
