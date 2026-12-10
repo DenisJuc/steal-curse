@@ -88,6 +88,8 @@ type TileView = {
 	Lock: GuiObject,
 	Gate: TextLabel,
 	Plus: Frame,
+	-- On the map yet (nil until first styled): tiles further down a road appear as you climb it.
+	Shown: boolean?,
 }
 type Road = {
 	Node: SkillConfig.Node,
@@ -623,6 +625,9 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		local y = (point.Y - pan.Y) / zoom
 		local radius = TILE_W / 2
 		for _, view in tileList do
+			if not view.Button.Visible then
+				continue
+			end
 			local dx = math.abs(x - view.X)
 			local dy = math.abs(y - view.Y)
 			if dy <= SQRT3 / 2 * radius and SQRT3 * dx + dy <= SQRT3 * radius then
@@ -1040,8 +1045,20 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		return index and road.Tiles[index] or nil
 	end
 
-	-- How far down each road you can see (Denis, Dec 10: not every upgrade on show): the tile you
-	-- are on and the next VISIBLE_AHEAD; tiles past that are dark hexes with a "?".
+	-- How far down each road you can see (Denis, Dec 10: "i want it so that they're not there
+	-- initially, but they grow as we go"): the tile you are on and the next VISIBLE_AHEAD. Tiles past
+	-- that aren't on the map yet; each grows in when you get close enough.
+	-- A tile further down a road appears: it grows out of the road with a sparkle and a chime.
+	local function growIn(view: TileView)
+		Motion.pop(view.Button, 0.12, 0)
+		task.delay(0.4, function()
+			if view.Button.Parent and view.Button.Visible then
+				burst(view, false)
+			end
+		end)
+		Sounds.Play("Shine", nil, 1.3)
+	end
+
 	local function veiled(view: TileView): boolean
 		local road = roads[view.NodeId]
 		if not road then
@@ -1056,32 +1073,16 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		local node = SkillConfig.ById[view.NodeId]
 		local color = BRANCH_COLORS[node.Branch] or bright.Purple
 		local state = tileState(view)
-		if veiled(view) then
-			view.Button.ImageColor3 = bright.Track:Lerp(color, 0.08)
-			view.Button.ImageTransparency = 0.35
-			view.FillGradient.Transparency = NumberSequence.new(1)
-			if view.Icon then
-				view.Icon.Visible = false
-			end
-			view.Lock.Visible = false
-			view.Name.Visible = false
-			view.Plus.Visible = false
-			view.Gate.Visible = true
-			view.Gate.Text = "?"
-			view.Gate.TextColor3 = bright.Unknown
-			view.Gate.TextSize = 34
-			view.Gate.Position = UDim2.fromScale(0.5, 0.5)
-			view.Gate.Size = UDim2.new(0.8, 0, 0, 38)
-			view.Gate.AnchorPoint = Vector2.new(0.5, 0.5)
-			view.Button.ZIndex = 2
+		local show = not veiled(view)
+		local was = view.Shown
+		view.Shown = show
+		view.Button.Visible = show
+		if not show then
 			return
 		end
-		view.Button.ImageTransparency = 0
-		view.Gate.TextColor3 = bright.Gold
-		view.Gate.TextSize = 15
-		view.Gate.Position = UDim2.fromScale(0.5, 0.58)
-		view.Gate.Size = UDim2.new(0.8, 0, 0, 18)
-		view.Gate.AnchorPoint = Vector2.new(0.5, 0)
+		if was == false then
+			growIn(view)
+		end
 		local rank = ranks[view.NodeId] or 0
 		local span = view.Tile.Last - view.Tile.First + 1
 		local owned = math.clamp(rank - view.Tile.First + 1, 0, span)
@@ -1177,20 +1178,6 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		local node = SkillConfig.ById[view.NodeId]
 		local color = BRANCH_COLORS[node.Branch] or bright.Purple
 		footHex.ImageColor3 = color
-		if veiled(view) then
-			-- Still a secret: no name, no numbers.
-			footHex.ImageColor3 = bright.Track:Lerp(color, 0.15)
-			footIcon:SetAttribute("Node", nil)
-			for _, child in footIcon:GetChildren() do
-				child:Destroy()
-			end
-			footName.Text = "???"
-			footRank.Text = "Further down the road"
-			footNote.Text = "Buy the tiles before it to see what it does."
-			footNote.TextColor3 = bright.TextSoft
-			effectText.Text = "?"
-			return
-		end
 		if footIcon:GetAttribute("Node") ~= node.Id then
 			footIcon:SetAttribute("Node", node.Id)
 			for _, child in footIcon:GetChildren() do
@@ -1242,6 +1229,18 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	function styleAll()
 		for _, road in roads do
 			styleRoad(road)
+		end
+		-- The map can be dragged as far as the tiles on show (plus the hub), not the hidden ones.
+		if #tileList > 0 then
+			local minX, minY, maxX, maxY = -HUB_W / 2, -HUB_H / 2, HUB_W / 2, HUB_H / 2
+			for _, view in tileList do
+				if view.Shown then
+					minX, maxX = math.min(minX, view.X - TILE_W / 2), math.max(maxX, view.X + TILE_W / 2)
+					minY, maxY = math.min(minY, view.Y - TILE_H / 2), math.max(maxY, view.Y + TILE_H / 2 + 30)
+				end
+			end
+			bounds = { MinX = minX, MinY = minY, MaxX = maxX, MaxY = maxY }
+			applyView()
 		end
 		if hubProgress and branch then
 			local bought, total = 0, 0
