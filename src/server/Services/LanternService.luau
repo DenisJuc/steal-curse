@@ -67,7 +67,7 @@ function LanternService.Grant(player: Player, id: string, reason: string?, equip
 	end
 	Notify:FireClient(
 		player,
-		`New lantern colour: {byId[id].Name}{if reason then ` ({reason})` else ""} - pick it at the Spirit Wardrobe in town`,
+		`New lantern colour: {byId[id].Name}{if reason then ` ({reason})` else ""} - try it on in the Spirit Wardrobe`,
 		"Item"
 	)
 	return true

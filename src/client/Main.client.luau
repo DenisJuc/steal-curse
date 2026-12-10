@@ -139,7 +139,11 @@ end)
 local skillPanel = if Config.SkillTreeUI then SkillTreePanel.Start(screen) else SkillListPanel.Start(screen)
 local codexPanel = CodexPanel.Start(screen)
 local bountyPanel = BountyPanel.Start(screen)
-local wardrobePanel = WardrobePanel.Start(screen)
+local wardrobePanel
+wardrobePanel = WardrobePanel.Start(screen, function()
+	closeAllExcept(wardrobePanel)
+	wardrobePanel.Toggle()
+end)
 local settingsPanel = SettingsPanel.Start(screen)
 local shopPanel
 shopPanel = ShopPanel.Start(screen, function()

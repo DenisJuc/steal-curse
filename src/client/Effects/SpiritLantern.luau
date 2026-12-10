@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Ambience = require(script.Parent.Ambience)
 local Settings = require(script.Parent.Parent.Settings)
+local WardrobePreview = require(script.Parent.WardrobePreview)
 
 local SpiritLantern = {}
 
@@ -93,7 +94,7 @@ function SpiritLantern.Start()
 				lanterns[player] = lantern
 			end
 			local id = player:GetAttribute("Lantern")
-			local chosen = if type(id) == "string" then id else Config.Lanterns.Default
+			local chosen = WardrobePreview.Lantern(player, if type(id) == "string" then id else Config.Lanterns.Default)
 			if lantern.Id ~= chosen then
 				lantern.Id = chosen
 				local color = SpiritLantern.Color(chosen)
@@ -104,7 +105,8 @@ function SpiritLantern.Start()
 			end
 			local weight
 			if player == me then
-				weight = Ambience.WildWeight()
+				-- The Wardrobe shows your lantern off, in town too.
+				weight = if WardrobePreview.ShowLantern(player) then 1 else Ambience.WildWeight()
 			else
 				local position = root.Position
 				local r = math.sqrt(position.X * position.X + position.Z * position.Z)

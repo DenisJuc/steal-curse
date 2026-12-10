@@ -78,7 +78,7 @@ function MasteryService.SetXp(player: Player, area: string, xp: number)
 			LanternService.Grant(player, lantern, `{areaNames[area]} mastery`)
 		end
 		if unlocks.Title then
-			Notify:FireClient(player, `New title: {unlocks.Title} - wear it at the Spirit Wardrobe in town`, "Item")
+			Notify:FireClient(player, `New title: {unlocks.Title} - try it on in the Spirit Wardrobe`, "Item")
 		end
 		if unlocks.Showcase then
 			ShowcaseService.CheckFreeUnlocks(player)

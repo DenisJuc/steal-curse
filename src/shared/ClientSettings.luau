@@ -89,6 +89,8 @@ ClientSettings.Schema = {
 		-- rebirth companions (RebirthWisps). Seals from the first Rebirth; Lanterns unlock at
 		-- Rebirth 5, when the first big companion arrives (about 3-4 hours in).
 		Key = "RebirthLook",
+		-- Picked in the Spirit Wardrobe's Companions tab (Dec 10), not in Settings.
+		Hidden = true,
 		Label = "Rebirth companions",
 		Help = "What follows you once you've reborn. Paper seals from your first Rebirth; shrine lanterns unlock at Rebirth 5. Everyone sees your pick.",
 		Options = { "Seals", "Lanterns" },

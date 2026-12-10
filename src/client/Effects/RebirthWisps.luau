@@ -25,6 +25,7 @@ local RunService = game:GetService("RunService")
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
+local WardrobePreview = require(script.Parent.WardrobePreview)
 
 local RebirthWisps = {}
 
@@ -433,6 +434,13 @@ function RebirthWisps.Start()
 
 	-- Which players get props, of which look (twice a second).
 	local check = 1
+	-- A look tried on in the Wardrobe shows at once, with its rebirth flourish.
+	WardrobePreview.Changed:Connect(function(kind: string)
+		check = 1
+		if kind == "Look" then
+			surgeUntil[Players.LocalPlayer] = os.clock() + SURGE_SECONDS
+		end
+	end)
 	RunService.Heartbeat:Connect(function(dt)
 		check += dt
 		if check < 0.5 then
@@ -454,13 +462,14 @@ function RebirthWisps.Start()
 			end
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
-			local tier = RebirthWisps.tier(count)
+			local shownCount = WardrobePreview.Rebirths(player, count)
+			local tier = RebirthWisps.tier(shownCount)
 			if not tier or not (root and root:IsA("BasePart")) then
 				clear(player)
 				continue
 			end
-			local look = RebirthWisps.look(player)
-			local big, small = RebirthWisps.counts(count)
+			local look = WardrobePreview.Look(player, RebirthWisps.look(player))
+			local big, small = RebirthWisps.counts(shownCount)
 			local key = `{look}|{big}|{small}|{low}|{tier.From}`
 			local entry = shown[player]
 			if not (entry and entry.Root == root and entry.Key == key) then

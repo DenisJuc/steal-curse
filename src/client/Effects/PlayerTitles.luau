@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local RebirthWisps = require(script.Parent.RebirthWisps)
+local WardrobePreview = require(script.Parent.WardrobePreview)
 
 local PlayerTitles = {}
 
@@ -96,6 +97,10 @@ function PlayerTitles.Start()
 		shown[player] = nil
 	end)
 	local check = 0
+	-- A title tried on in the Wardrobe shows at once.
+	WardrobePreview.Changed:Connect(function()
+		check = 1
+	end)
 	RunService.Heartbeat:Connect(function(dt)
 		check += dt
 		if check < 0.5 then
@@ -103,7 +108,8 @@ function PlayerTitles.Start()
 		end
 		check = 0
 		for _, player in Players:GetPlayers() do
-			local title = player:GetAttribute("Title")
+			local worn = player:GetAttribute("Title")
+			local title = WardrobePreview.Title(player, if type(worn) == "string" then worn else nil)
 			local hasTitle = type(title) == "string" and title ~= ""
 			local rebirths = player:GetAttribute("Rebirths")
 			local count = if type(rebirths) == "number" then rebirths else 0

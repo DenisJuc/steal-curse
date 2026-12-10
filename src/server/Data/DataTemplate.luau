@@ -144,6 +144,9 @@ export type Data = {
 		Owned: { [string]: number },
 		Active: string,
 	},
+	-- Spirit Wardrobe items the player has looked at ("Title:<name>", "Lantern:<id>", "Look:<look>",
+	-- "_opened"), so the Wardrobe button can count what is new.
+	WardrobeSeen: { [string]: boolean },
 	-- Zone mastery XP by area id (ZoneMastery).
 	Mastery: { [string]: number },
 	-- Cursed Shrines cleansed: [shrineId] = time.
@@ -292,6 +295,7 @@ DataTemplate.Template = {
 		Owned = {},
 		Active = "",
 	},
+	WardrobeSeen = {},
 	Mastery = {},
 	Cleansed = {},
 	Bounties = {

@@ -62,9 +62,11 @@ function MenuMotion.Start(screen: ScreenGui)
 
 	local states: { [GuiObject]: string } = {}
 
+	-- An open menu that dims the world: a window marked NoBackdrop (the Spirit Wardrobe, which shows
+	-- your character beside it) gets no dim, blur or click-away backdrop.
 	local function anyOpen(): boolean
-		for _, state in states do
-			if state == "Open" then
+		for window, state in states do
+			if state == "Open" and not window:GetAttribute("NoBackdrop") then
 				return true
 			end
 		end

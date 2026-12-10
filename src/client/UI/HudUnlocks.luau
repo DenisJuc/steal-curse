@@ -128,6 +128,18 @@ local GATES: { Gate } = {
 			return s.Scans >= 60
 		end,
 	},
+	{
+		Id = "Wardrobe",
+		Label = "Spirit Wardrobe",
+		Rule = { Stat = "Scans", At = 70 },
+		Title = "SPIRIT WARDROBE UNLOCKED",
+		Text = "Try on titles, lantern colours and companions",
+		Names = { "WardrobeButton" },
+		Targets = {},
+		When = function(s)
+			return s.Scans >= 70
+		end,
+	},
 }
 
 -- The roll tutorial counts as done once Hints is saved as anything but "On" (Onboarding's finish

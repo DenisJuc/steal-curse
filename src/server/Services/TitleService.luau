@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
+local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Curse = require(ReplicatedStorage.Shared.Curse)
 local Titles = require(ReplicatedStorage.Shared.Titles)
@@ -23,6 +24,14 @@ local RemoteGuard = require(script.Parent.RemoteGuard)
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SetTitle = Remotes:WaitForChild("SetTitle") :: RemoteEvent
 local GetTitles = Remotes:WaitForChild("GetTitles") :: RemoteFunction
+local WardrobeSeen = Remotes:WaitForChild("WardrobeSeen") :: RemoteEvent
+
+-- Wardrobe "seen" ids: at most this many per message and kept in all.
+local SEEN_PER_CALL = 100
+local SEEN_MAX = 300
+local SEEN_ID_LENGTH = 64
+local SEEN_OPENED = "_opened"
+local LOOK_OPTIONS: { string } = (ClientSettings.ByKey.RebirthLook :: any).Options
 
 local TitleService = {}
 
@@ -126,6 +135,66 @@ local function catalogOf(data: any): { Titles.Entry }
 	return Titles.catalog({ purify, mastery, codex, pack, gifts })
 end
 
+-- How every lantern colour is earned, with progress, for the Wardrobe:
+-- { [id] = { Source, Have, Need, Unit } }.
+local function lanternsOf(data: any): { [string]: { Source: string, Have: number, Need: number, Unit: string } }
+	local info = {}
+	for _, area in areaOrder do
+		local name = areaNames[area] or area
+		local masteryZone = (Config.Mastery.Zones :: any)[area]
+		if masteryZone then
+			local level = ZoneMastery.level(data.Mastery[area] or 0, Config.Mastery :: any)
+			for _, lantern in masteryZone.Lanterns do
+				info[lantern.Id] = {
+					Source = `Reach {name} mastery {lantern.Level}`,
+					Have = math.min(level, lantern.Level),
+					Need = lantern.Level,
+					Unit = "levels",
+				}
+			end
+		end
+		local curseZone = (Config.Curse.Zones :: any)[area]
+		if curseZone then
+			local done, total = Curse.progress(data.Cleansed, WildLayout.CursedShrines, area)
+			info[curseZone.Lantern] = {
+				Source = `Purify the {name} (cleanse its Cursed Shrines)`,
+				Have = done,
+				Need = math.max(total, 1),
+				Unit = "shrines",
+			}
+		end
+	end
+	for _, id in Config.Offerings.Lanterns do
+		info[id] = { Source = "A rare find in Sacred Offerings", Have = 0, Need = 1, Unit = "" }
+	end
+	local starter = Config.Shop.Starter
+	info[starter.Lantern] = {
+		Source = "Starter Pack in the Shop",
+		Have = if data.ItemRewards[starter.Name] ~= nil then 1 else 0,
+		Need = 1,
+		Unit = "",
+	}
+	for _, gift in Config.PlaytimeGifts do
+		if gift.Lantern then
+			info[gift.Lantern] = { Source = `Claim the {gift.Minutes}-minute playtime gift`, Have = 0, Need = 1, Unit = "" }
+		end
+	end
+	return info
+end
+
+function TitleService.MirrorSeen(player: Player)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	local list = {}
+	for id in data.WardrobeSeen do
+		table.insert(list, id)
+	end
+	table.sort(list)
+	player:SetAttribute("WardrobeSeen", table.concat(list, "\n"))
+end
+
 local function earnedOf(data: any): { string }
 	local purifiedByArea = Curse.titles(data.Cleansed, WildLayout.CursedShrines, Config.Curse :: any)
 	local purified = {}
@@ -155,6 +224,60 @@ local function earnedOf(data: any): { string }
 end
 
 -- Recomputes the earned titles and the shown one (call after anything that can earn a title).
+-- True if this player owns what the id names, so the Seen list only ever holds real, earned
+-- items: bounded by the catalog and safe to save (no client-made strings reach the profile).
+local function ownsSeenId(data: any, id: string): boolean
+	if id == SEEN_OPENED then
+		return true
+	end
+	local kind, value = string.match(id, "^(%a+):(.+)$")
+	if kind == "Title" then
+		return table.find(earnedOf(data), value) ~= nil
+	elseif kind == "Lantern" then
+		return data.Lanterns.Owned[value] ~= nil
+	elseif kind == "Look" then
+		return table.find(LOOK_OPTIONS, value) ~= nil
+			and (data.Rebirths or 0) >= 1
+			and ClientSettings.allowed("RebirthLook", value, data.Rebirths)
+	end
+	return false
+end
+
+local function onSeen(player: Player, ids: any)
+	local data = DataService.Get(player)
+	if not data or type(ids) ~= "table" then
+		return
+	end
+	local count = 0
+	for _ in data.WardrobeSeen do
+		count += 1
+	end
+	local added = false
+	for index, id in ids do
+		if type(index) ~= "number" or index > SEEN_PER_CALL then
+			break
+		end
+		if
+			type(id) == "string"
+			and #id <= SEEN_ID_LENGTH
+			and utf8.len(id) ~= nil
+			and not data.WardrobeSeen[id]
+			and ownsSeenId(data, id)
+		then
+			if count >= SEEN_MAX then
+				break
+			end
+			data.WardrobeSeen[id] = true
+			count += 1
+			added = true
+		end
+	end
+	if added then
+		TitleService.MirrorSeen(player)
+		DataService.RequestSave(player)
+	end
+end
+
 function TitleService.Refresh(player: Player)
 	local data = DataService.Get(player)
 	if not data then
@@ -181,10 +304,16 @@ function TitleService.Init()
 	RemoteGuard.Event(SetTitle, onSet, "Settings")
 	RemoteGuard.Function(GetTitles, function(player: Player)
 		local data = DataService.Get(player)
-		return if data then catalogOf(data) else nil
+		if not data then
+			return nil
+		end
+		return catalogOf(data), lanternsOf(data)
 	end, "Settings")
+	RemoteGuard.Event(WardrobeSeen, onSeen, "Settings")
 	DataService.OnPlayerLoaded(TitleService.Refresh)
+	DataService.OnPlayerLoaded(TitleService.MirrorSeen)
 	GameEvents.On("DataReset", TitleService.Refresh)
+	GameEvents.On("DataReset", TitleService.MirrorSeen)
 	GameEvents.On("CodexClaimed", function(player: Player)
 		TitleService.Refresh(player)
 	end)

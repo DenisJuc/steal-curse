@@ -1511,7 +1511,18 @@ function UIKit.window(
 		if juice and window.Visible then
 			juice.Scale = UIKit.menuScale()
 		end
-		if compact or window:GetAttribute("FullScreen") == true then
+		if window:GetAttribute("SidePanel") == true then
+			-- A menu down the right side (the Spirit Wardrobe), leaving the left of the screen for the
+			-- world. Its owner sets Position (right edge) before MenuMotion starts.
+			local scale = UIKit.menuScale()
+			if compact then
+				window.Size = UDim2.fromScale(0.5 / scale, COMPACT_WINDOW.Y / scale)
+				window.AnchorPoint = Vector2.new(1, (0.53 - (1 - COMPACT_WINDOW.Y) / 2) / COMPACT_WINDOW.Y)
+			else
+				window.Size = UDim2.fromScale(0.46, 0.84)
+				window.AnchorPoint = Vector2.new(1, 0.5)
+			end
+		elseif compact or window:GetAttribute("FullScreen") == true then
 			local scale = UIKit.menuScale()
 			local share = if compact then COMPACT_WINDOW else FULL_WINDOW
 			window.Size = UDim2.fromScale(share.X / scale, share.Y / scale)
@@ -1585,6 +1596,7 @@ function UIKit.window(
 	end)
 
 	window:GetAttributeChangedSignal("FullScreen"):Connect(fit)
+	window:GetAttributeChangedSignal("SidePanel"):Connect(fit)
 	if not tabs then
 		UIKit.watchCompact(fit)
 		return window, content, nil, {}

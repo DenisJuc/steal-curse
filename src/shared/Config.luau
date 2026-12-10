@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.GameName = "Supernatural Relic Collector"
+Config.GameName = "Seal a Curse"
 
 -- Relic auras on pedestals and the floating relic (Effects/PedestalAuras). Off Nov 11 - Dec 3 while
 -- every relic got a hand-reviewed effect from the purchased VFX packs (RelicVfxPicks, approved Dec 3).
