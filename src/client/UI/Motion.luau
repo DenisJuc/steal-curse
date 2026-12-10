@@ -6,6 +6,7 @@
 -- should sit inside a fixed-size slot frame (UIKit.slot) so their bounce never shifts the layout;
 -- buttons directly inside a layout only get the hover glow.
 
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -25,6 +26,12 @@ local GLOW = { 8, 1 }
 
 local HOVER_SCALE = 1.06
 local PRESS_SCALE = 0.9
+-- ...but never more than this many screen pixels on the button's longest side. A UIScale moves
+-- the hit box too: a 6% grow pushed the 660px Showcases banner out of its window, and a 10%
+-- squish pulled its edge 33px in, out from under the cursor, so the release missed the button
+-- (Denis, Dec 9: "sometimes clicks don't register").
+local HOVER_PIXELS = 10
+local PRESS_PIXELS = 6
 
 local WHITE = Color3.new(1, 1, 1)
 local BLACK = Color3.new(0, 0, 0)
@@ -36,6 +43,61 @@ end
 
 local function vary(spread: number): number
 	return 1 + (math.random() * 2 - 1) * spread
+end
+
+-- The scale for `share` (e.g. 1.06), capped so the longest side changes by at most `pixels`.
+local function cappedScale(gui: GuiObject, scale: UIScale, share: number, pixels: number): number
+	local side = math.max(gui.AbsoluteSize.X, gui.AbsoluteSize.Y) / math.max(scale.Scale, 0.01)
+	if side <= 0 then
+		return share
+	end
+	local change = math.min(math.abs(share - 1), pixels / side)
+	return if share > 1 then 1 + change else 1 - change
+end
+
+-- The smallest scale that keeps `at` (where the press landed) on the button, 2px in. A UIScale
+-- shrinks toward the AnchorPoint (Studio check, Dec 9), so a press near the far edge of a
+-- top-left anchored button needs almost no squish. Releasing on the same spot then still lands on
+-- the button and Activated fires (GPT 6.2 review: a 6px squish could still lose edge clicks).
+local function holdScale(gui: GuiObject, scale: UIScale, at: Vector2?): number
+	if not at then
+		return 1
+	end
+	local shown = gui.AbsoluteSize
+	local current = math.max(scale.Scale, 0.01)
+	local base = shown / current
+	if base.X <= 0 or base.Y <= 0 then
+		return 1
+	end
+	local topLeft = gui.AbsolutePosition
+	local function inside(point: Vector2): boolean
+		return point.X >= topLeft.X
+			and point.Y >= topLeft.Y
+			and point.X <= topLeft.X + shown.X
+			and point.Y <= topLeft.Y + shown.Y
+	end
+	-- Input positions may or may not include the top bar inset: use whichever lands on the button.
+	local point = at
+	if not inside(point) then
+		point = at - GuiService:GetGuiInset()
+		if not inside(point) then
+			return current
+		end
+	end
+	local anchor = gui.AnchorPoint
+	local pivot = topLeft + shown * anchor
+	local need = 0
+	for _, axis in { "X", "Y" } do
+		local offset = ((point :: any)[axis] - (pivot :: any)[axis]) / (base :: any)[axis]
+		local margin = 2 / (base :: any)[axis]
+		local a = (anchor :: any)[axis]
+		if offset > 0 then
+			need = math.max(need, if a < 1 then (offset + margin) / (1 - a) else math.huge)
+		elseif offset < 0 then
+			need = math.max(need, if a > 0 then (-offset + margin) / a else math.huge)
+		end
+	end
+	return math.min(need, current)
 end
 
 local function inLayout(gui: GuiObject): boolean
@@ -132,13 +194,18 @@ function Motion.button(button: GuiButton)
 	button.AutoButtonColor = false
 	button.SelectionImageObject = selectionImage()
 	local hovered, pressed = false, false
+	local pressAt: Vector2? = nil
+	local pressFloor = 1
 
 	local function refresh()
 		local disabled = button:GetAttribute("Disabled") == true
 		if not inLayout(button) then
 			local scale = juiceScale(button)
 			if scale then
-				local goal = if pressed then PRESS_SCALE elseif hovered and not disabled then HOVER_SCALE else 1
+				local goal = if pressed
+					then math.max(cappedScale(button, scale, PRESS_SCALE, PRESS_PIXELS), pressFloor)
+					elseif hovered and not disabled then cappedScale(button, scale, HOVER_SCALE, HOVER_PIXELS)
+					else 1
 				Spring.target(scale, PRESS[1], PRESS[2], { Scale = goal })
 			end
 		end
@@ -188,6 +255,9 @@ function Motion.button(button: GuiButton)
 			or input.KeyCode == Enum.KeyCode.ButtonA
 		then
 			pressed = true
+			pressAt = if input.KeyCode == Enum.KeyCode.ButtonA then nil else Vector2.new(input.Position.X, input.Position.Y)
+			local scale = if inLayout(button) then nil else juiceScale(button)
+			pressFloor = if scale then holdScale(button, scale, pressAt) else 1
 			refresh()
 		end
 	end)

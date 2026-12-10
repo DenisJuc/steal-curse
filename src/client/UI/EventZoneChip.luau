@@ -186,6 +186,12 @@ function EventZoneChip.Start(screen: ScreenGui)
 		tween:Play()
 	end
 
+	-- Out of the way while a menu is open: wide windows (Codex) reach up under it and their red X
+	-- covered half the chip (Dec 9 audit).
+	UIKit.watchMenus(screen, function(open: boolean)
+		chip.Visible = not open
+	end)
+
 	-- Desktop: left of the Shop tile, level with it. Phones: centred under the timer pills (the tile
 	-- row and the timers fill the band under the travel bar).
 	local function place()

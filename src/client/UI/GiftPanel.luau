@@ -331,11 +331,14 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 		UIKit.label({
 			Text = GiftRewards.percent(group.Chance),
 			FontFace = UIKit.TitleFont,
-			TextSize = 13,
+			-- Shrinks to fit: "20%" at 13 spilled past its 23px slot (Dec 9 audit). The 14px box
+			-- caps short ones ("1%") near the old size.
+			TextScaled = true,
 			TextColor3 = if group.Tier then tierColor(group.Tier) else SOFT_TEXT,
 			TextStrokeTransparency = 0.5,
-			Position = UDim2.fromOffset(17, 0),
-			Size = UDim2.new(1, -17, 1, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 17, 0.5, 0),
+			Size = UDim2.new(1, -17, 0, 14),
 			Parent = chip,
 		})
 	end

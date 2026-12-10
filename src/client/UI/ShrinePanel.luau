@@ -688,9 +688,11 @@ function ShrinePanel.Start(
 			Text = "A 7th pedestal, always at your best level",
 			TextSize = 15,
 			TextColor3 = colors.SubText,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.fromOffset(LOCKED_CARD_HEIGHT + 4, 42),
-			Size = textWidth,
+			-- Two lines when it needs them (it was cut off at "best leve...").
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Position = UDim2.fromOffset(LOCKED_CARD_HEIGHT + 4, 40),
+			Size = UDim2.new(textWidth.X.Scale, textWidth.X.Offset, 0, 36),
 			Parent = frame,
 		})
 		local id = tonumber(slot.PassId) or 0

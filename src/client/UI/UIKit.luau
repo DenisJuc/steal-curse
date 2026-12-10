@@ -850,7 +850,7 @@ end
 
 -- Vertical scrolling list that grows its canvas with its children.
 function UIKit.scrollList(parent: Instance, padding: number): ScrollingFrame
-	return UIKit.create("ScrollingFrame", {
+	local list = UIKit.create("ScrollingFrame", {
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Size = UDim2.fromScale(1, 1),
@@ -864,6 +864,36 @@ function UIKit.scrollList(parent: Instance, padding: number): ScrollingFrame
 	}, {
 		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, padding) }),
 	})
+	-- Room for the rows' ink borders, which draw outside the row: flush rows had their left edge
+	-- shaved off by the list's clipping (Denis, Dec 9, Wardrobe and Pedestals). A list that sets
+	-- its own UIPadding replaces this one.
+	local edge = UIKit.create("UIPadding", {
+		Name = "EdgeRoom",
+		PaddingLeft = UDim.new(0, 5),
+		PaddingRight = UDim.new(0, 5),
+		PaddingTop = UDim.new(0, 5),
+		PaddingBottom = UDim.new(0, 8),
+		Parent = list,
+	})
+	local watch: RBXScriptConnection? = nil
+	local function yieldTo(child: Instance)
+		if child:IsA("UIPadding") and child ~= edge then
+			edge:Destroy()
+			if watch then
+				watch:Disconnect()
+			end
+			return true
+		end
+		return false
+	end
+	-- One may already be there (added by a ChildAdded handler as the list was parented).
+	for _, child in list:GetChildren() do
+		if yieldTo(child) then
+			return list
+		end
+	end
+	watch = list.ChildAdded:Connect(yieldTo)
+	return list
 end
 
 local function getCamera(): Camera

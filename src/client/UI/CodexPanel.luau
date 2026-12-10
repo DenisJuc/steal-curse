@@ -351,8 +351,9 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	-- weren't satisfying).
 	local mutationGrid = UIKit.create("Frame", { Name = "Mutations", LayoutOrder = 4, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = rail }, {
 		UIKit.create("UIGridLayout", {
-			-- Four to a row so the column fits without scrolling on most screens.
-			CellSize = UDim2.fromOffset(60, 90),
+			-- Four to a row so the column fits without scrolling on most screens (86 tall: at 90
+			-- the REWARDS button's bottom edge was cut off, Dec 9 audit).
+			CellSize = UDim2.fromOffset(60, 86),
 			CellPadding = UDim2.fromOffset(1, 2),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
@@ -397,14 +398,15 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			TextScaled = true,
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.new(1, 0, 0, 16),
+			-- Inset so neighbours never touch ("Corrupted" ran into "Bloodmoon").
+			Size = UDim2.new(1, -6, 0, 16),
 			Parent = cell,
 		}, 2)
 		mutationButtons[mutation.Id] = hex
 	end
 
 	-- Next Codex reward and the REWARDS button.
-	local nextBlock = UIKit.create("Frame", { Name = "NextReward", LayoutOrder = 5, BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 50), Parent = rail })
+	local nextBlock = UIKit.create("Frame", { Name = "NextReward", LayoutOrder = 5, BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 46), Parent = rail })
 	local nextLabel = UIKit.bodyLabel({
 		Name = "NextText",
 		Text = "",
@@ -416,7 +418,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		Parent = nextBlock,
 	})
 	local _, nextFill = UIKit.brightBar({
-		Position = UDim2.fromOffset(4, 35),
+		Position = UDim2.fromOffset(4, 32),
 		Size = UDim2.new(1, -8, 0, 12),
 		Parent = nextBlock,
 	}, 0)
