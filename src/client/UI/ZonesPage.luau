@@ -54,7 +54,7 @@ function ZonesPage.render(list: ScrollingFrame)
 		Text = "Cleanse shrines to lift a zone's curse. Hunting there levels its mastery.",
 		TextSize = 17,
 		TextWrapped = true,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.new(1, 0, 0, 44),
 		Parent = list,
@@ -144,7 +144,7 @@ function ZonesPage.render(list: ScrollingFrame)
 			LayoutOrder = total + 1,
 			Text = if purified then "Purified!" else `{done}/{total} shrines cleansed`,
 			TextSize = 16,
-			TextColor3 = if purified then Color3.fromRGB(190, 120, 0) else bright.Ink,
+			TextColor3 = if purified then bright.Gold else bright.Text,
 			Size = UDim2.fromOffset(170, 20),
 			Parent = pips,
 		})
@@ -172,7 +172,7 @@ function ZonesPage.render(list: ScrollingFrame)
 				TextSize = 15,
 				TextWrapped = true,
 				AutomaticSize = Enum.AutomaticSize.Y,
-				TextColor3 = bright.InkSoft,
+				TextColor3 = bright.TextSoft,
 				Size = UDim2.new(1, 0, 0, 18),
 				Parent = card,
 			})

@@ -169,7 +169,7 @@ local function build(screen: ScreenGui): Ui
 		Position = UDim2.new(0.5, 0, 0, footerY),
 		Size = UDim2.fromOffset(0, 28),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = colors.Panel,
 		BackgroundTransparency = 0.02,
 		Visible = false,
 		ZIndex = 21,

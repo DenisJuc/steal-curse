@@ -89,7 +89,26 @@ local function feet(): Vector3?
 	return Vector3.new(root.Position.X, y + GROUND_OFFSET, root.Position.Z)
 end
 
+-- Dec 10 (Denis: the reveal was "too bright"): the pack's spikes are fully additive and, at
+-- Epic, sent beams of light across the whole screen at night. Their glow is capped, they are a
+-- little more see-through and the light flash is softer; shapes and colours stay.
+local MAX_LIGHT_EMISSION = 0.5
+local MAX_BRIGHTNESS = 1
+local OPACITY = 0.7
+local LIGHT_SCALE = 0.55
+
+local function fainter(sequence: NumberSequence): NumberSequence
+	local points = {}
+	for _, point in sequence.Keypoints do
+		table.insert(points, NumberSequenceKeypoint.new(point.Time, 1 - (1 - point.Value) * OPACITY, point.Envelope * OPACITY))
+	end
+	return NumberSequence.new(points)
+end
+
 local function arm(root: Instance, tint: Color3?)
+	-- Softened once per instance, even if it is armed again.
+	local soften = not root:GetAttribute("Softened")
+	root:SetAttribute("Softened", true)
 	for _, item in { root, table.unpack(root:GetDescendants()) } do
 		if item:IsA("LuaSourceContainer") then
 			item:Destroy()
@@ -99,10 +118,22 @@ local function arm(root: Instance, tint: Color3?)
 			item.CanTouch = false
 			item.CanQuery = false
 			item.CastShadow = false
-		elseif tint and (item:IsA("ParticleEmitter") or item:IsA("Beam")) then
-			item.Color = ColorSequence.new(tint)
-		elseif tint and item:IsA("PointLight") then
-			item.Color = tint
+		elseif item:IsA("ParticleEmitter") or item:IsA("Beam") then
+			if tint then
+				item.Color = ColorSequence.new(tint)
+			end
+			if soften then
+				item.LightEmission = math.min(item.LightEmission, MAX_LIGHT_EMISSION)
+				item.Brightness = math.min(item.Brightness, MAX_BRIGHTNESS)
+				item.Transparency = fainter(item.Transparency)
+			end
+		elseif item:IsA("PointLight") then
+			if tint then
+				item.Color = tint
+			end
+			if soften then
+				item.Brightness *= LIGHT_SCALE
+			end
 		end
 	end
 end

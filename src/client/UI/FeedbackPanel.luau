@@ -37,8 +37,8 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		Text = "Tell us anything: bugs, confusing bits, ideas, what's fun. Send as many notes as you like.",
 		TextSize = 16,
 		TextWrapped = true,
-		-- Ink body copy on the white panel (Dec 9 UI overhaul).
-		TextColor3 = UIKit.Ink,
+		-- Body copy in the panel text colour.
+		TextColor3 = UIKit.Bright.Text,
 		Size = UDim2.new(1, 0, 0, INTRO_HEIGHT),
 		Parent = content,
 	})
@@ -59,12 +59,12 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		Name = "Note",
 		Position = UDim2.fromOffset(0, top),
 		Size = UDim2.new(1, 0, 1, -top - FOOTER - 8),
-		BackgroundColor3 = colors.Panel,
+		BackgroundColor3 = colors.Card,
 		Font = UIKit.Font,
 		TextSize = 18,
-		TextColor3 = UIKit.Bright.Ink,
+		TextColor3 = UIKit.Bright.Text,
 		PlaceholderText = HINTS[category],
-		PlaceholderColor3 = Color3.fromRGB(150, 138, 170),
+		PlaceholderColor3 = UIKit.Bright.TextSoft,
 		Text = "",
 		MultiLine = true,
 		TextWrapped = true,
@@ -80,7 +80,7 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		Name = "Counter",
 		Text = "",
 		TextSize = 14,
-		TextColor3 = UIKit.Bright.InkSoft,
+		TextColor3 = UIKit.Bright.TextSoft,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, -170, 0, FOOTER),
@@ -94,7 +94,7 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			table.insert(parts, `{sentCount} sent`)
 		end
 		counter.Text = table.concat(parts, "  ·  ")
-		counter.TextColor3 = if length > Config.Feedback.MaxChars then colors.Red else UIKit.Bright.InkSoft
+		counter.TextColor3 = if length > Config.Feedback.MaxChars then colors.Red:Lerp(Color3.new(1, 1, 1), 0.35) else UIKit.Bright.TextSoft
 	end
 	box:GetPropertyChangedSignal("Text"):Connect(function()
 		if #box.Text > Config.Feedback.MaxChars * 2 then

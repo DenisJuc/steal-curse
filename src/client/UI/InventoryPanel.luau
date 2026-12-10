@@ -306,7 +306,7 @@ function InventoryPanel.Start(
 			UIKit.skinChunky(button, if index == sortIndex then "Gold" else bright.Body)
 			local label = button:FindFirstChild("Label") :: TextLabel?
 			if label then
-				label.TextColor3 = if index == sortIndex then WHITE else bright.Ink
+				label.TextColor3 = if index == sortIndex then WHITE else bright.Text
 				local stroke = label:FindFirstChild("Ink") :: UIStroke?
 				if stroke then
 					stroke.Enabled = index == sortIndex
@@ -403,7 +403,7 @@ function InventoryPanel.Start(
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = bright.InkSoft,
+		ScrollBarImageColor3 = bright.TextSoft,
 		Parent = shelfArea,
 	}, {
 		UIKit.corner(16),
@@ -420,7 +420,7 @@ function InventoryPanel.Start(
 		Name = "Empty",
 		Text = "No relics yet. Your ROLL button finds one every few seconds.",
 		TextSize = 18,
-		TextColor3 = bright.InkSoft,
+		TextColor3 = bright.TextSoft,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -509,7 +509,7 @@ function InventoryPanel.Start(
 		FontFace = UIKit.TitleFont,
 		TextSize = 18,
 		TextScaled = true,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		Position = UDim2.fromOffset(10, 0),
 		Size = UDim2.new(1, -86, 1, 0),
 		Parent = autoEquip,
@@ -549,7 +549,7 @@ function InventoryPanel.Start(
 	}, bright.Body, "Settings", function()
 		hooks.OnOpenAutoSell(state)
 	end)
-	autoSellLabel.TextColor3 = bright.Ink
+	autoSellLabel.TextColor3 = bright.Text
 	;(autoSellLabel:FindFirstChild("Ink") :: UIStroke).Enabled = false
 
 	-- Pick mode: empty that pedestal, or go back to the Shrine.
@@ -743,7 +743,7 @@ function InventoryPanel.Start(
 		RichText = true,
 		TextSize = 16,
 		LineHeight = 1.1,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -1330,7 +1330,7 @@ function InventoryPanel.Start(
 			Text = countText,
 			FontFace = UIKit.TitleFont,
 			TextSize = 20,
-			TextColor3 = bright.InkSoft,
+			TextColor3 = bright.TextSoft,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
 			LayoutOrder = 3,

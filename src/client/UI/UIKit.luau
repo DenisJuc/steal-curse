@@ -46,27 +46,54 @@ UIKit.DarkColors = {
 	Mint = Color3.fromRGB(96, 214, 140), -- switch on
 }
 
--- Dec 9 cohesion pass (Denis: "some parts have light themes others dark"): one bright look across
--- the game. The old colour names now give the bright palette, so every screen built from them
--- turns bright: panels and cards are white / lavender, Trim (borders) is ink, Text is white and
--- gets an ink outline (UIKit.label / UIKit.button, see autoInk) so it reads on white and over the
--- world alike, and SubText is soft ink for body copy on the white panels.
+-- The colour theme, in one place (Dec 10, Denis: the white "bright" windows "hurt the eyes"; the
+-- layout stays, the colours change). "Night Shrine": deep violet windows with lighter violet
+-- cards, ONE light text colour for everything on them (no dark-on-light text, so a label reads the
+-- same on a window or a card), ink outlines, and button colours a notch under neon so they pop on
+-- the dark panels without glaring. Rarity colours stay vivid: they are the content.
+local THEME = {
+	Body = Color3.fromRGB(58, 44, 102), -- window, top of its gradient
+	BodyLow = Color3.fromRGB(42, 31, 78), -- window, bottom
+	Inset = Color3.fromRGB(75, 60, 128), -- cards inside a window, top
+	InsetLow = Color3.fromRGB(72, 54, 123), -- cards, bottom
+	InsetEdge = Color3.fromRGB(106, 88, 168), -- card rim
+	Text = Color3.fromRGB(244, 240, 255), -- body text on windows and cards
+	TextSoft = Color3.fromRGB(189, 178, 224), -- secondary text
+	Unknown = Color3.fromRGB(107, 98, 144), -- undiscovered / locked
+	Track = Color3.fromRGB(31, 23, 64), -- progress bar track
+	Secondary = Color3.fromRGB(90, 76, 140), -- secondary ("Dark") button
+	WindowRim = Color3.fromRGB(142, 121, 219), -- thin light rim inside a window's ink border
+	Green = Color3.fromRGB(79, 191, 90),
+	Gold = Color3.fromRGB(242, 180, 58),
+	Red = Color3.fromRGB(224, 72, 92),
+	Blue = Color3.fromRGB(74, 143, 234),
+	Purple = Color3.fromRGB(154, 92, 240),
+	Gray = Color3.fromRGB(126, 118, 153),
+	Cyan = Color3.fromRGB(94, 200, 238),
+	Coral = Color3.fromRGB(238, 122, 64),
+	-- The faint sparkle pattern on windows (image transparency).
+	PatternTransparency = 0.94,
+}
+
+-- The old colour names (Dec 9 cohesion pass: every screen built from them follows the theme).
+-- Text is white headline text (it gets an ink outline, see autoInk); SubText is soft body text;
+-- Trim is the ink border colour.
 UIKit.Colors = {
-	Panel = Color3.fromRGB(255, 255, 255),
-	Card = Color3.fromRGB(240, 236, 248),
+	Panel = THEME.Body,
+	Card = THEME.Inset,
 	Text = Color3.fromRGB(255, 255, 255),
-	SubText = Color3.fromRGB(98, 90, 120),
-	Accent = Color3.fromRGB(162, 92, 255),
-	Track = Color3.fromRGB(222, 216, 236),
-	Gold = Color3.fromRGB(255, 194, 46),
-	Red = Color3.fromRGB(240, 58, 76),
+	SubText = THEME.TextSoft,
+	Accent = THEME.Purple,
+	Track = THEME.Track,
+	Gold = THEME.Gold,
+	Red = THEME.Red,
 	Trim = Color3.fromRGB(24, 18, 38),
-	Plum = Color3.fromRGB(226, 220, 240),
-	Cyan = Color3.fromRGB(110, 210, 255),
-	Jade = Color3.fromRGB(88, 204, 64),
-	Coral = Color3.fromRGB(255, 128, 48),
-	Azure = Color3.fromRGB(66, 150, 255),
-	Mint = Color3.fromRGB(88, 204, 64),
+	Plum = THEME.BodyLow,
+	Cyan = THEME.Cyan,
+	Jade = THEME.Green,
+	Coral = THEME.Coral,
+	Azure = THEME.Blue,
+	Mint = THEME.Green,
 }
 local INK = Color3.fromRGB(24, 18, 38)
 
@@ -208,6 +235,7 @@ end
 -- Vertical light-to-shade gradient; it multiplies the background color, so recoloring still works.
 local function sheen(): UIGradient
 	return UIKit.create("UIGradient", {
+		Name = "Sheen",
 		Rotation = 90,
 		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(170, 165, 180)),
 	})
@@ -308,9 +336,9 @@ function UIKit.iconChip(button: GuiObject): TextLabel
 	return chip
 end
 
--- Section heading inside a menu: title font in muted gold.
+-- Section heading inside a menu: title font in the panel text colour.
 function UIKit.heading(props: Props): TextLabel
-	local merged: Props = { FontFace = UIKit.TitleFont, TextColor3 = UIKit.Colors.Trim, TextSize = 14 }
+	local merged: Props = { FontFace = UIKit.TitleFont, TextColor3 = THEME.Text, TextSize = 14 }
 	for key, value in props do
 		merged[key] = value
 	end
@@ -357,12 +385,46 @@ local function borderStroke(gui: GuiObject): UIStroke
 end
 UIKit.borderStroke = borderStroke
 
+-- Paints `gradient` (a child of `gui`) with the colour stops { position, colour }.
+-- A UIGradient tints an object's own text as well as its background, so on a text button or
+-- label a theme-dark gradient would sink its light text into the panel colour (Dec 10: "Notes"
+-- and the unselected tabs read as dim ink). Those get the brightest stop as their background and
+-- a gradient of ratios to it (all near white), so the background looks the same and the text
+-- stays light. Other objects get a white background and the stops themselves.
+local function isText(gui: GuiObject): boolean
+	return gui:IsA("TextButton") or gui:IsA("TextLabel") or gui:IsA("TextBox")
+end
+local function paintGradient(gui: GuiObject, gradient: UIGradient, stops: { { number } | any })
+	local keypoints = {}
+	if isText(gui) then
+		local r, g, b = 0, 0, 0
+		for _, stop in stops do
+			local color: Color3 = stop[2]
+			r, g, b = math.max(r, color.R), math.max(g, color.G), math.max(b, color.B)
+		end
+		r, g, b = math.max(r, 1 / 255), math.max(g, 1 / 255), math.max(b, 1 / 255)
+		gui.BackgroundColor3 = Color3.new(r, g, b)
+		for _, stop in stops do
+			local color: Color3 = stop[2]
+			table.insert(keypoints, ColorSequenceKeypoint.new(stop[1], Color3.new(color.R / r, color.G / g, color.B / b)))
+		end
+	else
+		gui.BackgroundColor3 = Color3.new(1, 1, 1)
+		for _, stop in stops do
+			table.insert(keypoints, ColorSequenceKeypoint.new(stop[1], stop[2]))
+		end
+	end
+	gradient.Color = ColorSequence.new(keypoints)
+end
+local function themeGradient(frame: GuiObject, top: Color3, bottom: Color3, gradient: UIGradient)
+	paintGradient(frame, gradient, { { 0, top }, { 1, bottom } })
+end
+
 function UIKit.skinPanel(frame: GuiObject, trim: Color3?)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = math.min(frame.BackgroundTransparency, 0.04)
 	local gradient = frame:FindFirstChildOfClass("UIGradient") or UIKit.create("UIGradient", { Parent = frame })
 	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new(UIKit.Bright.Body, UIKit.Bright.BodyLow)
+	themeGradient(frame, THEME.Body, THEME.BodyLow, gradient)
 	local stroke = borderStroke(frame)
 	stroke.Color = trim or INK
 	stroke.Thickness = 2.5
@@ -372,17 +434,19 @@ end
 
 -- Card look for rows and tiles inside menus: soft sheen and a faint trim edge (an existing stroke,
 -- e.g. a tier color, is kept).
--- (Dec 9 cohesion pass: an inset card on the white panel, lavender with a soft edge; an `edge`
--- colour, e.g. a tier, gives a thick coloured border.)
+-- (Dec 9 cohesion pass: an inset card on the window, a lighter tone with a soft rim; an `edge`
+-- colour, e.g. a tier, gives a thick coloured border. A caller's own gradient is kept; a button's
+-- plain sheen is replaced.)
 function UIKit.skinCard(frame: GuiObject, edge: Color3?)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = math.min(frame.BackgroundTransparency, 0.02)
-	if not frame:FindFirstChildOfClass("UIGradient") then
-		UIKit.create("UIGradient", {
-			Rotation = 90,
-			Color = ColorSequence.new(UIKit.Bright.Inset, Color3.fromRGB(226, 220, 240)),
-			Parent = frame,
-		})
+	local gradient = frame:FindFirstChildOfClass("UIGradient")
+	if not gradient or gradient.Name == "Sheen" or gradient.Name == "CardTint" then
+		local made = gradient or UIKit.create("UIGradient", { Parent = frame })
+		made.Name = "CardTint"
+		made.Rotation = 90
+		themeGradient(frame, THEME.Inset, THEME.InsetLow, made)
+	else
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	end
 	local hasBorder = false
 	for _, child in frame:GetChildren() do
@@ -406,16 +470,13 @@ function UIKit.skinTintCard(frame: GuiObject, tint: Color3, strength: number?)
 			child:Destroy()
 		end
 	end
-	-- The gradient multiplies the background, so white gives its colours exactly. (Dec 9 cohesion
-	-- pass: a bright card, light tint on top fading to the full tint, with an ink border.)
-	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	-- Dec 10 theme: the tint over the window colour, strongest at the top and sinking into the
+	-- window at the bottom, so a gold or green card is rich instead of a glaring slab; ink border.
+	-- (themeGradient keeps a text object's own text light.)
 	frame.BackgroundTransparency = 0
-	local lift = 0.25 + 0.4 * (1 - (strength or 0.55))
-	UIKit.create("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(tint:Lerp(Color3.new(1, 1, 1), lift), tint),
-		Parent = frame,
-	})
+	local keep = 0.35 + 0.5 * math.clamp(strength or 0.55, 0, 1)
+	local gradient = UIKit.create("UIGradient", { Rotation = 90, Parent = frame })
+	themeGradient(frame, THEME.Body:Lerp(tint, keep), THEME.BodyLow:Lerp(tint, keep * 0.55), gradient)
 	local stroke = UIKit.stroke(INK, 2.5, 0)
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = frame
@@ -448,7 +509,7 @@ local CHUNKY_KINDS: { [string]: string | Color3 } = {
 	Sell = Color3.fromRGB(255, 128, 48),
 	Equip = "Blue",
 	Gold = "Gold",
-	Dark = Color3.fromRGB(248, 245, 253),
+	Dark = THEME.Secondary,
 }
 function UIKit.skinButton(button: GuiButton, kind: string)
 	UIKit.skinChunky(button, CHUNKY_KINDS[kind] or "Purple")
@@ -457,7 +518,7 @@ function UIKit.skinButton(button: GuiButton, kind: string)
 		border.Thickness = 2.5
 	end
 	if button:IsA("TextButton") then
-		button.TextColor3 = if kind == "Dark" then UIKit.Bright.Ink else Color3.new(1, 1, 1)
+		button.TextColor3 = if kind == "Dark" then UIKit.Bright.Text else Color3.new(1, 1, 1)
 	end
 end
 
@@ -737,7 +798,9 @@ end
 
 function UIKit.skinTab(button: TextButton, selected: boolean)
 	UIKit.skinButton(button, if selected then "Gold" else "Dark")
-	button.TextColor3 = if selected then Color3.new(1, 1, 1) else UIKit.Bright.InkSoft
+	-- White in both states: the button's own gradient dims its text (see paintGradient), and soft
+	-- text on the violet tab fell to about 2:1. The tab's colour tells selected from not.
+	button.TextColor3 = Color3.new(1, 1, 1)
 	button.TextTransparency = 0
 	button.TextSize = UIKit.TAB_TEXT_SIZE
 	button.Font = UIKit.Font
@@ -996,20 +1059,25 @@ end
 -- ============================================================================================
 
 UIKit.Ink = Color3.fromRGB(24, 18, 38)
+-- (The colours come from THEME at the top. Text / TextSoft are the body text on windows and cards;
+-- outlines are UIKit.Ink.)
 UIKit.Bright = {
-	Body = Color3.fromRGB(255, 255, 255),
-	BodyLow = Color3.fromRGB(226, 220, 240),
-	Inset = Color3.fromRGB(240, 236, 248),
-	InsetEdge = Color3.fromRGB(200, 190, 222),
-	Ink = UIKit.Ink,
-	InkSoft = Color3.fromRGB(98, 90, 120),
-	Unknown = Color3.fromRGB(78, 72, 94),
-	Green = Color3.fromRGB(88, 204, 64),
-	Gold = Color3.fromRGB(255, 194, 46),
-	Red = Color3.fromRGB(240, 58, 76),
-	Blue = Color3.fromRGB(66, 150, 255),
-	Purple = Color3.fromRGB(162, 92, 255),
-	Gray = Color3.fromRGB(150, 145, 165),
+	Body = THEME.Body,
+	BodyLow = THEME.BodyLow,
+	Inset = THEME.Inset,
+	InsetLow = THEME.InsetLow,
+	InsetEdge = THEME.InsetEdge,
+	Text = THEME.Text,
+	TextSoft = THEME.TextSoft,
+	Unknown = THEME.Unknown,
+	Track = THEME.Track,
+	Secondary = THEME.Secondary,
+	Green = THEME.Green,
+	Gold = THEME.Gold,
+	Red = THEME.Red,
+	Blue = THEME.Blue,
+	Purple = THEME.Purple,
+	Gray = THEME.Gray,
 }
 UIKit.Images = {
 	-- Flat-top hexagon, ink outline, white-to-grey fill (tools/ui/draw_ui_shapes.py).
@@ -1052,7 +1120,7 @@ end
 
 -- Ink body text for the white panel.
 function UIKit.bodyLabel(props: Props): TextLabel
-	local defaults: Props = { TextColor3 = UIKit.Bright.InkSoft, TextSize = 15 }
+	local defaults: Props = { TextColor3 = UIKit.Bright.TextSoft, TextSize = 15 }
 	for key, value in props do
 		defaults[key] = value
 	end
@@ -1063,7 +1131,6 @@ end
 -- "Purple", "Gray") or a Color3. The label child (from chunkyButton) keeps its ink outline.
 function UIKit.skinChunky(button: GuiObject, kind: string | Color3)
 	local color = if typeof(kind) == "Color3" then kind else (UIKit.Bright :: any)[kind] or UIKit.Bright.Gray
-	button.BackgroundColor3 = Color3.new(1, 1, 1)
 	button.BackgroundTransparency = 0
 	local gradient = button:FindFirstChild("Chunk") :: UIGradient?
 	if not gradient then
@@ -1075,10 +1142,10 @@ function UIKit.skinChunky(button: GuiObject, kind: string | Color3)
 		gradient = UIKit.create("UIGradient", { Name = "Chunk", Rotation = 90, Parent = button })
 	end
 	local white, black = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-	;(gradient :: UIGradient).Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, color:Lerp(white, 0.28)),
-		ColorSequenceKeypoint.new(0.55, color),
-		ColorSequenceKeypoint.new(1, color:Lerp(black, 0.18)),
+	paintGradient(button, gradient :: UIGradient, {
+		{ 0, color:Lerp(white, 0.2) },
+		{ 0.55, color },
+		{ 1, color:Lerp(black, 0.18) },
 	})
 	if not button:FindFirstChild("InkBorder") then
 		for _, child in button:GetChildren() do
@@ -1236,7 +1303,7 @@ end
 function UIKit.brightBar(props: Props, fraction: number, color: Color3?): (Frame, Frame)
 	local track = UIKit.create("Frame", {
 		Name = "Bar",
-		BackgroundColor3 = Color3.fromRGB(60, 52, 80),
+		BackgroundColor3 = THEME.Track,
 		BorderSizePixel = 0,
 	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	for key, value in props do
@@ -1311,10 +1378,21 @@ function UIKit.window(
 	window:SetAttribute("Modal", true)
 	window:SetAttribute("Bright", true)
 	UIKit.ink(window, 4, true)
+	-- A thin light rim just inside the ink border lifts the dark window off the night world.
+	UIKit.create("Frame", {
+		Name = "Rim",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(3, 3),
+		Size = UDim2.new(1, -6, 1, -6),
+		Parent = window,
+	}, {
+		UIKit.corner(19),
+		UIKit.create("UIStroke", { Color = THEME.WindowRim, Thickness = 2, Transparency = 0.15 }),
+	})
 	UIKit.create("ImageLabel", {
 		Name = "Pattern",
 		Image = UIKit.Images.Pattern,
-		ImageTransparency = 0.9,
+		ImageTransparency = THEME.PatternTransparency,
 		ScaleType = Enum.ScaleType.Tile,
 		TileSize = UDim2.fromOffset(160, 160),
 		BackgroundTransparency = 1,
@@ -1382,7 +1460,7 @@ function UIKit.window(
 		Name = "Amount",
 		LayoutOrder = 2,
 		TextSize = 19,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		Size = UDim2.fromOffset(0, 34),
 		AutomaticSize = Enum.AutomaticSize.X,
 		Parent = ceChip,
@@ -1600,7 +1678,7 @@ end
 -- Vertical scroller for the white panel (ink scrollbar).
 function UIKit.brightScroll(parent: Instance, padding: number): ScrollingFrame
 	local list = UIKit.scrollList(parent, padding)
-	list.ScrollBarImageColor3 = UIKit.Bright.InkSoft
+	list.ScrollBarImageColor3 = UIKit.Bright.TextSoft
 	list.ScrollBarThickness = 8
 	list.ScrollBarImageTransparency = 0.2
 	return list

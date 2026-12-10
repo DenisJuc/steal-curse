@@ -42,6 +42,8 @@ local CARD_WIDTH_COMPACT = 236
 local CARD_HEX = 136
 local SPARKS = 10
 local WHITE = Color3.new(1, 1, 1)
+-- A lit (owned or current) hex: soft lavender, not paper white, on the dark theme (Dec 10).
+local LIT_HEX = Color3.fromRGB(206, 196, 242)
 
 local BRANCH_COLORS = {
 	Resonance = Color3.fromRGB(162, 92, 255),
@@ -117,7 +119,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		Size = UDim2.new(1, -(CARD_WIDTH + 12), 1, 0),
 		ScrollingDirection = Enum.ScrollingDirection.XY,
 		ScrollBarThickness = 8,
-		ScrollBarImageColor3 = bright.InkSoft,
+		ScrollBarImageColor3 = bright.TextSoft,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		CanvasSize = UDim2.new(),
 		Parent = content,
@@ -177,7 +179,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		Name = "Summary",
 		Text = "",
 		TextSize = 17,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
@@ -187,7 +189,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	})
 	local effectChip = UIKit.create("Frame", {
 		Name = "Effect",
-		BackgroundColor3 = WHITE,
+		BackgroundColor3 = bright.BodyLow,
 		Position = UDim2.fromOffset(14, 304),
 		Size = UDim2.new(1, -28, 0, 70),
 		Parent = card,
@@ -199,7 +201,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		RichText = true,
 		TextSize = 22,
 		TextScaled = true,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Size = UDim2.fromScale(1, 1),
@@ -268,7 +270,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		Name = "Tip",
 		AnchorPoint = Vector2.new(0.5, 1),
 		AutomaticSize = Enum.AutomaticSize.XY,
-		BackgroundColor3 = WHITE,
+		BackgroundColor3 = bright.BodyLow,
 		Visible = false,
 		ZIndex = 20,
 	}, {
@@ -299,7 +301,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		Name = "TipRank",
 		Text = "",
 		TextSize = 14,
-		TextColor3 = bright.Ink,
+		TextColor3 = bright.Text,
 		LayoutOrder = 2,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, 16),
@@ -728,7 +730,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			end
 			local fraction = math.clamp((rank - block.First + 1) / (block.Last - block.First + 1), 0, 1)
 			local lit = fraction > 0 or index == current
-			hex.Base.ImageColor3 = if not unlocked then bright.Unknown elseif lit then WHITE else bright.InsetEdge
+			hex.Base.ImageColor3 = if not unlocked then bright.Unknown elseif lit then LIT_HEX else bright.InsetEdge
 			setFill(hex, fraction, animate)
 			if hex.Icon then
 				hex.Icon.ImageColor3 = if lit then WHITE else MUTED_ICON

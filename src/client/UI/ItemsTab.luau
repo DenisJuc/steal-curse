@@ -110,7 +110,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 	local status = UIKit.label({
 		Name = "Status",
 		Text = IDLE_TEXT,
-		TextColor3 = bright.InkSoft,
+		TextColor3 = bright.TextSoft,
 		TextSize = 16,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, 24),
@@ -127,7 +127,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		task.delay(5, function()
 			if statusTicket == ticket then
 				status.Text = IDLE_TEXT
-				status.TextColor3 = bright.InkSoft
+				status.TextColor3 = bright.TextSoft
 			end
 		end)
 	end
@@ -276,7 +276,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Text = `for {math.round(item.DurationSeconds / 60)} minutes`,
 			FontFace = UIKit.TitleFont,
 			TextSize = 16,
-			TextColor3 = bright.Ink,
+			TextColor3 = bright.Text,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.fromOffset(0, y + 58),
 			Size = UDim2.new(1, 0, 0, 18),
@@ -288,7 +288,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Text = BLURBS[item.Effect] or item.Description,
 			TextSize = 16,
 			TextWrapped = true,
-			TextColor3 = bright.Ink,
+			TextColor3 = bright.Text,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(16, y + 86),

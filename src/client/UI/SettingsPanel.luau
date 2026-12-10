@@ -239,7 +239,7 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		BackgroundColor3 = colors.Panel,
 		Font = UIKit.Font,
 		TextSize = 18,
-		TextColor3 = UIKit.Bright.Ink,
+		TextColor3 = UIKit.Bright.Text,
 		PlaceholderText = "Enter code",
 		Text = "",
 		ClearTextOnFocus = false,

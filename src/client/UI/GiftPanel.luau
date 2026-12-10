@@ -51,15 +51,16 @@ local PANEL_SIZE = Vector2.new(620, 560)
 
 -- Tile colours by state, top and bottom of the gradient (Dec 9 cohesion pass: bright cards, gold
 -- when ready to claim, greyed once claimed).
+-- (Dec 10 theme: waiting and claimed days are theme cards, a ready one is rich amber.)
 local STATE_TOP = {
-	Ready = Color3.fromRGB(255, 222, 110),
-	Claimed = Color3.fromRGB(232, 228, 240),
-	Waiting = Color3.fromRGB(252, 250, 255),
+	Ready = Color3.fromRGB(236, 186, 84),
+	Claimed = UIKit.Bright.BodyLow,
+	Waiting = UIKit.Bright.Inset,
 }
 local STATE_BOTTOM = {
-	Ready = Color3.fromRGB(255, 168, 30),
-	Claimed = Color3.fromRGB(200, 194, 214),
-	Waiting = Color3.fromRGB(222, 214, 240),
+	Ready = Color3.fromRGB(194, 122, 28),
+	Claimed = UIKit.Bright.BodyLow,
+	Waiting = UIKit.Bright.InsetLow,
 }
 local SOFT_TEXT = Color3.fromRGB(230, 222, 240)
 

@@ -139,7 +139,7 @@ function ShowcasePanel.Start(
 	stageStroke.Parent = stage
 	local glow = UIKit.create("UIGradient", {
 		Rotation = 90,
-		Color = ColorSequence.new(Color3.fromRGB(250, 246, 255), Color3.fromRGB(214, 204, 236)),
+		Color = ColorSequence.new(UIKit.Bright.Inset, UIKit.Bright.BodyLow),
 		Parent = stage,
 	})
 	local viewport = UIKit.create("ViewportFrame", {

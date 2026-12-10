@@ -151,8 +151,8 @@ function EventZoneChip.Start(screen: ScreenGui)
 		effect.Text = event.Effect
 		glow.BackgroundColor3 = color
 		tag.BackgroundColor3 = color
-		-- A bright chip tinted by the event (ink borders, white ink-outlined title).
-		gradient.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.55), color:Lerp(Color3.new(1, 1, 1), 0.15))
+		-- A theme-dark chip tinted by the event (ink border, the title in the event colour).
+		gradient.Color = ColorSequence.new(UIKit.Bright.Body:Lerp(color, 0.45), UIKit.Bright.BodyLow:Lerp(color, 0.2))
 		iconHolder:ClearAllChildren()
 		local key = iconOf[event.Id]
 		local image = key and Icons.image(iconHolder, key, ICON - 6)

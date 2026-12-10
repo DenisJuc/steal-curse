@@ -39,6 +39,8 @@ local TILE_ICON = 92
 local WIDE_HEX = 156
 local RIBBON_COLOR = Color3.fromRGB(255, 232, 64)
 local WHITE = Color3.new(1, 1, 1)
+-- What a card's colour fades toward at the bottom: the window colour.
+local SINK = UIKit.Bright.BodyLow
 
 type Entry = {
 	Name: string,
@@ -115,7 +117,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		return order
 	end
 
-	-- Ink heading with the same icon on both sides ("Passes" between two crowns).
+	-- Heading with the same icon on both sides ("Passes" between two crowns).
 	local function heading(text: string, iconKey: string)
 		local row = UIKit.create("Frame", {
 			Name = `{text}Heading`,
@@ -143,7 +145,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			Text = text,
 			FontFace = UIKit.TitleFont,
 			TextSize = 30,
-			TextColor3 = UIKit.Ink,
+			TextColor3 = UIKit.Bright.Text,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
 			LayoutOrder = 2,
@@ -183,7 +185,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		local image = UIKit.create("ImageLabel", {
 			Name = "Rays",
 			Image = UIKit.Images.Rays,
-			ImageTransparency = 0.2,
+			ImageTransparency = 0.55,
 			BackgroundTransparency = 1,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = position,
@@ -210,15 +212,17 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			Parent = parent,
 		}, {
 			UIKit.corner(18),
+			-- Dec 10 theme: the card's colour at full strength on top, sinking toward the window
+			-- colour below (the old pastel cards, lifted toward white, glared on the dark windows).
 			UIKit.create("UIGradient", {
 				Rotation = if wide then 0 else 90,
 				Color = if wide
 					then ColorSequence.new({
-						ColorSequenceKeypoint.new(0, tint:Lerp(WHITE, 0.3)),
-						ColorSequenceKeypoint.new(0.55, tint),
-						ColorSequenceKeypoint.new(1, shifted(tint, -0.08)),
+						ColorSequenceKeypoint.new(0, tint:Lerp(WHITE, 0.08)),
+						ColorSequenceKeypoint.new(0.55, tint:Lerp(SINK, 0.3)),
+						ColorSequenceKeypoint.new(1, shifted(tint, -0.08):Lerp(SINK, 0.5)),
 					})
-					else ColorSequence.new(tint:Lerp(WHITE, 0.55), tint),
+					else ColorSequence.new(tint:Lerp(WHITE, 0.08), tint:Lerp(SINK, 0.5)),
 			}),
 		})
 		UIKit.ink(frame, 4, true)

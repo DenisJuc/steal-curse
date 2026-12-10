@@ -45,6 +45,10 @@ local CAMERA_ZOOM_FOV = 12
 local MOTES = 14
 -- Glow rings behind the relic: { size as a share of the glow, transparency }.
 local GLOW_RINGS = { { 1, 0.93 }, { 0.75, 0.9 }, { 0.5, 0.86 }, { 0.3, 0.82 } }
+-- The pulsing tier glow behind a Legendary+ card, and the most a full-screen flash may cover
+-- (Dec 10: the old 0.35 flash and 0.5 glow washed the whole screen in the rarity colour).
+local GLOW_TRANSPARENCY = 0.72
+local FLASH_FLOOR = 0.78
 -- From this tier up every find gets the overlay and the full-width band.
 local BAND_INDEX = RarityConfig.IndexById.Legendary or 5
 -- Room above and below the card for the rarity name and the odds.
@@ -146,7 +150,8 @@ local function build(screen: ScreenGui): Ui
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.new(1, 0, 0, CARD_SIZE.Y + 2 * BAND_MARGIN),
-		BackgroundColor3 = colors.Panel,
+		-- White, so the Fade gradient's colours (set per reveal) show exactly.
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 0.06,
 		BorderSizePixel = 0,
 		Visible = false,
@@ -211,7 +216,7 @@ local function build(screen: ScreenGui): Ui
 		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.fromOffset(CARD_SIZE.X + 90, CARD_SIZE.Y + 90),
 		BackgroundColor3 = colors.Accent,
-		BackgroundTransparency = 0.5,
+		BackgroundTransparency = GLOW_TRANSPARENCY,
 		Visible = false,
 		ZIndex = 32,
 		Parent = screen,
@@ -336,7 +341,7 @@ local function build(screen: ScreenGui): Ui
 			Size = UDim2.new(1, 0, 0, 10),
 			Rotation = index * 45,
 			BackgroundColor3 = Color3.new(1, 1, 1),
-			BackgroundTransparency = 0.8,
+			BackgroundTransparency = 0.88,
 			BorderSizePixel = 0,
 			ZIndex = 3,
 			Parent = rays,
@@ -558,7 +563,7 @@ local function flash(color: Color3, from: number, seconds: number)
 		return
 	end
 	ui.Flash.BackgroundColor3 = color
-	ui.Flash.BackgroundTransparency = from
+	ui.Flash.BackgroundTransparency = math.max(from, FLASH_FLOOR)
 	ui.Flash.Visible = true
 	UIKit.tween(ui.Flash, seconds, { BackgroundTransparency = 1 })
 end
@@ -615,20 +620,25 @@ local function play(entry: Presentation.Entry, dropped: number)
 	RollReel.SetCovered(true)
 	setModel(relic.Id, sizeId)
 	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
-	ui.TierLabel.TextColor3 = accent
+	-- The tier line and odds lifted toward white: on the rarity-tinted dark card the pure rarity
+	-- colour (an Epic purple on purple) was hard to read.
+	ui.TierLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.35)
 	ui.NameLabel.Text = string.upper(prefix .. Odds.displayName(relic.Id, mutation, sizeId))
 	ui.NameLabel.TextColor3 = Color3.new(1, 1, 1)
 	ui.NameShine.Color = ColorSequence.new(Color3.fromRGB(255, 250, 240), accent:Lerp(Color3.new(1, 1, 1), 0.45))
 	ui.OddsLabel.Text = spaced(string.upper((string.gsub(Odds.describe(relic.Id, nil), "|", "·"))))
-	ui.OddsLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.15)
+	ui.OddsLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.4)
 	ui.MutationLabel.Visible = false
 	layoutLines(false)
-	ui.Stroke.Color = UIKit.Ink
+	-- Dec 10 (Denis: the reveal was "too bright"): a theme-dark card lit by its rarity: the rim, a
+	-- tint sinking into the card and a deep rarity-coloured frame round the relic, instead of a white
+	-- card with a pastel wash.
+	ui.Stroke.Color = accent
 	ui.Halo.Color = accent
 	ui.PictureEdge.Color = UIKit.Ink
 	ui.PictureTint.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accent:Lerp(Color3.new(1, 1, 1), 0.3)),
-		ColorSequenceKeypoint.new(1, accent:Lerp(UIKit.Ink, 0.15)),
+		ColorSequenceKeypoint.new(0, accent:Lerp(UIKit.Bright.BodyLow, 0.5)),
+		ColorSequenceKeypoint.new(1, accent:Lerp(UIKit.Ink, 0.62)),
 	})
 	-- The mutation is part of the find from the start: its line, colour and look on the model.
 	local mutationColor: Color3? = nil
@@ -658,8 +668,8 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Rays.Visible = not low
 	local tint = ui.Backdrop:FindFirstChild("Tint") :: UIGradient
 	tint.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accent:Lerp(Color3.new(1, 1, 1), 0.55)),
-		ColorSequenceKeypoint.new(0.5, accent:Lerp(Color3.new(1, 1, 1), 0.8)),
+		ColorSequenceKeypoint.new(0, UIKit.Bright.Body:Lerp(accent, 0.42)),
+		ColorSequenceKeypoint.new(0.5, UIKit.Bright.Body:Lerp(accent, 0.14)),
 		ColorSequenceKeypoint.new(1, UIKit.Bright.BodyLow),
 	})
 	for _, ring in ui.BackGlow:GetChildren() do
@@ -692,14 +702,26 @@ local function play(entry: Presentation.Entry, dropped: number)
 		local height = CARD_SIZE.Y * scale + 2 * (BAND_MARGIN + step * BAND_STEP_HEIGHT / 2)
 		local tierName = string.upper(if tier then tier.Name else relic.Tier)
 		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
-		ui.BandTitle.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
+		-- The rarity name a little softened toward the theme's light text: bold, not blinding.
+		ui.BandTitle.TextColor3 = accent:Lerp(UIKit.Bright.Text, 0.3)
 		ui.BandTitle.TextSize = 60 + step * 8
-		-- A rarity-coloured band, deep and nearly solid (Dec 9: at 0.55 and see-through, the lit
-		-- world showed through and it read as a pale wash). The world around it is dimmed in ink.
-		ui.Band.BackgroundColor3 = accent:Lerp(UIKit.Ink, 0.62)
+		-- A deep night band, nearly solid (Dec 9: at 0.55 and see-through, the lit world showed
+		-- through and it read as a pale wash; Dec 10: a band in the rarity colour itself flooded a
+		-- phone screen in orange). The rarity only glows in its middle, behind the card, and in
+		-- the thin edges.
+		local bright = UIKit.Bright
+		local fade = ui.Band:FindFirstChild("Fade") :: UIGradient
+		fade.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, bright.BodyLow),
+			ColorSequenceKeypoint.new(0.25, bright.Body),
+			ColorSequenceKeypoint.new(0.5, bright.Body:Lerp(accent, 0.35)),
+			ColorSequenceKeypoint.new(0.75, bright.Body),
+			ColorSequenceKeypoint.new(1, bright.BodyLow),
+		})
 		for _, edge in ui.Band:GetChildren() do
 			if edge.Name == "Edge" and edge:IsA("Frame") then
 				edge.BackgroundColor3 = accent
+				edge.BackgroundTransparency = 0.2
 			end
 		end
 		local rainbow = ui.BandTitle:FindFirstChild("Rainbow")
@@ -744,14 +766,14 @@ local function play(entry: Presentation.Entry, dropped: number)
 	else
 		ui.Card.Size = UDim2.fromOffset(CARD_SIZE.X * 0.8, CARD_SIZE.Y * 0.8)
 		UIKit.tween(ui.Card, 0.22, { Size = UDim2.fromOffset(CARD_SIZE.X, CARD_SIZE.Y) }, Enum.EasingStyle.Back)
-		flash(accent, if large then 0.35 else 0.7, if large then 0.9 else 0.45)
+		flash(accent, if large then 0.8 else 0.88, if large then 0.9 else 0.45)
 		RelicProjection.Spawn(relic.Id, mutation, category, baseSeconds + mutationSeconds, low, sizeId)
 	end
 	Sounds.PlayReveal(if large then "RevealLarge" else "RevealMedium")
 	if mutationColor then
 		Sounds.PlayReveal("Mutation")
 		if not instant then
-			task.delay(0.15, flash, mutationColor, if large then 0.45 else 0.75, 0.5)
+			task.delay(0.15, flash, mutationColor, if large then 0.84 else 0.9, 0.5)
 		end
 	end
 
@@ -952,7 +974,7 @@ function RevealController.Start(screen: ScreenGui)
 		local breathe = 1 + math.sin(now * 2.2) * 0.04
 		ui.BackGlow.Size = UDim2.fromOffset(300 * breathe, 300 * breathe)
 		if ui.Glow.Visible then
-			ui.Glow.BackgroundTransparency = 0.5 + math.sin(os.clock() * 3) * 0.12
+			ui.Glow.BackgroundTransparency = GLOW_TRANSPARENCY + math.sin(os.clock() * 3) * 0.08
 		end
 	end)
 

@@ -409,7 +409,7 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		Text = "SEALED",
 		FontFace = UIKit.TitleFont,
 		TextSize = 15,
-		TextColor3 = colors.Trim,
+		TextColor3 = colors.SubText,
 		Position = UDim2.fromOffset(122, 0),
 		Size = UDim2.new(1, -122, 0, 18),
 	})

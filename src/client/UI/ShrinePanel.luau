@@ -195,8 +195,8 @@ function ShrinePanel.Start(
 	end
 	UIKit.create("UIGradient", {
 		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 150)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 172, 44)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(236, 186, 84)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(194, 122, 28)),
 		}),
 		Rotation = 90,
 		Parent = banner,
@@ -211,7 +211,7 @@ function ShrinePanel.Start(
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 6, 0.5, 0),
 		Size = UDim2.fromOffset(BANNER_THUMB, BANNER_THUMB),
-		BackgroundColor3 = Color3.fromRGB(255, 248, 228),
+		BackgroundColor3 = UIKit.Bright.BodyLow,
 		BackgroundTransparency = 0,
 		Parent = banner,
 	}, { UIKit.corner(10), UIKit.stroke(colors.Trim, 2, 0) })

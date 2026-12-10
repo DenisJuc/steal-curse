@@ -245,14 +245,17 @@ function RollKit.dim(on: boolean, seconds: number?)
 	tween:Play()
 end
 
--- Whole-screen flash of `color` fading from `from` transparency.
+-- Whole-screen flash of `color` fading from `from` transparency, never stronger than
+-- FLASH_FLOOR (Dec 10, Denis: the reveal was "too bright"; a Celestial used to open with a
+-- near-solid white flash).
+local FLASH_FLOOR = 0.72
 function RollKit.screenFlash(color: Color3, from: number, seconds: number?)
 	local frame = flashFrame
 	if not frame or Settings.LowEffects() then
 		return
 	end
 	frame.BackgroundColor3 = color
-	frame.BackgroundTransparency = from
+	frame.BackgroundTransparency = math.max(from, FLASH_FLOOR)
 	frame.Visible = true
 	TweenService:Create(frame, TweenInfo.new(seconds or 0.6, Enum.EasingStyle.Quad), { BackgroundTransparency = 1 }):Play()
 end
@@ -284,8 +287,8 @@ function RollKit.rays(parent: GuiObject, color: Color3, size: number, seconds: n
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.new(1, 0, 0, 14),
 			Rotation = index * 180 / count,
-			BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.3),
-			BackgroundTransparency = 0.25,
+			BackgroundColor3 = color:Lerp(Color3.new(1, 1, 1), 0.12),
+			BackgroundTransparency = 0.5,
 			BorderSizePixel = 0,
 			ZIndex = 0,
 			Parent = rays,
@@ -363,7 +366,7 @@ function RollKit.impact(info: Info, center: GuiObject, raysParent: GuiObject, ca
 		RollKit.rays(raysParent, color, 260 + step * 70, 1.4 + step * 0.4, 6 + step * 2)
 		RollKit.cameraShake(0.25 + step * 0.2, 0.45 + step * 0.15)
 		if tier >= 7 then
-			RollKit.screenFlash(WHITE, 0.15, 0.35)
+			RollKit.screenFlash(color:Lerp(WHITE, 0.3), 0.15, 0.35)
 			task.delay(0.2, RollKit.screenFlash, color, 0.35, 0.9)
 		else
 			RollKit.screenFlash(color, 0.6 - step * 0.15, 0.6)

@@ -173,7 +173,7 @@ function Toasts.Start(screen: ScreenGui)
 		Position = UDim2.fromScale(0.5, 1),
 		Size = UDim2.fromOffset(0, TOAST_HEIGHT),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = colors.Panel,
 		BackgroundTransparency = 0.02,
 		Visible = false,
 		ZIndex = 31,
