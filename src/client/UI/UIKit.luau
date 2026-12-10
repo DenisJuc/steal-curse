@@ -162,7 +162,7 @@ function UIKit.iconCaption(button: GuiObject, text: string, textSize: number?): 
 	})
 	UIKit.create("UIStroke", {
 		Color = Color3.fromRGB(18, 10, 26),
-		Thickness = 2.5,
+		Thickness = 3,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
 		Parent = label,
 	})
@@ -916,6 +916,8 @@ UIKit.Images = {
 	HexTile = "rbxassetid://73517406127848",
 	HexGlow = "rbxassetid://91602623127147",
 	Pattern = "rbxassetid://104282526512642",
+	-- White sunburst fading from the centre (spin it slowly behind a shop icon).
+	Rays = "rbxassetid://71317786706367",
 }
 -- Height / width of a flat-top hexagon tile.
 UIKit.HEX_RATIO = math.sqrt(3) / 2
@@ -1076,6 +1078,57 @@ function UIKit.hexTile(props: Props, color: Color3, onClick: (() -> ())?): Image
 		button.Activated:Connect(onClick)
 	end
 	return tile
+end
+
+-- HUD icon button look (Dec 9, after Heroes RNG / PS99): no box behind it, just the icon with its
+-- name under it (white, ink outline). Call it before adding the icon; a hidden sunburst sits
+-- behind the icon for setIconGlow.
+function UIKit.floatIcon(button: GuiObject)
+	button.BackgroundTransparency = 1
+	button:SetAttribute("NoGlow", true)
+	button:SetAttribute("Boxless", true)
+	for _, child in button:GetChildren() do
+		if child:IsA("UIStroke") or child:IsA("UIGradient") then
+			child:Destroy()
+		end
+	end
+	local glow = UIKit.create("ImageLabel", {
+		Name = "IconGlow",
+		Image = UIKit.Images.Rays,
+		BackgroundTransparency = 1,
+		ImageTransparency = 0.1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, -3),
+		Size = UDim2.fromScale(1.7, 1.7),
+		Visible = false,
+		Parent = button,
+	})
+	-- Turns only while lit (setIconGlow plays and pauses it).
+	local spin = TweenService:Create(glow, TweenInfo.new(9, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1), { Rotation = 360 })
+	glow:GetPropertyChangedSignal("Visible"):Connect(function()
+		if glow.Visible then
+			spin:Play()
+		else
+			spin:Pause()
+		end
+	end)
+end
+
+-- Lights a floatIcon button's sunburst in `color` (something is ready), or hides it (nil).
+function UIKit.setIconGlow(button: GuiObject, color: Color3?)
+	local glow = button:FindFirstChild("IconGlow") :: ImageLabel?
+	if not glow then
+		return
+	end
+	if color then
+		glow.ImageColor3 = color
+		if not glow.Visible then
+			glow.Visible = true
+			Motion.pop(glow, 0, 0.3)
+		end
+	else
+		glow.Visible = false
+	end
 end
 
 -- Progress bar on the white panel: ink-outlined track, green fill. Returns the track and fill.

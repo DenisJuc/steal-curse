@@ -3,6 +3,8 @@
 -- words, a bar for the time left while it's active and a big Use button. A strip at the bottom says
 -- where potions come from (or what the last Use did). Counts and timers come from the Item_<id> /
 -- BuffEnds_<id> attributes; using one is an ItemAction request the server validates.
+-- Dec 9 bright restyle: pastel cards with an ink rim like the Shop's, the potion on a turning
+-- sunburst, white ink-outlined titles and a chunky Use button.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -35,6 +37,7 @@ type Card = {
 	Fill: Frame,
 	Timer: TextLabel,
 	Use: TextButton,
+	UseLabel: TextLabel,
 }
 
 local function rgb(values: { number }): Color3
@@ -61,6 +64,9 @@ end
 function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 	local player = Players.LocalPlayer
 	local colors = UIKit.Colors
+	local bright = UIKit.Bright
+	local white = Color3.new(1, 1, 1)
+	local spinners: { GuiObject } = {}
 
 	local grid = UIKit.create("Frame", {
 		Name = "Cards",
@@ -83,12 +89,10 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(0.5, 1),
 		Size = UDim2.new(1, -8, 0, STRIP_HEIGHT),
-		BackgroundColor3 = Color3.fromRGB(24, 18, 34),
-		BackgroundTransparency = 0.1,
+		BackgroundColor3 = bright.Inset,
 		Parent = page,
 	}, {
 		UIKit.corner(STRIP_HEIGHT // 2),
-		UIKit.stroke(colors.Trim, 1.5, 0.5),
 		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 16) }),
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -98,6 +102,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Padding = UDim.new(0, 8),
 		}),
 	})
+	UIKit.ink(strip, 3, true)
 	local stripIcon = Icons.image(strip, "Info", 24)
 	if stripIcon then
 		stripIcon.LayoutOrder = 1
@@ -105,7 +110,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 	local status = UIKit.label({
 		Name = "Status",
 		Text = IDLE_TEXT,
-		TextColor3 = colors.SubText,
+		TextColor3 = bright.InkSoft,
 		TextSize = 16,
 		AutomaticSize = Enum.AutomaticSize.X,
 		Size = UDim2.fromOffset(0, 24),
@@ -122,7 +127,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		task.delay(5, function()
 			if statusTicket == ticket then
 				status.Text = IDLE_TEXT
-				status.TextColor3 = colors.SubText
+				status.TextColor3 = bright.InkSoft
 			end
 		end)
 	end
@@ -147,8 +152,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		local color = rgb(item.Color)
 		card.Count.Text = `x{count}`
 		card.Badge.Visible = true
-		card.Badge.BackgroundColor3 = if count > 0 then colors.Gold else Color3.fromRGB(60, 52, 72)
-		card.Count.TextColor3 = if count > 0 then colors.Panel else colors.SubText
+		card.Badge.BackgroundColor3 = if count > 0 then bright.Red else bright.Gray
 		if card.Icon and card.Icon:IsA("ImageLabel") then
 			(card.Icon :: ImageLabel).ImageTransparency = if count > 0 or left > 0 then 0 else 0.45
 		end
@@ -159,15 +163,10 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		local bar = card.Fill.Parent :: GuiObject
 		bar.Visible = left > 0
 		card.Timer.Text = `Active  {ItemConfig.formatTime(left)}`
-		card.Timer.TextColor3 = if left > 0 then colors.Text else colors.SubText
 		local full = left >= ItemConfig.MaxBuffSeconds - 1
 		local usable = count > 0 and not full
-		card.Use.Text = if full then "Maxed" elseif count == 0 then "None left" else "Use"
-		UIKit.skinButton(card.Use, if usable then "Gold" else "Dark")
-		if usable then
-			card.Use.BackgroundColor3 = color
-		end
-		card.Use.TextColor3 = if usable then colors.Panel else colors.SubText
+		card.UseLabel.Text = if full then "Maxed" elseif count == 0 then "None left" else "Use"
+		UIKit.skinChunky(card.Use, if usable then "Green" else "Gray")
 		Motion.setDisabled(card.Use, not usable)
 	end
 
@@ -176,8 +175,12 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		local frame = UIKit.create("Frame", {
 			Name = item.Id,
 			LayoutOrder = index,
-		}, { UIKit.corner(14) })
-		UIKit.skinTintCard(frame, color, 0.42)
+			BackgroundColor3 = white,
+		}, {
+			UIKit.corner(18),
+			UIKit.create("UIGradient", { Rotation = 90, Color = ColorSequence.new(color:Lerp(white, 0.55), color) }),
+		})
+		UIKit.ink(frame, 4, true)
 		frame.Parent = grid
 
 		-- Icon and text sit in one block centred in the space above the bar and button, so a card
@@ -205,26 +208,18 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		end
 		frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBody)
 		task.defer(fitBody)
-		-- The potion, big, on a soft glow of its colour.
-		local glow = UIKit.create("Frame", {
+		-- The potion, big, on a slowly turning sunburst.
+		local glow = UIKit.create("ImageLabel", {
 			Name = "Glow",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 14),
-			Size = UDim2.fromOffset(ICON_SIZE + 26, ICON_SIZE + 26),
-			BackgroundColor3 = color,
-			BackgroundTransparency = 0.55,
+			Image = UIKit.Images.Rays,
+			ImageTransparency = 0.15,
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 14 + (ICON_SIZE + 26) / 2),
+			Size = UDim2.fromOffset(ICON_SIZE + 110, ICON_SIZE + 110),
 			Parent = body,
-		}, {
-			UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-			UIKit.create("UIGradient", {
-				Rotation = 90,
-				Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0.35),
-					NumberSequenceKeypoint.new(0.6, 0.75),
-					NumberSequenceKeypoint.new(1, 1),
-				}),
-			}),
 		})
+		table.insert(spinners, glow)
 		local icon: GuiObject? = Icons.image(body, `Potion{item.Effect}`, ICON_SIZE)
 		if icon then
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -238,52 +233,50 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Position = UDim2.new(0.5, ICON_SIZE / 2 + 6, 0, 26),
 			Size = UDim2.fromOffset(0, 30),
 			AutomaticSize = Enum.AutomaticSize.X,
-			BackgroundColor3 = colors.Gold,
+			BackgroundColor3 = bright.Red,
 			ZIndex = glow.ZIndex + 2,
 			Parent = body,
 		}, {
 			UIKit.corner(15),
-			UIKit.stroke(colors.Panel, 2, 0),
 			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
 		})
-		local count = UIKit.label({
+		UIKit.ink(badge, 2.5, true)
+		local count = UIKit.inkLabel({
 			Name = "Count",
-			FontFace = UIKit.TitleFont,
-			TextSize = 18,
+			TextSize = 19,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
 			ZIndex = glow.ZIndex + 3,
 			Parent = badge,
-		})
+		}, 2.5)
 
 		local y = ICON_SIZE + 52
-		UIKit.label({
+		UIKit.inkLabel({
 			Name = "Title",
 			Text = item.Name,
-			FontFace = UIKit.TitleFont,
-			TextSize = 22,
-			TextColor3 = color,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, y),
-			Size = UDim2.new(1, 0, 0, 26),
-			Parent = body,
-		})
-		UIKit.label({
-			Name = "Headline",
-			Text = headline(item),
-			FontFace = UIKit.TitleFont,
 			TextSize = 26,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, y + 28),
+			Position = UDim2.fromOffset(0, y - 4),
 			Size = UDim2.new(1, 0, 0, 30),
 			Parent = body,
-		})
+		}, 3.5)
+		UIKit.inkLabel({
+			Name = "Headline",
+			Text = headline(item),
+			TextSize = 30,
+			TextColor3 = Color3.fromRGB(255, 232, 64),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromOffset(0, y + 28),
+			Size = UDim2.new(1, 0, 0, 32),
+			Parent = body,
+		}, 3.5)
 		UIKit.label({
 			Name = "Minutes",
 			Text = `for {math.round(item.DurationSeconds / 60)} minutes`,
-			TextSize = 14,
-			TextColor3 = colors.SubText,
+			FontFace = UIKit.TitleFont,
+			TextSize = 16,
+			TextColor3 = bright.Ink,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.fromOffset(0, y + 58),
 			Size = UDim2.new(1, 0, 0, 18),
@@ -293,9 +286,9 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		UIKit.label({
 			Name = "Description",
 			Text = BLURBS[item.Effect] or item.Description,
-			TextSize = 14,
+			TextSize = 16,
 			TextWrapped = true,
-			TextColor3 = colors.SubText,
+			TextColor3 = bright.Ink,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(16, y + 86),
@@ -308,36 +301,35 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Name = "TimeBar",
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -66),
-			Size = UDim2.new(1, -28, 0, 20),
-			BackgroundColor3 = Color3.fromRGB(14, 10, 20),
-			BackgroundTransparency = 0.2,
-			ClipsDescendants = true,
+			Size = UDim2.new(1, -28, 0, 24),
+			BackgroundColor3 = Color3.fromRGB(60, 52, 80),
 			Parent = frame,
-		}, { UIKit.corner(10) })
+		}, { UIKit.corner(12) })
+		UIKit.ink(track, 2.5, true)
 		local fill = UIKit.create("Frame", {
 			Name = "Fill",
 			Size = UDim2.fromScale(0, 1),
 			BackgroundColor3 = color,
 			Parent = track,
-		}, { UIKit.corner(10) })
-		local timer = UIKit.label({
+		}, { UIKit.corner(12) })
+		local timer = UIKit.inkLabel({
 			Name = "Timer",
-			TextSize = 14,
+			TextSize = 16,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = fill.ZIndex + 1,
 			Parent = track,
-		})
+		}, 2)
 
-		local useButton = UIKit.button({
+		local useButton, useLabel = UIKit.chunkyButton({
 			Name = "Use",
 			Text = "Use",
-			TextSize = 22,
+			TextSize = 24,
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -12),
-			Size = UDim2.new(1, -28, 0, 44),
+			Size = UDim2.new(1, -28, 0, 48),
 			Parent = frame,
-		})
+		}, "Green")
 		local card: Card = {
 			Item = item,
 			Frame = frame,
@@ -347,6 +339,7 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Fill = fill,
 			Timer = timer,
 			Use = useButton,
+			UseLabel = useLabel,
 		}
 		table.insert(cards, card)
 
@@ -384,10 +377,28 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		refreshCard(card)
 	end
 
+	-- On screen = this page and every frame above it are visible (closing the Backpack on this tab
+	-- leaves the page itself Visible).
+	local function onScreen(): boolean
+		local node: Instance? = page
+		while node and node:IsA("GuiObject") do
+			if not node.Visible then
+				return false
+			end
+			node = node.Parent
+		end
+		return true
+	end
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
+		local shown = onScreen()
+		if shown then
+			for _, spinner in spinners do
+				spinner.Rotation = (spinner.Rotation + dt * 14) % 360
+			end
+		end
 		elapsed += dt
-		if elapsed < 0.25 or not page.Visible then
+		if elapsed < 0.25 or not shown then
 			return
 		end
 		elapsed = 0

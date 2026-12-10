@@ -48,7 +48,8 @@ local function sideButton(parent: Instance, name: string, caption: string, order
 		Parent = slot,
 	}, { UIKit.corner(16) })
 	UIKit.fill(button)
-	UIKit.skinPanel(button)
+	-- No box (Dec 9 restyle): the icon floats with its name under it.
+	UIKit.floatIcon(button)
 	Motion.button(button)
 	UIKit.iconCaption(button, caption, 15)
 	return button, slot
@@ -64,7 +65,7 @@ local function sideIcon(button: TextButton, key: string)
 	icon.Position = UDim2.new(0.5, 0, 0.5, -3)
 	local scale = icon:FindFirstChildOfClass("UIScale")
 	if scale then
-		scale.Scale = math.max(scale.Scale, 1.15)
+		scale.Scale = math.max(scale.Scale, 1.25)
 	end
 end
 
@@ -291,11 +292,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 
 	local function refreshPaused()
 		local paused = player:GetAttribute("ScanPaused") == true
-		local stroke = backpack:FindFirstChildOfClass("UIStroke")
-		if stroke then
-			stroke.Color = if paused then colors.Red else colors.Trim
-			stroke.Thickness = if paused then 3 else 2
-		end
+		UIKit.setIconGlow(backpack, if paused then colors.Red else nil)
 		if paused then
 			Motion.shake(backpack, 120)
 		end

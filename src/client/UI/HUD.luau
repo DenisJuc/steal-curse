@@ -55,15 +55,16 @@ local function iconButton(
 		Parent = slot,
 	}, { UIKit.corner(14) })
 	UIKit.fill(button)
-	UIKit.skinPanel(button)
+	-- No box (Dec 9 restyle): the icon floats, a little larger, with its name under it.
+	UIKit.floatIcon(button)
 	Motion.button(button)
 	local icon = Icons.draw(button, iconKey)
 	if icon then
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.new(0.5, 0, 0.5, -3)
 		local scale = icon:FindFirstChildOfClass("UIScale")
-		if scale and scale.Scale < 1 then
-			scale.Scale = 1
+		if scale then
+			scale.Scale = math.max(scale.Scale, 1.22)
 		end
 	end
 	local label = UIKit.iconCaption(button, caption, 16)
@@ -346,7 +347,6 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	-- Rebirth: shines and turns jade once the next Rebirth is affordable; the chip counts Rebirths.
 	local rebirthButton, rebirthCaption, rebirthChip = iconButton(buttons, "RebirthButton", 8, "Rebirth", "Rebirth")
 	rebirthButton.Activated:Connect(callbacks.OnRebirth)
-	local rebirthStroke = rebirthButton:FindFirstChildOfClass("UIStroke")
 	local rebirthReady = false
 	Motion.shineLoop(rebirthButton, 2.4, function()
 		return rebirthReady
@@ -360,10 +360,7 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		rebirthChip.Visible = count > 0
 		rebirthChip.Text = tostring(count)
 		rebirthCaption.TextColor3 = if rebirthReady then colors.Jade else colors.Text
-		if rebirthStroke then
-			rebirthStroke.Color = if rebirthReady then colors.Jade else colors.Trim
-			rebirthStroke.Thickness = if rebirthReady then 3 else 2
-		end
+		UIKit.setIconGlow(rebirthButton, if rebirthReady then colors.Jade else nil)
 	end
 	player:GetAttributeChangedSignal("Rebirths"):Connect(refreshRebirth)
 	player:GetAttributeChangedSignal("CE"):Connect(refreshRebirth)
@@ -430,7 +427,6 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
 	UIKit.stroke(colors.Text, 2, 0).Parent = badge
 	Motion.badge(badge)
-	local codexStroke = codexButton:FindFirstChildOfClass("UIStroke")
 	local claimable = false
 	Motion.shineLoop(codexButton, 2.6, function()
 		return claimable
@@ -445,10 +441,8 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		badge.Visible = now
 		-- A count of new relics to look at, or "!" when only a reward is waiting.
 		badge.Text = if fresh > 0 then tostring(math.min(fresh, 99)) else "!"
-		if codexStroke then
-			codexStroke.Color = if now then colors.Gold else colors.Trim
-			codexStroke.Thickness = if now then 3 else 2
-		end
+		-- The sunburst only for a reward to claim (new relics alone just show the count).
+		UIKit.setIconGlow(codexButton, if (player:GetAttribute("CodexClaimable") or 0) > 0 then colors.Gold else nil)
 	end
 	player:GetAttributeChangedSignal("CodexClaimable"):Connect(refreshBadge)
 	player:GetAttributeChangedSignal("CodexNew"):Connect(refreshBadge)

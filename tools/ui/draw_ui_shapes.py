@@ -5,6 +5,7 @@ Outputs transparent PNGs in assets/UI:
                   ImageColor3: the fill takes the colour, the outline stays dark), soft top shine.
   hex_glow.png    blurred white hexagon for "buy now" / selected glows (tint gold/white).
   pattern.png     faint tileable sparkle pattern for light panel bodies (ScaleType Tile).
+  rays.png        white sunburst fading out from the centre, behind shop icons (spin it slowly).
 Usage: python -I tools/ui/draw_ui_shapes.py
 """
 
@@ -91,11 +92,38 @@ def pattern() -> Image.Image:
 	return big.resize((size, size), Image.LANCZOS)
 
 
+def rays() -> Image.Image:
+	size = 512
+	big = Image.new("L", (size * SS, size * SS), 0)
+	d = ImageDraw.Draw(big)
+	c = size * SS / 2
+	count = 14
+	for i in range(count):
+		a = math.radians(i * 360 / count)
+		half = math.radians(360 / count / 4)
+		far = c * 1.5
+		d.polygon([(c, c), (c + far * math.cos(a - half), c + far * math.sin(a - half)),
+			(c + far * math.cos(a + half), c + far * math.sin(a + half))], fill=255)
+	img = big.resize((size, size), Image.LANCZOS)
+	# Fade out toward the edge so the burst has no hard rim.
+	fade = Image.new("L", (size, size), 0)
+	fd = ImageDraw.Draw(fade)
+	steps = 64
+	for s in range(steps, 0, -1):
+		r = size / 2 * s / steps
+		fd.ellipse([size / 2 - r, size / 2 - r, size / 2 + r, size / 2 + r], fill=round(255 * (1 - s / steps) ** 1.7))
+	alpha = Image.composite(img, Image.new("L", img.size, 0), fade)
+	out = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+	out.putalpha(alpha)
+	return out
+
+
 def main():
 	OUT.mkdir(parents=True, exist_ok=True)
 	hex_tile().save(OUT / "hex_tile.png")
 	hex_glow().save(OUT / "hex_glow.png")
 	pattern().save(OUT / "pattern.png")
+	rays().save(OUT / "rays.png")
 	print("wrote", *(p.name for p in sorted(OUT.glob("*.png"))))
 
 

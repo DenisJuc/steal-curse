@@ -1,11 +1,15 @@
--- Shop menu (ShopService), laid out like a store front (Dec 8 review order): the Starter Pack as
--- a big glowing card with its contents as icons (gone once owned), then passes (2x Luck first)
--- and potions as coloured cards with a big icon, a ribbon on the best deals and a slow shine, and
--- last the server-wide buys: Server Luck and a row of event summons. Prices come from Roblox; an
--- item whose id is still 0 shows "Soon" and can't be bought (the Starter Pack is hidden instead,
--- outside Studio). Owned passes show "Owned" (Pass<Name> attributes from GamePassService). Opened
--- by the gold SHOP button under the travel bar (top right).
+-- Shop menu (ShopService). Dec 9 bright restyle after Denis's PS99 references: a white window of
+-- big colourful cards, and each whole card is the buy button. The Starter Pack (until owned) and
+-- Server Luck are wide cards: a hex holding the picture (the pack's exclusive relic turning in 3D)
+-- on a slowly turning sunburst, the title, one line, what's inside as icons and a green price pill.
+-- Passes, potions and the event summons are tiles in rows of three: title, a big wobbling icon on
+-- a sunburst, one line and the price pill. Ribbons ("BEST VALUE!") sit on the top-right corner and
+-- pulse; a light sweep crosses each card now and then. Prices come from Roblox (shown with the
+-- Robux mark); an item whose id is still 0 shows "Soon" and can't be bought (the Starter Pack is
+-- hidden instead, outside Studio). Owned passes show "Owned" (Pass<Name> attributes from
+-- GamePassService). Opened by the Shop tile on the right of the HUD.
 
+local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,9 +17,9 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local HudTile = require(script.Parent.HudTile)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
-local HudTile = require(script.Parent.HudTile)
 local RelicViewport = require(script.Parent.RelicViewport)
 local UIKit = require(script.Parent.UIKit)
 
@@ -23,9 +27,17 @@ local player = Players.LocalPlayer
 
 local ShopPanel = {}
 
-local CARD_HEIGHT = 128
-local EVENT_HEIGHT = 184
-local FEATURED_HEIGHT = 150
+local TILE_HEIGHT = 222
+local WIDE_HEIGHT = 200
+-- A wide card with no contents strip (Server Luck) is shorter.
+local WIDE_PLAIN_HEIGHT = 170
+-- Rows stop short of the scroll bar on the right (and stay centred).
+local ROW_INSET = 24
+local GAP = 14
+local TILE_ICON = 92
+local WIDE_HEX = 156
+local RIBBON_COLOR = Color3.fromRGB(255, 232, 64)
+local WHITE = Color3.new(1, 1, 1)
 
 type Entry = {
 	Name: string,
@@ -40,237 +52,415 @@ type Entry = {
 }
 
 local function rgb(values: { number }?): Color3
-	return if values then Color3.fromRGB(values[1], values[2], values[3]) else UIKit.Colors.Gold
+	return if values then Color3.fromRGB(values[1], values[2], values[3]) else UIKit.Bright.Gold
+end
+
+-- 1234 -> "1,234".
+local function commas(value: number): string
+	local text = tostring(math.floor(value))
+	local grouped = string.reverse((string.gsub(string.reverse(text), "(%d%d%d)", "%1,")))
+	if string.sub(grouped, 1, 1) == "," then
+		grouped = string.sub(grouped, 2)
+	end
+	return grouped
+end
+
+-- The same colour turned round the colour wheel by `hue` (0..1).
+local function shifted(color: Color3, hue: number): Color3
+	local h, s, v = color:ToHSV()
+	return Color3.fromHSV((h + hue) % 1, s, v)
 end
 
 function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (), SetVisible: (boolean) -> () }
-	local colors = UIKit.Colors
-	local panel, content = UIKit.modal(screen, "ShopMenu", "SHOP", colors.Gold, Vector2.new(640, 680))
-	local list = UIKit.scrollList(content, 10)
+	local panel, content = UIKit.window(screen, "ShopMenu", "Shop", Vector2.new(980, 680))
+	local list = UIKit.brightScroll(content, GAP)
+	local layout = list:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	UIKit.create("UIPadding", {
+		-- Room above the first row for ribbons poking over a card's top edge.
+		PaddingTop = UDim.new(0, 18),
+		PaddingBottom = UDim.new(0, 14),
+		Parent = list,
+	})
+
+	-- Everything that moves, driven by one Heartbeat while the shop is open.
+	local spinners: { GuiObject } = {}
+	local wobblers: { { Gui: GuiObject, Phase: number } } = {}
+	local pulsers: { { Scale: UIScale, Phase: number } } = {}
+	local renders: { ViewportFrame } = {}
+	local clock = 0
+	RunService.Heartbeat:Connect(function(dt)
+		if not panel.Visible then
+			return
+		end
+		clock += dt
+		for _, gui in spinners do
+			gui.Rotation = (gui.Rotation + dt * 14) % 360
+		end
+		for _, each in wobblers do
+			each.Gui.Rotation = math.sin(clock * 1.8 + each.Phase) * 6
+		end
+		for _, each in pulsers do
+			each.Scale.Scale = 1 + 0.07 * math.sin(clock * 4 + each.Phase)
+		end
+		for _, render in renders do
+			RelicViewport.spin(render, dt * 0.8)
+		end
+	end)
+
 	local order = 0
 	local function nextOrder(): number
 		order += 1
 		return order
 	end
 
-	local function heading(text: string)
-		UIKit.label({
+	-- Ink heading with the same icon on both sides ("Passes" between two crowns).
+	local function heading(text: string, iconKey: string)
+		local row = UIKit.create("Frame", {
+			Name = `{text}Heading`,
 			LayoutOrder = nextOrder(),
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, -ROW_INSET, 0, 44),
+			Parent = list,
+		}, {
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 10),
+			}),
+		})
+		for _, side in { 1, 3 } do
+			local icon = Icons.image(row, iconKey, 34)
+			if icon then
+				icon.LayoutOrder = side
+			end
+		end
+		UIKit.label({
+			Name = "Text",
 			Text = text,
 			FontFace = UIKit.TitleFont,
-			TextSize = 22,
-			TextColor3 = colors.Gold,
-			Size = UDim2.new(1, -10, 0, 28),
-			Parent = list,
+			TextSize = 30,
+			TextColor3 = UIKit.Ink,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			LayoutOrder = 2,
+			Parent = row,
 		})
 	end
 
-	local function row(height: number, columns: number, count: number): Frame
-		local rows = math.ceil(count / columns)
-		return UIKit.create("Frame", {
-			LayoutOrder = nextOrder(),
-			Size = UDim2.new(1, -10, 0, rows * (height + 10)),
+	-- Rows of up to three tiles, each row centred (so a short last row sits in the middle).
+	-- Returns the row frame for tile number `index` (1-based) of a group.
+	local function tileRows(): (index: number) -> Frame
+		local rows: { Frame } = {}
+		return function(index: number): Frame
+			local rowIndex = math.ceil(index / 3)
+			local row = rows[rowIndex]
+			if not row then
+				row = UIKit.create("Frame", {
+					Name = "Row",
+					LayoutOrder = nextOrder(),
+					BackgroundTransparency = 1,
+					Size = UDim2.new(1, -ROW_INSET, 0, TILE_HEIGHT),
+					Parent = list,
+				}, {
+					UIKit.create("UIListLayout", {
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, GAP),
+					}),
+				})
+				rows[rowIndex] = row
+			end
+			return row
+		end
+	end
+
+	local function rays(parent: Instance, size: number, position: UDim2)
+		local image = UIKit.create("ImageLabel", {
+			Name = "Rays",
+			Image = UIKit.Images.Rays,
+			ImageTransparency = 0.2,
 			BackgroundTransparency = 1,
-			Parent = list,
-		}, {
-			UIKit.create("UIGridLayout", {
-				CellSize = UDim2.new(1 / columns, -8, 0, height),
-				CellPadding = UDim2.fromOffset(10, 10),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = UDim2.fromOffset(size, size),
+			Parent = parent,
 		})
+		table.insert(spinners, image)
 	end
 
-	-- One store card: tinted gradient, glowing edge, big icon, title, one line, ribbon, buy button.
-	local function card(parent: Instance, index: number, entry: Entry, isPass: boolean, layout: string): Frame
+	-- One store card; the whole card buys. layout: "Wide" (full row) or "Tile" (a grid cell).
+	local function card(parent: Instance, index: number, entry: Entry, isPass: boolean, cardLayout: string): TextButton
 		local id = (if isPass then Config.GamePasses[entry.Name] else Config.DevProducts[entry.Name]) or 0
 		local tint = rgb(entry.Color)
-		local featured = layout == "Featured"
-		local event = layout == "Event"
-		local frame = UIKit.create("Frame", {
+		local wide = cardLayout == "Wide"
+		local frame = UIKit.create("TextButton", {
 			Name = entry.Name,
+			Text = "",
+			AutoButtonColor = false,
 			LayoutOrder = index,
-			Size = if featured then UDim2.new(1, -10, 0, FEATURED_HEIGHT) else UDim2.fromScale(1, 1),
-			BackgroundColor3 = tint,
-			ClipsDescendants = true,
+			BackgroundColor3 = WHITE,
+			Size = if wide
+				then UDim2.new(1, -ROW_INSET, 0, if entry.Contents then WIDE_HEIGHT else WIDE_PLAIN_HEIGHT)
+				else UDim2.new(1 / 3, -math.ceil(GAP * 2 / 3), 1, 0),
 			Parent = parent,
 		}, {
-			UIKit.corner(14),
-			UIKit.create("UIStroke", { Color = tint, Thickness = 2.5, Transparency = 0.1 }),
+			UIKit.corner(18),
 			UIKit.create("UIGradient", {
-				Rotation = 90,
-				Color = ColorSequence.new(tint:Lerp(Color3.new(0, 0, 0), 0.35), Color3.fromRGB(16, 12, 24)),
+				Rotation = if wide then 0 else 90,
+				Color = if wide
+					then ColorSequence.new({
+						ColorSequenceKeypoint.new(0, tint:Lerp(WHITE, 0.3)),
+						ColorSequenceKeypoint.new(0.55, tint),
+						ColorSequenceKeypoint.new(1, shifted(tint, -0.08)),
+					})
+					else ColorSequence.new(tint:Lerp(WHITE, 0.55), tint),
 			}),
 		})
-		Motion.shineLoop(frame, 3 + (index % 3) * 0.7)
+		UIKit.ink(frame, 4, true)
+		frame:SetAttribute("NoGlow", true)
+		Motion.button(frame)
+		Motion.shineLoop(frame, 3.2 + (index % 3) * 0.8, function()
+			return panel.Visible
+		end)
 
-		local iconSize = if featured then 110 elseif event then 64 else 76
-		local icon: GuiObject? = nil
-		if featured and entry.Relic then
-			-- The pack's exclusive relic as its big picture: a slowly turning 3D render on a dark disc
-			-- ringed in the variant's colour, the render itself tinted the same way.
-			local relic = entry.Relic
-			local mutation = relic.Mutation and MutationConfig.ById[relic.Mutation]
-			local glow = if mutation then Color3.fromHex(mutation.Color) else tint
-			local holder = UIKit.create("Frame", {
-				Name = "Relic",
-				BackgroundColor3 = Color3.fromRGB(28, 18, 44),
-				BackgroundTransparency = 0.15,
-				Size = UDim2.fromOffset(iconSize, iconSize),
+		local textLeft = 0
+		if wide then
+			-- Picture in a hex on a sunburst, on the left.
+			local hexHeight = math.round(WIDE_HEX * UIKit.HEX_RATIO)
+			local centre = UDim2.new(0, 34 + WIDE_HEX / 2, 0.5, 0)
+			rays(frame, 230, centre)
+			-- The pack's relic sits on a hex of its variant's colour (light, so a dark relic shows).
+			local relicMutation = entry.Relic and entry.Relic.Mutation and MutationConfig.ById[entry.Relic.Mutation]
+			local relicGlow = if relicMutation then Color3.fromHex(relicMutation.Color) else tint
+			local hex = UIKit.hexTile({
+				Name = "PictureHex",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = centre,
+				Size = UDim2.fromOffset(WIDE_HEX, hexHeight),
+				ZIndex = 2,
 				Parent = frame,
-			}, {
-				UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-				UIKit.create("UIStroke", { Color = glow, Thickness = 3 }),
-			})
-			local render = RelicViewport.new(relic.Id, {
-				ImageColor3 = Color3.new(1, 1, 1):Lerp(glow, 0.4),
-				Size = UDim2.fromScale(1.15, 1.15),
-				Position = UDim2.fromScale(-0.075, -0.075),
-				Parent = holder,
-			})
-			RunService.Heartbeat:Connect(function(dt)
-				if panel.Visible then
-					RelicViewport.spin(render, dt * 0.8)
-				end
-			end)
-			icon = holder
-		else
-			icon = Icons.image(frame, entry.Icon or "Luck", iconSize)
-		end
-		if icon then
-			if event then
-				icon.AnchorPoint = Vector2.new(0.5, 0)
-				icon.Position = UDim2.new(0.5, 0, 0, 8)
+			}, if entry.Relic then relicGlow:Lerp(WHITE, 0.3) else tint:Lerp(WHITE, 0.55))
+			if entry.Relic then
+				-- The pack's exclusive relic turning slowly, tinted its variant's colour.
+				local render = RelicViewport.new(entry.Relic.Id, {
+					ImageColor3 = WHITE:Lerp(relicGlow, 0.25),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(hexHeight, hexHeight),
+					ZIndex = 3,
+					Parent = hex,
+				})
+				table.insert(renders, render)
 			else
-				icon.AnchorPoint = Vector2.new(0, 0.5)
-				icon.Position = UDim2.new(0, 12, 0.5, 0)
+				local icon = Icons.image(hex, entry.Icon or "Luck", 96)
+				if icon then
+					icon.AnchorPoint = Vector2.new(0.5, 0.5)
+					icon.Position = UDim2.fromScale(0.5, 0.5)
+					icon.ZIndex = 3
+					table.insert(wobblers, { Gui = icon, Phase = index })
+				end
+			end
+			textLeft = 34 + WIDE_HEX + 26
+			UIKit.inkLabel({
+				Name = "Title",
+				Text = entry.Title or entry.Name,
+				TextSize = 40,
+				TextScaled = true,
+				Position = UDim2.fromOffset(textLeft, 12),
+				Size = UDim2.new(1, -textLeft - 150, 0, 46),
+				ZIndex = 3,
+				Parent = frame,
+			}, 4)
+			if entry.Text then
+				UIKit.inkLabel({
+					Name = "Text",
+					Text = entry.Text,
+					TextSize = 19,
+					TextWrapped = true,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Position = UDim2.fromOffset(textLeft, 60),
+					Size = UDim2.new(1, -textLeft - 22, 0, 48),
+					ZIndex = 3,
+					Parent = frame,
+				}, 2.5)
+			end
+		else
+			UIKit.inkLabel({
+				Name = "Title",
+				Text = entry.Title or entry.Name,
+				TextSize = 28,
+				TextScaled = true,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, 14),
+				Size = UDim2.new(1, -20, 0, 32),
+				ZIndex = 3,
+				Parent = frame,
+			}, 3.5)
+			local centre = UDim2.new(0.27, 0, 0, 52 + (TILE_HEIGHT - 52 - 62) / 2)
+			rays(frame, 168, centre)
+			local icon = Icons.image(frame, entry.Icon or "Luck", TILE_ICON)
+			if icon then
+				icon.AnchorPoint = Vector2.new(0.5, 0.5)
+				icon.Position = centre
+				icon.ZIndex = 2
+				table.insert(wobblers, { Gui = icon, Phase = index * 1.7 })
+			end
+			if entry.Text then
+				UIKit.inkLabel({
+					Name = "Text",
+					Text = entry.Text,
+					TextSize = 17,
+					TextWrapped = true,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					Position = UDim2.new(0.5, -4, 0, 52),
+					Size = UDim2.new(0.5, -6, 0, TILE_HEIGHT - 52 - 62),
+					ZIndex = 3,
+					Parent = frame,
+				}, 2.5)
 			end
 		end
 
-		local textLeft = if event then 8 else iconSize + 22
-		local titleTop = if event then iconSize + 10 else 12
-		UIKit.label({
-			Text = entry.Title or entry.Name,
-			FontFace = UIKit.TitleFont,
-			TextSize = if featured then 32 elseif event then 20 else 24,
-			TextStrokeTransparency = 0.4,
-			TextXAlignment = if event then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
-			Position = UDim2.fromOffset(textLeft, titleTop),
-			Size = UDim2.new(1, -textLeft - 8, 0, if event then 22 else 32),
-			Parent = frame,
-		})
-		if entry.Text then
-			UIKit.label({
-				Text = entry.Text,
-				TextSize = if featured then 18 elseif event then 14 else 15,
-				TextColor3 = Color3.fromRGB(230, 222, 240),
-				TextWrapped = true,
-				TextXAlignment = if event then Enum.TextXAlignment.Center else Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(textLeft, titleTop + (if event then 24 else 34)),
-				Size = UDim2.new(1, -textLeft - 8, 0, if event then 32 else 36),
-				Parent = frame,
-			})
-		end
-		-- What's inside, as icons (Starter Pack), under the text and left of the buy button.
-		if entry.Contents then
+		-- What's inside, as icons with a small count (Starter Pack), left of the price pill.
+		if wide and entry.Contents then
 			local strip = UIKit.create("Frame", {
 				Name = "Contents",
 				BackgroundTransparency = 1,
-				Position = UDim2.new(0, textLeft, 1, -54),
-				Size = UDim2.new(1, -textLeft - 190, 0, 46),
+				AnchorPoint = Vector2.new(0, 1),
+				Position = UDim2.new(0, textLeft, 1, -12),
+				Size = UDim2.new(1, -textLeft - 250, 0, 60),
+				ZIndex = 3,
 				Parent = frame,
 			}, {
 				UIKit.create("UIListLayout", {
 					FillDirection = Enum.FillDirection.Horizontal,
-					Padding = UDim.new(0, 8),
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 4),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
 			})
 			for slot, item in entry.Contents do
 				local cell = UIKit.create("Frame", {
+					Name = item.Icon,
 					LayoutOrder = slot,
 					BackgroundTransparency = 1,
-					Size = UDim2.fromOffset(52, 46),
+					Size = UDim2.fromOffset(48, 56),
 					Parent = strip,
 				})
-				local image = Icons.image(cell, item.Icon, 30)
+				local image = Icons.image(cell, item.Icon, 42)
 				if image then
 					image.AnchorPoint = Vector2.new(0.5, 0)
 					image.Position = UDim2.fromScale(0.5, 0)
+					image.ZIndex = 3
 				end
-				UIKit.label({
+				UIKit.inkLabel({
+					Name = "Count",
 					Text = item.Text,
-					TextSize = 13,
-					TextStrokeTransparency = 0.4,
+					TextSize = 15,
 					TextXAlignment = Enum.TextXAlignment.Center,
-					Position = UDim2.fromOffset(0, 31),
-					Size = UDim2.new(1, 0, 0, 15),
+					AnchorPoint = Vector2.new(0.5, 1),
+					Position = UDim2.fromScale(0.5, 1),
+					Size = UDim2.new(1, 8, 0, 18),
+					ZIndex = 4,
 					Parent = cell,
-				})
+				}, 2)
 			end
 		end
+
+		-- Green price pill: the Robux mark and the price ("Owned" / "Soon" in grey).
+		local pill = UIKit.create("Frame", {
+			Name = "Price",
+			AnchorPoint = if wide then Vector2.new(1, 1) else Vector2.new(0.5, 1),
+			Position = if wide then UDim2.new(1, -18, 1, -16) else UDim2.new(0.5, 0, 1, -12),
+			Size = if wide then UDim2.fromOffset(220, 58) else UDim2.new(1, -28, 0, 46),
+			ZIndex = 3,
+			Parent = frame,
+		}, { UIKit.corner(14) })
+		UIKit.skinChunky(pill, "Green")
+		local priceRow = UIKit.create("Frame", {
+			Name = "Row",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Parent = pill,
+		}, {
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 6),
+			}),
+		})
+		local textSize = if wide then 32 else 26
+		local robux = Icons.image(priceRow, "Shop", textSize + 6)
+		if robux then
+			robux.LayoutOrder = 1
+			robux.ZIndex = 4
+		end
+		local amount = UIKit.inkLabel({
+			Name = "Amount",
+			Text = "...",
+			TextSize = textSize,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			LayoutOrder = 2,
+			ZIndex = 4,
+			Parent = priceRow,
+		}, 3)
+
 		if entry.Tag then
-			local ribbon = UIKit.label({
+			local ribbon = UIKit.inkLabel({
 				Name = "Ribbon",
-				Text = entry.Tag,
-				FontFace = UIKit.TitleFont,
-				TextSize = 13,
-				TextColor3 = Color3.new(1, 1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				BackgroundTransparency = 0,
-				BackgroundColor3 = colors.Red,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, 14, 0, 12),
-				Size = UDim2.fromOffset(130, 22),
-				Rotation = 20,
-				ZIndex = 5,
+				Text = `{entry.Tag}!`,
+				TextSize = if wide then 26 else 20,
+				TextColor3 = RIBBON_COLOR,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -2, 0, 2),
+				Size = UDim2.fromOffset(0, if wide then 32 else 26),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Rotation = 9,
+				ZIndex = 8,
 				Parent = frame,
-			})
-			UIKit.corner(4).Parent = ribbon
+			}, 3.5)
+			local scale = UIKit.create("UIScale", { Name = "Pulse", Parent = ribbon })
+			table.insert(pulsers, { Scale = scale, Phase = index })
 		end
 
-		local buySize = if event
-			then UDim2.new(1, -20, 0, 34)
-			elseif featured then UDim2.fromOffset(170, 48)
-			else UDim2.fromOffset(120, 38)
-		local buy = UIKit.button({
-			Name = "Buy",
-			Text = if id > 0 then "..." else "Soon",
-			FontFace = UIKit.TitleFont,
-			TextSize = if featured then 24 else 18,
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -10, 1, -10),
-			Size = buySize,
-			ZIndex = 4,
-			Parent = frame,
-		}, function()
-			if id <= 0 then
+		local price: number? = nil
+		-- The lookup ran and gave no price: show "Buy" (Roblox's own prompt shows the price).
+		local lookedUp = false
+		local function owned(): boolean
+			return isPass and player:GetAttribute(`Pass{entry.Name}`) == true
+		end
+		local function refresh()
+			if owned() then
+				amount.Text = "Owned"
+			elseif id <= 0 then
+				amount.Text = "Soon"
+			else
+				amount.Text = if price then commas(price) elseif lookedUp then "Buy" else "..."
+			end
+			local buyable = id > 0 and not owned()
+			if robux then
+				robux.Visible = buyable
+			end
+			UIKit.skinChunky(pill, if buyable then "Green" else "Gray")
+		end
+		frame.Activated:Connect(function()
+			if id <= 0 or owned() then
 				return
 			end
 			if isPass then
-				if player:GetAttribute(`Pass{entry.Name}`) ~= true then
-					MarketplaceService:PromptGamePassPurchase(player, id)
-				end
+				MarketplaceService:PromptGamePassPurchase(player, id)
 			else
 				MarketplaceService:PromptProductPurchase(player, id)
 			end
 		end)
-		UIKit.skinButton(buy, if id > 0 then "Gold" else "Dark")
-		if id <= 0 then
-			buy.TextColor3 = colors.SubText
-		end
-
-		local price: string? = nil
-		local function refresh()
-			if isPass and player:GetAttribute(`Pass{entry.Name}`) == true then
-				buy.Text = "Owned"
-				UIKit.skinButton(buy, "Dark")
-				buy.TextColor3 = colors.Text
-			elseif id > 0 then
-				buy.Text = if price then price else "Buy"
-			end
-		end
 		if isPass then
 			player:GetAttributeChangedSignal(`Pass{entry.Name}`):Connect(refresh)
 		end
@@ -279,8 +469,9 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 				local infoType = if isPass then Enum.InfoType.GamePass else Enum.InfoType.Product
 				local ok, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, id, infoType)
 				if ok and type(info) == "table" and type(info.PriceInRobux) == "number" then
-					price = `R$ {info.PriceInRobux}`
+					price = info.PriceInRobux
 				end
+				lookedUp = true
 				refresh()
 			end)
 		end
@@ -292,7 +483,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 	local starter = Config.Shop.Starter
 	local starterId = Config.GamePasses[starter.Name] or 0
 	if starterId > 0 or RunService:IsStudio() then
-		local starterCard = card(list, nextOrder(), starter, true, "Featured")
+		local starterCard = card(list, nextOrder(), starter, true, "Wide")
 		local attribute = `Pass{starter.Name}`
 		local function showStarter()
 			starterCard.Visible = player:GetAttribute(attribute) ~= true
@@ -301,21 +492,21 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		showStarter()
 	end
 
-	heading("Passes")
-	local passes = row(CARD_HEIGHT, 2, #Config.Shop.Passes)
+	heading("Passes", "Crown")
+	local passRow = tileRows()
 	for index, entry in Config.Shop.Passes do
-		card(passes, index, entry, true, "Card")
+		card(passRow(index), index, entry, true, "Tile")
 	end
 
-	heading("Potions")
-	local products = row(CARD_HEIGHT, 2, #Config.Shop.Products)
+	heading("Potions", "PotionLuck")
+	local productRow = tileRows()
 	for index, entry in Config.Shop.Products do
-		card(products, index, entry, false, "Card")
+		card(productRow(index), index, entry, false, "Tile")
 	end
 
-	heading("For the whole server")
-	card(list, nextOrder(), Config.Shop.ServerLuck, false, "Featured")
-	local events = row(EVENT_HEIGHT, 3, #Config.Shop.Events)
+	heading("For the whole server", "Luck")
+	card(list, nextOrder(), Config.Shop.ServerLuck, false, "Wide")
+	local eventRow = tileRows()
 	for index, entry in Config.Shop.Events do
 		local zone = nil
 		for _, each in Config.ZoneEvents.Events do
@@ -323,16 +514,20 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 				zone = each
 			end
 		end
-		card(events, index, {
+		card(eventRow(index), index, {
 			Name = entry.Name,
 			Title = if zone then zone.Name else entry.Event,
 			Text = if zone then `{zone.Effect} for everyone` else nil,
 			Icon = entry.Icon,
 			Color = if zone then zone.Color else nil,
-		}, false, "Event")
+		}, false, "Tile")
 	end
 
 	HudTile.make(screen, "ShopButton", 1, "Shop", "Shop", onOpen)
+	-- Fetch the card art now so the icons are there on the first open instead of popping in.
+	task.spawn(function()
+		pcall(ContentProvider.PreloadAsync, ContentProvider, { panel })
+	end)
 
 	return {
 		Toggle = function()

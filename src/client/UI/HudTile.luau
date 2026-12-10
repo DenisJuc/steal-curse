@@ -41,15 +41,16 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 		Parent = holder,
 	}, { UIKit.corner(14) })
 	UIKit.fill(button)
-	UIKit.skinPanel(button)
+	-- No box (Dec 9 restyle): the icon floats, a little larger, with its name under it.
+	UIKit.floatIcon(button)
 	Motion.button(button)
 	local icon = Icons.draw(button, iconKey)
 	if icon then
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.new(0.5, 0, 0.5, -3)
 		local scale = icon:FindFirstChildOfClass("UIScale")
-		if scale and scale.Scale < 1 then
-			scale.Scale = 1
+		if scale then
+			scale.Scale = math.max(scale.Scale, 1.22)
 		end
 	end
 	local label = UIKit.iconCaption(button, caption, 16)
@@ -71,7 +72,7 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 	return { Holder = holder, Button = button, Dot = dot, Chip = chip, Caption = label }
 end
 
--- Gold border + shine while something is waiting.
+-- Red dot and a gold sunburst behind the icon while something is waiting.
 function HudTile.setReady(tile: Tile, ready: boolean)
 	if tile.Dot.Visible ~= ready then
 		tile.Dot.Visible = ready
@@ -79,11 +80,7 @@ function HudTile.setReady(tile: Tile, ready: boolean)
 			Motion.pop(tile.Dot, 0, 0.2)
 		end
 	end
-	local stroke = tile.Button:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = if ready then UIKit.Colors.Gold else UIKit.Colors.Trim
-		stroke.Thickness = if ready then 3 else 2
-	end
+	UIKit.setIconGlow(tile.Button, if ready then UIKit.Colors.Gold else nil)
 end
 
 return HudTile

@@ -537,7 +537,7 @@ Config.Shop = {
 	-- Menu (Dec 8 review): Starter Pack (until owned), Passes (2x Luck first), Potions, then the
 	-- server-wide buys (Server Luck and the events). Text, icon (IconAssets key), card colour and an
 	-- optional ribbon. Price comes from Roblox (GetProductInfo). Event = the zone event it starts.
-	ServerLuck = { Name = "ServerLuck", Title = "SERVER LUCK x2", Text = "Everyone in the server, 15 minutes", Icon = "Luck", Color = { 255, 196, 70 }, Tag = "SERVER-WIDE" },
+	ServerLuck = { Name = "ServerLuck", Title = "SERVER LUCK x2", Text = "Everyone in the server, 15 minutes", Icon = "Luck", Color = { 90, 190, 255 }, Tag = "SERVER-WIDE" },
 	Events = {
 		{ Name = "EventBloodMoon", Event = "BloodMoon", Icon = "Shrine" },
 		{ Name = "EventSpiritStorm", Event = "SpiritStorm", Icon = "Lightning" },

@@ -1,27 +1,31 @@
--- Backpack (GDD 9.2, 12.1; Slice 10): the one place for relics and items. Relics on pedestals are
--- shown too, first, with a gold check on the card (Dec 9, Denis): they use no slots, the count on the
--- card is every copy you hold, and no sell button touches them (take one back with E on its
--- pedestal; pick mode hides groups that are all on pedestals). The Relics tab is a card grid (3D render, name,
--- count, income, mutation gem, lock / favorite / floating markers) with a detail panel on the right
--- for the selected card: base and current 1-in-X odds (RollMath via Odds), income, sell value and
--- the actions: equip (best pedestal), float (one copy hovers beside you; display only), sell,
--- lock and favorite. Equip Best, the Auto-equip switch (only with the Auto-equip pass; Dec 9 it
--- moved here from the Pedestals menu), Auto-Sell (the rules) and the slot count sit in the footer. The
--- header has "Sell all" (everything but locked, favorite and floating relics; tap twice to confirm)
--- and a link to the auto-sell rules. The Items tab lists potions.
--- The Shrine's "Choose" opens this menu in pick mode: tapping a card places it on that pedestal.
+-- Backpack (GDD 9.2, 12.1; Slice 10): the one place for relics and items. Dec 9 bright restyle
+-- after Denis's Heroes RNG reference ("shows what is equipped... on a row all equipped and under
+-- the remaining... for sorting they use icons"): a white window with two icon tabs (Relics, Items).
+-- Relics: a toolbar (the slot count, three icon sort buttons), then the shelf of hex tiles in two
+-- groups: "On your pedestals" (the copies on show, a gold check, never sold from here; take one
+-- back with E on its pedestal) and "In your backpack" (the copies that use slots). A relic with
+-- copies in both places shows in both, each with its own count. Each tile: the 3D render in a hex
+-- of its RARITY colour (Dec 9, Denis: a Common in a gold variant must not look legendary), the
+-- count, lock / favourite / floating marks, a HUGE / TITANIC tag, the variant's name in its
+-- colour, and the income under it. Tapping a tile shows it on the right: render, name, rarity,
+-- income, one short line (how many, your odds, where they are) and the actions: Sell (one), and
+-- small icon toggles for Lock, Favourite, Float (one copy hovers beside you; display only) and
+-- Sell all. The bottom bar: Equip Best, Sell weak (tap twice: every copy Equip Best would not
+-- place), Auto-sell (the rules) and, with the Auto-equip pass, its switch.
+-- The Shrine's "Choose" opens this menu in pick mode: only backpack copies show, each with the
+-- CE/sec change it would make on that pedestal, and tapping one places it there.
 -- Every button sends an intent; the server answers with the fresh state.
--- Renders: only cards scrolled into view get a 3D render, from a shared cache (RelicViewport).
+-- Renders: only tiles scrolled into view get a 3D render, from a shared cache (RelicViewport).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
-local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local EquipFlourish = require(script.Parent.Parent.Effects.EquipFlourish)
 local Icons = require(script.Parent.Icons)
@@ -44,9 +48,9 @@ export type State = {
 	Count: number,
 	Capacity: number,
 	AutoSell: any,
-	-- What "Sell all" sells right now.
+	-- What "Sell weak" sells right now.
 	SellAll: { Count: number, Value: number, Sized: number? }?,
-	-- The Auto-equip pass setting (footer switch).
+	-- The Auto-equip pass setting (bottom bar switch).
 	AutoEquip: boolean?,
 }
 
@@ -56,38 +60,50 @@ export type Hooks = {
 	OnPickDone: () -> (),
 }
 
-local TAB_HEIGHT = 44
-local SELL_ALL_WIDTH = 250
+local WHITE = Color3.new(1, 1, 1)
+local SIDE_WIDTH = 290
+local TOOLBAR_HEIGHT = 52
+local FOOTER_HEIGHT = 60
+local GAP = 10
+-- Hex tiles: width, height and the cell (room for the income line under the hex).
+local TILE = 100
+local TILE_H = math.round(TILE * UIKit.HEX_RATIO)
+local CELL_H = TILE_H + 20
+local DETAIL_HEX = 150
+local DETAIL_HEX_COMPACT = 96
+local SELL_HEIGHT = 52
+local TOGGLE = 50
+local TOGGLE_ROW = TOGGLE + 16
 local CONFIRM_SECONDS = 4
-local FOOTER_HEIGHT = 48
-local SIDE_WIDTH = 270
-local CELL = Vector2.new(100, 136)
-local MAX_LIVE_RENDERS = 36
-local RENDER_SHARE = 0.4
-local NAME_HEIGHT = 30
-local BIG_BUTTON_HEIGHT = 56
-local TOGGLE_HEIGHT = 42
-local ACTIONS_HEIGHT = BIG_BUTTON_HEIGHT + 8 + TOGGLE_HEIGHT
+local MAX_LIVE_RENDERS = 48
 local REFRESH_SECONDS = 1
 local LAYOUT_SETTLE_SECONDS = 0.05
-local SELECT_HINT = "Tap a card to see it here."
--- Card look (Dec 5 review 2: "flashy, like lego blocks"): dark lacquer with only a breath of the
--- rarity colour at the top, a hairline edge, a faint gold inlay line inside it, a small rarity
--- jewel tab on top and a soft pool of light under the relic instead of a flat disc behind it.
-local LACQUER_TOP = Color3.fromRGB(30, 23, 40)
-local LACQUER_BOTTOM = Color3.fromRGB(15, 11, 20)
-local CARD_TINT = 0.13
+local SELECT_HINT = "Tap a relic to see it here."
+-- How much of the hex the relic fills by size (Huge / Titanic read bigger), as in the Codex.
+local RENDER_FILL = { Normal = 0.95, Huge = 1.06, Titanic = 1.14 }
+local SIZE_COLORS = {
+	Huge = Color3.fromRGB(64, 156, 255),
+	Titanic = Color3.fromRGB(255, 172, 36),
+}
+local INCOME_COLOR = Color3.fromRGB(255, 214, 70)
+local GAIN_COLOR = Color3.fromRGB(110, 230, 90)
 
--- Cards and the detail name always take the relic's RARITY colour (Dec 9, Denis: a Common in a
--- gold variant "looking like legendary ones"). The variant shows only on its tag and the detail line.
-local function relicColor(relicId: string): Color3
-	local relic = RelicConfig.ById[relicId]
-	return if relic then UIKit.tierColor(relic.Tier) else UIKit.Colors.Text
-end
+-- Sorting (Dec 8, Denis: "add a sorting mechanism for inventory (rarity, more money)"): Best
+-- (CE/s), Rarity, Special (mutated and Huge/Titanic first). Floating and favourite relics stay on
+-- top in every order.
+local SORTS = {
+	{ Id = "Best", Text = "Best", Icon = "CursedEnergy" },
+	{ Id = "Rarity", Text = "Rarity", Icon = "Diamond" },
+	{ Id = "Special", Text = "Special", Icon = "Crown" },
+}
 
 -- Plain text for a RichText label.
 local function escape(text: string): string
 	return (string.gsub(string.gsub(string.gsub(text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
+end
+
+local function hex(color: Color3): string
+	return color:ToHex()
 end
 
 local function groupKey(group: any): string
@@ -95,37 +111,28 @@ local function groupKey(group: any): string
 	return `{group.Id}|{group.Mutation or ""}|{size}`
 end
 
-local function marker(parent: Instance, text: string, color: Color3, anchor: Vector2, position: UDim2)
-	local badge = UIKit.label({
-		Text = text,
-		TextSize = 12,
-		TextColor3 = UIKit.Colors.Panel,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		BackgroundTransparency = 0,
-		BackgroundColor3 = color,
-		AnchorPoint = anchor,
-		Position = position,
-		Size = UDim2.fromOffset(20, 20),
-		ZIndex = 3,
-		Parent = parent,
-	})
-	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
-	return badge
+-- Tiles and the detail name always take the relic's RARITY colour.
+local function relicColor(relicId: string): Color3
+	local relic = RelicConfig.ById[relicId]
+	return if relic then UIKit.tierColor(relic.Tier) else UIKit.Bright.Gray
 end
 
--- A gold disc with a drawn check mark (two rounded bars), for relics on pedestals.
+-- Every copy of a group: in the backpack and on pedestals.
+local function held(group: any): number
+	return group.Count + (group.Placed or 0)
+end
+
+-- A gold disc with a drawn check mark (two rounded bars) and an ink rim, for relics on pedestals.
 local function checkBadge(parent: Instance, size: number): Frame
 	local badge = UIKit.create("Frame", {
 		Name = "PlacedCheck",
-		BackgroundColor3 = UIKit.Colors.Gold,
+		BackgroundColor3 = UIKit.Bright.Gold,
 		Size = UDim2.fromOffset(size, size),
-		ZIndex = 3,
+		ZIndex = 4,
 		Parent = parent,
-	}, {
-		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		UIKit.stroke(UIKit.Colors.Panel, 1.5, 0.2),
-	})
-	local thick = math.max(2, math.floor(size * 0.14 + 0.5))
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	UIKit.ink(badge, 2, true)
+	local thick = math.max(2, math.floor(size * 0.15 + 0.5))
 	-- (from x, from y, to x, to y) as fractions of the badge.
 	for _, leg in { { 0.27, 0.52, 0.44, 0.69 }, { 0.44, 0.69, 0.75, 0.33 } } do
 		local dx, dy = (leg[3] - leg[1]) * size, (leg[4] - leg[2]) * size
@@ -135,18 +142,28 @@ local function checkBadge(parent: Instance, size: number): Frame
 			Position = UDim2.fromScale((leg[1] + leg[3]) / 2, (leg[2] + leg[4]) / 2),
 			Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + thick * 0.6, thick),
 			Rotation = math.deg(math.atan2(dy, dx)),
-			BackgroundColor3 = UIKit.Colors.Panel,
+			BackgroundColor3 = UIKit.Ink,
 			BorderSizePixel = 0,
-			ZIndex = 4,
+			ZIndex = 5,
 			Parent = badge,
 		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	end
 	return badge
 end
 
--- Every copy of a group: in the backpack and on pedestals.
-local function held(group: any): number
-	return group.Count + (group.Placed or 0)
+-- A chunky button holding an icon (left) and a short word. Returns the button and its label.
+local function iconButton(props: { [string]: any }, kind: string | Color3, iconKey: string?, onClick: () -> ()): (TextButton, TextLabel)
+	local button, label = UIKit.chunkyButton(props, kind, onClick)
+	local icon = if iconKey then Icons.image(button, iconKey, props.IconSize or 30) else nil
+	if icon then
+		icon.Name = "Icon"
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, 8, 0.5, 0)
+		icon.ZIndex = 3
+		label.Position = UDim2.fromOffset((props.IconSize or 30) + 8, 0)
+		label.Size = UDim2.new(1, -((props.IconSize or 30) + 14), 1, 0)
+	end
+	return button, label
 end
 
 function InventoryPanel.Start(
@@ -154,143 +171,182 @@ function InventoryPanel.Start(
 	hooks: Hooks
 ): { Toggle: () -> (), Pick: (number) -> (), SetVisible: (boolean) -> (), GetState: () -> State? }
 	local player = Players.LocalPlayer
-	local colors = UIKit.Colors
+	local bright = UIKit.Bright
 	local state: State? = nil
 	local selectedKey: string? = nil
-	-- The card just tapped gets a bounce when the grid is rebuilt.
+	-- Which copy of a split group was tapped ("Pedestals" or "Backpack"): only that tile lights up.
+	local selectedSection: string? = nil
+	-- The tile just tapped gets a bounce when the shelf is rebuilt.
 	local justSelected: string? = nil
 	local pickSlot: number? = nil
 	-- The last pedestal snapshot (ShrineState): picking a relic for a pedestal previews the change.
 	local shrine: any = nil
 	local renders = RelicViewport.cache(MAX_LIVE_RENDERS)
+	local currentTab = "Relics"
+	local showTab: (string) -> ()
+	-- Declared first: the tab callback below needs it (GPT 6.2 review).
+	local selectTab: ((string) -> ())? = nil
 
-	local panel, content =
-		UIKit.modal(screen, "RelicsMenu", "BACKPACK", colors.Gold, Vector2.new(860, 620), "Backpack")
-
-	-- Tabs.
-	local tabs = UIKit.create("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, TAB_HEIGHT),
-		Parent = content,
-	}, {
-		UIKit.create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 6),
-		}),
-	})
+	local panel, content, tabSelect = UIKit.window(screen, "RelicsMenu", "Backpack", Vector2.new(1120, 680), {
+		{ Id = "Relics", Text = "Relics", Icon = "Backpack" },
+		{ Id = "Items", Text = "Items", Icon = "PotionLuck" },
+	}, function(id: string)
+		if pickSlot ~= nil and id ~= "Relics" then
+			-- Picking for a pedestal stays on the relics.
+			if selectTab then
+				selectTab("Relics")
+			end
+			return
+		end
+		showTab(id)
+	end)
+	selectTab = tabSelect
 	local relicsPage = UIKit.create("Frame", {
 		Name = "RelicsPage",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, TAB_HEIGHT + 6),
-		Size = UDim2.new(1, 0, 1, -(TAB_HEIGHT + 6)),
+		Size = UDim2.fromScale(1, 1),
 		Parent = content,
 	})
 	local itemsPage = UIKit.create("Frame", {
 		Name = "ItemsPage",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, TAB_HEIGHT + 6),
-		Size = UDim2.new(1, 0, 1, -(TAB_HEIGHT + 6)),
+		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		Parent = content,
 	})
 	local items = ItemsTab.Build(itemsPage)
 
-	local tabButtons: { [string]: TextButton } = {}
-	local currentTab = "Relics"
-	-- Built below; "Sell all" only makes sense on the Relics tab.
-	local sellAll: TextButton
-	local sortButton: TextButton
-	local function showTab(name: string)
+	function showTab(name: string)
 		currentTab = name
 		relicsPage.Visible = name == "Relics"
 		itemsPage.Visible = name == "Items"
-		if sellAll then
-			sellAll.Visible = name == "Relics" and pickSlot == nil
-			sortButton.Visible = sellAll.Visible
-		end
-		for tabName, button in tabButtons do
-			UIKit.skinTab(button, tabName == name)
+		if selectTab then
+			selectTab(name)
 		end
 		if name == "Items" then
 			items.Refresh()
 		end
 	end
-	for order, name in { "Relics", "Items" } do
-		tabButtons[name] = UIKit.button({
-			Name = `{name}Tab`,
-			Text = name,
-			TextSize = 16,
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(110, TAB_HEIGHT),
-			Parent = tabs,
-		}, function()
-			if pickSlot == nil then
-				showTab(name)
-			end
-		end)
-	end
-	for tabName, button in tabButtons do
-		UIKit.skinTab(button, tabName == currentTab)
-	end
 
 	local send: (string, ...any) -> ()
 	local render: (State) -> ()
 
-	-- Header right: "Sell weak" (tap, then tap again within CONFIRM_SECONDS): sells every copy Equip
-	-- Best would not place (Dec 8; it was "Sell all").
-	local confirmUntil = 0
-	local refreshSellAll: () -> ()
-	sellAll = UIKit.button({
-		Name = "SellAll",
-		Text = "Sell weak",
-		TextSize = 18,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.fromOffset(SELL_ALL_WIDTH, TAB_HEIGHT),
-		Parent = content,
-	}, function()
-		if not (state and state.SellAll and state.SellAll.Count > 0) then
-			return
-		end
-		if os.clock() < confirmUntil then
-			confirmUntil = 0
-			Motion.markCoinSource(sellAll)
-			send("SellAll")
-		else
-			confirmUntil = os.clock() + CONFIRM_SECONDS
-			Motion.punch(sellAll, 2)
-			task.delay(CONFIRM_SECONDS, function()
-				if confirmUntil ~= 0 and os.clock() >= confirmUntil then
-					confirmUntil = 0
-					refreshSellAll()
-				end
-			end)
-		end
-		refreshSellAll()
-	end)
-	-- Dec 8 (Denis: "add a sorting mechanism for inventory (rarity, more money)"): one button left of
-	-- Sell weak cycles Best (CE/s) -> Rarity -> Special (mutated and Huge/Titanic first). Floating and
-	-- favourite relics stay on top in every order.
-	local SORTS = { "Best", "Rarity", "Special" }
-	local SORT_TEXT = { Best = "Sort: Best CE", Rarity = "Sort: Rarity", Special = "Sort: Special" }
+	-- ------------------------------------------------------------------ left: toolbar, shelf, bar
+	local shelfArea = UIKit.create("Frame", {
+		Name = "ShelfArea",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -(SIDE_WIDTH + GAP + 2), 1, 0),
+		Parent = relicsPage,
+	})
+	local toolbar = UIKit.create("Frame", {
+		Name = "Toolbar",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, TOOLBAR_HEIGHT),
+		Parent = shelfArea,
+	})
+	-- Slot count: the backpack icon and "23 / 100" (red when full).
+	local countChip = UIKit.create("Frame", {
+		Name = "Count",
+		BackgroundColor3 = bright.Inset,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Position = UDim2.fromOffset(2, 4),
+		Size = UDim2.fromOffset(0, TOOLBAR_HEIGHT - 8),
+		Parent = toolbar,
+	}, {
+		UIKit.corner(14),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 12) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+	})
+	UIKit.ink(countChip, 3, true)
+	local countIcon = Icons.image(countChip, "Backpack", 34)
+	if countIcon then
+		countIcon.LayoutOrder = 1
+	end
+	local countLabel = UIKit.inkLabel({
+		Name = "Text",
+		Text = "",
+		TextSize = 24,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2,
+		Parent = countChip,
+	}, 3)
+
+	-- Sort: three icon buttons on the right; the chosen one is gold.
 	local sortIndex = 1
-	sortButton = UIKit.button({
+	local sortBar = UIKit.create("Frame", {
 		Name = "Sort",
-		Text = SORT_TEXT.Best,
-		TextSize = 16,
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -(SELL_ALL_WIDTH + 8), 0, 0),
-		Size = UDim2.fromOffset(140, TAB_HEIGHT),
-		Parent = content,
-	}, function()
-		sortIndex = sortIndex % #SORTS + 1
-		sortButton.Text = SORT_TEXT[SORTS[sortIndex]]
-		if state then
-			render(state)
+		Position = UDim2.new(1, -2, 0, 4),
+		Size = UDim2.fromOffset(#SORTS * 128, TOOLBAR_HEIGHT - 8),
+		Parent = toolbar,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+	})
+	local sortButtons: { TextButton } = {}
+	local function styleSorts()
+		for index, button in sortButtons do
+			UIKit.skinChunky(button, if index == sortIndex then "Gold" else bright.Body)
+			local label = button:FindFirstChild("Label") :: TextLabel?
+			if label then
+				label.TextColor3 = if index == sortIndex then WHITE else bright.Ink
+				local stroke = label:FindFirstChild("Ink") :: UIStroke?
+				if stroke then
+					stroke.Enabled = index == sortIndex
+				end
+			end
 		end
-	end)
-	UIKit.skinButton(sortButton, "Dark")
+	end
+	for index, sort in SORTS do
+		local button = iconButton({
+			Name = sort.Id,
+			Text = sort.Text,
+			TextSize = 18,
+			LayoutOrder = index,
+			Size = UDim2.new(0, 120, 1, 0),
+			IconSize = 28,
+			Parent = sortBar,
+		}, "Gold", sort.Icon, function()
+			sortIndex = index
+			styleSorts()
+			if state then
+				render(state)
+			end
+		end)
+		sortButtons[index] = button
+	end
+	styleSorts()
+	-- Narrow shelves (phones): the sort buttons drop their words and keep the icons.
+	local function fitToolbar()
+		local narrow = shelfArea.AbsoluteSize.X > 0 and shelfArea.AbsoluteSize.X < 620
+		sortBar.Size = UDim2.fromOffset(#SORTS * (if narrow then 62 else 128), TOOLBAR_HEIGHT - 8)
+		for _, button in sortButtons do
+			button.Size = UDim2.new(0, if narrow then 54 else 120, 1, 0)
+			local label = button:FindFirstChild("Label") :: TextLabel?
+			if label then
+				label.Visible = not narrow
+			end
+			local icon = button:FindFirstChild("Icon") :: GuiObject?
+			if icon then
+				icon.AnchorPoint = if narrow then Vector2.new(0.5, 0.5) else Vector2.new(0, 0.5)
+				icon.Position = if narrow then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 8, 0.5, 0)
+			end
+		end
+	end
+	shelfArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitToolbar)
+	task.defer(fitToolbar)
+
 	local function tierIndex(group: any): number
 		local relic = RelicConfig.ById[group.Id]
 		return if relic then RarityConfig.IndexById[relic.Tier] or 0 else 0
@@ -309,11 +365,8 @@ function InventoryPanel.Start(
 	end
 	local function sorted(groups: { any }): { any }
 		local list = table.clone(groups)
-		local mode = SORTS[sortIndex]
+		local mode = SORTS[sortIndex].Id
 		table.sort(list, function(a, b)
-			if ((a.Placed or 0) > 0) ~= ((b.Placed or 0) > 0) then
-				return (a.Placed or 0) > 0
-			end
 			if (a.Floating == true) ~= (b.Floating == true) then
 				return a.Floating == true
 			end
@@ -333,175 +386,211 @@ function InventoryPanel.Start(
 		return list
 	end
 
-	-- Footer's Auto-sell button (built below) shows the rule; refreshSellAll keeps it current.
-	local refreshAutoSellButton: () -> () = function() end
-
-	function refreshSellAll()
-		local preview = state and state.SellAll
-		local count = if preview then preview.Count else 0
-		local confirming = count > 0 and os.clock() < confirmUntil
-		local sized = if preview then preview.Sized or 0 else 0
-		if confirming and sized > 0 then
-			-- Huge and Titanic sell too now: say so before the second tap.
-			sellAll.Text = `Tap again ({sized} Huge/Titanic)`
-		elseif confirming then
-			sellAll.Text = `Tap again: sell {count} (+{Format.ce(preview.Value)})`
-		elseif count > 0 then
-			sellAll.Text = `Sell weak {count} (+{Format.ce(preview.Value)})`
-		else
-			-- Nothing weak: every copy would go on your pedestals (or one is still empty).
-			sellAll.Text = "Nothing weak"
-		end
-		UIKit.skinButton(sellAll, if confirming then "Danger" elseif count > 0 then "Sell" else "Dark")
-		sellAll.TextColor3 = if count > 0 then colors.Text else colors.SubText
-		Motion.setDisabled(sellAll, count == 0)
-		refreshAutoSellButton()
-	end
-
-	-- Relics page: grid (left), detail (right), footer (under the grid).
-	local gridArea = UIKit.create("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -(SIDE_WIDTH + 8), 1, -(FOOTER_HEIGHT + 6)),
-		Parent = relicsPage,
-	})
-	local grid = UIKit.create("ScrollingFrame", {
+	-- The shelf: an inset scroller of sections (heading + hex grid).
+	local shelf = UIKit.create("ScrollingFrame", {
 		Name = "Grid",
-		BackgroundTransparency = 1,
+		BackgroundColor3 = bright.Inset,
 		BorderSizePixel = 0,
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, TOOLBAR_HEIGHT + 4),
+		Size = UDim2.new(1, 0, 1, -(TOOLBAR_HEIGHT + 4 + FOOTER_HEIGHT + GAP)),
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 6,
-		Parent = gridArea,
+		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = bright.InkSoft,
+		Parent = shelfArea,
 	}, {
-		UIKit.create("UIGridLayout", {
-			CellSize = UDim2.fromOffset(CELL.X, CELL.Y),
-			CellPadding = UDim2.fromOffset(6, 6),
-			SortOrder = Enum.SortOrder.LayoutOrder,
+		UIKit.corner(16),
+		UIKit.create("UIPadding", {
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 14),
 		}),
-		UIKit.create("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 2) }),
+		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
 	})
-	local emptyLabel = UIKit.label({
+	UIKit.ink(shelf, 3, true)
+	local emptyLabel = UIKit.bodyLabel({
+		Name = "Empty",
 		Text = "No relics yet. Your ROLL button finds one every few seconds.",
-		TextColor3 = colors.SubText,
-		TextSize = 14,
+		TextSize = 18,
+		TextColor3 = bright.InkSoft,
 		TextWrapped = true,
-		Size = UDim2.new(1, -10, 0, 40),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, TOOLBAR_HEIGHT / 2 - FOOTER_HEIGHT / 2),
+		Size = UDim2.new(1, -40, 0, 60),
 		Visible = false,
-		Parent = gridArea,
+		ZIndex = 3,
+		Parent = shelfArea,
 	})
 
+	-- Bottom bar: Equip Best | Sell weak | (Auto-equip) | Auto-sell; in pick mode Empty | Back.
 	local footer = UIKit.create("Frame", {
+		Name = "Footer",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, -(SIDE_WIDTH + 8), 0, FOOTER_HEIGHT),
-		Parent = relicsPage,
+		Size = UDim2.new(1, 0, 0, FOOTER_HEIGHT),
+		Parent = shelfArea,
 	})
-	local countLabel = UIKit.label({
-		Text = "",
-		TextSize = 18,
-		TextColor3 = colors.Gold,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Size = UDim2.new(0.4, -4, 1, 0),
-		Parent = footer,
-	})
-	local countPadding = UIKit.create("UIPadding", { Parent = countLabel })
-	local fullIcon = Icons.image(countLabel, "Warning", 20)
-	if fullIcon then
-		fullIcon.AnchorPoint = Vector2.new(0, 0.5)
-		fullIcon.Position = UDim2.new(0, -24, 0.5, 0)
-		fullIcon.Visible = false
-	end
-	local equipBest = UIKit.button({
+	local equipBest = iconButton({
 		Name = "EquipBest",
 		Text = "Equip Best",
-		TextSize = 20,
-		Position = UDim2.fromScale(0.4, 0),
-		Size = UDim2.new(0.3, -4, 1, 0),
+		TextSize = 22,
+		TextScaled = true,
+		IconSize = 36,
 		Parent = footer,
-	}, function()
+	}, "Green", "Pedestals", function()
 		ShrineAction:FireServer("EquipBest")
 	end)
-	UIKit.skinButton(equipBest, "Equip")
 	-- Equip Best feedback (pillars on the changed pedestals, a shine and the gain on this button)
 	-- is EquipFlourish's; Dec 5 it replaced the "Equipped 5 relics" pop and its toast.
 	EquipFlourish.Register(equipBest)
-	-- Auto-equip (Dec 9, Denis: Equip Best and the switch were "duplicated for no reason" in the
-	-- Pedestals menu): a card with a label and a switch, only for owners of the Auto-equip pass. On,
-	-- Equip Best runs after every find, purchase and upgrade.
+
+	-- "Sell weak" (tap, then tap again within CONFIRM_SECONDS): sells every copy Equip Best would
+	-- not place (Dec 8; it was "Sell all").
+	local confirmUntil = 0
+	-- What the first tap previewed: a new snapshot that sells something else cancels the confirm.
+	local confirmPreview = ""
+	local function previewKey(): string
+		local preview = state and state.SellAll
+		return if preview then `{preview.Count}|{preview.Value}|{preview.Sized or 0}` else ""
+	end
+	local refreshSellAll: () -> ()
+	local sellAll: TextButton
+	local sellAllLabel: TextLabel
+	sellAll, sellAllLabel = iconButton({
+		Name = "SellAll",
+		Text = "Sell weak",
+		TextSize = 20,
+		TextScaled = true,
+		IconSize = 34,
+		Parent = footer,
+	}, "Red", "CoinGold", function()
+		if not (state and state.SellAll and state.SellAll.Count > 0) then
+			return
+		end
+		if os.clock() < confirmUntil then
+			confirmUntil = 0
+			Motion.markCoinSource(sellAll)
+			send("SellAll")
+		else
+			confirmUntil = os.clock() + CONFIRM_SECONDS
+			confirmPreview = previewKey()
+			Motion.punch(sellAll, 2)
+			task.delay(CONFIRM_SECONDS, function()
+				if confirmUntil ~= 0 and os.clock() >= confirmUntil then
+					confirmUntil = 0
+					refreshSellAll()
+				end
+			end)
+		end
+		refreshSellAll()
+	end)
+
+	-- Auto-equip (Dec 9, Denis): a white card with its name and a switch, only for owners of the
+	-- Auto-equip pass. On, Equip Best runs after every find, purchase and upgrade.
 	local autoEquip = UIKit.create("Frame", {
 		Name = "AutoEquip",
-		BackgroundColor3 = colors.Card,
+		BackgroundColor3 = bright.Body,
 		Visible = false,
 		Parent = footer,
-	}, { UIKit.corner(10) })
-	UIKit.skinCard(autoEquip)
-	local autoEquipLabel = UIKit.label({
+	}, { UIKit.corner(12) })
+	UIKit.ink(autoEquip, 3, true)
+	local autoEquipLabel = UIKit.bodyLabel({
 		Text = "Auto-equip",
-		TextSize = 16,
+		FontFace = UIKit.TitleFont,
+		TextSize = 18,
 		TextScaled = true,
+		TextColor3 = bright.Ink,
 		Position = UDim2.fromOffset(10, 0),
 		Size = UDim2.new(1, -86, 1, 0),
 		Parent = autoEquip,
 	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = autoEquipLabel })
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 11, Parent = autoEquipLabel })
 	local _, setAutoEquip = UIKit.switch(autoEquip, false, function(on)
 		ShrineAction:FireServer("SetAutoEquip", on)
 	end, {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -8, 0.5, 0),
 	})
-	-- Auto-sell: name on top, the current rule under it in its rarity colour ("Off" grey).
-	local autoSell = UIKit.button({
+
+	-- Auto-sell: opens the rules; says what is on ("Off" / "Weak finds").
+	local autoSell, autoSellLabel = iconButton({
 		Name = "AutoSell",
-		Text = "",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0.3, -4, 1, 0),
+		Text = "Auto-sell: Off",
+		TextSize = 18,
+		TextScaled = true,
+		IconSize = 30,
 		Parent = footer,
-	}, function()
+	}, bright.Body, "Settings", function()
 		hooks.OnOpenAutoSell(state)
 	end)
-	UIKit.skinButton(autoSell, "Dark")
-	UIKit.label({
-		Name = "Title",
-		Text = "Auto-sell",
-		TextSize = 17,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromScale(0, 0.08),
-		Size = UDim2.fromScale(1, 0.46),
-		Parent = autoSell,
-	})
-	local autoSellState = UIKit.label({
-		Name = "State",
-		Text = "Off",
-		TextSize = 15,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = colors.SubText,
-		Position = UDim2.fromScale(0, 0.5),
-		Size = UDim2.fromScale(1, 0.42),
-		Parent = autoSell,
-	})
-	-- Footer columns: count | Equip Best | Auto-sell, and with the pass count | Equip Best |
-	-- Auto-equip | Auto-sell (the count gets narrower; the warning icon still marks a full backpack).
+	autoSellLabel.TextColor3 = bright.Ink
+	;(autoSellLabel:FindFirstChild("Ink") :: UIStroke).Enabled = false
+
+	-- Pick mode: empty that pedestal, or go back to the Shrine.
+	local function endPick()
+		pickSlot = nil
+		hooks.OnPickDone()
+	end
+	local emptyPedestal = UIKit.chunkyButton({
+		Name = "EmptyPedestal",
+		Text = "Empty pedestal",
+		TextSize = 20,
+		TextScaled = true,
+		Visible = false,
+		Parent = footer,
+	}, "Gray", function()
+		if pickSlot then
+			ShrineAction:FireServer("Clear", pickSlot)
+		end
+		endPick()
+	end)
+	local backButton = UIKit.chunkyButton({
+		Name = "Back",
+		Text = "Back",
+		TextSize = 22,
+		Parent = footer,
+	}, "Blue", endPick)
+	emptyPedestal.Visible = false
+	backButton.Visible = false
+
 	local function hasAutoEquip(): boolean
 		return player:GetAttribute("PassAutoEquip") == true
 	end
+	-- Columns (fractions of the bar): without the pass Equip Best | Sell weak | Auto-sell; with it
+	-- the Auto-equip card goes in before Auto-sell. Pick mode: Empty pedestal | Back.
+	local function place(gui: GuiObject, from: number, width: number)
+		gui.Position = UDim2.new(from, if from > 0 then GAP / 2 else 0, 0, 0)
+		gui.Size = UDim2.new(width, -GAP / 2 - (if from > 0 and from + width < 0.999 then GAP / 2 else 0), 1, 0)
+	end
 	local function layoutFooter()
+		local picking = pickSlot ~= nil
 		local owned = hasAutoEquip()
-		local columns = if owned then { 0.2, 0.25, 0.3, 0.25 } else { 0.4, 0.3, 0, 0.3 }
-		countLabel.Size = UDim2.new(columns[1], -4, 1, 0)
-		equipBest.Position = UDim2.fromScale(columns[1], 0)
-		equipBest.Size = UDim2.new(columns[2], -4, 1, 0)
-		autoEquip.Position = UDim2.fromScale(columns[1] + columns[2], 0)
-		autoEquip.Size = UDim2.new(columns[3], -4, 1, 0)
-		autoSell.Size = UDim2.new(columns[4], -4, 1, 0)
-		autoEquip.Visible = owned and pickSlot == nil
+		equipBest.Visible = not picking
+		sellAll.Visible = not picking
+		autoSell.Visible = not picking
+		autoEquip.Visible = owned and not picking
+		emptyPedestal.Visible = picking
+		backButton.Visible = picking
+		if picking then
+			place(emptyPedestal, 0, 0.5)
+			place(backButton, 0.5, 0.5)
+		elseif owned then
+			place(equipBest, 0, 0.28)
+			place(sellAll, 0.28, 0.27)
+			place(autoEquip, 0.55, 0.2)
+			place(autoSell, 0.75, 0.25)
+		else
+			place(equipBest, 0, 0.36)
+			place(sellAll, 0.36, 0.34)
+			place(autoSell, 0.7, 0.3)
+		end
 		setAutoEquip(owned and state ~= nil and state.AutoEquip == true)
 	end
-	-- The pass can arrive after the first snapshot: redraw so the count text matches the new layout.
+	-- The pass can arrive after the first snapshot.
 	player:GetAttributeChangedSignal("PassAutoEquip"):Connect(function()
 		if state then
 			render(state)
@@ -511,109 +600,136 @@ function InventoryPanel.Start(
 	end)
 	layoutFooter()
 
-	-- "Weak" in coral while the weak-find rule is on, "Off" in grey otherwise (Dec 8).
-	function refreshAutoSellButton()
+	local function refreshAutoSellButton()
 		local on = state and state.AutoSell and state.AutoSell.SellWeak == true
-		autoSellState.Text = if on then "Weak finds" else "Off"
-		autoSellState.TextColor3 = if on then colors.Coral else colors.SubText
-		local stroke = autoSell:FindFirstChildOfClass("UIStroke")
-		if stroke then
-			stroke.Color = if on then colors.Coral else colors.Trim
-			stroke.Transparency = if on then 0.1 else 0.55
-		end
+		autoSellLabel.Text = if on then "Auto-sell: Weak" else "Auto-sell: Off"
+		UIKit.skinChunky(autoSell, if on then Color3.fromRGB(255, 214, 196) else bright.Body)
 	end
-	refreshAutoSellButton()
 
-	-- Pick mode reuses the footer: which pedestal, empty it, or go back.
-	local function endPick()
-		pickSlot = nil
-		hooks.OnPickDone()
-	end
-	local emptyPedestal = UIKit.button({
-		Text = "Empty pedestal",
-		TextSize = 15,
-		Position = UDim2.fromScale(0.4, 0),
-		Size = UDim2.new(0.3, -4, 1, 0),
-		Visible = false,
-		Parent = footer,
-	}, function()
-		if pickSlot then
-			ShrineAction:FireServer("Clear", pickSlot)
+	function refreshSellAll()
+		local preview = state and state.SellAll
+		local count = if preview then preview.Count else 0
+		local confirming = count > 0 and os.clock() < confirmUntil
+		local sized = if preview then preview.Sized or 0 else 0
+		if confirming and sized > 0 then
+			-- Huge and Titanic sell too now: say so before the second tap.
+			sellAllLabel.Text = `Again? ({sized} Huge/Titanic)`
+		elseif confirming then
+			sellAllLabel.Text = `Tap again: +{Format.ce(preview.Value)}`
+		elseif count > 0 then
+			sellAllLabel.Text = `Sell weak ({count})`
+		else
+			-- Nothing weak: every copy would go on your pedestals (or one is still empty).
+			sellAllLabel.Text = "Nothing weak"
 		end
-		endPick()
-	end)
-	local backButton = UIKit.button({
-		Text = "Back",
-		TextSize = 15,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0.3, -4, 1, 0),
-		Visible = false,
-		Parent = footer,
-	}, endPick)
-	UIKit.skinButton(emptyPedestal, "Dark")
-	UIKit.skinButton(backButton, "Dark")
+		UIKit.skinChunky(sellAll, if confirming then "Red" elseif count > 0 then Color3.fromRGB(255, 120, 60) else "Gray")
+		Motion.setDisabled(sellAll, count == 0)
+		refreshAutoSellButton()
+	end
 
-	-- Detail panel: big render, name in its rarity color, big income, one short stats line, then
-	-- one big Sell button over a row of small toggles (Lock, Favorite, Float, Sell all).
+	-- ------------------------------------------------------------------ right: the detail card
 	local side = UIKit.create("Frame", {
 		Name = "Detail",
+		BackgroundColor3 = bright.Inset,
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0, SIDE_WIDTH, 1, 0),
-		BackgroundColor3 = colors.Card,
+		Position = UDim2.new(1, -2, 0, 2),
+		Size = UDim2.new(0, SIDE_WIDTH, 1, -4),
 		Parent = relicsPage,
-	}, { UIKit.corner(10), UIKit.padding(8) })
-	local sideStroke = UIKit.stroke(colors.Gold, 2, 0.4)
-	sideStroke.Parent = side
-	UIKit.skinCard(side)
+	}, { UIKit.corner(16), UIKit.padding(10) })
+	UIKit.ink(side, 3, true)
+	local detailHex = UIKit.hexTile({
+		Name = "DetailHex",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 2),
+		Size = UDim2.fromOffset(DETAIL_HEX, math.round(DETAIL_HEX * UIKit.HEX_RATIO)),
+		ZIndex = 2,
+		Parent = side,
+	}, WHITE)
 	local detailView = RelicViewport.new("SenzoBean", {
 		Name = "DetailRender",
-		Size = UDim2.fromScale(1, RENDER_SHARE),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.8, 0.94),
+		ZIndex = 3,
 		Visible = false,
 	})
-	detailView.Parent = side
+	detailView.Parent = detailHex
 	local detailCheck = checkBadge(side, 34)
-	detailCheck.Position = UDim2.fromOffset(2, 2)
-	detailCheck.ZIndex = 5
+	detailCheck.Position = UDim2.fromOffset(0, 0)
+	detailCheck.ZIndex = 6
 	detailCheck.Visible = false
-	local detailName = UIKit.label({
+	local detailName = UIKit.inkLabel({
 		Name = "DetailName",
-		TextSize = 18,
+		Text = SELECT_HINT,
+		TextSize = 24,
 		TextScaled = true,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.new(0, 0, RENDER_SHARE, 4),
-		Size = UDim2.new(1, 0, 0, NAME_HEIGHT),
-		Text = SELECT_HINT,
-		TextColor3 = colors.SubText,
+		Size = UDim2.new(1, 0, 0, 48),
+		ZIndex = 3,
 		Parent = side,
+	}, 3)
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 26, MinTextSize = 14, Parent = detailName })
+	local detailTier = UIKit.inkLabel({
+		Name = "Tier",
+		Text = "",
+		TextSize = 19,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.new(1, 0, 0, 22),
+		ZIndex = 3,
+		Parent = side,
+	}, 2.5)
+	-- Income: the CE flame and "+1.2K/s" in gold.
+	local detailIncome = UIKit.create("Frame", {
+		Name = "DetailIncome",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 34),
+		Visible = false,
+		Parent = side,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+		}),
 	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = 24, MinTextSize = 14, Parent = detailName })
-	local detailIncome, detailIncomeLabel = UIKit.coinValue(side, 30, 30, colors.Gold)
-	detailIncome.Name = "DetailIncome"
-	detailIncome.AnchorPoint = Vector2.new(0.5, 0)
-	detailIncome.Position = UDim2.new(0.5, 0, RENDER_SHARE, NAME_HEIGHT + 8)
-	detailIncome.Visible = false
-	local detailInfo = UIKit.label({
+	local incomeIcon = Icons.image(detailIncome, "CursedEnergy", 32)
+	if incomeIcon then
+		incomeIcon.LayoutOrder = 1
+	end
+	local detailIncomeLabel = UIKit.inkLabel({
+		Name = "Amount",
+		Text = "",
+		TextSize = 28,
+		TextColor3 = INCOME_COLOR,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		LayoutOrder = 2,
+		Parent = detailIncome,
+	}, 3)
+	local detailInfo = UIKit.bodyLabel({
 		Name = "DetailInfo",
-		TextSize = 17,
+		Text = "",
+		RichText = true,
+		TextSize = 16,
+		LineHeight = 1.1,
+		TextColor3 = bright.Ink,
 		TextWrapped = true,
-		TextColor3 = colors.SubText,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		RichText = true,
-		Position = UDim2.new(0, 0, RENDER_SHARE, NAME_HEIGHT + 48),
-		Size = UDim2.new(1, 0, 1 - RENDER_SHARE, -(NAME_HEIGHT + 48 + ACTIONS_HEIGHT + 4)),
-		Text = "",
+		ZIndex = 3,
 		Parent = side,
 	})
+
+	-- Actions at the bottom: one big Sell, then a row of small icon toggles with captions.
 	local actions = UIKit.create("Frame", {
 		Name = "Actions",
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, ACTIONS_HEIGHT),
+		Size = UDim2.new(1, 0, 0, SELL_HEIGHT + 8 + TOGGLE_ROW),
 		Visible = false,
 		Parent = side,
 	})
@@ -622,16 +738,35 @@ function InventoryPanel.Start(
 		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, TOGGLE_HEIGHT),
+		Size = UDim2.new(1, 0, 0, TOGGLE_ROW),
 		Parent = actions,
 	}, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, 6),
+			Padding = UDim.new(0, 8),
 		}),
 	})
+
+	-- Detail layout: hex, then name, rarity, income and the info line, then the actions.
+	local hexSize = DETAIL_HEX
+	UIKit.watchCompact(function(compact: boolean)
+		hexSize = if compact then DETAIL_HEX_COMPACT else DETAIL_HEX
+		local hexHeight = math.round(hexSize * UIKit.HEX_RATIO)
+		detailHex.Size = UDim2.fromOffset(hexSize, hexHeight)
+		local top = hexHeight + 6
+		detailName.Position = UDim2.fromOffset(0, top)
+		detailName.Size = UDim2.new(1, 0, 0, if compact then 32 else 48)
+		top += if compact then 32 else 48
+		detailTier.Position = UDim2.fromOffset(0, top)
+		top += 24
+		detailIncome.Position = UDim2.fromOffset(0, top)
+		top += 38
+		detailInfo.Position = UDim2.fromOffset(0, top)
+		detailInfo.Size = UDim2.new(1, 0, 1, -(top + SELL_HEIGHT + 8 + TOGGLE_ROW + 4))
+		detailInfo.TextSize = if compact then 13 else 16
+	end)
 
 	local function selectedGroup(): any?
 		if not state or not selectedKey then
@@ -646,13 +781,18 @@ function InventoryPanel.Start(
 	end
 
 	local statusText = ""
+	-- Every request takes a number; only the newest one's answer is drawn, so a slow read can't
+	-- put back an older state over a sale (GPT 6.2 review).
+	local requestSerial = 0
 	function send(action: string, ...: any)
 		local args = table.pack(...)
+		requestSerial += 1
+		local serial = requestSerial
 		task.spawn(function()
 			local ok, result = pcall(function()
 				return InventoryAction:InvokeServer(action, table.unpack(args, 1, args.n))
 			end)
-			if ok and type(result) == "table" and result.State then
+			if serial == requestSerial and ok and type(result) == "table" and result.State then
 				statusText = result.Message or ""
 				render(result.State)
 			end
@@ -669,57 +809,79 @@ function InventoryPanel.Start(
 	end
 	-- Placing lives in the Pedestals menu (tap a pedestal's relic); the backpack only sells.
 	local sellOneButton: TextButton
-	sellOneButton = UIKit.button({
+	local sellOneLabel: TextLabel
+	sellOneButton, sellOneLabel = iconButton({
 		Name = "Sell",
 		Text = "Sell",
 		TextSize = 22,
-		Size = UDim2.new(1, 0, 0, BIG_BUTTON_HEIGHT),
+		TextScaled = true,
+		IconSize = 32,
+		Size = UDim2.new(1, 0, 0, SELL_HEIGHT),
 		Parent = actions,
-	}, onSelected(function(group)
+	}, "Green", "CoinGold", onSelected(function(group)
 		Motion.markCoinSource(sellOneButton)
 		send("Sell", group.Id, group.Mutation, 1, group.Size)
 	end))
-	-- Small square toggles: an icon when there is one, otherwise a short word.
-	local function toggleButton(order: number, iconKey: string?, text: string, onClick: (group: any) -> ()): TextButton
-		local instance = UIKit.button({
-			Name = text,
+	-- A small square toggle: icon in a chunky button, its name under it.
+	local function toggleButton(order: number, iconKey: string, caption: string, onClick: (group: any) -> ()): TextButton
+		local holder = UIKit.create("Frame", {
+			Name = caption,
 			LayoutOrder = order,
-			Text = "",
-			TextSize = 16,
-			Size = UDim2.fromOffset(if iconKey then TOGGLE_HEIGHT else 64, TOGGLE_HEIGHT),
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(TOGGLE + 6, TOGGLE_ROW),
 			Parent = toggles,
-		}, onSelected(onClick))
-		local icon = if iconKey then Icons.image(instance, iconKey, 28) else nil
+		})
+		local button = UIKit.chunkyButton({
+			Name = "Button",
+			Text = "",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromOffset(TOGGLE, TOGGLE),
+			Parent = holder,
+		}, bright.Body, onSelected(onClick))
+		local icon = Icons.image(button, iconKey, 32)
 		if icon then
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
 			icon.Position = UDim2.fromScale(0.5, 0.5)
-		else
-			instance.Text = text
+			icon.ZIndex = 3
 		end
-		return instance
+		UIKit.inkLabel({
+			Name = "Caption",
+			Text = caption,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, 2),
+			Size = UDim2.new(1, 10, 0, 16),
+			ZIndex = 3,
+			Parent = holder,
+		}, 2)
+		return button
 	end
 	local lockButton = toggleButton(1, "Lock", "Lock", function(group)
 		send("Lock", group.Id, group.Mutation, group.Locked < held(group), group.Size)
 	end)
-	local favButton = toggleButton(2, "Favorite", "Fav", function(group)
+	local favButton = toggleButton(2, "Favorite", "Favorite", function(group)
 		send("Favorite", group.Id, group.Mutation, not group.Favorite, group.Size)
 	end)
-	local floatButton = toggleButton(3, nil, "Float", function(group)
+	local floatButton = toggleButton(3, "AuraPurple", "Float", function(group)
 		send("Float", group.Id, group.Mutation, not group.Floating, group.Size)
 	end)
 	local sellAllButton: TextButton
-	sellAllButton = toggleButton(4, nil, "Sell all", function(group)
+	sellAllButton = toggleButton(4, "CoinGold", "Sell all", function(group)
 		Motion.markCoinSource(sellAllButton)
 		send("Sell", group.Id, group.Mutation, "All", group.Size)
 	end)
-	sellAllButton.Size = UDim2.fromOffset(80, TOGGLE_HEIGHT)
 
-	-- Toggles that are on light up gold; unusable ones go dim.
-	local function styleToggle(instance: TextButton, on: boolean, usable: boolean?)
+	-- On toggles are gold, off ones white; unusable ones go grey.
+	local function styleToggle(button: TextButton, on: boolean, usable: boolean?)
 		local enabled = usable ~= false
-		UIKit.skinButton(instance, if on then "Gold" else "Dark")
-		instance.TextColor3 = if on then colors.Panel elseif enabled then colors.Text else colors.SubText
-		Motion.setDisabled(instance, not enabled)
+		UIKit.skinChunky(button, if not enabled then "Gray" elseif on then "Gold" else bright.Body)
+		local icon = button:FindFirstChildWhichIsA("ImageLabel")
+		if icon then
+			icon.ImageTransparency = if enabled then 0 else 0.45
+		end
+		Motion.setDisabled(button, not enabled)
 	end
 
 	local function refreshDetail()
@@ -730,85 +892,93 @@ function InventoryPanel.Start(
 			detailView.Visible = false
 			detailCheck.Visible = false
 			detailIncome.Visible = false
+			detailHex.ImageColor3 = bright.InsetEdge
 			detailName.Text = if inPick then `Pick a relic for pedestal {pickSlot}` else SELECT_HINT
-			detailName.TextColor3 = if inPick then colors.Gold else colors.SubText
+			detailName.TextColor3 = if inPick then bright.Gold else WHITE
+			detailTier.Text = ""
 			detailInfo.Text = if inPick
-				then "Tap a card to place it."
+				then "Tap a relic to place it. The number under each one is what it would change."
 				elseif statusText ~= "" then escape(statusText)
 				else ""
-			sideStroke.Color = colors.Gold
 			return
 		end
 		actions.Visible = true
 		detailIncome.Visible = true
 		local color = relicColor(group.Id)
 		local sizeId = SizeConfig.normalize(group.Size)
+		detailHex.ImageColor3 = color
 		if detailView:GetAttribute("RelicId") ~= group.Id or detailView:GetAttribute("Size") ~= (sizeId or "") then
 			RelicViewport.show(detailView, group.Id, sizeId)
+			RelicViewport.refit(detailView, RENDER_FILL[sizeId or "Normal"])
 		end
 		detailView.Visible = true
 		local placed = group.Placed or 0
 		detailCheck.Visible = placed > 0
-		sideStroke.Color = if sizeId == "Titanic" then colors.Gold elseif sizeId then Color3.fromRGB(160, 210, 255) else color
 		detailName.Text = Odds.displayName(group.Id, group.Mutation, sizeId)
-		detailName.TextColor3 = sideStroke.Color
-		detailIncomeLabel.Text = `+{Format.rate(group.IncomePerSec)}`
+		detailName.TextColor3 = color
 		local relic = RelicConfig.ById[group.Id]
 		local tier = relic and RarityConfig.Get(relic.Tier)
-		local yours = RollMath.comboProbability(Odds.current(), group.Id, group.Mutation)
-		-- One short line: rarity (size), how many, your odds.
-		local parts = { if tier then tier.Name else "?" }
+		local tierParts = { if tier then tier.Name else "?" }
 		if sizeId then
-			table.insert(parts, `{SizeConfig.Label[sizeId]} x{SizeConfig.incomeMult(sizeId, relic and relic.Tier)}`)
+			table.insert(tierParts, `{string.upper(SizeConfig.Label[sizeId])} x{SizeConfig.incomeMult(sizeId, relic and relic.Tier)}`)
 		end
-		table.insert(parts, `x{held(group)}`)
-		table.insert(parts, Format.odds(yours))
+		detailTier.Text = table.concat(tierParts, "  ·  ")
+		detailTier.TextColor3 = if sizeId then SIZE_COLORS[sizeId] else color
+		detailIncomeLabel.Text = `+{Format.rate(group.IncomePerSec)}`
+
+		local yours = RollMath.comboProbability(Odds.current(), group.Id, group.Mutation)
 		local lines = {}
 		-- What the variant does (Dec 9, Denis: "what does x2 mean"), in its colour.
 		local effect = MutationConfig.effectText(group.Mutation)
 		local variant = group.Mutation and MutationConfig.ById[group.Mutation]
 		if effect and variant then
-			table.insert(lines, `<font color="{variant.Color}">{escape(effect)}</font>`)
+			-- Light variant colours get an ink outline so they read on the white card.
+			table.insert(
+				lines,
+				`<stroke color="#{hex(UIKit.Ink)}" thickness="1.2" joins="round"><font color="{variant.Color}">{escape(effect)}</font></stroke>`
+			)
 		end
-		table.insert(lines, table.concat(parts, "  ·  "))
+		-- Exclusive variants (the Starter Pack's Moonlit relic) never roll: say so instead of "never".
+		local oddsText = if yours > 0 then Format.odds(yours) else "Exclusive"
+		table.insert(lines, `You have <b>{held(group)}</b>  ·  {oddsText}`)
 		if placed > 0 then
 			local where = if group.Count == 0
 				then (if placed == 1 then "On your pedestal" else "All on your pedestals")
 				else `{placed} on your pedestal{if placed == 1 then "" else "s"}`
-			table.insert(lines, `<font color="#F0C268">{where}</font>`)
+			table.insert(lines, `<font color="#{hex(Color3.fromRGB(196, 128, 0))}"><b>{where}</b></font>`)
 		end
 		if statusText ~= "" then
-			table.insert(lines, `<font color="#F0C268">{escape(statusText)}</font>`)
+			table.insert(lines, `<font color="#{hex(Color3.fromRGB(196, 128, 0))}">{escape(statusText)}</font>`)
 		end
 		detailInfo.Text = table.concat(lines, "\n")
 
 		local canSell = group.Sellable > 0
-		sellOneButton.Text = if canSell
+		sellOneLabel.Text = if canSell
 			then `Sell +{Format.number(group.SellValue)}`
 			elseif group.Count == 0 and placed > 0 then "On pedestal"
 			else "Kept"
-		UIKit.skinButton(sellOneButton, if canSell then "Sell" else "Dark")
-		sellOneButton.TextColor3 = if canSell then colors.Text else colors.SubText
+		UIKit.skinChunky(sellOneButton, if canSell then "Green" else "Gray")
 		Motion.setDisabled(sellOneButton, not canSell)
 		styleToggle(lockButton, group.Locked >= held(group))
 		styleToggle(favButton, group.Favorite)
 		-- Only a backpack copy can float.
 		styleToggle(floatButton, group.Floating, group.Floating or group.Count > 0)
-		sellAllButton.Visible = group.Sellable > 1
-		styleToggle(sellAllButton, false, canSell)
-		if canSell then
-			UIKit.skinButton(sellAllButton, "Sell")
-		end
+		styleToggle(sellAllButton, false, group.Sellable > 1)
 	end
 
-	local function onCardClicked(group: any)
+	local function onTileClicked(group: any, sectionName: string)
 		local slot = pickSlot
 		if slot then
+			-- Only a backpack copy can go on a pedestal (a tile from before pick mode is ignored).
+			if sectionName ~= "Backpack" or group.Count <= 0 then
+				return
+			end
 			ShrineAction:FireServer("DisplayGroup", slot, group.Id, group.Mutation, group.Size)
 			endPick()
 			return
 		end
 		selectedKey = groupKey(group)
+		selectedSection = sectionName
 		justSelected = selectedKey
 		statusText = ""
 		if state then
@@ -816,127 +986,59 @@ function InventoryPanel.Start(
 		end
 	end
 
-	-- Cards waiting for a render: [card] = group. Filled in as they scroll into view.
-	local cards: { [Frame]: any } = {}
+	-- ------------------------------------------------------------------ tiles
+	-- Hexes waiting for a render: [hex] = { Group, Key }. Filled in as they scroll into view. The
+	-- key includes the section, so a group shown twice gets two renders.
+	local waiting: { [GuiObject]: { Group: any, Key: string } } = {}
+	-- Hexes holding a render now. One that scrolls far out of view gives its render back (so the
+	-- cache can drop it and stay near MAX_LIVE_RENDERS) and waits again.
+	local attached: { [GuiObject]: { Entry: { Group: any, Key: string }, View: ViewportFrame } } = {}
 	local renderedAt = 0
+	-- Set when the shelf moves or is rebuilt; renders are only checked then, not every frame.
+	local rendersDirty = true
 	local function attachVisibleRenders()
-		local top = grid.AbsolutePosition.Y
-		local bottom = top + grid.AbsoluteSize.Y
-		for card, group in cards do
-			local y = card.AbsolutePosition.Y
-			local slot = card:FindFirstChild("RenderSlot")
-			if slot and y + card.AbsoluteSize.Y >= top - CELL.Y and y <= bottom + CELL.Y then
+		rendersDirty = false
+		local top = shelf.AbsolutePosition.Y
+		local bottom = top + shelf.AbsoluteSize.Y
+		for tile, holding in attached do
+			local y = tile.AbsolutePosition.Y
+			if y + tile.AbsoluteSize.Y < top - 3 * CELL_H or y > bottom + 3 * CELL_H then
+				holding.View.Parent = nil
+				attached[tile] = nil
+				waiting[tile] = holding.Entry
+			end
+		end
+		for tile, entry in waiting do
+			local y = tile.AbsolutePosition.Y
+			if y + tile.AbsoluteSize.Y >= top - CELL_H and y <= bottom + CELL_H then
+				local group = entry.Group
 				local sizeId = SizeConfig.normalize(group.Size)
-				local viewport = renders.Get(groupKey(group), group.Id, sizeId)
-				viewport.Parent = slot
-				cards[card] = nil
+				local viewport = renders.Get(entry.Key, group.Id, sizeId)
+				RelicViewport.refit(viewport, RENDER_FILL[sizeId or "Normal"])
+				viewport.AnchorPoint = Vector2.new(0.5, 0.5)
+				viewport.Position = UDim2.fromScale(0.5, 0.5)
+				viewport.Size = UDim2.fromScale(0.8, 0.94)
+				viewport.ImageColor3 = WHITE
+				viewport.ZIndex = 2
+				viewport.Parent = tile
+				waiting[tile] = nil
+				attached[tile] = { Entry = entry, View = viewport }
 			end
 		end
 	end
-	local function makeCard(index: number, group: any)
-		local selected = pickSlot == nil and groupKey(group) == selectedKey
-		local color = relicColor(group.Id)
-		local sizeId = SizeConfig.normalize(group.Size)
-		local strokeColor = if sizeId == "Titanic"
-			then colors.Gold
-			elseif sizeId
-			then Color3.fromRGB(160, 210, 255)
-			else color
-		local cell = UIKit.slot(grid, "Cell", UDim2.new(), index)
-		local card = UIKit.create("TextButton", {
-			Name = "Card",
-			Text = "",
-			-- White so the gradient's colours show as they are (Card on Card multiplied to near-black).
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			Parent = cell,
-		}, {
-			UIKit.corner(10),
-			UIKit.stroke(
-				if selected then colors.Gold else strokeColor:Lerp(colors.Trim, 0.35),
-				if selected then 2 else 1,
-				if selected then 0 elseif sizeId then 0.25 else 0.55
-			),
-			UIKit.create("UIGradient", {
-				Rotation = 90,
-				Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, LACQUER_TOP:Lerp(strokeColor, CARD_TINT)),
-					ColorSequenceKeypoint.new(0.55, LACQUER_TOP),
-					ColorSequenceKeypoint.new(1, LACQUER_BOTTOM),
-				}),
-			}),
-		})
-		-- Gold inlay: a faint second line just inside the edge.
-		UIKit.create("Frame", {
-			Name = "Inlay",
-			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(3, 3),
-			Size = UDim2.new(1, -6, 1, -6),
-			Active = false,
-			Parent = card,
-		}, {
-			UIKit.corner(8),
-			UIKit.stroke(colors.Trim, 1, if selected then 0.55 else 0.82),
-		})
-		-- Rarity jewel tab on the top edge.
-		UIKit.create("Frame", {
-			Name = "Jewel",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0),
-			Size = UDim2.fromOffset(26, 3),
-			BackgroundColor3 = strokeColor,
-			BackgroundTransparency = 0.15,
-			BorderSizePixel = 0,
-			Active = false,
-			Parent = card,
-		}, { UIKit.corner(2) })
-		UIKit.fill(card)
-		Motion.button(card)
-		card:SetAttribute("PopIn", true)
-		if selected and groupKey(group) == justSelected then
-			justSelected = nil
-			Motion.punch(card, 2)
-		end
-		card.Activated:Connect(function()
-			onCardClicked(group)
-		end)
-		UIKit.create("Frame", {
-			Name = "RenderSlot",
-			BackgroundTransparency = 1,
-			Position = UDim2.fromOffset(4, 4),
-			Size = UDim2.new(1, -8, 0, 70),
-			Parent = card,
-		})
-		-- (Dec 5: a soft "pool of light" bar under the relic was removed; with the model floating above
-		-- it, it read as an empty loading bar.)
-		local nameLabel = UIKit.label({
-			Name = "RelicName",
-			Text = Odds.displayName(group.Id, group.Mutation, sizeId),
-			TextSize = 15,
-			-- Up to two lines at 12-15 px (Dec 5 review: one shrinking line made long names ~8 px,
-			-- so every card had a different text size). Only very long names go below 15.
-			TextScaled = true,
-			TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextColor3 = strokeColor,
-			Position = UDim2.fromOffset(3, 76),
-			Size = UDim2.new(1, -6, 0, 32),
-			Parent = card,
-		})
-		UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 12, Parent = nameLabel })
-		UIKit.create("Frame", {
-			Name = "Divider",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 1, -23),
-			Size = UDim2.new(1, -18, 0, 1),
-			BackgroundColor3 = colors.Trim,
-			BackgroundTransparency = 0.8,
-			BorderSizePixel = 0,
-			Active = false,
-			Parent = card,
-		})
-		-- Picking for a pedestal: the change in CE/sec if this relic goes there (Dec 9, first-10-minutes
-		-- pass: "preview the income change before a swap"). A relic already on show stacks where it is.
-		local incomeText, incomeColor = `+{Format.rate(group.IncomePerSec)}`, colors.Gold
+	shelf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		rendersDirty = true
+	end)
+	shelf:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		rendersDirty = true
+	end)
+	relicsPage:GetPropertyChangedSignal("Visible"):Connect(function()
+		rendersDirty = true
+	end)
+
+	-- The income line under a tile: the relic's own rate, or in pick mode the change it would make
+	-- on that pedestal (Dec 9, first-10-minutes pass).
+	local function incomeLine(group: any): (string, Color3)
 		local target = nil
 		if pickSlot and shrine and type(shrine.Slots) == "table" then
 			for _, entry in shrine.Slots do
@@ -946,158 +1048,284 @@ function InventoryPanel.Start(
 			end
 		end
 		if target and (group.Placed or 0) > 0 then
-			-- Already on show: it stacks on its own pedestal instead (GPT 6.2 review: the base rate
-			-- read as a gain here).
-			incomeText, incomeColor = "Stacks", colors.SubText
+			-- Already on show: it stacks on its own pedestal instead.
+			return "Stacks", WHITE
 		elseif target then
 			local global = tonumber(shrine.IncomeMultiplier) or 1
 			local delta = (group.IncomePerSec * (target.Multiplier or 1) - (target.IncomePerSec or 0)) * global
-			incomeText = if delta >= 0 then `+{Format.rate(delta)}` else `-{Format.rate(-delta)}`
-			incomeColor = if delta > 0 then colors.Jade else colors.SubText
+			local text = if delta >= 0 then `+{Format.rate(delta)}` else `-{Format.rate(-delta)}`
+			return text, if delta > 0 then GAIN_COLOR else bright.Gray
 		end
-		UIKit.label({
+		return `+{Format.rate(group.IncomePerSec)}`, INCOME_COLOR
+	end
+
+	-- One hex tile. `count` is the copies this section holds; `onPedestal` marks the top section.
+	local function makeTile(parent: Frame, index: number, group: any, count: number, onPedestal: boolean)
+		local key = groupKey(group)
+		local sectionName = if onPedestal then "Pedestals" else "Backpack"
+		local selected = pickSlot == nil and key == selectedKey and (selectedSection == nil or selectedSection == sectionName)
+		local color = relicColor(group.Id)
+		local sizeId = SizeConfig.normalize(group.Size)
+		local cell = UIKit.create("Frame", {
+			Name = group.Id,
+			LayoutOrder = index,
+			BackgroundTransparency = 1,
+			Parent = parent,
+		})
+		if selected then
+			UIKit.create("ImageLabel", {
+				Name = "SelectGlow",
+				Image = UIKit.Images.HexGlow,
+				ImageColor3 = bright.Gold,
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(TILE / 2, TILE_H / 2),
+				Size = UDim2.fromOffset(TILE * 1.42, TILE_H * 1.5),
+				Parent = cell,
+			})
+		end
+		local tile = UIKit.hexTile({
+			Name = "Hex",
+			Size = UDim2.fromOffset(TILE, TILE_H),
+			ZIndex = 2,
+			Parent = cell,
+		}, color, function()
+			onTileClicked(group, sectionName)
+		end)
+		tile:SetAttribute("PopIn", true)
+		if selected and key == justSelected then
+			justSelected = nil
+			Motion.punch(tile, 2)
+		end
+		-- Count, top right.
+		UIKit.inkLabel({
+			Name = "Count",
+			Text = `x{count}`,
+			TextSize = 18,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -2, 0, -2),
+			Size = UDim2.fromOffset(50, 20),
+			ZIndex = 4,
+			Parent = tile,
+		}, 2.5)
+		-- Marks, top left: on pedestals (gold check), floating, locked, favourite.
+		local marks = UIKit.create("Frame", {
+			Name = "Marks",
+			BackgroundTransparency = 1,
+			-- A column down the left edge, clear of the count (top right) and the size tag (top middle).
+			Position = UDim2.fromOffset(-4, -4),
+			Size = UDim2.fromOffset(22, TILE_H + 4),
+			ZIndex = 4,
+			Parent = tile,
+		}, {
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Vertical,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 0),
+			}),
+		})
+		if onPedestal then
+			checkBadge(marks, 22).LayoutOrder = 1
+		end
+		for order, mark in { { group.Floating, "AuraPurple" }, { group.Locked > 0, "Lock" }, { group.Favorite, "Favorite" } } do
+			if mark[1] then
+				local image = Icons.image(marks, mark[2], 22)
+				if image then
+					image.LayoutOrder = order + 1
+					image.ZIndex = 4
+				end
+			end
+		end
+		-- HUGE / TITANIC at the top, the variant at the bottom, in their colours.
+		if sizeId then
+			UIKit.inkLabel({
+				Name = "SizeTag",
+				Text = string.upper(sizeId),
+				TextSize = 13,
+				TextColor3 = SIZE_COLORS[sizeId],
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, 5),
+				Size = UDim2.fromOffset(60, 14),
+				ZIndex = 3,
+				Parent = tile,
+			}, 2)
+		end
+		local mutation = group.Mutation and MutationConfig.ById[group.Mutation]
+		if mutation then
+			UIKit.inkLabel({
+				Name = "MutationTag",
+				Text = `{string.upper(mutation.Name)} x{string.format("%g", mutation.IncomeMultiplier)}`,
+				TextSize = 12,
+				TextScaled = true,
+				TextColor3 = UIKit.mutationColor(mutation.Id),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, -5),
+				Size = UDim2.new(0.62, 0, 0, 14),
+				ZIndex = 3,
+				Parent = tile,
+			}, 2)
+		end
+		local incomeText, incomeColor = incomeLine(group)
+		UIKit.inkLabel({
 			Name = "Income",
 			Text = incomeText,
 			TextSize = 16,
 			TextColor3 = incomeColor,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Position = UDim2.new(0, 5, 1, -19),
-			Size = UDim2.new(0.6, 0, 0, 16),
-			Parent = card,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.new(1, 6, 0, 18),
+			Parent = cell,
+		}, 2.5)
+		waiting[tile] = { Group = group, Key = `{key}|{sectionName}` }
+	end
+
+	local sectionOrder = 0
+	-- A section heading (icon, ink title, a count on the right) and its tile grid.
+	local function section(name: string, title: string, iconKey: string, countText: string): Frame
+		sectionOrder += 1
+		local row = UIKit.create("Frame", {
+			Name = `{name}Heading`,
+			LayoutOrder = sectionOrder,
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 34),
+			Parent = shelf,
+		}, {
+			UIKit.create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 6),
+			}),
 		})
+		local icon = Icons.image(row, iconKey, 30)
+		if icon then
+			icon.LayoutOrder = 1
+		end
+		UIKit.inkLabel({
+			Name = "Title",
+			Text = title,
+			TextSize = 22,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			LayoutOrder = 2,
+			Parent = row,
+		}, 3)
 		UIKit.label({
 			Name = "Count",
-			Text = `x{held(group)}`,
-			TextSize = 16,
-			TextColor3 = colors.SubText,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -5, 1, -19),
-			Size = UDim2.new(0.4, 0, 0, 16),
-			Parent = card,
+			Text = countText,
+			FontFace = UIKit.TitleFont,
+			TextSize = 20,
+			TextColor3 = bright.InkSoft,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			LayoutOrder = 3,
+			Parent = row,
 		})
-		-- Dec 8 (Denis: mutations were "just dots"): a HUGE / TITANIC tag in the corner and a ribbon
-		-- across the bottom of the render with the mutation and its income multiplier.
-		local placedOnCard = (group.Placed or 0) > 0
-		if placedOnCard then
-			local check = checkBadge(card, 22)
-			check.Position = UDim2.fromOffset(4, 4)
-		end
-		if sizeId then
-			local tag = UIKit.label({
-				Name = "SizeTag",
-				Text = string.upper(sizeId),
-				TextSize = 11,
-				TextColor3 = colors.Panel,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				BackgroundTransparency = 0,
-				BackgroundColor3 = if sizeId == "Titanic" then colors.Gold else Color3.fromRGB(160, 210, 255),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Position = UDim2.fromOffset(if placedOnCard then 30 else 4, if placedOnCard then 7 else 4),
-				Size = UDim2.fromOffset(0, 16),
-				ZIndex = 3,
-				Parent = card,
-			})
-			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = tag })
-			UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = tag })
-		end
-		local mutation = group.Mutation and MutationConfig.ById[group.Mutation]
-		if mutation then
-			local ribbon = UIKit.label({
-				Name = "MutationRibbon",
-				Text = `{string.upper(mutation.Name)} x{string.format("%g", mutation.IncomeMultiplier)}`,
-				TextSize = 12,
-				TextColor3 = colors.Panel,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				BackgroundTransparency = 0.08,
-				BackgroundColor3 = UIKit.mutationColor(mutation.Id),
-				Position = UDim2.fromOffset(6, 58),
-				Size = UDim2.new(1, -12, 0, 16),
-				ZIndex = 3,
-				Parent = card,
-			})
-			UIKit.create("UICorner", { CornerRadius = UDim.new(0, 5), Parent = ribbon })
-		end
-		local right = 4
-		local function corner(text: string, badgeColor: Color3, iconKey: string?)
-			local image = if iconKey then Icons.image(card, iconKey, 22) else nil
-			if image then
-				image.AnchorPoint = Vector2.new(1, 0)
-				image.Position = UDim2.new(1, -right + 1, 0, 3)
-				image.ZIndex = 3
-			else
-				marker(card, text, badgeColor, Vector2.new(1, 0), UDim2.new(1, -right, 0, 4))
-			end
-			right += 22
-		end
-		if group.Floating then
-			corner("F", colors.Accent)
-		end
-		if group.Locked > 0 then
-			corner("L", colors.SubText, "Lock")
-		end
-		if group.Favorite then
-			corner("*", colors.Red, "Favorite")
-		end
-		cards[card] = group
+		sectionOrder += 1
+		return UIKit.create("Frame", {
+			Name = `{name}Tiles`,
+			LayoutOrder = sectionOrder,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = shelf,
+		}, {
+			UIKit.create("UIGridLayout", {
+				CellSize = UDim2.fromOffset(TILE, CELL_H),
+				CellPadding = UDim2.fromOffset(8, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			UIKit.create("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingLeft = UDim.new(0, 4) }),
+		})
 	end
 
 	function render(newState: State)
 		state = newState
 		renderedAt = os.clock()
+		rendersDirty = true
 		renders.DetachAll()
-		table.clear(cards)
-		for _, child in grid:GetChildren() do
+		table.clear(waiting)
+		table.clear(attached)
+		for _, child in shelf:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
+		sectionOrder = 0
 		newState.Groups = sorted(newState.Groups)
-		-- Pick mode places a backpack copy, so groups that are all on pedestals are left out.
-		local shown = newState.Groups
-		if pickSlot ~= nil then
-			shown = {}
-			for _, group in newState.Groups do
-				if group.Count > 0 then
-					table.insert(shown, group)
-				end
-			end
+		if confirmUntil ~= 0 and previewKey() ~= confirmPreview then
+			confirmUntil = 0
 		end
+
 		local over = newState.Count - newState.Capacity
 		local full = over >= 0
-		-- The narrow count (Auto-equip pass) leaves out "FULL": the red colour and icon say it.
-		countLabel.Text = `{if full and not hasAutoEquip() then "FULL " else ""}{newState.Count} / {newState.Capacity}{if over > 0
-			then ` (+{over})`
-			else ""}`
-		countLabel.TextColor3 = if full then colors.Red else colors.Gold
-		if fullIcon then
-			fullIcon.Visible = full
-			countPadding.PaddingLeft = UDim.new(0, if full then 24 else 0)
-		end
+		countLabel.Text = `{newState.Count} / {newState.Capacity}{if over > 0 then ` (+{over})` else ""}`
+		countLabel.TextColor3 = if full then bright.Red else WHITE
+		countChip.BackgroundColor3 = if full then Color3.fromRGB(255, 220, 224) else bright.Inset
 		refreshSellAll()
 		layoutFooter()
 		if not selectedGroup() then
 			selectedKey = nil
-			-- Nothing picked: show the best relic (first card) instead of an empty pane (Dec 5
-			-- review). A status message (e.g. what a sale earned) keeps the pane until the next tap.
+			-- Nothing picked: show the best relic instead of an empty pane (Dec 5 review). A status
+			-- message (e.g. what a sale earned) keeps the pane until the next tap.
 			local first = newState.Groups[1]
 			if first and statusText == "" and pickSlot == nil then
 				selectedKey = groupKey(first)
+				selectedSection = nil
 			end
 		end
 		refreshDetail()
-		emptyLabel.Visible = #shown == 0
-		for index, group in shown do
-			makeCard(index, group)
+
+		local onShow, inBag = {}, {}
+		local placedTotal = 0
+		for _, group in newState.Groups do
+			if (group.Placed or 0) > 0 and pickSlot == nil then
+				table.insert(onShow, group)
+				placedTotal += group.Placed
+			end
+			if group.Count > 0 then
+				table.insert(inBag, group)
+			end
+		end
+		emptyLabel.Visible = #onShow == 0 and #inBag == 0
+		if #onShow > 0 then
+			-- Pedestals in use out of those owned (a stack of copies counts once).
+			local slots, used = 0, 0
+			if shrine and type(shrine.Slots) == "table" then
+				for _, entry in shrine.Slots do
+					if entry.Owned then
+						slots += 1
+						if entry.Id then
+							used += 1
+						end
+					end
+				end
+			end
+			local tiles = section("Pedestals", "On your pedestals", "Pedestals", if slots > 0 then `{used}/{slots}` else "")
+			for index, group in onShow do
+				makeTile(tiles, index, group, group.Placed, true)
+			end
+		end
+		if #inBag > 0 then
+			local tiles = section("Backpack", "In your backpack", "Backpack", `{newState.Count}/{newState.Capacity}`)
+			for index, group in inBag do
+				makeTile(tiles, index, group, group.Count, false)
+			end
 		end
 	end
 
 	local function load()
+		requestSerial += 1
+		local serial = requestSerial
 		task.spawn(function()
 			local ok, result = pcall(function()
 				return GetInventory:InvokeServer()
 			end)
-			if ok and type(result) == "table" and panel.Visible then
+			if serial == requestSerial and ok and type(result) == "table" and panel.Visible then
 				render(result)
 			end
 		end)
@@ -1105,34 +1333,37 @@ function InventoryPanel.Start(
 
 	local function setMode(slot: number?)
 		pickSlot = slot
-		countLabel.Visible = slot == nil
-		equipBest.Visible = slot == nil
-		autoSell.Visible = slot == nil
-		autoEquip.Visible = slot == nil and hasAutoEquip()
-		sellAll.Visible = slot == nil and currentTab == "Relics"
-		sortButton.Visible = sellAll.Visible
-		emptyPedestal.Visible = slot ~= nil
-		backButton.Visible = slot ~= nil
+		confirmUntil = 0
+		sortBar.Visible = slot == nil
 		if slot then
 			showTab("Relics")
 		end
-		refreshDetail()
+		if state then
+			-- Redraw the last snapshot for this mode now, so no tile from the other mode is tapped
+			-- before the fresh one arrives.
+			render(state)
+		else
+			layoutFooter()
+			refreshDetail()
+		end
 	end
 
-	-- Layout positions settle a frame after a rebuild, so pending renders are checked each frame.
+	-- Spins the detail relic and hands out renders once the shelf has moved.
 	RunService.RenderStepped:Connect(function(dt)
 		if not panel.Visible then
 			return
 		end
-		if detailView.Visible then
+		if detailView.Visible and relicsPage.Visible then
 			RelicViewport.spin(detailView, dt * 0.8)
 		end
-		if next(cards) ~= nil and relicsPage.Visible and os.clock() - renderedAt > LAYOUT_SETTLE_SECONDS then
+		-- Layout settles a frame after a rebuild, so the first check waits LAYOUT_SETTLE_SECONDS.
+		if rendersDirty and relicsPage.Visible and os.clock() - renderedAt > LAYOUT_SETTLE_SECONDS then
 			attachVisibleRenders()
 		end
 	end)
 
-	-- New finds and pedestal changes alter the grid while it's open; refresh at most once per REFRESH_SECONDS.
+	-- New finds and pedestal changes alter the shelf while it's open; refresh at most once per
+	-- REFRESH_SECONDS.
 	local refreshQueued = false
 	local function queueRefresh()
 		if not panel.Visible or refreshQueued or currentTab ~= "Relics" then
@@ -1170,6 +1401,7 @@ function InventoryPanel.Start(
 			if not visible then
 				panel.Visible = false
 				pickSlot = nil
+				confirmUntil = 0
 			end
 		end,
 		GetState = function()

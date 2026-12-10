@@ -270,8 +270,13 @@ function Motion.purchased(gui: GuiObject)
 	Sounds.Play("Upgrade", nil, vary(0.03))
 end
 
--- One diagonal light sweep across the object.
+-- One diagonal light sweep across the object. Boxless HUD buttons (UIKit.floatIcon) would show the
+-- sweep as a bare rectangle, so they get a small bounce instead.
 function Motion.shine(gui: GuiObject, seconds: number?)
+	if gui:GetAttribute("Boxless") == true then
+		Motion.punch(gui, 1.5)
+		return
+	end
 	local frame = overlay(gui, "Shine")
 	frame.ZIndex = 9
 	frame.BackgroundTransparency = 0.25
