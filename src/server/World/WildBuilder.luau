@@ -610,6 +610,7 @@ local function buildTown(folder: Instance)
 	pave(folder, nearEnd, farEnd, street.HalfWidth * 2)
 	local dx, dz, nx, nz = WorldLayout.streetAxes(street)
 	local along = Vector3.new(dx, 0, dz)
+	local pairsPlaced = 0
 	for distance = startAt + 8, world.WildInner - 14, street.LanternSpacing do
 		-- Keep plot entrances clear.
 		local blocking = false
@@ -624,7 +625,11 @@ local function buildTown(folder: Instance)
 			local position = Vector3.new(x, PAVE_TOP, z)
 			brighten(MapProps.build(folder, "ToroLantern", CFrame.lookAt(position, position + Vector3.new(-nx * side, 0, -nz * side))), street.LanternLight)
 		end
-		festivalString(folder, street, distance)
+		-- Every other lantern pair (Dec 10, Denis: one at every pair was too much).
+		pairsPlaced += 1
+		if pairsPlaced % 2 == 1 then
+			festivalString(folder, street, distance)
+		end
 	end
 	local gx, gz = WorldLayout.fromStreet(street, startAt + 2, 0)
 	local gate = Vector3.new(gx, PAVE_TOP, gz)
@@ -1220,10 +1225,17 @@ local function buildLandmarks(folder: Instance, rng: Random, hash: { [string]: {
 			end
 		end
 	end
-	-- A torii where each path leaves the town.
+	-- A torii where each path leaves the town, standing on the town path's last stretch and facing
+	-- along it (Dec 10, Denis: the village one stood beside its path; only the street's path runs
+	-- straight out from the centre, the others reach the edge at an angle).
+	local paths = WorldLayout.townPaths(Config.Plots, world, Config.Areas, Config.Hub.PlazaSize)
 	for _, area in Config.Areas do
-		local x, z = WorldLayout.polar(area.AngleDegrees, world.WildInner - 10)
-		MapProps.build(folder, "ShrineGate", CFrame.lookAt(Vector3.new(x, 0, z), Vector3.zero), 1, rng)
+		local points = paths[area.Id]
+		local last, before = points[#points], points[#points - 1]
+		local stop = Vector3.new(last[1], 0, last[2])
+		local run = (stop - Vector3.new(before[1], 0, before[2])).Unit
+		local at = stop - run * 10
+		MapProps.build(folder, "ShrineGate", CFrame.lookAt(at, at - run), 1, rng)
 	end
 end
 
