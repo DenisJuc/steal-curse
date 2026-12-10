@@ -533,6 +533,72 @@ end
 -- Shrine Street: the paved avenue from the hub plaza to the wild gate, stone lanterns along both
 -- curbs, a torii where it leaves the plaza and the Spirit Lane inlay down the middle; town paths
 -- from the plaza to the other areas, then dressing on the open ground.
+-- Festival lantern string over the street (Dec 10, Denis: "i like the festival feel"): two poles
+-- behind a curb lantern pair and a rope sagging across, hung with paper lanterns. Neon only, no
+-- PointLights (the curb lanterns already light the street; many overlapping lights go blocky).
+local STRING_TOP = 15
+local STRING_SAG = 2.6
+local STRING_SEGMENTS = 6
+-- Amber, red and shrine violet (pale paper bloomed to plain white).
+local PAPER_COLORS = { Color3.fromRGB(230, 128, 52), Color3.fromRGB(196, 52, 52), Color3.fromRGB(146, 92, 214) }
+local function festivalString(folder: Instance, street: any, distance: number)
+	local model = Instance.new("Model")
+	model.Name = "LanternString"
+	local half = street.HalfWidth - 0.6
+	local function point(t: number): Vector3
+		local across = -half + 2 * half * t
+		local x, z = WorldLayout.fromStreet(street, distance, across)
+		return Vector3.new(x, PAVE_TOP + STRING_TOP - STRING_SAG * 4 * t * (1 - t), z)
+	end
+	for _, t in { 0, 1 } do
+		local top = point(t)
+		local foot = Vector3.new(top.X, PAVE_TOP, top.Z)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "StringPole",
+			Size = Vector3.new(0.5, STRING_TOP + 0.6, 0.5),
+			CFrame = CFrame.new(foot + Vector3.new(0, (STRING_TOP + 0.6) / 2, 0)),
+			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(60, 40, 32),
+		}))
+	end
+	for index = 1, STRING_SEGMENTS do
+		local a, b = point((index - 1) / STRING_SEGMENTS), point(index / STRING_SEGMENTS)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "StringRope",
+			Size = Vector3.new(0.14, 0.14, (b - a).Magnitude + 0.1),
+			CFrame = CFrame.lookAt((a + b) / 2, b),
+			Material = Enum.Material.Fabric,
+			Color = Color3.fromRGB(70, 52, 44),
+		}))
+	end
+	-- Seven lanterns per span, hung so each cap touches the rope (GPT 6.2: they used to float).
+	local LANTERNS = 7
+	for index = 1, LANTERNS do
+		local t = index / (LANTERNS + 1)
+		local hang = point(t) - Vector3.new(0, 1.05, 0)
+		local paper = PAPER_COLORS[(index + math.floor(distance / 27)) % #PAPER_COLORS + 1]
+		BuildUtil.decor(BuildUtil.part(model, {
+			-- A chochin barrel (a Ball only renders as a sphere), opaque so overlapping globes
+			-- don't sort and stack their glow.
+			Name = "PaperLantern",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(1.5, 1.3, 1.3),
+			CFrame = CFrame.new(hang) * CFrame.Angles(0, 0, math.rad(90)),
+			Material = Enum.Material.Neon,
+			Color = paper,
+		}))
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "PaperLanternCap",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.3, 0.9, 0.9),
+			CFrame = CFrame.new(hang + Vector3.new(0, 0.85, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(40, 28, 24),
+		}))
+	end
+	model.Parent = folder
+end
+
 local function buildTown(folder: Instance)
 	local world = Config.World
 	local plots = Config.Plots
@@ -558,6 +624,7 @@ local function buildTown(folder: Instance)
 			local position = Vector3.new(x, PAVE_TOP, z)
 			brighten(MapProps.build(folder, "ToroLantern", CFrame.lookAt(position, position + Vector3.new(-nx * side, 0, -nz * side))), street.LanternLight)
 		end
+		festivalString(folder, street, distance)
 	end
 	local gx, gz = WorldLayout.fromStreet(street, startAt + 2, 0)
 	local gate = Vector3.new(gx, PAVE_TOP, gz)
@@ -953,7 +1020,8 @@ end
 
 -- Hero landmark light (Dec 10 map review): each zone's big landmark gets its own colour of light
 -- so it reads from the path. Jade: a green glow up the trunk and fireflies in the canopy. Moon: cool
--- silver light from above and a ring of violet rune stones around the base.
+-- silver light from above and a ring of violet rune stones around the base. Fire: the village's
+-- burning house.
 local function lightPart(model: Model, name: string, at: CFrame, size: Vector3): Part
 	return BuildUtil.decor(BuildUtil.part(model, {
 		Name = name,
@@ -1026,6 +1094,71 @@ local function heroLight(model: Model, kind: string, base: CFrame, scale: number
 		runeLight.Shadows = false
 		runeLight.Parent = low
 		CollectionService:AddTag(runeLight, "MapLight")
+	elseif kind == "Fire" then
+		-- A small slow fire, not a blaze: flames licking from the roof, embers drifting up, a thin
+		-- column of smoke and a warm light on the ground around the house.
+		local glow = lightPart(model, "HeroGlow", base * CFrame.new(0, 7 * scale, 0), Vector3.new(1, 1, 1))
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 140, 64)
+		light.Range = 30 * scale
+		light.Brightness = 2
+		light.Shadows = false
+		light.Parent = glow
+		CollectionService:AddTag(light, "MapLight")
+		-- Just under the ridge (the house is 16 studs tall at scale 1) so the flames break through it.
+		local roof = lightPart(model, "Flames", base * CFrame.new(-1.5 * scale, 15 * scale, 0), Vector3.new(6, 1, 3) * scale)
+		local flames = Instance.new("ParticleEmitter")
+		flames.Texture = "rbxasset://textures/particles/fire_main.dds"
+		flames.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 214, 120)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 120, 40)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 40, 20)),
+		})
+		flames.LightEmission = 1
+		flames.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3 * scale), NumberSequenceKeypoint.new(1, 0.4) })
+		flames.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+		flames.Lifetime = NumberRange.new(0.9, 1.5)
+		flames.Speed = NumberRange.new(2.5, 4.5)
+		flames.SpreadAngle = Vector2.new(12, 12)
+		flames.Rotation = NumberRange.new(0, 360)
+		flames.RotSpeed = NumberRange.new(-40, 40)
+		flames.Rate = 26
+		flames.Brightness = 3
+		flames.Parent = roof
+		-- A glowing ember bed where the roof has burnt through, so the fire reads through the fog.
+		for index, offset in { -2.5, 1.5 } do
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "EmberBed",
+				-- Small and sunk into the roof opening (GPT 6.2: a big slab read as a lit block).
+				Size = Vector3.new(2 + index * 0.4, 0.4, 1.5) * scale,
+				CFrame = base * CFrame.new(offset * scale, 14.4 * scale, (index - 1.5) * 0.6 * scale) * CFrame.Angles(0, math.rad(index * 20), 0),
+				Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(255, 110, 40),
+				Transparency = 0.2,
+			}))
+		end
+		local embers = Instance.new("ParticleEmitter")
+		embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		embers.Color = ColorSequence.new(Color3.fromRGB(255, 190, 90), Color3.fromRGB(255, 90, 40))
+		embers.LightEmission = 1
+		embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+		embers.Lifetime = NumberRange.new(3, 5)
+		embers.Speed = NumberRange.new(3, 6)
+		embers.SpreadAngle = Vector2.new(25, 25)
+		embers.Acceleration = Vector3.new(0.8, 0.6, 0)
+		embers.Rate = 5
+		embers.Parent = roof
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		smoke.Color = ColorSequence.new(Color3.fromRGB(70, 62, 72), Color3.fromRGB(40, 36, 48))
+		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3 * scale), NumberSequenceKeypoint.new(1, 8 * scale) })
+		smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1) })
+		smoke.Lifetime = NumberRange.new(4.5, 6)
+		smoke.Speed = NumberRange.new(2, 3)
+		smoke.SpreadAngle = Vector2.new(10, 10)
+		smoke.Acceleration = Vector3.new(0.6, 0, 0)
+		smoke.Rate = 2
+		smoke.Parent = roof
 	end
 end
 

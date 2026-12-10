@@ -45,7 +45,11 @@ WildLayout.Structures = {
 	at("GlowMushrooms", 25.6, 378, 40),
 	at("MossyRocks", 25.4, 322, -25),
 	at("JizoStatue", 25.2, 338, -60),
-	-- Abandoned Village (around 157.5 degrees)
+	-- Abandoned Village (around 157.5 degrees). Hero (Dec 10, Denis): one house still burning, a
+	-- slow fire with drifting embers and smoke, warm orange against the blue night.
+	at("RuinedHouse", 151.5, 350, 25, 1.2, "Fire"),
+	at("CrateBarrelPile", 153.6, 332, 10),
+	at("BrokenCart", 154.2, 370, -30),
 	at("BellTower", 169.5, 357),
 	at("RuinedHouse", 139.5, 328, 8),
 	at("RuinedHouse", 146.5, 399, -10),

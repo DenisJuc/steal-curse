@@ -179,7 +179,7 @@ end
 -- A wooden post with a dark cap, standing on the ground at `at`.
 local function post(at: Vector3, parent: Instance)
 	plainPart("BarrierPost", Vector3.new(0.9, POST_HEIGHT, 0.9), CFrame.new(at + Vector3.new(0, POST_HEIGHT / 2 - 0.3, 0)), WOOD, Enum.Material.Wood, parent)
-	plainPart("BarrierCap", Vector3.new(1.3, 0.35, 1.3), CFrame.new(at + Vector3.new(0, POST_HEIGHT - 0.3, 0)), LINE_COLOR, Enum.Material.SmoothPlastic, parent)
+	plainPart("BarrierCap", Vector3.new(1.3, 0.35, 1.3), CFrame.new(at + Vector3.new(0, POST_HEIGHT - 0.3, 0)), Color3.fromRGB(40, 26, 22), Enum.Material.Wood, parent)
 end
 
 -- Straw rope from post top `a` to `b` (rope height), a zig-zag paper seal hanging from its middle,

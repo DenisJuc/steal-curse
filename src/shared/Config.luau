@@ -1142,12 +1142,14 @@ Config.Areas = {
 local FIREFLY = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local EMBER = "rbxasset://textures/particles/fire_main.dds"
+-- Dec 10 (Denis picked the middle way): a small lift so leaves and far trees show their shape,
+-- the darkness kept; local lights (landmarks, bridges) still carry the focus.
 local WILD_LIGHT = {
 	ClockTime = 0,
-	Brightness = 1.1,
-	Ambient = { 70, 76, 108 },
-	OutdoorAmbient = { 92, 98, 132 },
-	Exposure = 0.05,
+	Brightness = 1.25,
+	Ambient = { 78, 84, 118 },
+	OutdoorAmbient = { 104, 110, 146 },
+	Exposure = 0.15,
 }
 Config.Ambience = {
 	TownFadeStuds = 20,
