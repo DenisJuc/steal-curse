@@ -40,6 +40,8 @@ local SkillAction = Remotes:WaitForChild("SkillAction") :: RemoteFunction
 local SkillTreePanel = {}
 
 local TILE_W = 104
+-- Tiles you can make out past the one you're on, on every road.
+local VISIBLE_AHEAD = 2
 local TILE_H = math.round(TILE_W * UIKit.HEX_RATIO)
 local TILE_ICON = 40
 local HUB_W = 200
@@ -1038,10 +1040,48 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		return index and road.Tiles[index] or nil
 	end
 
+	-- How far down each road you can see (Denis, Dec 10: not every upgrade on show): the tile you
+	-- are on and the next VISIBLE_AHEAD; tiles past that are dark hexes with a "?".
+	local function veiled(view: TileView): boolean
+		local road = roads[view.NodeId]
+		if not road then
+			return false
+		end
+		local current = currentTile(road)
+		local frontier = if current then current.Index else #road.Tiles
+		return view.Index > frontier + VISIBLE_AHEAD
+	end
+
 	local function styleTile(view: TileView)
 		local node = SkillConfig.ById[view.NodeId]
 		local color = BRANCH_COLORS[node.Branch] or bright.Purple
 		local state = tileState(view)
+		if veiled(view) then
+			view.Button.ImageColor3 = bright.Track:Lerp(color, 0.08)
+			view.Button.ImageTransparency = 0.35
+			view.FillGradient.Transparency = NumberSequence.new(1)
+			if view.Icon then
+				view.Icon.Visible = false
+			end
+			view.Lock.Visible = false
+			view.Name.Visible = false
+			view.Plus.Visible = false
+			view.Gate.Visible = true
+			view.Gate.Text = "?"
+			view.Gate.TextColor3 = bright.Unknown
+			view.Gate.TextSize = 34
+			view.Gate.Position = UDim2.fromScale(0.5, 0.5)
+			view.Gate.Size = UDim2.new(0.8, 0, 0, 38)
+			view.Gate.AnchorPoint = Vector2.new(0.5, 0.5)
+			view.Button.ZIndex = 2
+			return
+		end
+		view.Button.ImageTransparency = 0
+		view.Gate.TextColor3 = bright.Gold
+		view.Gate.TextSize = 15
+		view.Gate.Position = UDim2.fromScale(0.5, 0.58)
+		view.Gate.Size = UDim2.new(0.8, 0, 0, 18)
+		view.Gate.AnchorPoint = Vector2.new(0.5, 0)
 		local rank = ranks[view.NodeId] or 0
 		local span = view.Tile.Last - view.Tile.First + 1
 		local owned = math.clamp(rank - view.Tile.First + 1, 0, span)
@@ -1137,6 +1177,20 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		local node = SkillConfig.ById[view.NodeId]
 		local color = BRANCH_COLORS[node.Branch] or bright.Purple
 		footHex.ImageColor3 = color
+		if veiled(view) then
+			-- Still a secret: no name, no numbers.
+			footHex.ImageColor3 = bright.Track:Lerp(color, 0.15)
+			footIcon:SetAttribute("Node", nil)
+			for _, child in footIcon:GetChildren() do
+				child:Destroy()
+			end
+			footName.Text = "???"
+			footRank.Text = "Further down the road"
+			footNote.Text = "Buy the tiles before it to see what it does."
+			footNote.TextColor3 = bright.TextSoft
+			effectText.Text = "?"
+			return
+		end
 		if footIcon:GetAttribute("Node") ~= node.Id then
 			footIcon:SetAttribute("Node", node.Id)
 			for _, child in footIcon:GetChildren() do
