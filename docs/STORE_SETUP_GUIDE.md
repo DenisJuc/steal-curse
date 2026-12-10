@@ -11,7 +11,7 @@ Passes, products and badges belong to an experience. If the game isn't on Roblox
 Studio → File → **Publish to Roblox As…** → new experience, then in the Creator Hub keep it
 **Private** (Experience → Configure → Audience / Privacy) until release. Only you publish.
 
-## 1. Game passes (5): one-time buys
+## 1. Game passes (6): one-time buys
 
 Creator Hub → your experience → **Monetization → Passes** → **Create a Pass**. Upload a 512×512
 image (any placeholder works now; Claude can make proper icons), give the name and description,
@@ -24,12 +24,16 @@ Create. Then open the pass → **Sales** → turn on **Item for Sale** → set t
 | `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 249 |
 | `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 99 |
 | `StarterPack` | Starter Pack | Moonlit Gojo's Blindfold (x3 income, only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 79 |
+| `GoldenPedestal` | Golden Pedestal | A 7th pedestal that always matches your best pedestal's level. More relics on display, more Cursed Energy. | 199 |
 
 The Starter Pack (Dec 8) is pass 2113253397 (`Config.GamePasses.StarterPack`). Its image is
 `store/icons/passes/StarterPack.png` (made by `python tools/starter_pack_icon.py`). It's a pass, so Roblox sells it only once; the game gives the
 contents the first time it sees the pass (bought in game, on the website, or after a data wipe).
 Its relic is a Moonlit variant that rolls never give (`MutationConfig.Exclusive`); it is
 favourited on arrival so auto-sell and Sell All skip it.
+
+The Golden Pedestal (Dec 10) uses `store/icons/passes/GoldenPedestal.png`. Paste its pass id into
+`Config.GamePasses.GoldenPedestal` (0 = its shop card shows "Soon" and can't be bought).
 
 Dec 8 review: prices lowered from 399 / 249 / 299 (2x Luck is the main earner in RNG games, and
 since the zone gate rescale it also opens each zone about one Rebirth sooner).

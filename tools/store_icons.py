@@ -31,6 +31,7 @@ PASSES = {
     "FasterSeal": (["PotionHaste"], VIOLET, GOLD, None),
     "MoreIncome": (["CursedEnergyPurpleFire"], VIOLET, GOLD, "+50%"),
     "AutoEquip": (["Pedestals"], GOLD, GOLD, None),
+    "GoldenPedestal": (["Pedestals"], GOLD, GOLD, "7th"),
 }
 PRODUCTS = {
     "LuckPotion": (["PotionLuck"], GOLD, GOLD, None),
