@@ -334,7 +334,9 @@ local STEPS: { Step } = {
 	{
 		Target = "UpgradesButton",
 		Side = "Above",
-		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
+		Text = if Config.SkillTreeUI
+			then "Open Resonance, then tap the glowing Luck tile: rarer relics."
+			else "Core Luck finds rarer relics. Tap it, then Buy.",
 		Done = function(player)
 			local ui = player:FindFirstChildOfClass("PlayerGui")
 			local menu = ui and ui:FindFirstChild("SkillsMenu", true)

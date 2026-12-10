@@ -60,10 +60,12 @@ return {
 		Shoe = "rbxassetid://117156335177719",
 		Diamond = "rbxassetid://76159084967884",
 		Crown = "rbxassetid://108151295136466",
-		-- Codex (tools/draw_codex_icons.py, Dec 9): one per wild zone and one per relic family.
-		ZoneForest = "rbxassetid://93574812343247",
-		ZoneVillage = "rbxassetid://90961955704456",
-		ZoneRuins = "rbxassetid://100527554854350",
+		-- Codex: one per wild zone and one per relic family (families: tools/draw_codex_icons.py).
+		-- Zones: untouched gvesster pack icons since Dec 10 (Golden Leaf, Blue House, Torch); the drawn
+		-- ones looked AI-made to Denis.
+		ZoneForest = "rbxassetid://89894117359379",
+		ZoneVillage = "rbxassetid://77225313685685",
+		ZoneRuins = "rbxassetid://90777885581033",
 		FamilyDemonic = "rbxassetid://114620286175037",
 		FamilySpiritual = "rbxassetid://118135239802825",
 		FamilyArcane = "rbxassetid://103243820241172",

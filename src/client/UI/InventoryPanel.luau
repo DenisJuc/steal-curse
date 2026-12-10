@@ -631,7 +631,8 @@ function InventoryPanel.Start(
 	local function refreshAutoSellButton()
 		local on = state and state.AutoSell and state.AutoSell.SellWeak == true
 		autoSellLabel.Text = if on then "Auto-sell: Weak" else "Auto-sell: Off"
-		UIKit.skinChunky(autoSell, if on then Color3.fromRGB(255, 214, 196) else bright.Body)
+		-- On: a green button (the old pale peach under white text could not be read, Dec 10).
+		UIKit.skinChunky(autoSell, if on then bright.Green else bright.Body)
 	end
 
 	function refreshSellAll()

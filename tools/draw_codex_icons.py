@@ -1,4 +1,8 @@
-"""Codex icons in the gvesster pack style (flat cel fills + thick navy outline), drawn with Pillow.
+"""(Dec 10: the zone icons are now untouched gvesster pack icons - Golden Leaf, Blue House,
+Torch - copied into assets/PackIcons; Denis found the drawn ones looked AI-made. Their
+functions stay below but are no longer saved.)
+
+Codex icons in the gvesster pack style (flat cel fills + thick navy outline), drawn with Pillow.
 
 One icon per wild zone (Zones page mastery cards) and one per relic family (Rewards page family
 sets), so the cards stop sharing a single torii / star (Dec 9 review, Denis).
@@ -217,9 +221,9 @@ def family_astral():
 
 def main():
 	icons = {
-		"ZoneForest": zone_forest(),
-		"ZoneVillage": zone_village(),
-		"ZoneRuins": zone_ruins(),
+		# "ZoneForest": zone_forest(),
+		# "ZoneVillage": zone_village(),
+		# "ZoneRuins": zone_ruins(),
 		"FamilyDemonic": family_demonic(),
 		"FamilySpiritual": family_spiritual(),
 		"FamilyArcane": family_arcane(),

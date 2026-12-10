@@ -150,6 +150,12 @@ local function autoInk(gui: TextLabel | TextButton)
 		end
 		if stroke then
 			local size = if gui.TextScaled then gui.AbsoluteSize.Y * 0.75 else gui.TextSize
+			-- Scaled text capped by a size constraint is drawn at that cap, not the box height: an
+			-- outline sized to a tall chip turned 13 px words into blobs (Auto-Sell chips, Dec 10).
+			local cap = gui:FindFirstChildOfClass("UITextSizeConstraint")
+			if gui.TextScaled and cap then
+				size = math.min(size, cap.MaxTextSize)
+			end
 			stroke.Thickness = math.clamp(size / 9, 1.25, 3.5)
 			-- A UIStroke ignores TextTransparency (Studio check, Dec 9), so it follows it by hand:
 			-- fading text would otherwise leave its outline behind.
@@ -1334,6 +1340,8 @@ local BRIGHT_TOP = 40
 -- Phones: the window fills the screen (fractions of it, after the menu scale), the title, CE
 -- chip, tabs and red X share one slim header inside the top edge.
 local COMPACT_WINDOW = Vector2.new(0.98, 0.96)
+-- A window with the FullScreen attribute (the Upgrades map, Dec 10) takes this much of every screen.
+local FULL_WINDOW = Vector2.new(0.96, 0.94)
 local COMPACT_TITLE_SIZE = 30
 local COMPACT_TOP = 54
 local COMPACT_CLOSE = 48
@@ -1503,12 +1511,13 @@ function UIKit.window(
 		if juice and window.Visible then
 			juice.Scale = UIKit.menuScale()
 		end
-		if compact then
+		if compact or window:GetAttribute("FullScreen") == true then
 			local scale = UIKit.menuScale()
-			window.Size = UDim2.fromScale(COMPACT_WINDOW.X / scale, COMPACT_WINDOW.Y / scale)
+			local share = if compact then COMPACT_WINDOW else FULL_WINDOW
+			window.Size = UDim2.fromScale(share.X / scale, share.Y / scale)
 			-- MenuMotion owns Position (0.5, 0.53) and scales around the anchor: this anchor puts the
 			-- scaled window's top edge at 2% of the screen and its bottom at 98%.
-			window.AnchorPoint = Vector2.new(0.5, (0.53 - (1 - COMPACT_WINDOW.Y) / 2) / COMPACT_WINDOW.Y)
+			window.AnchorPoint = Vector2.new(0.5, (0.53 - (1 - share.Y) / 2) / share.Y)
 		else
 			window.Size = UDim2.fromScale(0.94, 0.84)
 			window.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1575,6 +1584,7 @@ function UIKit.window(
 		end
 	end)
 
+	window:GetAttributeChangedSignal("FullScreen"):Connect(fit)
 	if not tabs then
 		UIKit.watchCompact(fit)
 		return window, content, nil, {}

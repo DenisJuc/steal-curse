@@ -271,24 +271,25 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				PaddingBottom = UDim.new(0, 10),
 				Parent = chip,
 			})
-			UIKit.skinButton(chip, "Dark")
-			local stroke = chip:FindFirstChildOfClass("UIStroke")
+			-- Kept rarities are lit in their own colour with white inked text; the ones that can be
+			-- sold are quiet dark chips whose names keep a light hint of their colour (Dec 10: tinted
+			-- names on the old chips were unreadable).
 			if lit then
-				chip.BackgroundColor3 = tint:Lerp(colors.Card, 0.2)
-				chip.TextColor3 = colors.Panel
+				UIKit.skinChunky(chip, tint:Lerp(Color3.new(0, 0, 0), 0.08))
+				chip.TextColor3 = Color3.new(1, 1, 1)
 			else
-				chip.TextColor3 = tint
+				UIKit.skinButton(chip, "Dark")
+				chip.TextColor3 = tint:Lerp(Color3.new(1, 1, 1), 0.55)
 			end
+			local stroke = chip:FindFirstChild("InkBorder") :: UIStroke?
 			if stroke then
-				stroke.Color = if chosen then colors.Text else tint
-				stroke.Thickness = if chosen then 3 else 1.5
-				stroke.Transparency = if chosen then 0 elseif lit then 0.2 else 0.65
+				stroke.Color = if chosen then Color3.new(1, 1, 1) else UIKit.Ink
+				stroke.Thickness = if chosen then 3 else 2
 			end
 		end
 		local fromTier = RarityConfig.Get(rules.KeepFrom)
 		local fromName = if fromTier then fromTier.Name else rules.KeepFrom
-		-- Ink like the safety note below it (Dec 9 UI overhaul).
-		line(if fromIndex <= 1 then "Every rarity is kept." else `{fromName} and rarer are never sold.`, UIKit.Ink, 17)
+		line(if fromIndex <= 1 then "Every rarity is kept." else `{fromName} and rarer are never sold.`, KEEP_COLOR, 17)
 
 		local protect = UIKit.create("Frame", {
 			Name = "Protect",

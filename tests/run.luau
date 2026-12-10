@@ -36,7 +36,7 @@ local suites = {
 	{ Name = "base_decor", Tests = require("./specs/base_decor_spec") },
 	{ Name = "shrine_materials", Tests = require("./specs/shrine_materials_spec") },
 	{ Name = "skills", Tests = require("./specs/skills_spec") },
-	{ Name = "skill_map", Tests = require("./specs/skill_map_spec") },
+	{ Name = "skill_honeycomb", Tests = require("./specs/skill_honeycomb_spec") },
 	{ Name = "showcase", Tests = require("./specs/showcase_spec") },
 	{ Name = "models", Tests = require("./specs/models_spec") },
 	{ Name = "roll", Tests = require("./specs/roll_spec") },
