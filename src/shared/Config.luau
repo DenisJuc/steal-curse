@@ -564,6 +564,7 @@ Config.Codes = {
 	SEALED = { CEMinutes = 10 },
 	-- Thank-you for the early testers, whose saves the launch wipe resets (Dec 7).
 	EARLYSPIRIT = { Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
+	-- The testers' code is server-only: src/server/Data/SecretCodes.luau.
 }
 
 -- One-time reward for being in the Roblox group (GroupId 0 = off). Cursed Shrine Studios:
@@ -985,7 +986,42 @@ Config.Lanterns = {
 		{ Id = "Moonlit", Name = "Moonlit", Color = { 190, 150, 240 } },
 		-- The 120-minute playtime gift (Config.PlaytimeGifts): a pale starlight gold.
 		{ Id = "Starlight", Name = "Starlight", Color = { 255, 236, 180 } },
+		-- Feats (Config.Feats, Dec 10).
+		{ Id = "Ofuda", Name = "Ofuda Paper", Color = { 255, 244, 225 } },
+		{ Id = "Soulfire", Name = "Soulfire", Color = { 120, 240, 255 } },
+		{ Id = "Phoenix", Name = "Phoenix", Color = { 255, 120, 90 } },
+		{ Id = "GiantGold", Name = "Giant's Gold", Color = { 255, 190, 60 } },
+		{ Id = "Colossus", Name = "Colossus", Color = { 255, 80, 150 } },
+		{ Id = "Abyss", Name = "Abyss", Color = { 90, 110, 255 } },
 	},
+}
+
+-- Feats (Dec 10): titles and lantern colours for things players do anyway, on top of mastery,
+-- purifying, the Codex and gifts. Cosmetic only. Stat is one of Feats.stats (shared/Feats):
+--   Scans      charms rolled (TotalScans)       Captures   spirits bound (TotalCaptures)
+--   Rebirths   Rebirths done                     LifetimeCE Cursed Energy ever earned
+--   Huge       different relics found Huge       Titanic    different relics found Titanic
+--   Mutations  different mutations found (the five that roll)   Abyssal  relics found Abyssal
+-- Text is the "how to earn" line ({Need} becomes the number); each feat gives a Title and/or a
+-- Lantern. Order is the Wardrobe order.
+Config.Feats = {
+	{ Id = "Scans1k", Stat = "Scans", Need = 1000, Text = "Roll {Need} charms", Title = "Charm Weaver" },
+	{ Id = "Scans10k", Stat = "Scans", Need = 10000, Text = "Roll {Need} charms", Title = "Prayer Wheel" },
+	{ Id = "Scans50k", Stat = "Scans", Need = 50000, Text = "Roll {Need} charms", Title = "Endless Ofuda", Lantern = "Ofuda" },
+	{ Id = "Captures50", Stat = "Captures", Need = 50, Text = "Bind {Need} wild spirits", Title = "Spirit Binder" },
+	{ Id = "Captures250", Stat = "Captures", Need = 250, Text = "Bind {Need} wild spirits", Lantern = "Soulfire" },
+	{ Id = "Captures1k", Stat = "Captures", Need = 1000, Text = "Bind {Need} wild spirits", Title = "Exorcist" },
+	{ Id = "Rebirth1", Stat = "Rebirths", Need = 1, Text = "Rebirth once", Title = "Reborn" },
+	{ Id = "Rebirth3", Stat = "Rebirths", Need = 3, Text = "Reach Rebirth {Need}", Lantern = "Phoenix" },
+	{ Id = "Rebirth5", Stat = "Rebirths", Need = 5, Text = "Reach Rebirth {Need}", Title = "Fifth Life" },
+	{ Id = "Rebirth10", Stat = "Rebirths", Need = 10, Text = "Reach Rebirth {Need}", Title = "Eternal Pilgrim" },
+	{ Id = "Huge1", Stat = "Huge", Need = 1, Text = "Find a Huge relic", Title = "Giant Hunter" },
+	{ Id = "Huge10", Stat = "Huge", Need = 10, Text = "Find {Need} different relics Huge", Lantern = "GiantGold" },
+	{ Id = "Titanic1", Stat = "Titanic", Need = 1, Text = "Find a Titanic relic", Title = "Titan Slayer", Lantern = "Colossus" },
+	{ Id = "Abyssal1", Stat = "Abyssal", Need = 1, Text = "Find an Abyssal relic", Title = "Abyss Walker", Lantern = "Abyss" },
+	{ Id = "Mutations5", Stat = "Mutations", Need = 5, Text = "Find all {Need} mutations", Title = "Mutation Sage" },
+	{ Id = "CE1B", Stat = "LifetimeCE", Need = 1e9, Text = "Earn {Need} Cursed Energy", Title = "Cursed Tycoon" },
+	{ Id = "CE1T", Stat = "LifetimeCE", Need = 1e12, Text = "Earn {Need} Cursed Energy", Title = "Spirit Magnate" },
 }
 
 -- Zone events (ZoneEventService): every Every[1]..Every[2] seconds one area gets an event for

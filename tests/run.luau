@@ -49,6 +49,7 @@ local suites = {
 	{ Name = "zoneevents", Tests = require("./specs/zoneevents_spec") },
 	{ Name = "offerings", Tests = require("./specs/offerings_spec") },
 	{ Name = "mastery", Tests = require("./specs/mastery_spec") },
+	{ Name = "feats", Tests = require("./specs/feats_spec") },
 	{ Name = "curse", Tests = require("./specs/curse_spec") },
 	{ Name = "bounties", Tests = require("./specs/bounties_spec") },
 	{ Name = "seal_ladder", Tests = require("./specs/seal_ladder_spec") },

@@ -495,4 +495,108 @@ function DressingRoom.Release()
 	end
 end
 
+-- Other players' wardrobes (Dec 10: "make it so other people see it"). The server mirrors each
+-- player's open Wardrobe as the InWardrobe attribute; here the same wardrobe rises behind them, doors
+-- open, and it sinks again when they close it. Only the look: their camera and try-on stay theirs.
+local others: { [Player]: Rig } = {}
+local othersConnection: RBXScriptConnection? = nil
+-- Wardrobes further away than this are not built (nobody would see them).
+local OTHERS_RANGE = 220
+
+local function dropOther(other: Player)
+	local current = others[other]
+	others[other] = nil
+	if current then
+		current.Model:Destroy()
+	end
+end
+
+local function updateOther(other: Player, instant: boolean?)
+	if other == player then
+		return
+	end
+	local open = other:GetAttribute("InWardrobe") == true
+	local current = others[other]
+	if not open then
+		if current and not current.Closing then
+			current.Closing = current.Clock
+			current.Spill.Rate = 0
+		end
+		return
+	end
+	if current and not current.Closing then
+		return
+	end
+	dropOther(other)
+	local character = other.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local camera = workspace.CurrentCamera
+	if not root or not camera or (root.Position - camera.CFrame.Position).Magnitude > OTHERS_RANGE then
+		return
+	end
+	local built = build(root)
+	built.Model.Name = `SpiritWardrobe_{other.UserId}`
+	if instant then
+		-- Already open when we arrived: show it standing, without the burst and its sound.
+		built.Clock = DOORS_TO
+		built.Burst = true
+		built.Spill.Rate = if Settings.LowEffects() then 0 else 6
+	end
+	others[other] = built
+end
+
+-- Starts watching every other player's InWardrobe attribute (once, from the Wardrobe panel).
+function DressingRoom.WatchOthers()
+	if othersConnection then
+		return
+	end
+	local function watch(other: Player)
+		if other == player then
+			return
+		end
+		other:GetAttributeChangedSignal("InWardrobe"):Connect(function()
+			updateOther(other)
+		end)
+		other.CharacterRemoving:Connect(function()
+			dropOther(other)
+		end)
+		updateOther(other, true)
+	end
+	for _, other in Players:GetPlayers() do
+		watch(other)
+	end
+	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(dropOther)
+	local sweep = 0
+	othersConnection = RunService.Heartbeat:Connect(function(dt)
+		-- Once a second: build wardrobes we walked up to (or whose owner just streamed in) and drop
+		-- ones we left far behind (rebuilt standing open if we come back).
+		sweep += dt
+		if sweep >= 1 then
+			sweep = 0
+			local camera = workspace.CurrentCamera
+			for _, other in Players:GetPlayers() do
+				local current = others[other]
+				if other ~= player and other:GetAttribute("InWardrobe") == true and not current then
+					updateOther(other, true)
+				elseif current and camera and not current.Closing then
+					local far = (current.Base.Position - camera.CFrame.Position).Magnitude > OTHERS_RANGE * 1.3
+					if far then
+						dropOther(other)
+					end
+				end
+			end
+		end
+		for other, current in others do
+			if not current.Model.Parent then
+				others[other] = nil
+			elseif current.Closing and current.Clock - current.Closing >= CLOSE_SECONDS then
+				dropOther(other)
+			else
+				pose(current, dt)
+			end
+		end
+	end)
+end
+
 return DressingRoom

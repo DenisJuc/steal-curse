@@ -32,6 +32,7 @@ local SetTitle = Remotes:WaitForChild("SetTitle") :: RemoteEvent
 local GetTitles = Remotes:WaitForChild("GetTitles") :: RemoteFunction
 local SetLantern = Remotes:WaitForChild("SetLantern") :: RemoteEvent
 local WardrobeSeen = Remotes:WaitForChild("WardrobeSeen") :: RemoteEvent
+local WardrobeOpen = Remotes:WaitForChild("WardrobeOpen") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -458,6 +459,7 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 	panel:SetAttribute("NoBackdrop", true)
 	panel:SetAttribute("SidePanel", true)
 	panel.Position = UDim2.new(1, -14, 0.53, 0)
+	DressingRoom.WatchOthers()
 	DressingRoom.SetFreeShare(function()
 		local camera = workspace.CurrentCamera
 		local width = if camera then camera.ViewportSize.X else 0
@@ -934,6 +936,7 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			return
 		end
 		roomOpen = false
+		WardrobeOpen:FireServer(false)
 		WardrobePreview.SetActive(false)
 		table.clear(selected)
 		if animated then
@@ -987,6 +990,8 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 		roomOpen = true
 		WardrobePreview.SetActive(true)
 		DressingRoom.Open()
+		-- Everyone else sees the wardrobe rise behind us (WardrobeService, DressingRoom.WatchOthers).
+		WardrobeOpen:FireServer(true)
 		showToken += 1
 		local mine = showToken
 		task.delay(if DressingRoom.IsOpen() then SHOW_DELAY else 0, function()

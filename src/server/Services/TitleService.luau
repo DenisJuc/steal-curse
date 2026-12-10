@@ -7,6 +7,7 @@
 --   TitlesEarned   earned titles joined with "\n" (for the Wardrobe)
 -- GetTitles returns every title with how it is earned and the progress (Titles.catalog).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
@@ -14,11 +15,14 @@ local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Curse = require(ReplicatedStorage.Shared.Curse)
+local Feats = require(ReplicatedStorage.Shared.Feats)
 local Titles = require(ReplicatedStorage.Shared.Titles)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local ZoneMastery = require(ReplicatedStorage.Shared.ZoneMastery)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
+local LanternService = require(script.Parent.LanternService)
+local SecretCodes = require(script.Parent.Parent.Data.SecretCodes)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -34,6 +38,24 @@ local SEEN_OPENED = "_opened"
 local LOOK_OPTIONS: { string } = (ClientSettings.ByKey.RebirthLook :: any).Options
 
 local TitleService = {}
+
+-- Feats are checked on these events and every FEAT_CHECK_SECONDS (Cursed Energy and rolls climb
+-- without one).
+local FEAT_CHECK_SECONDS = 15
+local featList: { Feats.Feat } = Config.Feats :: any
+local featsDone: { [Player]: number } = {}
+
+-- Titles from codes (Config.Codes[..].Title, e.g. the testers' "Tester"): saved like gift titles
+-- and only listed once earned.
+local codeTitles: { string } = {}
+for _, codes in { Config.Codes :: any, SecretCodes :: any } do
+	for _, reward in codes do
+		if reward.Title and not table.find(codeTitles, reward.Title) then
+			table.insert(codeTitles, reward.Title)
+		end
+	end
+end
+table.sort(codeTitles)
 
 -- Titles given by free gifts, with where they come from (Wardrobe "how to earn" line).
 local giftTitles: { { Title: string, Source: string } } = {}
@@ -108,6 +130,26 @@ local function catalogOf(data: any): { Titles.Entry }
 			})
 		end
 	end
+	local stats = Feats.stats(data)
+	local feats = {}
+	for _, feat in featList do
+		if feat.Title then
+			table.insert(feats, {
+				Title = feat.Title,
+				Source = Feats.text(feat),
+				Have = Feats.have(feat, stats),
+				Need = feat.Need,
+				Unit = Feats.unit(feat),
+				Earned = Feats.done(feat, stats),
+			})
+		end
+	end
+	local special = {}
+	for _, title in codeTitles do
+		if giftTitleEarned(data, title) then
+			table.insert(special, { Title = title, Source = "A thank-you for testing the game", Have = 1, Need = 1, Unit = "", Earned = true })
+		end
+	end
 	local starter = Config.Shop.Starter
 	local bought = data.ItemRewards[starter.Name] ~= nil
 	local pack = {
@@ -132,7 +174,7 @@ local function catalogOf(data: any): { Titles.Entry }
 			Earned = earned,
 		})
 	end
-	return Titles.catalog({ purify, mastery, codex, pack, gifts })
+	return Titles.catalog({ special, purify, mastery, codex, pack, gifts, feats })
 end
 
 -- How every lantern colour is earned, with progress, for the Wardrobe:
@@ -166,6 +208,17 @@ local function lanternsOf(data: any): { [string]: { Source: string, Have: number
 	end
 	for _, id in Config.Offerings.Lanterns do
 		info[id] = { Source = "A rare find in Sacred Offerings", Have = 0, Need = 1, Unit = "" }
+	end
+	local stats = Feats.stats(data)
+	for _, feat in featList do
+		if feat.Lantern then
+			info[feat.Lantern] = {
+				Source = Feats.text(feat),
+				Have = Feats.have(feat, stats),
+				Need = feat.Need,
+				Unit = Feats.unit(feat),
+			}
+		end
 	end
 	local starter = Config.Shop.Starter
 	info[starter.Lantern] = {
@@ -214,16 +267,25 @@ local function earnedOf(data: any): { string }
 			table.insert(fromGifts, entry.Title)
 		end
 	end
+	local fromCodes = {}
+	for _, title in codeTitles do
+		if giftTitleEarned(data, title) then
+			table.insert(fromCodes, title)
+		end
+	end
 	return Titles.earned({
+		fromCodes,
 		purified,
 		ZoneMastery.titles(levels, areaOrder, Config.Mastery :: any),
 		Codex.titles(CodexBook, data.CodexMilestones),
 		if data.ItemRewards[starter.Name] ~= nil then { starter.RewardTitle } else {},
 		fromGifts,
+		-- Feats last: easy ones (Reborn, Charm Weaver) shouldn't push a bought or gifted title off
+		-- "Best title".
+		Feats.titles(featList, Feats.stats(data)),
 	})
 end
 
--- Recomputes the earned titles and the shown one (call after anything that can earn a title).
 -- True if this player owns what the id names, so the Seen list only ever holds real, earned
 -- items: bounded by the catalog and safe to save (no client-made strings reach the profile).
 local function ownsSeenId(data: any, id: string): boolean
@@ -278,6 +340,7 @@ local function onSeen(player: Player, ids: any)
 	end
 end
 
+-- Recomputes the earned titles and the shown one (call after anything that can earn a title).
 function TitleService.Refresh(player: Player)
 	local data = DataService.Get(player)
 	if not data then
@@ -300,6 +363,28 @@ local function onSet(player: Player, choice: any)
 	DataService.RequestSave(player)
 end
 
+-- Grants feat lanterns and refreshes titles when a feat was newly reached. Lanterns are granted
+-- silently: the Wardrobe's fly-in card shows them (no toasts, Dec 5).
+function TitleService.CheckFeats(player: Player)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	local stats = Feats.stats(data)
+	local done = Feats.doneCount(featList, stats)
+	if featsDone[player] == done then
+		return
+	end
+	local first = featsDone[player] == nil
+	featsDone[player] = done
+	for _, id in Feats.lanterns(featList, stats) do
+		LanternService.Grant(player, id, "feat", false, true)
+	end
+	if not first then
+		TitleService.Refresh(player)
+	end
+end
+
 function TitleService.Init()
 	RemoteGuard.Event(SetTitle, onSet, "Settings")
 	RemoteGuard.Function(GetTitles, function(player: Player)
@@ -316,6 +401,27 @@ function TitleService.Init()
 	GameEvents.On("DataReset", TitleService.MirrorSeen)
 	GameEvents.On("CodexClaimed", function(player: Player)
 		TitleService.Refresh(player)
+	end)
+	DataService.OnPlayerLoaded(TitleService.CheckFeats)
+	GameEvents.On("DataReset", function(player: Player)
+		featsDone[player] = nil
+		TitleService.CheckFeats(player)
+	end)
+	for _, event in { "Discovery", "Captured", "Rebirthed" } do
+		GameEvents.On(event, function(player: Player)
+			TitleService.CheckFeats(player)
+		end)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		featsDone[player] = nil
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(FEAT_CHECK_SECONDS)
+			for _, player in Players:GetPlayers() do
+				TitleService.CheckFeats(player)
+			end
+		end
 	end)
 end
 

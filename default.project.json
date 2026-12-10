@@ -148,6 +148,9 @@
         "WardrobeSeen": {
           "$className": "RemoteEvent"
         },
+        "WardrobeOpen": {
+          "$className": "RemoteEvent"
+        },
         "ShrineAction": {
           "$className": "RemoteEvent"
         },

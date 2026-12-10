@@ -10,10 +10,12 @@ local GroupService = game:GetService("GroupService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local SecretCodes = require(script.Parent.Parent.Data.SecretCodes)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local ItemService = require(script.Parent.ItemService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
+local TitleService = require(script.Parent.TitleService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RedeemCode = Remotes:WaitForChild("RedeemCode") :: RemoteFunction
@@ -59,7 +61,7 @@ local function redeem(player: Player, raw: unknown): Answer
 	if code == "" then
 		return answer(false, "Empty", "Type a code first")
 	end
-	local reward = Config.Codes[code]
+	local reward = (Config.Codes :: any)[code] or (SecretCodes :: any)[code]
 	if not reward then
 		return answer(false, "Unknown", "Unknown code")
 	end
@@ -83,6 +85,12 @@ local function redeem(player: Player, raw: unknown): Answer
 	-- Potions show on the ItemPop reward pop by themselves.
 	if reward.Potions then
 		ItemService.Grant(player, reward.Potions, `code {code}`)
+	end
+	-- A title (the testers' "Tester"): saved like gift titles; the Wardrobe's fly-in card shows it.
+	if reward.Title then
+		data.ItemRewards[`Title_{reward.Title}`] = os.time()
+		TitleService.Refresh(player)
+		result.Text = `Title unlocked: {reward.Title}`
 	end
 	DataService.RequestSave(player)
 	return result
