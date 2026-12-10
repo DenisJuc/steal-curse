@@ -32,8 +32,8 @@ contents the first time it sees the pass (bought in game, on the website, or aft
 Its relic is a Moonlit variant that rolls never give (`MutationConfig.Exclusive`); it is
 favourited on arrival so auto-sell and Sell All skip it.
 
-The Golden Pedestal (Dec 10) uses `store/icons/passes/GoldenPedestal.png`. Paste its pass id into
-`Config.GamePasses.GoldenPedestal` (0 = its shop card shows "Soon" and can't be bought).
+The Golden Pedestal (Dec 10) is pass 2116609060 (`Config.GamePasses.GoldenPedestal`). Its image is
+`store/icons/passes/GoldenPedestal.png`.
 
 Dec 8 review: prices lowered from 399 / 249 / 299 (2x Luck is the main earner in RNG games, and
 since the zone gate rescale it also opens each zone about one Rebirth sooner).

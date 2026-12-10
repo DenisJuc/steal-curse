@@ -422,9 +422,8 @@ Config.GamePasses = {
 	-- Keeper title (ShopService). 0 until the pass is created on the Creator Dashboard.
 	StarterPack = 2113253397,
 	-- Golden Pedestal (Dec 9, Denis: "selling a 7th slot is fine for this genre"): a 7th pedestal
-	-- at the level of your best pedestal, no upgrades of its own (PedestalService). 0 until the pass
-	-- is created on the Creator Dashboard.
-	GoldenPedestal = 0,
+	-- at the level of your best pedestal, no upgrades of its own (PedestalService). Pass created Dec 10.
+	GoldenPedestal = 2116609060,
 }
 
 -- Developer products (ShopService.ProcessReceipt): name -> product id (0 = not on sale yet).
