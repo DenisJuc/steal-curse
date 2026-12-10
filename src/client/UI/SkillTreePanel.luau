@@ -3,7 +3,9 @@
 -- 3/4 -> 4/4). Every upgrade is a column of hexes growing upward (SkillMapLayout): one hex per rank,
 -- or per block of ranks on the long chains, filling from the bottom as ranks are bought. Branches
 -- are colour groups with their name underneath; a padlock hex on top of a chain says which Rebirth
--- opens more ranks. Hovering a hex names it; tapping one opens its card on the right: what it does
+-- opens more ranks. Combs come out as you go (Dec 9, Denis): a chain shows its filled hexes and the
+-- one being filled; when that one is full the next pops up above it, and the padlock only once the
+-- chain is maxed. Hovering a hex names it; tapping one opens its card on the right: what it does
 -- now -> next and one Buy button (one rank per tap). A green "+" marks the next rank you can afford.
 -- The server re-checks every purchase (SkillService) and answers with the fresh ranks. Effect texts
 -- come from SkillListPanel, the old list menu kept as a fallback (Config.SkillTreeUI = false).
@@ -56,6 +58,8 @@ type Hex = {
 	Lock: GuiObject?,
 	Fraction: number,
 	Tween: Tween?,
+	-- Where the hex sits on the map (its Position moves while it pops in).
+	Home: UDim2,
 }
 type Chain = {
 	Node: SkillConfig.Node,
@@ -96,6 +100,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	local builtView = 0
 	local building = false
 	local queued = false
+	-- Hexes out per upgrade at the last refresh: more now than then = the new ones pop up.
+	local shownCount: { [string]: number } = {}
 	local cardWidth = CARD_WIDTH
 	local places = SkillMapLayout.places()
 	local send: (string, ...any) -> ()
@@ -370,15 +376,6 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		return list
 	end
 
-	local function structureKey(): string
-		local parts = {}
-		for _, node in visibleNodes() do
-			local gate = nextCapRaise(node)
-			table.insert(parts, `{node.Id}:{capOf(node)}:{gate or 0}`)
-		end
-		return table.concat(parts, ",")
-	end
-
 	-- Layout units per screen pixel: the card's width is a known offset.
 	local function viewHeight(): number
 		local size = card.AbsoluteSize.X
@@ -386,6 +383,48 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			return 0
 		end
 		return map.AbsoluteSize.Y / (size / cardWidth)
+	end
+
+	-- How many hexes of a chain are out: the filled ones and the one being filled; all of them and
+	-- the Rebirth padlock once maxed; just the first (with its padlock) until the upgrade below it
+	-- is bought.
+	local function revealCount(node: SkillConfig.Node, blocks: { SkillMapLayout.Block }, hasGate: boolean): number
+		local rank = ranks[node.Id] or 0
+		if not SkillConfig.unlocked(node.Id, ranks) then
+			return 1
+		elseif rank >= capOf(node) then
+			return math.max(1, #blocks + (if hasGate then 1 else 0))
+		end
+		return SkillMapLayout.blockOf(blocks, rank + 1) or 1
+	end
+
+	-- The highest row in use: every chain's shown hexes plus one row of room for the next.
+	local function shownTopRow(): number
+		local top = 0
+		for _, node in visibleNodes() do
+			local blocks = SkillMapLayout.blocks(node.Id, capOf(node))
+			local hasGate = nextCapRaise(node) ~= nil
+			local total = math.max(#blocks + (if hasGate then 1 else 0), 1)
+			local shown = math.min(revealCount(node, blocks, hasGate) + 1, total)
+			local _, row = SkillMapLayout.centre(places[node.Id], shown)
+			top = math.max(top, row)
+		end
+		return top
+	end
+
+	local function canvasFor(view: number): number
+		return math.max(MAP_PAD + (shownTopRow() + 1) * HEX_H + BANNER + 4, view)
+	end
+
+	local function structureKey(): string
+		local parts = {}
+		for _, node in visibleNodes() do
+			local gate = nextCapRaise(node)
+			table.insert(parts, `{node.Id}:{capOf(node)}:{gate or 0}`)
+		end
+		-- The map only grows taller once the shown combs outgrow the window.
+		table.insert(parts, tostring(canvasFor(math.floor(viewHeight()))))
+		return table.concat(parts, ",")
 	end
 
 	local function hexPosition(place: SkillMapLayout.Place, index: number): UDim2
@@ -435,19 +474,17 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		end
 		chains = {}
 		local nodes = visibleNodes()
-		local topRow = 0
 		local plans = {}
 		for _, node in nodes do
 			local blocks = SkillMapLayout.blocks(node.Id, capOf(node))
 			local gateAt = nextCapRaise(node)
 			local count = math.max(#blocks + (if gateAt then 1 else 0), 1)
-			local _, row = SkillMapLayout.centre(places[node.Id], count)
-			topRow = math.max(topRow, row)
 			plans[node.Id] = { Blocks = blocks, GateAt = gateAt, Count = count }
 		end
 		local width = MAP_PAD * 2 + HEX_W + (#SkillMapLayout.Columns - 1) * STEP_X
 		builtView = math.floor(viewHeight())
-		canvasHeight = math.max(MAP_PAD + (topRow + 1) * HEX_H + BANNER + 4, builtView)
+		-- Tall enough for the combs shown so far (hidden ones above are laid out but not drawn).
+		canvasHeight = canvasFor(builtView)
 		map.CanvasSize = UDim2.fromOffset(width, canvasHeight)
 
 		for _, node in nodes do
@@ -485,6 +522,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 					Position = hexPosition(place, index),
 					Size = UDim2.fromOffset(HEX_W, HEX_H),
 					ZIndex = 2,
+					-- styleChain shows the ones that are out.
+					Visible = false,
 					Parent = map,
 				}, if isGate then GATE_COLOR else bright.InsetEdge) :: ImageLabel
 				local grow = UIKit.create("UIScale", { Name = "Juice", Parent = base })
@@ -506,7 +545,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				hit.Activated:Connect(function()
 					selectNode(nodeId)
 				end)
-				local hex: Hex = { Base = base, Fraction = 0 }
+				local hex: Hex = { Base = base, Fraction = 0, Home = base.Position }
 				if isGate then
 					local lock = Icons.image(base, "Lock", 26)
 					if lock then
@@ -635,6 +674,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		tween:Play()
 	end
 
+	local popIn: (chain: Chain, index: number, delay: number) -> ()
+
 	local function styleChain(chain: Chain, animate: boolean)
 		local node = chain.Node
 		local rank = ranks[node.Id] or 0
@@ -642,6 +683,37 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		local unlocked = SkillConfig.unlocked(node.Id, ranks)
 		local _, affordable = quote(node)
 		local current = if unlocked and rank < cap then SkillMapLayout.blockOf(chain.Blocks, rank + 1) else nil
+		-- Hexes that are out; ones newly out pop up (one after another) once the fill has run.
+		local count = revealCount(node, chain.Blocks, #chain.Hexes > #chain.Blocks)
+		local before = shownCount[node.Id]
+		shownCount[node.Id] = count
+		-- The comb after the one being filled shows as a faint ghost: where the chain goes next.
+		local ghostIndex = if unlocked and rank < cap and chain.Blocks[count + 1] then count + 1 else nil
+		local popped = 0
+		for index, hex in chain.Hexes do
+			local base = hex.Base
+			local show = index <= count
+			local wasOut = base.Visible and base:GetAttribute("Ghost") ~= true
+			if show then
+				base:SetAttribute("Ghost", nil)
+				base.ImageTransparency = 0
+				if not wasOut and base:GetAttribute("Popping") == nil then
+					if before ~= nil and index > before then
+						popIn(chain, index, 0.35 + popped * 0.18)
+						popped += 1
+					else
+						base.Visible = true
+					end
+				end
+			elseif index == ghostIndex then
+				base:SetAttribute("Ghost", true)
+				base.ImageTransparency = 0.72
+				base.Visible = true
+			else
+				base:SetAttribute("Ghost", nil)
+				base.Visible = false
+			end
+		end
 		for index, hex in chain.Hexes do
 			local block = chain.Blocks[index]
 			if not block then
@@ -658,11 +730,14 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			if hex.Lock then
 				hex.Lock.Visible = not unlocked
 			end
+			if hex.Icon and hex.Base:GetAttribute("Ghost") then
+				hex.Icon.ImageTransparency = 0.8
+			end
 		end
 		local target = current and chain.Hexes[current]
 		chain.Badge.Visible = target ~= nil and affordable
 		if target then
-			chain.Badge.Position = target.Base.Position + UDim2.fromOffset(HEX_W / 2 - 12, -HEX_H / 2 + 10)
+			chain.Badge.Position = target.Home + UDim2.fromOffset(HEX_W / 2 - 12, -HEX_H / 2 + 10)
 		end
 	end
 
@@ -828,6 +903,43 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				spark:Destroy()
 			end)
 		end
+	end
+
+	-- A comb coming out: it rises from the hex below, growing from small with a bounce, then flashes.
+	function popIn(chain: Chain, index: number, delay: number)
+		local hex = chain.Hexes[index]
+		local base = hex.Base
+		local juice = base:FindFirstChild("Juice") :: UIScale?
+		local home = hex.Home
+		local from = if index > 1 then chain.Hexes[index - 1].Home else home + UDim2.fromOffset(0, HEX_H / 2)
+		base:SetAttribute("Popping", true)
+		-- A ghost standing in this spot hides until the real comb rises into it.
+		base.Visible = false
+		task.delay(delay, function()
+			-- The map may have been rebuilt meanwhile (its new hexes show straight away).
+			if not base.Parent then
+				return
+			end
+			base:SetAttribute("Popping", nil)
+			if index > (shownCount[chain.Node.Id] or 0) then
+				return
+			end
+			local rise = TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			base.Position = from
+			base.Visible = true
+			if juice then
+				juice.Scale = 0.25
+				TweenService:Create(juice, rise, { Scale = 1 }):Play()
+			end
+			local move = TweenService:Create(base, rise, { Position = home })
+			move:Play()
+			Sounds.Play("Shine")
+			move.Completed:Once(function()
+				if base.Parent then
+					burst(hex, index == #chain.Hexes)
+				end
+			end)
+		end)
 	end
 
 	local function celebrate(before: { [string]: number })

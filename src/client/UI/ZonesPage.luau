@@ -20,7 +20,13 @@ local ZONE_COLORS = {
 	AbandonedVillage = Color3.fromRGB(236, 146, 58),
 	AncientRuins = Color3.fromRGB(122, 112, 230),
 }
-local ZONE_HEX = 84
+-- Each zone's own picture (tools/draw_codex_icons.py); they all used the torii before.
+local ZONE_ICONS = {
+	HauntedForest = "ZoneForest",
+	AbandonedVillage = "ZoneVillage",
+	AncientRuins = "ZoneRuins",
+}
+local ZONE_HEX = 100
 local PIP = 26
 
 local MASTERY = Config.Mastery :: ZoneMastery.Options
@@ -80,18 +86,18 @@ function ZonesPage.render(list: ScrollingFrame)
 			Size = UDim2.fromOffset(ZONE_HEX, math.round(ZONE_HEX * UIKit.HEX_RATIO)),
 			Parent = frame,
 		}, if purified then bright.Gold else zoneColor)
-		local shrineIcon = Icons.image(hex, "Shrine", 44)
-		if shrineIcon then
-			shrineIcon.AnchorPoint = Vector2.new(0.5, 0.5)
-			shrineIcon.Position = UDim2.fromScale(0.5, 0.42)
+		local zoneIcon = Icons.image(hex, ZONE_ICONS[area.Id] or "Shrine", 70)
+		if zoneIcon then
+			zoneIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+			zoneIcon.Position = UDim2.fromScale(0.5, 0.42)
 		end
 		UIKit.inkLabel({
 			Name = "Level",
 			Text = if size > 0 then `Lv {level}` else `Lv {level} MAX`,
-			TextSize = 18,
+			TextSize = 19,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, 2),
+			Position = UDim2.new(0.5, 0, 1, 4),
 			Size = UDim2.new(1, 0, 0, 20),
 			Parent = hex,
 		}, 2.5)

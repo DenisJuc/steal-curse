@@ -20,6 +20,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
@@ -78,6 +79,8 @@ local CONFIRM_SECONDS = 4
 local MAX_LIVE_RENDERS = 48
 local REFRESH_SECONDS = 1
 local LAYOUT_SETTLE_SECONDS = 0.05
+-- How long after a rebuild renders keep being handed out every frame (covers the sort slide).
+local RENDER_WATCH_SECONDS = 0.8
 local SELECT_HINT = "Tap a relic to see it here."
 -- How much of the hex the relic fills by size (Huge / Titanic read bigger), as in the Codex.
 local RENDER_FILL = { Normal = 0.95, Huge = 1.06, Titanic = 1.14 }
@@ -996,6 +999,21 @@ function InventoryPanel.Start(
 	local renderedAt = 0
 	-- Set when the shelf moves or is rebuilt; renders are only checked then, not every frame.
 	local rendersDirty = true
+	local function attachRender(tile: GuiObject, entry: { Group: any, Key: string })
+		local group = entry.Group
+		local sizeId = SizeConfig.normalize(group.Size)
+		local viewport = renders.Get(entry.Key, group.Id, sizeId)
+		RelicViewport.refit(viewport, RENDER_FILL[sizeId or "Normal"])
+		viewport.AnchorPoint = Vector2.new(0.5, 0.5)
+		viewport.Position = UDim2.fromScale(0.5, 0.5)
+		viewport.Size = UDim2.fromScale(0.8, 0.94)
+		viewport.ImageColor3 = WHITE
+		viewport.ZIndex = 2
+		viewport.Parent = tile
+		waiting[tile] = nil
+		attached[tile] = { Entry = entry, View = viewport }
+	end
+
 	local function attachVisibleRenders()
 		rendersDirty = false
 		local top = shelf.AbsolutePosition.Y
@@ -1011,18 +1029,7 @@ function InventoryPanel.Start(
 		for tile, entry in waiting do
 			local y = tile.AbsolutePosition.Y
 			if y + tile.AbsoluteSize.Y >= top - CELL_H and y <= bottom + CELL_H then
-				local group = entry.Group
-				local sizeId = SizeConfig.normalize(group.Size)
-				local viewport = renders.Get(entry.Key, group.Id, sizeId)
-				RelicViewport.refit(viewport, RENDER_FILL[sizeId or "Normal"])
-				viewport.AnchorPoint = Vector2.new(0.5, 0.5)
-				viewport.Position = UDim2.fromScale(0.5, 0.5)
-				viewport.Size = UDim2.fromScale(0.8, 0.94)
-				viewport.ImageColor3 = WHITE
-				viewport.ZIndex = 2
-				viewport.Parent = tile
-				waiting[tile] = nil
-				attached[tile] = { Entry = entry, View = viewport }
+				attachRender(tile, entry)
 			end
 		end
 	end
@@ -1060,6 +1067,52 @@ function InventoryPanel.Start(
 	end
 
 	-- One hex tile. `count` is the copies this section holds; `onPedestal` marks the top section.
+	-- Sorting (or new finds) moves tiles: each new tile starts where its relic was drawn before and
+	-- glides to its new place (Dec 9, Denis: "move the objects around physically"). The grid places
+	-- cells itself a frame later, so the new spot is worked out from the grid's own maths.
+	local bodies: { [string]: Frame } = {}
+	type Slide = { Previous: { [string]: Vector2 }, Frames: { [string]: { Position: Vector2, Width: number } }, Unit: number, Top: number, Bottom: number }
+	local slide: Slide? = nil
+	local SLIDE = TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	local function slideIn(body: Frame, slideKey: string, sectionName: string, index: number)
+		local from = slide and slide.Previous[slideKey]
+		local frame = slide and slide.Frames[sectionName]
+		if not slide or not from or not frame or slide.Unit <= 0 then
+			return
+		end
+		local unit = slide.Unit
+		local columns = math.max(1, math.floor((frame.Width / unit - 4 + 8) / (TILE + 8)))
+		local column, row = (index - 1) % columns, (index - 1) // columns
+		local target = frame.Position + Vector2.new(4 + column * (TILE + 8), 6 + row * (CELL_H + 8)) * unit
+		local inView = function(y: number): boolean
+			return y > slide.Top and y < slide.Bottom
+		end
+		local delta = (from - target) / unit
+		if delta.Magnitude < 2 or not (inView(from.Y) or inView(target.Y)) then
+			return
+		end
+		body.Position = UDim2.fromOffset(delta.X, delta.Y)
+		local tween = TweenService:Create(body, SLIDE, { Position = UDim2.new() })
+		tween:Play()
+		-- The guess uses the section's old spot; if the section itself moved (a pedestal row came
+		-- or went), restart from the right place once the grid has placed the cell.
+		local cell = body.Parent :: GuiObject
+		local placed: RBXScriptConnection
+		placed = cell:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
+			placed:Disconnect()
+			local fix = (from - cell.AbsolutePosition) / unit
+			if (fix - delta).Magnitude >= 2 and body.Parent then
+				tween:Cancel()
+				body.Position = UDim2.fromOffset(fix.X, fix.Y)
+				tween = TweenService:Create(body, SLIDE, { Position = UDim2.new() })
+				tween:Play()
+			end
+		end)
+		task.delay(SLIDE.Time, function()
+			placed:Disconnect()
+		end)
+	end
+
 	local function makeTile(parent: Frame, index: number, group: any, count: number, onPedestal: boolean)
 		local key = groupKey(group)
 		local sectionName = if onPedestal then "Pedestals" else "Backpack"
@@ -1072,6 +1125,11 @@ function InventoryPanel.Start(
 			BackgroundTransparency = 1,
 			Parent = parent,
 		})
+		-- Everything on the tile sits on `body`, which slides while the cell itself is placed by the grid.
+		local body = UIKit.create("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = cell })
+		local slideKey = `{key}|{sectionName}`
+		bodies[slideKey] = body
+		slideIn(body, slideKey, sectionName, index)
 		if selected then
 			UIKit.create("ImageLabel", {
 				Name = "SelectGlow",
@@ -1081,14 +1139,14 @@ function InventoryPanel.Start(
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(TILE / 2, TILE_H / 2),
 				Size = UDim2.fromOffset(TILE * 1.42, TILE_H * 1.5),
-				Parent = cell,
+				Parent = body,
 			})
 		end
 		local tile = UIKit.hexTile({
 			Name = "Hex",
 			Size = UDim2.fromOffset(TILE, TILE_H),
 			ZIndex = 2,
-			Parent = cell,
+			Parent = body,
 		}, color, function()
 			onTileClicked(group, sectionName)
 		end)
@@ -1178,9 +1236,16 @@ function InventoryPanel.Start(
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 1),
 			Size = UDim2.new(1, 6, 0, 18),
-			Parent = cell,
+			Parent = body,
 		}, 2.5)
-		waiting[tile] = { Group = group, Key = `{key}|{sectionName}` }
+		-- A render made for this tile before (it was on screen) goes straight back on, so a re-sort
+		-- doesn't flash empty hexes; the rest wait until they scroll into view.
+		local entry = { Group = group, Key = `{key}|{sectionName}` }
+		if renders.Peek(entry.Key) then
+			attachRender(tile, entry)
+		else
+			waiting[tile] = entry
+		end
 	end
 
 	local sectionOrder = 0
@@ -1244,6 +1309,29 @@ function InventoryPanel.Start(
 	end
 
 	function render(newState: State)
+		-- Where every tile is now, so the rebuilt ones can slide from there (only while open).
+		slide = nil
+		if panel.Visible then
+			local snapshot: Slide = { Previous = {}, Frames = {}, Unit = 0, Top = 0, Bottom = 0 }
+			for slideKey, body in bodies do
+				if body.Parent then
+					snapshot.Previous[slideKey] = body.AbsolutePosition
+					if snapshot.Unit == 0 and body.AbsoluteSize.X > 0 then
+						snapshot.Unit = body.AbsoluteSize.X / TILE
+					end
+				end
+			end
+			for _, name in { "Pedestals", "Backpack" } do
+				local frame = shelf:FindFirstChild(`{name}Tiles`) :: Frame?
+				if frame then
+					snapshot.Frames[name] = { Position = frame.AbsolutePosition, Width = frame.AbsoluteSize.X }
+				end
+			end
+			snapshot.Top = shelf.AbsolutePosition.Y - CELL_H * snapshot.Unit
+			snapshot.Bottom = shelf.AbsolutePosition.Y + shelf.AbsoluteSize.Y + CELL_H * snapshot.Unit
+			slide = snapshot
+		end
+		table.clear(bodies)
 		state = newState
 		renderedAt = os.clock()
 		rendersDirty = true
@@ -1356,8 +1444,12 @@ function InventoryPanel.Start(
 		if detailView.Visible and relicsPage.Visible then
 			RelicViewport.spin(detailView, dt * 0.8)
 		end
-		-- Layout settles a frame after a rebuild, so the first check waits LAYOUT_SETTLE_SECONDS.
-		if rendersDirty and relicsPage.Visible and os.clock() - renderedAt > LAYOUT_SETTLE_SECONDS then
+		-- Layout settles a frame or two after a rebuild and tiles may still be sliding, so renders are
+		-- checked every frame for a moment after each rebuild, then only when the shelf moves.
+		local sinceRender = os.clock() - renderedAt
+		local settling = sinceRender < RENDER_WATCH_SECONDS
+		-- (A scroll also takes renders back off tiles that left the view, so it always runs.)
+		if (rendersDirty or (settling and next(waiting) ~= nil)) and relicsPage.Visible and sinceRender > LAYOUT_SETTLE_SECONDS then
 			attachVisibleRenders()
 		end
 	end)
@@ -1388,11 +1480,14 @@ function InventoryPanel.Start(
 	return {
 		Toggle = function()
 			if UIKit.toggle(panel) then
+				-- Opening draws the shelf fresh (the menu's pop-in), not sliding from last time.
+				table.clear(bodies)
 				setMode(nil)
 				load()
 			end
 		end,
 		Pick = function(slot: number)
+			table.clear(bodies)
 			setMode(slot)
 			UIKit.show(panel)
 			load()

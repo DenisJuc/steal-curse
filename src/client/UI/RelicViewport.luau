@@ -134,6 +134,8 @@ end
 export type Cache = {
 	-- `key` tells apart copies that share a model (e.g. "<relicId>|<mutation>|<size>").
 	Get: (key: string, relicId: string, sizeId: string?) -> ViewportFrame,
+	-- The render already made for `key`, if any (nothing is created).
+	Peek: (key: string) -> ViewportFrame?,
 	DetachAll: () -> (),
 }
 
@@ -172,6 +174,10 @@ function RelicViewport.cache(maxLive: number): Cache
 			entries[key] = { Viewport = viewport, Used = clock }
 			count += 1
 			return viewport
+		end,
+		Peek = function(key: string): ViewportFrame?
+			local entry = entries[key]
+			return if entry then entry.Viewport else nil
 		end,
 		-- Unparents every render (before the cards holding them are destroyed).
 		DetachAll = function()

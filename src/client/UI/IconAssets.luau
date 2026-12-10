@@ -60,6 +60,14 @@ return {
 		Shoe = "rbxassetid://117156335177719",
 		Diamond = "rbxassetid://76159084967884",
 		Crown = "rbxassetid://108151295136466",
+		-- Codex (tools/draw_codex_icons.py, Dec 9): one per wild zone and one per relic family.
+		ZoneForest = "rbxassetid://93574812343247",
+		ZoneVillage = "rbxassetid://90961955704456",
+		ZoneRuins = "rbxassetid://100527554854350",
+		FamilyDemonic = "rbxassetid://114620286175037",
+		FamilySpiritual = "rbxassetid://118135239802825",
+		FamilyArcane = "rbxassetid://103243820241172",
+		FamilyAstral = "rbxassetid://122241128062585",
 	},
 	-- White-on-transparent 512 px PNGs from game-icons.net (CC BY 3.0: credit the authors in the game
 	-- description). The code tints them gold, so the PNGs must be plain white.

@@ -1,7 +1,7 @@
 -- Codex menu (GDD 7, 12.1). Bright restyle Dec 9 (Denis: "index ... very weak"; references: Heroes
 -- RNG's Hero Index and Steal a Brainrot's Index). Three icon tabs on the top edge:
 --   Relics: on the left a filter column: Normal / Huge / Titanic (one relic drawn at each size) and
---   the mutations (coloured hexes with their income multiplier), the filter's count and what it
+--   the variants (the relic in the variant's colour, its multiplier on a pill), the filter's count and what it
 --   means, the next Codex reward and a REWARDS button. On the right every relic as a hex tile
 --   coloured by its rarity (by the mutation's colour on a mutation filter), grouped by rarity, with
 --   its odds at your luck under it. Unknown relics are dark tiles with a black silhouette and a "?",
@@ -11,6 +11,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
@@ -51,11 +52,19 @@ local WHITE = Color3.new(1, 1, 1)
 local BLACK = Color3.new(0, 0, 0)
 
 -- Relic tiles: hexagon width, its height, and the cell (room for the odds under the tile).
-local TILE = 96
-local TILE_H = math.round(TILE * UIKit.HEX_RATIO)
-local CELL_H = TILE_H + 14
+-- Relic tiles fill the grid's width: as many columns of at least TILE_MIN as fit, up to TILE_MAX
+-- each (Dec 9, Denis: the relics should look bigger).
+local TILE = 112
+local TILE_MIN = 108
+local TILE_MAX = 132
+local GRID_GAP = 6
+-- Variant filters: the hex, and how much bigger the selected one is.
+local VARIANT_HEX = 54
+local VARIANT_HEX_ON = 64
+local SIZE_HEX = 66
+local SIZE_HEX_ON = 84
 -- How much of the tile the relic fills per size filter (Huge / Titanic read bigger).
-local RENDER_FILL = { Normal = 0.95, Huge = 1.06, Titanic = 1.14 }
+local RENDER_FILL = { Normal = 1, Huge = 1.1, Titanic = 1.2 }
 local RAIL_WIDTH = 256
 
 local SIZE_IDS = { "Normal", "Huge", "Titanic" }
@@ -65,13 +74,25 @@ local SIZE_COLORS = {
 	Titanic = Color3.fromRGB(255, 172, 36),
 }
 
-local STAMP = 64
+local STAMP = 80
+-- Family stamps and the family-set rewards show the family's own icon.
+local FAMILY_ICONS = {
+	Demonic = "FamilyDemonic",
+	Spiritual = "FamilySpiritual",
+	Arcane = "FamilyArcane",
+	Astral = "FamilyAstral",
+}
 local DONE_COLOR = Color3.fromRGB(88, 204, 64)
 
 -- The picture on a reward stamp: what the milestone gives.
 local function rewardIcon(milestone: Codex.Milestone): string
-	if milestone.Kind == "Frequency" then
-		return "Pulse"
+	local family = milestone.Family and FAMILY_ICONS[milestone.Family]
+	if family then
+		return family
+	elseif milestone.Kind == "Collection" then
+		return "Codex"
+	elseif milestone.Kind == "MutatedTier" then
+		return "AuraPurple"
 	elseif milestone.Luck > 0 then
 		return "Luck"
 	elseif milestone.Income > 0 then
@@ -165,7 +186,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	zonesPage.Name = "ZonesPage"
 	zonesPage.Visible = false
 	for _, page in { rewardsPage, zonesPage } do
-		UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), Parent = page })
+		-- Left padding: the cards' ink borders sit outside them and were clipped at the edge.
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8), Parent = page })
 	end
 
 	-- Claim count on the Rewards tab (Dec 8, Denis) and on the REWARDS button.
@@ -181,7 +203,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	player:GetAttributeChangedSignal("CodexClaimable"):Connect(refreshBadges)
 
 	-- ---------------------------------------------------------------- Relics page
-	local renders = RelicViewport.cache(#CodexBook.AllIds + 8)
+	local renders = RelicViewport.cache(#CodexBook.AllIds + 24)
+	local tileSize = TILE
 	local filterKind, filterId = "Size", "Normal"
 	local lastState: Codex.State = { Discovered = {}, Mutations = {} }
 	local lastSizes: { [string]: { [string]: number } } = {}
@@ -209,10 +232,10 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	grid.Name = "RelicGrid"
 	grid.Position = UDim2.fromOffset(RAIL_WIDTH + 18, 0)
 	grid.Size = UDim2.new(1, -(RAIL_WIDTH + 18), 1, 0)
-	UIKit.create("UIPadding", { PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8), Parent = grid })
+	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8), Parent = grid })
 
 	-- Rail header: "<Filter> Codex" and [found/total].
-	local header = UIKit.create("Frame", { Name = "Header", LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 72), Parent = rail })
+	local header = UIKit.create("Frame", { Name = "Header", LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 66), Parent = rail })
 	local filterTitle = UIKit.inkLabel({
 		Name = "FilterTitle",
 		Text = "Normal Codex",
@@ -226,7 +249,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		Text = "[0/0]",
 		TextSize = 30,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(0, 34),
+		Position = UDim2.fromOffset(0, 30),
 		Size = UDim2.new(1, 0, 0, 36),
 		Parent = header,
 	}, 3.5)
@@ -244,7 +267,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	})
 
 	-- Size filters: one relic drawn at each size on a hex in the size's colour.
-	local sizeRow = UIKit.create("Frame", { Name = "Sizes", LayoutOrder = 3, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 90), Parent = rail }, {
+	local sizeRow = UIKit.create("Frame", { Name = "Sizes", LayoutOrder = 3, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 96), Parent = rail }, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -255,6 +278,41 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	})
 	local sizeButtons: { [string]: ImageButton } = {}
 	local mutationButtons: { [string]: ImageButton } = {}
+	-- Gold/coloured glow behind the selected filter and the lock on variants not unlocked yet.
+	local filterGlows: { [ImageButton]: ImageLabel } = {}
+	local mutationLocks: { [string]: GuiObject } = {}
+	local selectedFilter = ""
+
+	-- A filter hex tilts and glows a little under the mouse; the selected one keeps its glow.
+	local function filterHex(cell: Frame, size: number, top: number, color: Color3, onClick: () -> ()): ImageButton
+		local glow = UIKit.create("ImageLabel", {
+			Name = "Glow",
+			Image = UIKit.Images.HexGlow,
+			BackgroundTransparency = 1,
+			ImageColor3 = color:Lerp(WHITE, 0.25),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, top),
+			Size = UDim2.fromOffset(SIZE_HEX_ON * 1.5, SIZE_HEX_ON * 1.5),
+			Visible = false,
+			Parent = cell,
+		})
+		local hex = UIKit.hexTile({
+			Size = UDim2.fromOffset(size, math.round(size * UIKit.HEX_RATIO)),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, top),
+			ZIndex = 2,
+			Parent = cell,
+		}, color, onClick) :: ImageButton
+		filterGlows[hex] = glow
+		local tilt = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		hex.MouseEnter:Connect(function()
+			TweenService:Create(hex, tilt, { Rotation = -6 }):Play()
+		end)
+		hex.MouseLeave:Connect(function()
+			TweenService:Create(hex, tilt, { Rotation = 0 }):Play()
+		end)
+		return hex
+	end
 	local renderGrid: () -> ()
 	local refreshRail: () -> ()
 
@@ -269,19 +327,15 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	for index, sizeId in SIZE_IDS do
-		local cell = UIKit.create("Frame", { Name = sizeId, LayoutOrder = index, BackgroundTransparency = 1, Size = UDim2.fromOffset(80, 90), Parent = sizeRow })
-		local hex = UIKit.hexTile({
-			Size = UDim2.fromOffset(70, math.round(70 * UIKit.HEX_RATIO)),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, 34),
-			Parent = cell,
-		}, SIZE_COLORS[sizeId], function()
+		local cell = UIKit.create("Frame", { Name = sizeId, LayoutOrder = index, BackgroundTransparency = 1, Size = UDim2.fromOffset(80, 96), Parent = sizeRow })
+		local hex = filterHex(cell, SIZE_HEX, 38, SIZE_COLORS[sizeId], function()
 			setFilter("Size", sizeId)
-		end) :: ImageButton
+		end)
 		UIKit.inkLabel({
 			Name = "Label",
 			Text = sizeId,
-			TextSize = 16,
+			ZIndex = 3,
+			TextSize = 17,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 1),
@@ -292,32 +346,49 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	-- Mutation filters: a hex in the mutation's colour with its income multiplier.
+	-- Variant filters: the relic drawn in the variant's colour on its hex, the income multiplier on a
+	-- chunky pill across the bottom, the name under it (Dec 9, Denis: the plain hexes with "x2"
+	-- weren't satisfying).
 	local mutationGrid = UIKit.create("Frame", { Name = "Mutations", LayoutOrder = 4, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = rail }, {
 		UIKit.create("UIGridLayout", {
-			CellSize = UDim2.fromOffset(60, 72),
-			CellPadding = UDim2.fromOffset(2, 4),
+			-- Four to a row so the column fits without scrolling on most screens.
+			CellSize = UDim2.fromOffset(60, 90),
+			CellPadding = UDim2.fromOffset(1, 2),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
 	for index, mutation in mutations do
+		local color = Color3.fromHex(mutation.Color)
 		local cell = UIKit.create("Frame", { Name = mutation.Id, LayoutOrder = index, BackgroundTransparency = 1, Parent = mutationGrid })
-		local hex = UIKit.hexTile({
-			Size = UDim2.fromOffset(54, math.round(54 * UIKit.HEX_RATIO)),
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, 26),
-			Parent = cell,
-		}, Color3.fromHex(mutation.Color), function()
+		local hex = filterHex(cell, VARIANT_HEX, 31, color, function()
 			setFilter("Mutation", mutation.Id)
-		end) :: ImageButton
-		UIKit.inkLabel({
+		end)
+		local pill = UIKit.create("Frame", {
 			Name = "Multiplier",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 57),
+			Size = UDim2.fromOffset(46, 22),
+			ZIndex = 4,
+			Parent = cell,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		UIKit.skinChunky(pill, color)
+		UIKit.inkLabel({
 			Text = multiplierText(mutation.IncomeMultiplier),
-			TextSize = 18,
+			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.fromScale(1, 1),
-			Parent = hex,
-		}, 2.5)
+			ZIndex = 5,
+			Parent = pill,
+		}, 2)
+		local lock = Icons.image(hex, "Lock", 24)
+		if lock then
+			lock.AnchorPoint = Vector2.new(0.5, 0.5)
+			lock.Position = UDim2.fromScale(0.5, 0.45)
+			lock.ZIndex = 4
+			lock.Visible = false
+			mutationLocks[mutation.Id] = lock
+		end
 		UIKit.inkLabel({
 			Name = "Label",
 			Text = mutation.Name,
@@ -326,7 +397,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			TextScaled = true,
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.new(1, -6, 0, 15),
+			Size = UDim2.new(1, 0, 0, 16),
 			Parent = cell,
 		}, 2)
 		mutationButtons[mutation.Id] = hex
@@ -366,8 +437,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local detail = UIKit.create("Frame", {
 		Name = "Detail",
 		BackgroundColor3 = bright.Inset,
-		Size = UDim2.new(0, RAIL_WIDTH - 4, 1, -4),
-		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.new(0, RAIL_WIDTH - 8, 1, -8),
+		Position = UDim2.fromOffset(4, 4),
 		Visible = false,
 		ZIndex = 5,
 		Parent = relicsPage,
@@ -420,7 +491,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	})
 	-- Short screens: a smaller hex so the text keeps room.
 	UIKit.watchCompact(function(compact: boolean)
-		local hexSize = if compact then 96 else 150
+		local hexSize = if compact then 112 else 184
 		local hexHeight = math.round(hexSize * UIKit.HEX_RATIO)
 		detailHex.Size = UDim2.fromOffset(hexSize, hexHeight)
 		local top = hexHeight + 8
@@ -531,20 +602,42 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		-- The selected filter grows; locked mutations are greyed.
 		local rank = player:GetAttribute("MutationRank")
 		local resonance = if type(rank) == "number" then rank else 0
+		local key = `{filterKind}|{filterId}`
+		local changed = key ~= selectedFilter
+		selectedFilter = key
+		local grow = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		local function markFilter(hex: ImageButton, on: boolean, width: number)
+			local size = UDim2.fromOffset(width, math.round(width * UIKit.HEX_RATIO))
+			if changed then
+				TweenService:Create(hex, grow, { Size = size }):Play()
+			else
+				hex.Size = size
+			end
+			local glow = filterGlows[hex]
+			if glow then
+				if on and not glow.Visible and changed then
+					Motion.pop(glow, 0, 0.6)
+				end
+				glow.Visible = on
+			end
+		end
 		for sizeId, hex in sizeButtons do
 			local on = filterKind == "Size" and filterId == sizeId
-			local width = if on then 80 else 64
-			hex.Size = UDim2.fromOffset(width, math.round(width * UIKit.HEX_RATIO))
+			markFilter(hex, on, if on then SIZE_HEX_ON else SIZE_HEX)
 		end
 		for mutationId, hex in mutationButtons do
 			local mutation = MutationConfig.ById[mutationId]
 			local on = filterKind == "Mutation" and filterId == mutationId
 			local unlocked = mutation ~= nil and (mutation.Exclusive ~= nil or resonance >= mutation.UnlockRank)
-			local width = if on then 62 else 50
-			hex.Size = UDim2.fromOffset(width, math.round(width * UIKit.HEX_RATIO))
+			markFilter(hex, on, if on then VARIANT_HEX_ON else VARIANT_HEX)
+			hex:SetAttribute("Unlocked", unlocked)
 			if mutation then
 				local color = Color3.fromHex(mutation.Color)
 				hex.ImageColor3 = if unlocked then color else color:Lerp(bright.Gray, 0.75)
+			end
+			local lock = mutationLocks[mutationId]
+			if lock then
+				lock.Visible = not unlocked
 			end
 		end
 		local nextOne = nextMilestone()
@@ -574,8 +667,24 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			RelicViewport.refit(render, RENDER_FILL[sizeId])
 			render.AnchorPoint = Vector2.new(0.5, 0.5)
 			render.Position = UDim2.fromScale(0.5, 0.5)
-			render.Size = UDim2.fromScale(0.86, 0.98)
+			render.Size = UDim2.fromScale(0.96, 1.08)
 			render.ImageColor3 = if lastState.Discovered[show] then WHITE else BLACK
+			render.Parent = hex
+		end
+		-- The same relic on each variant filter, washed in the variant's colour (dark if locked).
+		for mutationId, hex in mutationButtons do
+			local mutation = MutationConfig.ById[mutationId]
+			local render = renders.Get(`variant|{show}|{mutationId}`, show, nil)
+			RelicViewport.refit(render, RENDER_FILL.Normal)
+			render.AnchorPoint = Vector2.new(0.5, 0.5)
+			render.Position = UDim2.fromScale(0.5, 0.46)
+			render.Size = UDim2.fromScale(0.92, 0.98)
+			local unlocked = hex:GetAttribute("Unlocked") ~= false
+			render.ImageColor3 = if not lastState.Discovered[show] or not unlocked
+				then Color3.fromRGB(70, 64, 84)
+				elseif mutation then WHITE:Lerp(Color3.fromHex(mutation.Color), 0.35)
+				else WHITE
+			render.ZIndex = 3
 			render.Parent = hex
 		end
 	end
@@ -617,7 +726,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		RelicViewport.refit(render, RENDER_FILL[sizeId or "Normal"])
 		render.AnchorPoint = Vector2.new(0.5, 0.5)
 		render.Position = UDim2.fromScale(0.5, 0.5)
-		render.Size = UDim2.fromScale(0.8, 0.92)
+		render.Size = UDim2.fromScale(0.94, 1.04)
 		render.ImageColor3 = if formKnown then WHITE else BLACK
 		render.ZIndex = 7
 		render.Parent = detailHex
@@ -680,14 +789,14 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			else UIKit.tierColor(relic.Tier)
 		local sizeId = if filterKind == "Size" and filterId ~= "Normal" then filterId else nil
 		local cell = UIKit.create("Frame", { Name = relicId, LayoutOrder = index, BackgroundTransparency = 1, Parent = parent })
-		local hex = UIKit.hexTile({ Size = UDim2.fromOffset(TILE, TILE_H), Parent = cell }, color, function()
+		local hex = UIKit.hexTile({ Size = UDim2.fromOffset(tileSize, math.round(tileSize * UIKit.HEX_RATIO)), Parent = cell }, color, function()
 			showDetail(relicId)
 		end)
 		local render = renders.Get(`{relicId}|{sizeId or ""}`, relicId, sizeId)
 		RelicViewport.refit(render, RENDER_FILL[sizeId or "Normal"])
 		render.AnchorPoint = Vector2.new(0.5, 0.5)
 		render.Position = UDim2.fromScale(0.5, 0.5)
-		render.Size = UDim2.fromScale(0.8, 0.94)
+		render.Size = UDim2.fromScale(0.88, 0.98)
 		render.ImageColor3 = if isKnown then WHITE else BLACK
 		render.ZIndex = 2
 		render.Parent = hex
@@ -758,7 +867,21 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		}, 2.5)
 	end
 
+	-- Tile width that fills the grid: the grid's width in layout units (the page minus the rail,
+	-- converted with the screen's UI scale) split into as many TILE_MIN columns as fit.
+	local function fitTile(): number
+		local pageWidth, gridWidth = relicsPage.AbsoluteSize.X, grid.AbsoluteSize.X
+		local scale = (pageWidth - gridWidth) / (RAIL_WIDTH + 18)
+		if scale <= 0 or gridWidth <= 0 then
+			return tileSize
+		end
+		local width = gridWidth / scale - 12 - grid.ScrollBarThickness
+		local columns = math.clamp(math.floor((width + GRID_GAP) / (TILE_MIN + GRID_GAP)), 2, 8)
+		return math.clamp(math.floor((width - GRID_GAP * (columns - 1)) / columns), 64, TILE_MAX)
+	end
+
 	function renderGrid()
+		tileSize = fitTile()
 		renders.DetachAll()
 		refreshSizeRenders()
 		if selectedRelic and detail.Visible then
@@ -818,8 +941,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				Parent = grid,
 			}, {
 				UIKit.create("UIGridLayout", {
-					CellSize = UDim2.fromOffset(TILE, CELL_H),
-					CellPadding = UDim2.fromOffset(6, 6),
+					CellSize = UDim2.fromOffset(tileSize, math.round(tileSize * UIKit.HEX_RATIO) + 14),
+					CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
 			})
@@ -828,6 +951,21 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 		end
 	end
+
+	-- A resized window (or screen) gets tiles that fill the new width.
+	local refitQueued = false
+	grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if refitQueued or not relicsPage.Visible then
+			return
+		end
+		refitQueued = true
+		task.delay(0.2, function()
+			refitQueued = false
+			if grid:IsDescendantOf(game) and relicsPage.Visible and fitTile() ~= tileSize then
+				renderGrid()
+			end
+		end)
+	end)
 
 	-- ---------------------------------------------------------------- Rewards page
 	local order = 0
@@ -882,7 +1020,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			Parent = card,
 		}, {
 			UIKit.create("UIGridLayout", {
-				CellSize = UDim2.fromOffset(80, math.round(STAMP * UIKit.HEX_RATIO) + 24),
+				CellSize = UDim2.fromOffset(104, math.round(STAMP * UIKit.HEX_RATIO) + 26),
 				CellPadding = UDim2.fromOffset(4, 6),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
@@ -902,13 +1040,13 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 					claim(milestone.Id)
 				end
 			end)
-			local picture = Icons.image(stamp, rewardIcon(milestone), 34)
+			local picture = Icons.image(stamp, rewardIcon(milestone), 52)
 			if picture then
 				picture.AnchorPoint = Vector2.new(0.5, 0.5)
 				picture.Position = UDim2.fromScale(0.5, 0.5)
 				-- Locked rewards show what they will give, greyed out.
-				picture.ImageTransparency = if done or claimable then 0 else 0.35
-				picture.ImageColor3 = if done or claimable then WHITE else Color3.fromRGB(120, 112, 136)
+				picture.ImageTransparency = 0
+				picture.ImageColor3 = if done or claimable then WHITE else Color3.fromRGB(196, 190, 210)
 			end
 			if claimable or done then
 				local badge = UIKit.create("Frame", {
@@ -935,13 +1073,13 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 			UIKit.bodyLabel({
 				Text = shortGoal(milestone),
-				TextSize = 14,
+				TextSize = 16,
 				TextScaled = true,
 				TextColor3 = if done then Color3.fromRGB(40, 140, 40) elseif claimable then Color3.fromRGB(190, 120, 0) else bright.InkSoft,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.fromScale(0, 1),
-				Size = UDim2.new(1, 0, 0, 18),
+				Size = UDim2.new(1, 0, 0, 20),
 				Parent = cell,
 			})
 		end

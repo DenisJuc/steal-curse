@@ -14,6 +14,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
@@ -437,6 +438,25 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		local function owned(): boolean
 			return isPass and player:GetAttribute(`Pass{entry.Name}`) == true
 		end
+		-- Hovering a card lifts its price pill: it grows, turns a brighter green, gets a shine and
+		-- the Robux mark wiggles; pressing squishes it (Dec 9, Denis: no hover on the Robux price).
+		local pillScale = UIKit.create("UIScale", { Name = "Hover", Parent = pill })
+		local hoverIn = TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		local hovering = false
+		local lift = if wide then 1.1 else 1.07
+		local function setHover(on: boolean)
+			local buyable = id > 0 and not owned()
+			hovering = on and buyable
+			TweenService:Create(pillScale, hoverIn, { Scale = if hovering then lift else 1 }):Play()
+			UIKit.skinChunky(pill, if not buyable then "Gray" elseif hovering then UIKit.Bright.Green:Lerp(WHITE, 0.22) else "Green")
+			if hovering then
+				Motion.shine(pill, 0.5)
+				if robux then
+					robux.Rotation = -18
+					TweenService:Create(robux, TweenInfo.new(0.6, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+				end
+			end
+		end
 		local function refresh()
 			if owned() then
 				amount.Text = "Owned"
@@ -449,8 +469,29 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			if robux then
 				robux.Visible = buyable
 			end
-			UIKit.skinChunky(pill, if buyable then "Green" else "Gray")
+			-- Bought while hovered: the pill settles back to its plain owned look.
+			if hovering and not buyable then
+				hovering = false
+				TweenService:Create(pillScale, hoverIn, { Scale = 1 }):Play()
+			end
+			UIKit.skinChunky(pill, if not buyable then "Gray" elseif hovering then UIKit.Bright.Green:Lerp(WHITE, 0.22) else "Green")
 		end
+		frame.MouseEnter:Connect(function()
+			setHover(true)
+		end)
+		frame.MouseLeave:Connect(function()
+			setHover(false)
+		end)
+		frame.MouseButton1Down:Connect(function()
+			if hovering then
+				TweenService:Create(pillScale, TweenInfo.new(0.08), { Scale = 0.96 }):Play()
+			end
+		end)
+		frame.MouseButton1Up:Connect(function()
+			if hovering then
+				TweenService:Create(pillScale, hoverIn, { Scale = lift }):Play()
+			end
+		end)
 		frame.Activated:Connect(function()
 			if id <= 0 or owned() then
 				return
