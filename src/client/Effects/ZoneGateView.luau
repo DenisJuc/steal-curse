@@ -8,6 +8,11 @@
 -- says what it needs. The server's push-back stays as the authority (spawns, teleports, exploits);
 -- with the wall in place a player walking normally never reaches it. The wall only shows when you
 -- are near it (fadeWalls); far off you see the seal line and the signs.
+-- Dec 10 (Denis + GPT 6.2 map review: the red see-through panels folded over the ground "look
+-- broken", and the neon ground lines showed on the horizon from town): the wall is invisible now and
+-- a shrine barrier marks it instead, wooden posts with a straw rope and paper seals (shimenawa and
+-- shide) and faint red sparks rising from the rope when you are near. The ground lines fade out with
+-- distance (LINE_NEAR..LINE_FAR) so the town no longer sees them.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,12 +43,18 @@ local BAND_NAMES = { Edge = "Edge", Deep = "Deep", Heart = "Heart" }
 local WALL_HEIGHT = 14
 local WALL_DEPTH = 6
 local WALL_THICKNESS = 1
--- The neon sheet that makes the wall visible: faint enough to see the zone through it.
-local WALL_GLOW_TRANSPARENCY = 0.9
--- The wall only shows near you (Dec 4: from the wild landing spot the whole Deep wall filled the
--- top of the screen). Fully shown within WALL_NEAR studs of a segment, gone past WALL_FAR; it
--- always blocks. The seal line on the ground and the signs show from farther off.
-local WALL_NEAR = 28
+-- Shrine barrier along a locked line: a post every POST_EVERY points (SEGMENT studs apart), the
+-- rope at ROPE_HEIGHT between them, one paper seal hanging from each span.
+local POST_EVERY = 3
+local POST_HEIGHT = 6.5
+local ROPE_HEIGHT = 5
+local WOOD = Color3.fromRGB(96, 60, 42)
+local ROPE = Color3.fromRGB(238, 214, 150)
+local PAPER = Color3.fromRGB(246, 242, 232)
+-- Ground lines (locked red and opened green) fade out between these distances from you.
+local LINE_NEAR = 90
+local LINE_FAR = 140
+-- The barrier's red sparks run within WALL_FAR studs of you; the wall always blocks.
 local WALL_FAR = 44
 -- Dec 8 (Denis): an opened gate leaves a light green line and a faint green sheet (no collision), so
 -- you can still see where the better-luck zones start. The sheet shows within OPEN_FAR studs.
@@ -68,25 +79,41 @@ local function keyOf(border: ZoneGates.Border): string
 	return `{border.Kind}:{border.Area}:{border.Band}:{math.floor((border.Radius or border.Angle or 0) * 10)}`
 end
 
-local function groundY(x: number, z: number, folder: Instance): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local ignore: { Instance } = { folder }
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(ignore, player.Character)
+-- The ground only: terrain and the paving (Dec 10: lines used to climb up trees and landmarks).
+local groundList: { Instance }? = nil
+local function groundY(x: number, z: number, _folder: Instance): number
+	-- Cached once the paving exists (GPT 6.2 review: a snapshot taken before the server built the
+	-- map would leave the gates at terrain height for the whole session).
+	local list = groundList
+	if not list then
+		local found: { Instance } = { workspace.Terrain }
+		local map = workspace:FindFirstChild("Map")
+		for _, part in if map then map:GetDescendants() else {} do
+			if part:IsA("BasePart") and string.find(part.Name, "^Pave") then
+				table.insert(found, part)
+			end
 		end
+		if #found > 1 then
+			groundList = found
+		end
+		list = found
 	end
-	params.FilterDescendantsInstances = ignore
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = list
+	params.IgnoreWater = false
 	local hit = workspace:Raycast(Vector3.new(x, 200, z), Vector3.new(0, -400, 0), params)
 	return if hit then hit.Position.Y else 0
 end
 
 local lastBump = 0
 
--- Every wall segment with its glow sheet, for the near-only fade (pruned once destroyed).
-type WallSegment = { Wall: BasePart, Glow: BasePart, Middle: Vector3 }
+-- Every rope span with its sparks, switched on near you (pruned once destroyed).
+type WallSegment = { Rope: BasePart, Sparks: ParticleEmitter, Middle: Vector3 }
 local segments: { WallSegment } = {}
+-- Every ground line part with its base transparency, faded by distance.
+type GroundLine = { Part: BasePart, Base: number, Middle: Vector3 }
+local groundLines: { GroundLine } = {}
 -- Green sheets of opened gates, faded by distance like the walls.
 type OpenSheet = { Sheet: BasePart, Middle: Vector3, A: Vector3, B: Vector3 }
 local openSheets: { OpenSheet } = {}
@@ -128,26 +155,70 @@ local function wallPart(a: Vector3, b: Vector3, border: ZoneGates.Border, parent
 			bumped(border)
 		end
 	end)
-	wall.Parent = parent
-	-- ForceField alone is almost invisible in the dark wild (players hit an unseen barrier), so a
-	-- thin translucent neon sheet makes the wall read as a red seal barrier.
-	local glow = Instance.new("Part")
-	glow.Name = "SealWallGlow"
-	glow.Anchored = true
-	glow.CanCollide = false
-	glow.CanQuery = false
-	glow.CanTouch = false
-	glow.CastShadow = false
-	glow.Material = Enum.Material.Neon
-	glow.Color = LINE_COLOR
-	glow.Transparency = WALL_GLOW_TRANSPARENCY
-	glow.Size = Vector3.new(0.2, wall.Size.Y, wall.Size.Z)
-	glow.CFrame = wall.CFrame
-	glow.Parent = parent
-	-- Hidden until you come near (fadeWalls).
+	-- Invisible: the shrine barrier (barrier) is what you see.
 	wall.Transparency = 1
-	glow.Transparency = 1
-	table.insert(segments, { Wall = wall, Glow = glow, Middle = (a + b) / 2 })
+	wall.Parent = parent
+end
+
+local function plainPart(name: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material, parent: Instance): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = material
+	part.Color = color
+	part.Size = size
+	part.CFrame = cframe
+	part.Parent = parent
+	return part
+end
+
+-- A wooden post with a dark cap, standing on the ground at `at`.
+local function post(at: Vector3, parent: Instance)
+	plainPart("BarrierPost", Vector3.new(0.9, POST_HEIGHT, 0.9), CFrame.new(at + Vector3.new(0, POST_HEIGHT / 2 - 0.3, 0)), WOOD, Enum.Material.Wood, parent)
+	plainPart("BarrierCap", Vector3.new(1.3, 0.35, 1.3), CFrame.new(at + Vector3.new(0, POST_HEIGHT - 0.3, 0)), LINE_COLOR, Enum.Material.SmoothPlastic, parent)
+end
+
+-- Straw rope from post top `a` to `b` (rope height), a zig-zag paper seal hanging from its middle,
+-- and red sparks that rise from the rope near you (fadeWalls).
+local function ropeSpan(a: Vector3, b: Vector3, parent: Instance)
+	local ropeA, ropeB = a + Vector3.new(0, ROPE_HEIGHT, 0), b + Vector3.new(0, ROPE_HEIGHT, 0)
+	local length = (ropeB - ropeA).Magnitude
+	local rope = plainPart(
+		"BarrierRope",
+		Vector3.new(length + 0.6, 0.55, 0.55),
+		CFrame.lookAt((ropeA + ropeB) / 2, ropeB) * CFrame.Angles(0, math.rad(90), 0),
+		ROPE,
+		Enum.Material.Fabric,
+		parent
+	)
+	rope.Shape = Enum.PartType.Cylinder
+	local middle = (ropeA + ropeB) / 2
+	local facing = CFrame.lookAt(middle, ropeB)
+	-- Shide: two paper strips stepping down, then a seal slip with a red stamp.
+	plainPart("Shide", Vector3.new(0.06, 0.9, 0.55), facing * CFrame.new(0, -0.7, -0.15), PAPER, Enum.Material.SmoothPlastic, parent)
+	plainPart("Shide", Vector3.new(0.06, 0.9, 0.55), facing * CFrame.new(0, -1.45, 0.15), PAPER, Enum.Material.SmoothPlastic, parent)
+	local slip = plainPart("Ofuda", Vector3.new(0.06, 1.5, 0.6), facing * CFrame.new(0, -2.55, -0.1), PAPER, Enum.Material.SmoothPlastic, parent)
+	plainPart("OfudaStamp", Vector3.new(0.08, 0.35, 0.35), slip.CFrame * CFrame.new(0, 0.2, 0), LINE_COLOR, Enum.Material.SmoothPlastic, parent)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "SealSparks"
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 120, 95), LINE_COLOR)
+	sparks.LightEmission = 0.8
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	sparks.Lifetime = NumberRange.new(1.2, 2)
+	sparks.Speed = NumberRange.new(0.6, 1.4)
+	sparks.SpreadAngle = Vector2.new(10, 10)
+	sparks.EmissionDirection = Enum.NormalId.Top
+	sparks.Acceleration = Vector3.new(0, 1.2, 0)
+	sparks.Rate = 3
+	sparks.Enabled = false
+	sparks.Parent = rope
+	table.insert(segments, { Rope = rope, Sparks = sparks, Middle = middle })
 end
 
 -- Ground-plane distance from `point` to the segment a-b.
@@ -161,7 +232,7 @@ local function flatDistanceToSegment(point: Vector3, a: Vector3, b: Vector3): nu
 	return (p - (u + along * t)).Magnitude
 end
 
--- Shows each wall segment only near the player, fading in between WALL_NEAR and WALL_FAR.
+-- Sparks on the rope spans near you, ground lines faded by distance, open sheets faded.
 local function fadeWalls()
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -170,20 +241,34 @@ local function fadeWalls()
 	local eye = if camera then camera.CFrame.Position else nil
 	for index = #segments, 1, -1 do
 		local segment = segments[index]
-		if not segment.Wall.Parent or not segment.Wall.CanCollide then
-			-- Destroyed, or dissolving (it owns the fade now).
+		if not segment.Rope.Parent or segment.Rope.Transparency > 0 then
+			-- Destroyed, or dissolving.
 			table.remove(segments, index)
+			continue
+		end
+		local near = false
+		if at then
+			near = Vector2.new(at.X - segment.Middle.X, at.Z - segment.Middle.Z).Magnitude < WALL_FAR
+		end
+		if segment.Sparks.Enabled ~= near then
+			segment.Sparks.Enabled = near
+		end
+	end
+	for index = #groundLines, 1, -1 do
+		local line = groundLines[index]
+		if not line.Part.Parent or line.Part.CanTouch then
+			-- Destroyed, or dissolving (dissolve marks it).
+			table.remove(groundLines, index)
 			continue
 		end
 		local hidden = 1
 		if at then
-			local d = Vector2.new(at.X - segment.Middle.X, at.Z - segment.Middle.Z).Magnitude
-			hidden = math.clamp((d - WALL_NEAR) / (WALL_FAR - WALL_NEAR), 0, 1)
+			local d = Vector2.new(at.X - line.Middle.X, at.Z - line.Middle.Z).Magnitude
+			hidden = math.clamp((d - LINE_NEAR) / (LINE_FAR - LINE_NEAR), 0, 1)
 		end
-		local glow = WALL_GLOW_TRANSPARENCY + (1 - WALL_GLOW_TRANSPARENCY) * hidden
-		if segment.Wall.Transparency ~= hidden then
-			segment.Wall.Transparency = hidden
-			segment.Glow.Transparency = glow
+		local transparency = line.Base + (1 - line.Base) * hidden
+		if line.Part.Transparency ~= transparency then
+			line.Part.Transparency = transparency
 		end
 	end
 	for index = #openSheets, 1, -1 do
@@ -223,6 +308,9 @@ local function segmentPart(a: Vector3, b: Vector3, parent: Instance, color: Colo
 	local length = (b - a).Magnitude
 	part.Size = Vector3.new(0.6, 0.35, length + 0.4)
 	part.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, 0.15, 0)
+	table.insert(groundLines, { Part = part, Base = part.Transparency, Middle = (a + b) / 2 })
+	-- Starts hidden; fadeWalls shows it when you are near.
+	part.Transparency = 1
 	part.Parent = parent
 end
 
@@ -264,17 +352,14 @@ local function sign(at: Vector3, border: ZoneGates.Border, parent: Instance)
 	sub.Text = `{areaNames[border.Area] or border.Area} · {BAND_NAMES[border.Band]}`
 	sub.Parent = gui
 	-- A small glowing post under the sign so it reads as a marker, not floating text.
-	local post = Instance.new("Part")
-	post.Name = "GatePost"
-	post.Anchored = true
-	post.CanCollide = false
-	post.CanQuery = false
-	post.CanTouch = false
-	post.Material = Enum.Material.Neon
-	post.Color = LINE_COLOR
-	post.Size = Vector3.new(0.5, 9, 0.5)
-	post.CFrame = CFrame.new(at + Vector3.new(0, 4.5, 0))
-	post.Parent = parent
+	plainPart("GatePost", Vector3.new(0.9, 9, 0.9), CFrame.new(at + Vector3.new(0, 4.5, 0)), WOOD, Enum.Material.Wood, parent)
+	local lamp = plainPart("GateLamp", Vector3.new(1.4, 1.4, 1.4), CFrame.new(at + Vector3.new(0, 9.4, 0)), LINE_COLOR, Enum.Material.Neon, parent)
+	lamp.Shape = Enum.PartType.Ball
+	local light = Instance.new("PointLight")
+	light.Color = LINE_COLOR
+	light.Range = 10
+	light.Brightness = 1.2
+	light.Parent = lamp
 	anchor.Parent = parent
 end
 
@@ -336,9 +421,16 @@ local function build(border: ZoneGates.Border, root: Instance): Model
 	local points = pointsOf(border, root)
 	local walked = 0
 	local nextSign = SIGN_EVERY / 2
+	local lastPost = 1
+	post(points[1], model)
 	for i = 1, #points - 1 do
 		segmentPart(points[i], points[i + 1], model)
 		wallPart(points[i], points[i + 1], border, model)
+		if (i + 1 - lastPost) >= POST_EVERY or i + 1 == #points then
+			post(points[i + 1], model)
+			ropeSpan(points[lastPost], points[i + 1], model)
+			lastPost = i + 1
+		end
 		walked += (points[i + 1] - points[i]).Magnitude
 		if walked >= nextSign then
 			sign(points[i + 1], border, model)
@@ -353,8 +445,13 @@ local function dissolve(model: Model)
 	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
-			-- Open at once: the wall stops blocking before it finishes fading.
+			-- Open at once: the wall stops blocking before it finishes fading. CanTouch marks a
+			-- dissolving ground line so the distance fade leaves it alone.
 			item.CanCollide = false
+			item.CanTouch = item.Name == "SealLine" or item.CanTouch
+		end
+		if item:IsA("ParticleEmitter") then
+			item.Enabled = false
 		end
 		if item:IsA("BasePart") and item.Transparency < 1 then
 			item.Color = Color3.fromRGB(255, 240, 170)

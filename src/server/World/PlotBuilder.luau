@@ -20,7 +20,6 @@ local GATE_RED = Color3.fromRGB(150, 36, 42)
 local MARBLE = Color3.fromRGB(205, 200, 215)
 local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 local WARM = Color3.fromRGB(255, 190, 90)
-local DAIS = Color3.fromRGB(95, 88, 78)
 
 -- Sealing chamber dressing: dark walls, paper seals, the binding circle around the pedestals.
 local WALL = Color3.fromRGB(44, 40, 52)
@@ -171,17 +170,38 @@ local function buildPedestal(parent: Instance, at: (number, number, number) -> C
 	model:SetAttribute("Golden", golden)
 
 	-- Thin shrine pad around the pedestal (does not change pedestal Y — relic math uses FLOOR_TOP).
+	-- Dec 10 map review (Claude + GPT 6.2: the empty slots were plain orange discs): a carved slate
+	-- socket, a square pad with a turned square on it, a raised stone ring and a dark hollow with a
+	-- faint spirit spark waiting for a relic. The Golden slot keeps its gold ring.
 	BuildUtil.part(model, {
 		Name = "Dais",
 		Size = Vector3.new(5.5, 0.2, 5.5),
 		CFrame = at(x, FLOOR_TOP + 0.1, z),
-		Material = Enum.Material.Concrete,
-		Color = DAIS,
+		Material = Enum.Material.Slate,
+		Color = STONE_DARK,
 	})
-	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.22, z), 0.08, 4.6, {
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "DaisCorner",
+		Size = Vector3.new(3.9, 0.1, 3.9),
+		CFrame = at(x, FLOOR_TOP + 0.24, z) * CFrame.Angles(0, math.rad(45), 0),
+		Material = Enum.Material.Slate,
+		Color = STONE,
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.36, z), 0.2, 4.4, {
 		Name = "DaisRing",
-		Material = if golden then Enum.Material.Neon else Enum.Material.Metal,
-		Color = if golden then GOLD_TRIM else Color3.fromRGB(180, 150, 90),
+		Material = if golden then Enum.Material.Neon else Enum.Material.Slate,
+		Color = if golden then GOLD_TRIM else STONE_TRIM,
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.4, z), 0.2, 3.3, {
+		Name = "DaisHollow",
+		Material = Enum.Material.Slate,
+		Color = Color3.fromRGB(34, 31, 42),
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.46, z), 0.12, 0.9, {
+		Name = "DaisSpark",
+		Material = Enum.Material.Neon,
+		Color = SPIRIT,
+		Transparency = 0.45,
 	}))
 
 	local width, height = MapPropConfig.size("RelicPedestal")
@@ -694,6 +714,9 @@ local function buildSealCircle(parent: Instance, at: (number, number, number) ->
 	-- Dec 5 review: still the loudest thing on the plot under bloom; dimmer again.
 	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.86, 0.2)
 	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.78, 0.28)
+	-- Dec 10 map review (GPT 6.2: the circle should stand out from the dark tile): a pale gravel
+	-- band just outside the gold ring.
+	ring("GravelBand", 33.2, 40, 2.4, 0, 0, 0.11, { Material = Enum.Material.Pebble, Color = Color3.fromRGB(122, 116, 136) })
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)

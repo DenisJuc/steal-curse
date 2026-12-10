@@ -164,7 +164,7 @@ return {
 					local second = WildLayout.Structures[other]
 					local ox, oz = WildLayout.position(second)
 					local distance = math.sqrt((box.X - ox) ^ 2 + (box.Z - oz) ^ 2)
-					local needed = MapPropConfig.radius(structure.Prop) + MapPropConfig.radius(second.Prop)
+					local needed = WildLayout.radius(structure, props) + WildLayout.radius(second, props)
 					expect.truthy(distance >= needed, `{label} overlaps {second.Prop} #{other}`)
 				end
 			end

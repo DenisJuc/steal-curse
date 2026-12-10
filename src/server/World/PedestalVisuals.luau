@@ -703,8 +703,9 @@ function PedestalVisuals.Apply(plot: Model?, slots: { SlotState })
 		top.Transparency = if look then 1 else standTransparency
 		local uplight = pedestal:FindFirstChild("Uplight")
 		local up = uplight and uplight:FindFirstChild("PedestalUplight")
+		-- A soft pool of light only under a stand that holds a relic (Dec 10 map review).
 		if up and up:IsA("Light") then
-			up.Enabled = state.Owned
+			up.Enabled = state.Owned and state.Id ~= nil
 		end
 		base.CanCollide = state.Owned
 		top.CanCollide = state.Owned

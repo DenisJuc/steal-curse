@@ -563,30 +563,97 @@ local function buildTown(folder: Instance)
 	local gate = Vector3.new(gx, PAVE_TOP, gz)
 	MapProps.build(folder, "ShrineGate", CFrame.lookAt(gate, gate + along))
 
-	-- Spirit Lane: glowing diamond tiles down the center line (the street is faster to walk).
-	for distance = startAt + 6, world.WildInner - 2, 9 do
+	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 map review (Claude + GPT 6.2:
+	-- the white lines and diamonds read as a modern highway): round slate seal stones set into the
+	-- cobbles down the center, each with a soft lavender inlay, brighter where a plot opens onto the
+	-- street.
+	local entrances: { number } = {}
+	for index = 1, plots.Count do
+		table.insert(entrances, (WorldLayout.plotStreet(plots, index)))
+	end
+	local function nearEntrance(distance: number, within: number): boolean
+		for _, at in entrances do
+			if math.abs(distance - at) < within then
+				return true
+			end
+		end
+		return false
+	end
+	local flat = CFrame.Angles(0, 0, math.rad(90))
+	for distance = startAt + 6, world.WildInner - 2, 12 do
 		local x, z = WorldLayout.fromStreet(street, distance, 0)
-		local center = Vector3.new(x, PAVE_TOP + 0.06, z)
+		local center = Vector3.new(x, PAVE_TOP + 0.02, z)
+		local bright = nearEntrance(distance, 7)
+		local stone = BuildUtil.decor(BuildUtil.part(folder, {
+			Name = "SealStone",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.24, 2.9, 2.9),
+			CFrame = CFrame.new(center) * flat,
+			Material = Enum.Material.Slate,
+			Color = Color3.fromRGB(58, 52, 74),
+		}))
 		BuildUtil.decor(BuildUtil.part(folder, {
 			Name = "SpiritLane",
-			Size = Vector3.new(2.2, 0.16, 2.2),
-			CFrame = CFrame.lookAt(center, center + along) * CFrame.Angles(0, math.rad(45), 0),
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.1, if bright then 1.9 else 1.5, if bright then 1.9 else 1.5),
+			CFrame = stone.CFrame * CFrame.new(0.1, 0, 0),
 			Material = Enum.Material.Neon,
-			Color = PATH_GLOW,
-			Transparency = 0.5, -- dimmer since the Dec 5 review (glow only where it matters)
+			Color = Color3.fromRGB(150, 112, 235),
+			Transparency = if bright then 0.35 else 0.6,
 		}))
 	end
-	for _, side in { -1, 1 } do
-		local x, z = WorldLayout.fromStreet(street, (startAt + world.WildInner) / 2, side * 3.2)
-		local center = Vector3.new(x, PAVE_TOP + 0.04, z)
-		BuildUtil.decor(BuildUtil.part(folder, {
-			Name = "SpiritLaneLine",
-			Size = Vector3.new(0.35, 0.12, world.WildInner - startAt - 4),
-			CFrame = CFrame.lookAt(center, center + along),
-			Material = Enum.Material.Neon,
-			Color = PATH_GLOW,
-			Transparency = 0.72,
-		}))
+
+	-- Dressing along the walls (Dec 10 map review): one small cluster per plot beside its entrance,
+	-- two nobori banners and a young sakura, set between the curb lanterns so the torii still frame
+	-- the view down the street.
+	local BANNERS = { Color3.fromRGB(150, 96, 230), Color3.fromRGB(214, 62, 78) }
+	local lanternStart = startAt + 8
+	local spacing = street.LanternSpacing
+	for index, at in entrances do
+		local side = if index % 2 == 1 then 1 else -1
+		local want = at + (if (index // 2) % 2 == 0 then 30 else -30)
+		-- Midway between two lanterns.
+		local distance = lanternStart + (math.floor((want - lanternStart) / spacing) + 0.5) * spacing
+		if distance < startAt + 20 or distance > world.WildInner - 20 or nearEntrance(distance, 12) then
+			continue
+		end
+		local across = side * (street.HalfWidth - 3.5)
+		for step, offset in { -3, 3 } do
+			local bx, bz = WorldLayout.fromStreet(street, distance + offset, across)
+			local foot = Vector3.new(bx, PAVE_TOP, bz)
+			local face = CFrame.lookAt(foot, foot + along)
+			BuildUtil.decor(BuildUtil.part(folder, {
+				Name = "NoboriPole",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(11, 0.35, 0.35),
+				CFrame = face * CFrame.new(0, 5.5, 0) * flat,
+				Material = Enum.Material.Wood,
+				Color = Color3.fromRGB(60, 40, 32),
+			}))
+			BuildUtil.decor(BuildUtil.part(folder, {
+				Name = "NoboriBar",
+				Size = Vector3.new(0.2, 0.2, 2.4),
+				CFrame = face * CFrame.new(0, 10.6, 1.2),
+				Material = Enum.Material.Wood,
+				Color = Color3.fromRGB(60, 40, 32),
+			}))
+			local cloth = BuildUtil.decor(BuildUtil.part(folder, {
+				Name = "NoboriCloth",
+				Size = Vector3.new(0.08, 6.8, 2.2),
+				CFrame = face * CFrame.new(0, 7.1, 1.25),
+				Material = Enum.Material.SmoothPlastic,
+				Color = BANNERS[(index + step) % 2 + 1],
+			}))
+			BuildUtil.decor(BuildUtil.part(folder, {
+				Name = "NoboriStripe",
+				Size = Vector3.new(0.1, 0.5, 2.2),
+				CFrame = cloth.CFrame * CFrame.new(0, 2.9, 0),
+				Material = Enum.Material.Fabric,
+				Color = Color3.fromRGB(238, 232, 220),
+			}))
+		end
+		local tx, tz = WorldLayout.fromStreet(street, distance, side * (street.HalfWidth - 5))
+		MapProps.build(folder, "HomeBlossomTree", CFrame.new(tx, PAVE_TOP, tz) * CFrame.Angles(0, index, 0), 0.55)
 	end
 
 	local paths = WorldLayout.townPaths(plots, world, Config.Areas, plazaSize)
@@ -884,6 +951,84 @@ local function scatter(folder: Instance, rng: Random, boxes: { WorldLayout.Box }
 	return counts
 end
 
+-- Hero landmark light (Dec 10 map review): each zone's big landmark gets its own colour of light
+-- so it reads from the path. Jade: a green glow up the trunk and fireflies in the canopy. Moon: cool
+-- silver light from above and a ring of violet rune stones around the base.
+local function lightPart(model: Model, name: string, at: CFrame, size: Vector3): Part
+	return BuildUtil.decor(BuildUtil.part(model, {
+		Name = name,
+		Size = size,
+		CFrame = at,
+		Transparency = 1,
+		CanCollide = false,
+	})) :: Part
+end
+
+local function heroLight(model: Model, kind: string, base: CFrame, scale: number)
+	if kind == "Jade" then
+		local glow = lightPart(model, "HeroGlow", base * CFrame.new(0, 8 * scale, 0), Vector3.new(1, 1, 1))
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(110, 235, 165)
+		light.Range = 34 * scale
+		light.Brightness = 1.8
+		light.Shadows = false
+		light.Parent = glow
+		CollectionService:AddTag(light, "MapLight")
+		-- A second, softer light in the crown so the canopy reads from the path, not just the roots.
+		local crown = lightPart(model, "CrownGlow", base * CFrame.new(0, 24 * scale, 0), Vector3.new(1, 1, 1))
+		local crownLight = Instance.new("PointLight")
+		crownLight.Color = Color3.fromRGB(130, 240, 180)
+		crownLight.Range = 30 * scale
+		crownLight.Brightness = 1.2
+		crownLight.Shadows = false
+		crownLight.Parent = crown
+		CollectionService:AddTag(crownLight, "MapLight")
+		local canopy = lightPart(model, "Fireflies", base * CFrame.new(0, 30 * scale, 0), Vector3.new(36, 22, 36) * scale)
+		local flies = Instance.new("ParticleEmitter")
+		flies.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		flies.Color = ColorSequence.new(Color3.fromRGB(170, 255, 170), Color3.fromRGB(110, 235, 165))
+		flies.LightEmission = 1
+		flies.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.2, 0.45), NumberSequenceKeypoint.new(1, 0) })
+		flies.Lifetime = NumberRange.new(3, 5)
+		flies.Speed = NumberRange.new(0.4, 1.2)
+		flies.SpreadAngle = Vector2.new(180, 180)
+		flies.Rate = 6
+		flies.Parent = canopy
+	elseif kind == "Moon" then
+		local top = lightPart(model, "HeroGlow", base * CFrame.new(0, 22 * scale, -6), Vector3.new(1, 1, 1))
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(190, 208, 255)
+		light.Range = 22 * scale
+		light.Brightness = 1.6
+		light.Shadows = false
+		light.Parent = top
+		CollectionService:AddTag(light, "MapLight")
+		local runeColor = Color3.fromRGB(165, 120, 255)
+		local ring = 7 * scale
+		for index = 0, 7 do
+			local angle = index / 8 * math.pi * 2
+			local spot = base * CFrame.new(math.cos(angle) * ring, 0.15, math.sin(angle) * ring) * CFrame.Angles(0, angle, 0)
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "RuneStone",
+				Size = Vector3.new(1.6, 0.25, 0.9),
+				CFrame = spot,
+				Material = Enum.Material.Neon,
+				Color = runeColor,
+				Transparency = 0.25,
+				CanCollide = false,
+			}))
+		end
+		local low = lightPart(model, "RuneGlow", base * CFrame.new(0, 1.5, 0), Vector3.new(1, 1, 1))
+		local runeLight = Instance.new("PointLight")
+		runeLight.Color = runeColor
+		runeLight.Range = ring + 8
+		runeLight.Brightness = 1.2
+		runeLight.Shadows = false
+		runeLight.Parent = low
+		CollectionService:AddTag(runeLight, "MapLight")
+	end
+end
+
 local function buildLandmarks(folder: Instance, rng: Random, hash: { [string]: { Circle } })
 	local areaNames: { [string]: string } = {}
 	for _, area in Config.Areas do
@@ -893,12 +1038,15 @@ local function buildLandmarks(folder: Instance, rng: Random, hash: { [string]: {
 		local x, z = WildLayout.position(structure)
 		local rot = WildLayout.faceHubRot(structure.Angle) + structure.Twist
 		local base = CFrame.new(x, groundY(x, z), z) * CFrame.Angles(0, math.rad(rot), 0)
-		local model = MapProps.build(folder, structure.Prop, base, 1, rng)
-		addCircle(hash, { X = x, Z = z, R = MapPropConfig.radius(structure.Prop) })
+		local model = MapProps.build(folder, structure.Prop, base, structure.Scale, rng)
+		addCircle(hash, { X = x, Z = z, R = WildLayout.radius(structure, MapPropConfig.Props) })
+		if model and structure.Light then
+			heroLight(model, structure.Light, base, structure.Scale)
+		end
 		if model then
 			CollectionService:AddTag(model, LANDMARK_TAG)
 			if PERCHES[structure.Prop] then
-				model:SetAttribute("Scale", 1)
+				model:SetAttribute("Scale", structure.Scale)
 				CollectionService:AddTag(model, PERCH_TAG)
 			end
 		end
@@ -918,6 +1066,25 @@ local function buildLandmarks(folder: Instance, rng: Random, hash: { [string]: {
 		local bridge = MapProps.build(folder, "WoodenBridge", CFrame.lookAt(center, center + Vector3.new(ux, 0, uz)), 1, rng)
 		if bridge then
 			CollectionService:AddTag(bridge, LANDMARK_TAG)
+		end
+		-- Dec 10 map review: warm stone lanterns at both ends of each path bridge, so crossings read
+		-- in the dark (local light, not a brighter wild).
+		local onPath = false
+		for _, area in Config.Areas do
+			onPath = onPath or math.abs(area.AngleDegrees - angle) < 1e-6
+		end
+		if onPath then
+			local side = Vector3.new(-uz, 0, ux)
+			for _, along in { -1, 1 } do
+				local radius = world.StreamRadius + along * (world.StreamWidth / 2 + 6)
+				for _, across in { -1, 1 } do
+					local px, pz = WorldLayout.polar(angle, radius)
+					local spot = Vector3.new(px, 0, pz) + side * across * (PATH_WIDTH / 2 + 2.5)
+					local ground = Vector3.new(spot.X, groundY(spot.X, spot.Z), spot.Z)
+					MapProps.build(folder, "StoneLantern", CFrame.lookAt(ground, ground - side * across), 1, rng)
+					addCircle(hash, { X = spot.X, Z = spot.Z, R = 2 })
+				end
+			end
 		end
 	end
 	-- A torii where each path leaves the town.

@@ -1623,7 +1623,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				Motion.pop(view.Button, math.min(ring / 2200, 0.35), 0.5)
 			end
 		end)
-		Sounds.Play("Shine", nil, 0.9)
+		-- No chime here (Dec 10, Denis): opening a branch is quiet.
 	end
 
 	-- Phones: smaller top bar and footer; the footer's summary text shrinks.

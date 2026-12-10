@@ -10,13 +10,14 @@
 
 local WildLayout = {}
 
-export type Structure = { Prop: string, Angle: number, Radius: number, Twist: number }
+-- Scale multiplies the prop's size (hero landmarks); Light names a hero light (WildBuilder).
+export type Structure = { Prop: string, Angle: number, Radius: number, Twist: number, Scale: number, Light: string? }
 export type ScatterRule = { Prop: string, Density: number }
 export type Box = { X: number, Z: number, W: number, D: number, Rot: number? }
 type Props = { [string]: { Size: { number } } }
 
-local function at(prop: string, angle: number, radius: number, twist: number?): Structure
-	return { Prop = prop, Angle = angle, Radius = radius, Twist = twist or 0 }
+local function at(prop: string, angle: number, radius: number, twist: number?, scale: number?, light: string?): Structure
+	return { Prop = prop, Angle = angle, Radius = radius, Twist = twist or 0, Scale = scale or 1, Light = light }
 end
 
 -- Half width of the path lane kept free of landmarks.
@@ -35,6 +36,15 @@ WildLayout.Structures = {
 	at("JizoStatue", 48.5, 650, -10),
 	at("JizoStatue", 70.5, 580),
 	at("GlowMushrooms", 8.5, 440),
+	-- Dec 10 map review (Claude + GPT 6.2: the zones look alike and nothing on the way in says
+	-- which one you are in): a hero landmark seen from each path, lit in the zone's own colour, with
+	-- a cluster of smaller props between it and the path, all inside the Edge band (gate arcs at
+	-- HuntStreak.EdgeUntil must not cut through them). Forest: a huge ancient tree in jade light.
+	at("AncientTree", 30, 352, 0, 1.35, "Jade"),
+	at("GlowMushrooms", 25.2, 366),
+	at("GlowMushrooms", 25.6, 378, 40),
+	at("MossyRocks", 25.4, 322, -25),
+	at("JizoStatue", 25.2, 338, -60),
 	-- Abandoned Village (around 157.5 degrees)
 	at("BellTower", 169.5, 357),
 	at("RuinedHouse", 139.5, 328, 8),
@@ -67,6 +77,12 @@ WildLayout.Structures = {
 	at("RuinArch", 252.5, 510, 25),
 	at("RuneObelisk", 330.5, 650),
 	at("RuneObelisk", 300.5, 405),
+	-- Hero landmark (Dec 10 map review): a tall broken arch in cool moonlight with violet runes
+	-- around its base, pillars and a rune stone between it and the path.
+	at("RuinArch", 285.5, 355, 25, 2.2, "Moon"),
+	at("BrokenPillar1", 289.6, 345),
+	at("BrokenPillar2", 289.4, 368, 30),
+	at("RuneMonolith", 288.8, 330, -20),
 	-- Signposts beside each path where the wild begins (just past WildInner).
 	at("Signpost", 27.5, 308),
 	at("Signpost", 162.5, 308),
@@ -227,7 +243,14 @@ end
 function WildLayout.box(structure: Structure, props: Props): Box
 	local x, z = WildLayout.position(structure)
 	local size = props[structure.Prop].Size
-	return { X = x, Z = z, W = size[1], D = size[3], Rot = WildLayout.faceHubRot(structure.Angle) + structure.Twist }
+	local scale = structure.Scale or 1
+	return { X = x, Z = z, W = size[1] * scale, D = size[3] * scale, Rot = WildLayout.faceHubRot(structure.Angle) + structure.Twist }
+end
+
+-- Clearance radius of a landmark (half its larger ground side, scaled).
+function WildLayout.radius(structure: Structure, props: Props): number
+	local size = props[structure.Prop].Size
+	return math.max(size[1], size[3]) / 2 * (structure.Scale or 1)
 end
 
 function WildLayout.boxes(props: Props): { Box }

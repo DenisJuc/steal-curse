@@ -1087,8 +1087,21 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }),
 		})
 		UIKit.ink(card, 3, true)
+		-- Family stamps open that family's relics: say so next to the title.
+		local browsable = false
+		for _, milestone in list do
+			if milestone.Family and FAMILY_ICONS[milestone.Family] then
+				browsable = true
+			end
+		end
 		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), Parent = card })
-		UIKit.inkLabel({ Text = title, TextSize = 22, Size = UDim2.new(1, -90, 1, 0), Parent = head }, 3)
+		UIKit.inkLabel({
+			Text = if browsable then `{title}  <font size="15" color="#BDB2E0">tap a family to see its relics</font>` else title,
+			RichText = browsable,
+			TextSize = 22,
+			Size = UDim2.new(1, -90, 1, 0),
+			Parent = head,
+		}, 3)
 		UIKit.inkLabel({
 			Text = `{earned} / {#list}`,
 			TextSize = 20,
@@ -1159,6 +1172,37 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 			if claimable then
 				Motion.shineLoop(stamp, 2.2)
+			elseif milestone.Family and FAMILY_ICONS[milestone.Family] then
+				-- A small round "open" chip with a down arrow on the stamp's corner: it opens a list.
+				local chip = UIKit.create("Frame", {
+					Name = "OpenChip",
+					BackgroundColor3 = bright.Purple,
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(1, -10, 1, -10),
+					Size = UDim2.fromOffset(26, 26),
+					ZIndex = 5,
+					Parent = stamp,
+				}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+				UIKit.ink(chip, 2, true)
+				for side = -1, 1, 2 do
+					UIKit.create("Frame", {
+						BackgroundColor3 = WHITE,
+						BorderSizePixel = 0,
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.new(0.5, side * 3, 0.5, 1),
+						Size = UDim2.fromOffset(10, 3),
+						Rotation = -side * 45,
+						ZIndex = 6,
+						Parent = chip,
+					}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+				end
+				local tilt = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				stamp.MouseEnter:Connect(function()
+					TweenService:Create(stamp, tilt, { Rotation = -6 }):Play()
+				end)
+				stamp.MouseLeave:Connect(function()
+					TweenService:Create(stamp, tilt, { Rotation = 0 }):Play()
+				end)
 			end
 			UIKit.bodyLabel({
 				Text = shortGoal(milestone),
