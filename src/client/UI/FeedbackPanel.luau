@@ -61,7 +61,7 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		BackgroundColor3 = colors.Panel,
 		Font = UIKit.Font,
 		TextSize = 18,
-		TextColor3 = colors.Text,
+		TextColor3 = UIKit.Bright.Ink,
 		PlaceholderText = HINTS[category],
 		PlaceholderColor3 = Color3.fromRGB(150, 138, 170),
 		Text = "",
@@ -72,14 +72,14 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = content,
 	}, { UIKit.corner(10), UIKit.padding(10) })
-	local boxStroke = UIKit.stroke(colors.Trim, 1.5, 0.3)
+	local boxStroke = UIKit.stroke(colors.Trim, 2.5, 0)
 	boxStroke.Parent = box
 
 	local counter = UIKit.label({
 		Name = "Counter",
 		Text = "",
 		TextSize = 14,
-		TextColor3 = Color3.fromRGB(190, 178, 210),
+		TextColor3 = UIKit.Bright.InkSoft,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
 		Size = UDim2.new(1, -170, 0, FOOTER),
@@ -93,7 +93,7 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			table.insert(parts, `{sentCount} sent`)
 		end
 		counter.Text = table.concat(parts, "  ·  ")
-		counter.TextColor3 = if length > Config.Feedback.MaxChars then colors.Red else Color3.fromRGB(190, 178, 210)
+		counter.TextColor3 = if length > Config.Feedback.MaxChars then colors.Red else UIKit.Bright.InkSoft
 	end
 	box:GetPropertyChangedSignal("Text"):Connect(function()
 		if #box.Text > Config.Feedback.MaxChars * 2 then

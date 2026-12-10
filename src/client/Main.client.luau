@@ -94,6 +94,8 @@ screen.Name = "RelicCollectorUI"
 screen.ResetOnSpawn = false
 screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+-- Light text everywhere on screen gets an ink outline (Dec 9 cohesion pass, see UIKit.autoInk).
+UIKit.autoInkScreens(screen.Parent)
 
 Settings.Watch("InterfaceSize", function(value)
 	UIKit.SetUserScale(ClientSettings.InterfaceScale[value :: string] or 1)

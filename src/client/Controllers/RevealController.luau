@@ -91,13 +91,12 @@ type Ui = {
 	SkipButton: TextButton,
 }
 
--- Dec 9 card look (Denis: "see how clean these images are"): near-black card with a thin glowing
--- edge in the rarity colour, the relic in its own framed picture, a serif name and a spaced-out
--- rarity line in the rarity colour.
-local SERIF = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
+-- Dec 9 card look (Denis: "see how clean these images are"): the relic in its own framed picture,
+-- a big name and a spaced-out rarity line in the rarity colour. Cohesion pass the same evening
+-- (Denis: "the rolling is a different text"): the game's one font and the bright look, a light
+-- card tinted by the rarity with an ink border, the relic on a rarity-coloured picture.
 local THIN_SPACE = utf8.char(0x2009)
 local PICTURE_SIZE = Vector2.new(300, 218)
-local DARK = Color3.fromRGB(10, 8, 14)
 
 local function spaced(text: string): string
 	local chars = {}
@@ -189,7 +188,7 @@ local function build(screen: ScreenGui): Ui
 		ZIndex = 31,
 		Parent = band,
 	})
-	UIKit.create("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 3, Transparency = 0.2, Parent = bandTitle })
+	UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Round, Parent = bandTitle })
 	local bandOdds = UIKit.label({
 		Name = "Odds",
 		TextSize = 34,
@@ -200,12 +199,12 @@ local function build(screen: ScreenGui): Ui
 		ZIndex = 31,
 		Parent = band,
 	})
-	UIKit.create("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2, Transparency = 0.3, Parent = bandOdds })
+	UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round, Parent = bandOdds })
 	UIKit.label({
 		Name = "SkipHint",
 		Text = "Tap anywhere to close",
 		TextSize = 18,
-		TextColor3 = colors.SubText,
+		TextColor3 = Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 0, 1, -6),
@@ -252,8 +251,8 @@ local function build(screen: ScreenGui): Ui
 	local stroke = UIKit.stroke(colors.Accent, 3, 0)
 	stroke.Parent = card
 	UIKit.skinPanel(card)
-	stroke.Thickness = 1.5
-	stroke.Transparency = 0.05
+	stroke.Thickness = 3.5
+	stroke.Transparency = 0
 	-- Soft glow just outside the edge.
 	local haloFrame = UIKit.create("Frame", {
 		Name = "Halo",
@@ -294,7 +293,7 @@ local function build(screen: ScreenGui): Ui
 		Parent = card,
 	}, { UIKit.corner(14) })
 	local pictureTint = UIKit.create("UIGradient", { Name = "Tint", Rotation = 90, Parent = picture })
-	local pictureEdge = UIKit.stroke(colors.Accent, 2, 0.05)
+	local pictureEdge = UIKit.stroke(UIKit.Ink, 3, 0)
 	pictureEdge.Parent = picture
 	local backGlow = UIKit.create("Frame", {
 		Name = "Glow",
@@ -386,7 +385,7 @@ local function build(screen: ScreenGui): Ui
 
 	local nameLabel = UIKit.label({
 		Name = "RelicName",
-		FontFace = SERIF,
+		FontFace = UIKit.TitleFont,
 		TextSize = 28,
 		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -399,7 +398,7 @@ local function build(screen: ScreenGui): Ui
 	local nameShine = UIKit.create("UIGradient", { Rotation = 90, Parent = nameLabel })
 	local oddsLabel = UIKit.label({
 		Name = "Odds",
-		FontFace = SERIF,
+		FontFace = UIKit.TitleFont,
 		TextSize = 14,
 		TextColor3 = colors.SubText,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -576,12 +575,12 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.OddsLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.15)
 	ui.MutationLabel.Visible = false
 	layoutLines(false)
-	ui.Stroke.Color = accent
+	ui.Stroke.Color = UIKit.Ink
 	ui.Halo.Color = accent
-	ui.PictureEdge.Color = accent
+	ui.PictureEdge.Color = UIKit.Ink
 	ui.PictureTint.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accent:Lerp(DARK, 0.45)),
-		ColorSequenceKeypoint.new(1, accent:Lerp(DARK, 0.85)),
+		ColorSequenceKeypoint.new(0, accent:Lerp(Color3.new(1, 1, 1), 0.3)),
+		ColorSequenceKeypoint.new(1, accent:Lerp(UIKit.Ink, 0.15)),
 	})
 	-- The mutation is part of the find from the start: its line, colour and look on the model.
 	local mutationColor: Color3? = nil
@@ -611,9 +610,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Rays.Visible = not low
 	local tint = ui.Backdrop:FindFirstChild("Tint") :: UIGradient
 	tint.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, accent:Lerp(DARK, 0.8)),
-		ColorSequenceKeypoint.new(0.5, accent:Lerp(DARK, 0.93)),
-		ColorSequenceKeypoint.new(1, DARK),
+		ColorSequenceKeypoint.new(0, accent:Lerp(Color3.new(1, 1, 1), 0.55)),
+		ColorSequenceKeypoint.new(0.5, accent:Lerp(Color3.new(1, 1, 1), 0.8)),
+		ColorSequenceKeypoint.new(1, UIKit.Bright.BodyLow),
 	})
 	for _, ring in ui.BackGlow:GetChildren() do
 		if ring:IsA("Frame") then
@@ -645,11 +644,12 @@ local function play(entry: Presentation.Entry, dropped: number)
 		local height = CARD_SIZE.Y * scale + 2 * (BAND_MARGIN + step * BAND_STEP_HEIGHT / 2)
 		local tierName = string.upper(if tier then tier.Name else relic.Tier)
 		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
-		ui.BandTitle.TextColor3 = accent
+		ui.BandTitle.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
 		ui.BandTitle.TextSize = 60 + step * 8
 		ui.BandOdds.Text = Format.odds(Odds.item(relic.Id))
-		ui.BandOdds.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.35)
-		ui.Band.BackgroundColor3 = accent:Lerp(Color3.fromRGB(10, 6, 16), 0.82)
+		ui.BandOdds.TextColor3 = Color3.new(1, 1, 1)
+		-- A rarity-coloured band (deep enough that the white and tier text pops).
+		ui.Band.BackgroundColor3 = accent:Lerp(UIKit.Ink, 0.55)
 		for _, edge in ui.Band:GetChildren() do
 			if edge.Name == "Edge" and edge:IsA("Frame") then
 				edge.BackgroundColor3 = accent

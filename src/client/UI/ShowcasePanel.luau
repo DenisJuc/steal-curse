@@ -135,11 +135,11 @@ function ShowcasePanel.Start(
 		ClipsDescendants = true,
 		Parent = side,
 	}, { UIKit.corner(14) })
-	local stageStroke = UIKit.stroke(colors.Trim, 2, 0.3)
+	local stageStroke = UIKit.stroke(colors.Trim, 3, 0)
 	stageStroke.Parent = stage
 	local glow = UIKit.create("UIGradient", {
 		Rotation = 90,
-		Color = ColorSequence.new(Color3.fromRGB(40, 30, 60), Color3.fromRGB(12, 9, 18)),
+		Color = ColorSequence.new(Color3.fromRGB(250, 246, 255), Color3.fromRGB(214, 204, 236)),
 		Parent = stage,
 	})
 	local viewport = UIKit.create("ViewportFrame", {
@@ -423,12 +423,10 @@ function ShowcasePanel.Start(
 			local selected = id == selectedId
 			local tint = STYLE_COLORS[showcase.Style] or colors.Trim
 			UIKit.skinTintCard(tile, tint, if selected or isActive then 0.55 elseif level then 0.32 else 0.12)
-			local stroke = tile:FindFirstChildOfClass("UIStroke")
-			if stroke then
-				stroke.Color = if selected then tint elseif isActive then colors.Gold else tint
-				stroke.Thickness = if selected then 3 else 1.5
-				stroke.Transparency = if selected or isActive then 0 elseif level then 0.35 else 0.7
-			end
+			local stroke = UIKit.borderStroke(tile)
+			stroke.Color = colors.Trim
+			stroke.Thickness = if selected then 4 else 2.5
+			stroke.Transparency = if selected or isActive or level then 0 else 0.45
 			local thumb = tile:FindFirstChild("Thumb") or thumbnail(tile, id)
 			if thumb and thumb:IsA("ViewportFrame") then
 				thumb.ImageTransparency = if level then 0 else 0.5
@@ -442,19 +440,17 @@ function ShowcasePanel.Start(
 		local isActive = current.Active == selectedId and level ~= nil
 		local shownLevel = previewLevel or level or 1
 		showPreview(selectedId, shownLevel)
-		stageStroke.Color = accent
-		glow.Color = ColorSequence.new(accent:Lerp(Color3.fromRGB(20, 14, 30), 0.78), Color3.fromRGB(10, 8, 15))
+		glow.Color = ColorSequence.new(accent:Lerp(Color3.new(1, 1, 1), 0.8), accent:Lerp(Color3.new(1, 1, 1), 0.4))
 		lockedVeil.Visible = level == nil
 		lockedVeil.Text = if level then "" else "LOCKED  ·  preview"
 		for pipLevel, pip in pips do
 			local owned = level ~= nil and pipLevel <= level
 			UIKit.skinButton(pip, if owned then "Gold" else "Dark")
 			pip.TextColor3 = if owned then colors.Panel else colors.SubText
-			local stroke = pip:FindFirstChildOfClass("UIStroke")
-			if stroke and pipLevel == shownLevel then
-				stroke.Color = colors.Text
-				stroke.Thickness = 3
-				stroke.Transparency = 0
+			local border = pip:FindFirstChild("InkBorder") :: UIStroke?
+			if border then
+				border.Color = if pipLevel == shownLevel then colors.Accent else colors.Trim
+				border.Thickness = if pipLevel == shownLevel then 4 else 2.5
 			end
 		end
 		nameLabel.Text = showcase.Name

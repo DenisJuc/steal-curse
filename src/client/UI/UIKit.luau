@@ -26,7 +26,8 @@ UIKit.Font = Enum.Font.FredokaOne
 -- together): titles use the same face as the HUD.
 UIKit.TitleFont = Font.fromEnum(Enum.Font.FredokaOne)
 
-UIKit.Colors = {
+-- The old dark palette, kept for drawings that were made for it (Icons).
+UIKit.DarkColors = {
 	Panel = Color3.fromRGB(17, 13, 24),
 	Card = Color3.fromRGB(33, 26, 44),
 	Text = Color3.fromRGB(246, 238, 224),
@@ -44,6 +45,117 @@ UIKit.Colors = {
 	Azure = Color3.fromRGB(64, 150, 236), -- equip / place
 	Mint = Color3.fromRGB(96, 214, 140), -- switch on
 }
+
+-- Dec 9 cohesion pass (Denis: "some parts have light themes others dark"): one bright look across
+-- the game. The old colour names now give the bright palette, so every screen built from them
+-- turns bright: panels and cards are white / lavender, Trim (borders) is ink, Text is white and
+-- gets an ink outline (UIKit.label / UIKit.button, see autoInk) so it reads on white and over the
+-- world alike, and SubText is soft ink for body copy on the white panels.
+UIKit.Colors = {
+	Panel = Color3.fromRGB(255, 255, 255),
+	Card = Color3.fromRGB(240, 236, 248),
+	Text = Color3.fromRGB(255, 255, 255),
+	SubText = Color3.fromRGB(98, 90, 120),
+	Accent = Color3.fromRGB(162, 92, 255),
+	Track = Color3.fromRGB(222, 216, 236),
+	Gold = Color3.fromRGB(255, 194, 46),
+	Red = Color3.fromRGB(240, 58, 76),
+	Trim = Color3.fromRGB(24, 18, 38),
+	Plum = Color3.fromRGB(226, 220, 240),
+	Cyan = Color3.fromRGB(110, 210, 255),
+	Jade = Color3.fromRGB(88, 204, 64),
+	Coral = Color3.fromRGB(255, 128, 48),
+	Azure = Color3.fromRGB(66, 150, 255),
+	Mint = Color3.fromRGB(88, 204, 64),
+}
+local INK = Color3.fromRGB(24, 18, 38)
+
+-- Light text gets a round ink outline (thicker for bigger text) so it reads on the white panels
+-- and over the world; dark text (ink body copy) gets none, and a text's own outline is kept.
+-- Runs once per text object; it follows later colour and text changes.
+local function luminance(color: Color3): number
+	return 0.299 * color.R + 0.587 * color.G + 0.114 * color.B
+end
+-- Light or strongly coloured (tier names, red / gold headings) text is outlined; soft ink body copy
+-- (InkSoft, low saturation) is not.
+local function wantsInk(color: Color3): boolean
+	local high = math.max(color.R, color.G, color.B)
+	local saturation = if high > 0 then (high - math.min(color.R, color.G, color.B)) / high else 0
+	local light = luminance(color)
+	return light > 0.6 or (light > 0.3 and saturation > 0.45)
+end
+-- Text objects already watched (weak keys, so a clone or a destroyed label is never mistaken
+-- for one that is watched).
+local inked: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local function autoInk(gui: TextLabel | TextButton)
+	if inked[gui] then
+		return
+	end
+	inked[gui] = true
+	local function apply()
+		if not gui.Parent then
+			return
+		end
+		-- The outline is found by name every time: a skin helper may have destroyed it, and a
+		-- cloned label arrives with one already.
+		local found = gui:FindFirstChild("AutoInk")
+		local stroke: UIStroke? = if found and found:IsA("UIStroke") then found else nil
+		for _, child in gui:GetChildren() do
+			if child ~= stroke and child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
+				-- The text has its own outline: that one wins.
+				if stroke then
+					stroke:Destroy()
+				end
+				return
+			end
+		end
+		local light = gui.Text ~= "" and wantsInk(gui.TextColor3)
+		if light and not stroke then
+			local made = Instance.new("UIStroke")
+			made.Name = "AutoInk"
+			made.Color = INK
+			made.LineJoinMode = Enum.LineJoinMode.Round
+			made.Parent = gui
+			stroke = made
+		elseif stroke and not light then
+			stroke:Destroy()
+			stroke = nil
+		end
+		if stroke then
+			local size = if gui.TextScaled then gui.AbsoluteSize.Y * 0.75 else gui.TextSize
+			stroke.Thickness = math.clamp(size / 9, 1.25, 3.5)
+			-- A UIStroke ignores TextTransparency (Studio check, Dec 9), so it follows it by hand:
+			-- fading text would otherwise leave its outline behind.
+			stroke.Transparency = gui.TextTransparency
+		end
+	end
+	task.defer(apply)
+	gui:GetPropertyChangedSignal("TextColor3"):Connect(apply)
+	gui:GetPropertyChangedSignal("Text"):Connect(apply)
+	gui:GetPropertyChangedSignal("TextTransparency"):Connect(apply)
+	-- A custom outline added or removed later, and labels made before they are parented.
+	gui.ChildAdded:Connect(apply)
+	gui.ChildRemoved:Connect(apply)
+	gui.AncestryChanged:Connect(apply)
+	if gui.TextScaled then
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(apply)
+	end
+end
+UIKit.autoInk = autoInk
+
+-- Every text object on the player's screens gets autoInk, including the many made straight with
+-- UIKit.create; called once by the client entry point.
+function UIKit.autoInkScreens(playerGui: Instance)
+	local function consider(child: Instance)
+		if child:IsA("TextLabel") or child:IsA("TextButton") then
+			autoInk(child)
+		end
+	end
+	for _, child in playerGui:GetDescendants() do
+		consider(child)
+	end
+	playerGui.DescendantAdded:Connect(consider)
+end
 
 type Props = { [string]: any }
 
@@ -117,6 +229,7 @@ function UIKit.button(props: Props, onClick: (() -> ())?): TextButton
 		end
 	end
 	button.Parent = props.Parent
+	autoInk(button)
 	Motion.button(button)
 	if onClick then
 		button.Activated:Connect(function()
@@ -142,7 +255,9 @@ function UIKit.label(props: Props): TextLabel
 	if props.FontFace then
 		defaults.Font = nil
 	end
-	return UIKit.create("TextLabel", defaults)
+	local label = UIKit.create("TextLabel", defaults)
+	autoInk(label)
+	return label
 end
 
 -- Name of a square icon button, straddling its bottom edge with a thick dark outline so it never
@@ -223,39 +338,63 @@ end
 -- The house panel look: plum-to-ink gradient and one warm border (2 px on menus, 1.5 px on small
 -- pills and tiles). Dec 5 review: the old inner line and gold corner studs on every frame were
 -- the biggest "template" tell, so they are gone.
+-- Dec 9 cohesion pass: the bright pill look (white fading to lavender, thick ink border); a `trim`
+-- colour tints the border instead of ink.
+local function borderStroke(gui: GuiObject): UIStroke
+	for _, child in gui:GetChildren() do
+		if child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Border then
+			return child
+		end
+	end
+	for _, child in gui:GetChildren() do
+		if child:IsA("UIStroke") and child.Name ~= "AutoInk" and not gui:IsA("TextLabel") and not gui:IsA("TextButton") then
+			child.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			return child
+		end
+	end
+	return UIKit.create("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = gui })
+end
+UIKit.borderStroke = borderStroke
+
 function UIKit.skinPanel(frame: GuiObject, trim: Color3?)
-	local color = trim or UIKit.Colors.Trim
-	frame.BackgroundColor3 = UIKit.Colors.Plum
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = math.min(frame.BackgroundTransparency, 0.04)
-	UIKit.create("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(85, 80, 95)),
-		Parent = frame,
-	})
-	local stroke = frame:FindFirstChildOfClass("UIStroke") or UIKit.create("UIStroke", { Parent = frame })
-	stroke.Color = color
-	stroke.Thickness = if frame:GetAttribute("Modal") == true then 2 else 1.5
-	stroke.Transparency = 0.15
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local gradient = frame:FindFirstChildOfClass("UIGradient") or UIKit.create("UIGradient", { Parent = frame })
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(UIKit.Bright.Body, UIKit.Bright.BodyLow)
+	local stroke = borderStroke(frame)
+	stroke.Color = trim or INK
+	stroke.Thickness = 2.5
+	stroke.Transparency = 0
+	stroke.LineJoinMode = Enum.LineJoinMode.Round
 end
 
 -- Card look for rows and tiles inside menus: soft sheen and a faint trim edge (an existing stroke,
 -- e.g. a tier color, is kept).
+-- (Dec 9 cohesion pass: an inset card on the white panel, lavender with a soft edge; an `edge`
+-- colour, e.g. a tier, gives a thick coloured border.)
 function UIKit.skinCard(frame: GuiObject, edge: Color3?)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	frame.BackgroundTransparency = math.min(frame.BackgroundTransparency, 0.02)
 	if not frame:FindFirstChildOfClass("UIGradient") then
 		UIKit.create("UIGradient", {
 			Rotation = 90,
-			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 145, 160)),
+			Color = ColorSequence.new(UIKit.Bright.Inset, Color3.fromRGB(226, 220, 240)),
 			Parent = frame,
 		})
 	end
-	if not frame:FindFirstChildOfClass("UIStroke") then
-		UIKit.stroke(edge or UIKit.Colors.Trim, if edge then 1.5 else 1, if edge then 0.2 else 0.88).Parent = frame
+	local hasBorder = false
+	for _, child in frame:GetChildren() do
+		if child:IsA("UIStroke") and child.Name ~= "AutoInk" then
+			hasBorder = true
+		end
+	end
+	if not hasBorder then
+		local stroke = UIKit.stroke(edge or UIKit.Bright.InsetEdge, if edge then 2.5 else 2, 0)
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = frame
 	end
 end
-
--- Ink: the dark end of the tinted card gradient.
-local INK = Color3.fromRGB(18, 14, 26)
 
 -- The tinted half of the Shop card look on any frame: `tint` at the top fading to ink and a tint
 -- edge. `strength` (0..1, default 0.55) is how much of the tint the top keeps. Any existing
@@ -266,15 +405,19 @@ function UIKit.skinTintCard(frame: GuiObject, tint: Color3, strength: number?)
 			child:Destroy()
 		end
 	end
-	-- The gradient multiplies the background, so white gives its colours exactly.
+	-- The gradient multiplies the background, so white gives its colours exactly. (Dec 9 cohesion
+	-- pass: a bright card, light tint on top fading to the full tint, with an ink border.)
 	frame.BackgroundColor3 = Color3.new(1, 1, 1)
 	frame.BackgroundTransparency = 0
+	local lift = 0.25 + 0.4 * (1 - (strength or 0.55))
 	UIKit.create("UIGradient", {
 		Rotation = 90,
-		Color = ColorSequence.new(tint:Lerp(INK, 1 - (strength or 0.55)), INK),
+		Color = ColorSequence.new(tint:Lerp(Color3.new(1, 1, 1), lift), tint),
 		Parent = frame,
 	})
-	UIKit.stroke(tint, 2.5, 0.05).Parent = frame
+	local stroke = UIKit.stroke(INK, 2.5, 0)
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = frame
 end
 
 -- Cost buttons: jade when you can pay, dark and refusing ("Need X more CE") when you can't.
@@ -294,54 +437,26 @@ function UIKit.setAffordable(button: TextButton, affordable: boolean, cost: numb
 	Motion.setDisabled(button, not affordable)
 end
 
--- Button looks: "Primary" (violet action), "Buy" (jade, spends CE), "Gold" (rewards / claim),
--- "Sell" (coral, items for CE), "Equip" (azure, place / equip), "Danger" (vermilion, confirm a
--- loss) and "Dark" (secondary).
+-- Button looks: "Primary" (violet action), "Buy" (green, spends CE), "Gold" (rewards / claim),
+-- "Sell" (orange, items for CE), "Equip" (blue, place / equip), "Danger" (red, confirm a loss) and
+-- "Dark" (secondary, a white button with ink text). Dec 9 cohesion pass: all of them are chunky
+-- bright buttons (UIKit.skinChunky) with white ink-outlined text.
+local CHUNKY_KINDS: { [string]: string | Color3 } = {
+	Buy = "Green",
+	Danger = "Red",
+	Sell = Color3.fromRGB(255, 128, 48),
+	Equip = "Blue",
+	Gold = "Gold",
+	Dark = Color3.fromRGB(248, 245, 253),
+}
 function UIKit.skinButton(button: GuiButton, kind: string)
-	local colors = UIKit.Colors
-	local stroke = button:FindFirstChildOfClass("UIStroke") or UIKit.create("UIStroke", { Parent = button })
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Thickness = 1.5
-	if kind == "Buy" then
-		button.BackgroundColor3 = colors.Jade
-		stroke.Color = Color3.fromRGB(20, 70, 42)
-		stroke.Transparency = 0.1
-	elseif kind == "Danger" then
-		button.BackgroundColor3 = colors.Red
-		stroke.Color = Color3.fromRGB(96, 22, 18)
-		stroke.Transparency = 0.1
-	elseif kind == "Sell" then
-		button.BackgroundColor3 = colors.Coral
-		stroke.Color = Color3.fromRGB(110, 34, 22)
-		stroke.Transparency = 0.1
-		if button:IsA("TextButton") then
-			button.TextColor3 = colors.Text
-		end
-	elseif kind == "Equip" then
-		button.BackgroundColor3 = colors.Azure
-		stroke.Color = Color3.fromRGB(18, 56, 104)
-		stroke.Transparency = 0.1
-		if button:IsA("TextButton") then
-			button.TextColor3 = colors.Text
-		end
-	elseif kind == "Gold" then
-		button.BackgroundColor3 = colors.Gold
-		stroke.Color = Color3.fromRGB(120, 78, 26)
-		stroke.Transparency = 0.1
-		if button:IsA("TextButton") then
-			button.TextColor3 = colors.Panel
-		end
-	elseif kind == "Dark" then
-		button.BackgroundColor3 = colors.Card
-		stroke.Color = colors.Trim
-		stroke.Transparency = 0.8
-	else
-		button.BackgroundColor3 = colors.Accent
-		stroke.Color = colors.Trim
-		stroke.Transparency = 0.35
+	UIKit.skinChunky(button, CHUNKY_KINDS[kind] or "Purple")
+	local border = button:FindFirstChild("InkBorder") :: UIStroke?
+	if border then
+		border.Thickness = 2.5
 	end
-	if not button:FindFirstChildOfClass("UIGradient") then
-		sheen().Parent = button
+	if button:IsA("TextButton") then
+		button.TextColor3 = if kind == "Dark" then UIKit.Bright.Ink else Color3.new(1, 1, 1)
 	end
 end
 
@@ -527,103 +642,32 @@ function UIKit.mutationColor(mutationId: string): Color3
 	return if mutation then Color3.fromHex(mutation.Color) else UIKit.Colors.Text
 end
 
-local HEADER_HEIGHT = 46
-
--- The menu's icon (the same one as its HUD button) sitting inline left of the title. It used to be
--- a big disc hanging off the window corner; the Dec 5 review asked for less chrome around menus.
--- Returns nil when there is no icon for `iconKey`.
-local EMBLEM_SIZE = 40
-local function emblem(window: Frame, iconKey: string): Frame?
-	local holder = UIKit.create("Frame", {
-		Name = "Emblem",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, -2),
-		Size = UDim2.fromOffset(EMBLEM_SIZE, EMBLEM_SIZE),
-		Parent = window,
-	})
-	-- Icons builds on UIKit, so it is loaded here rather than at the top.
-	local Icons = require(script.Parent.Icons) :: any
-	local icon = Icons.draw(holder, iconKey)
-	if not icon then
-		holder:Destroy()
-		return nil
-	end
-	icon.AnchorPoint = Vector2.new(0.5, 0.5)
-	icon.Position = UDim2.fromScale(0.5, 0.5)
-	local scale = icon:FindFirstChildOfClass("UIScale")
-	if scale then
-		scale.Scale = EMBLEM_SIZE / 48
-	end
-	return holder
-end
-
--- Centered menu window. It fills most of a small screen (phones) and stops growing at maxSize on
--- big screens, so text never shrinks; content that doesn't fit goes in scrolling frames.
--- Header: the menu's icon inline left of the title (`iconKey`, an Icons key) and the title.
--- There is no close button: menus close on a click outside, their HUD button, Escape or
--- gamepad B (MenuMotion, GamepadController).
+-- Centered menu window. Dec 9 cohesion pass: every menu is a bright window now (UIKit.window: white
+-- body, big ink-outlined title on the top-left edge, red X); `accent` and `iconKey` are kept for the
+-- callers but no longer drawn. Text inside the menu made straight with UIKit.create gets the ink
+-- outline too (autoInk), so old light text reads on the white body.
 -- Returns the window and the content area below the header.
 function UIKit.modal(
 	screen: ScreenGui,
 	name: string,
 	title: string,
-	accent: Color3,
+	_accent: Color3,
 	maxSize: Vector2,
-	iconKey: string?
+	_iconKey: string?
 ): (Frame, Frame)
-	local window = UIKit.create("Frame", {
-		Name = name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.94, 0.9),
-		BackgroundTransparency = 0.03,
-		Visible = false,
-		ZIndex = 10,
-		Parent = screen,
-	}, {
-		UIKit.create("UISizeConstraint", { MaxSize = maxSize }),
-		UIKit.create("UIScale", { Name = "Juice" }),
-		UIKit.corner(14),
-		UIKit.padding(10),
-	})
-	window:SetAttribute("Modal", true)
-	UIKit.skinPanel(window)
-	local titleX = if iconKey and emblem(window, iconKey) then EMBLEM_SIZE + 8 else 6
-	local titleLabel = UIKit.label({
-		Name = "Title",
-		Text = title,
-		FontFace = UIKit.TitleFont,
-		TextColor3 = UIKit.Colors.Gold,
-		TextScaled = true,
-		Position = UDim2.fromOffset(titleX, 4),
-		Size = UDim2.new(1, -(titleX + 8), 0, 32),
-		Parent = window,
-	})
-	UIKit.create("UITextSizeConstraint", { MaxTextSize = 26, MinTextSize = 16, Parent = titleLabel })
-	UIKit.create("UIStroke", { Color = Color3.fromRGB(14, 10, 20), Thickness = 2, Transparency = 0.2, Parent = titleLabel })
-	UIKit.create("Frame", {
-		Name = "TitleRule",
-		Position = UDim2.fromOffset(titleX, HEADER_HEIGHT - 6),
-		Size = UDim2.new(1, -titleX, 0, 2),
-		BackgroundColor3 = accent,
-		BorderSizePixel = 0,
-		Parent = window,
-	}, {
-		UIKit.create("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.9),
-				NumberSequenceKeypoint.new(0.25, 0.15),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}),
-	})
-	local content = UIKit.create("Frame", {
-		Name = "Content",
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, HEADER_HEIGHT),
-		Size = UDim2.new(1, 0, 1, -HEADER_HEIGHT),
-		Parent = window,
-	})
+	-- Old titles were written in capitals ("PEDESTALS"); the bright titles are title case.
+	local shown = title
+	if title == string.upper(title) then
+		shown = string.gsub(string.lower(title), "(%a)([%w']*)", function(first: string, rest: string)
+			return string.upper(first) .. rest
+		end)
+	end
+	local window, content = UIKit.window(screen, name, shown, maxSize)
+	window.DescendantAdded:Connect(function(child)
+		if child:IsA("TextLabel") or child:IsA("TextButton") then
+			autoInk(child)
+		end
+	end)
 	return window, content
 end
 
@@ -648,7 +692,7 @@ function UIKit.switch(parent: Instance, on: boolean, onToggle: (boolean) -> (), 
 	for key, v in props or {} do
 		(track :: any)[key] = v
 	end
-	local stroke = UIKit.stroke(colors.Trim, 1.5, 0.5)
+	local stroke = UIKit.stroke(INK, 2.5, 0)
 	stroke.Parent = track
 	local knob = UIKit.create("Frame", {
 		Name = "Knob",
@@ -672,8 +716,6 @@ function UIKit.switch(parent: Instance, on: boolean, onToggle: (boolean) -> (), 
 			knob.BackgroundColor3 = goal.BackgroundColor3
 			track.BackgroundColor3 = if next then colors.Mint else colors.Track
 		end
-		stroke.Color = if next then Color3.fromRGB(30, 96, 58) else colors.Trim
-		stroke.Transparency = if next then 0.1 else 0.5
 		track:SetAttribute("On", next)
 	end
 	set(on)
@@ -694,8 +736,8 @@ end
 
 function UIKit.skinTab(button: TextButton, selected: boolean)
 	UIKit.skinButton(button, if selected then "Gold" else "Dark")
-	button.TextColor3 = if selected then UIKit.Colors.Panel else UIKit.Colors.Text
-	button.TextTransparency = if selected then 0 else 0.15
+	button.TextColor3 = if selected then Color3.new(1, 1, 1) else UIKit.Bright.InkSoft
+	button.TextTransparency = 0
 	button.TextSize = UIKit.TAB_TEXT_SIZE
 	button.Font = UIKit.Font
 	button:SetAttribute("Selected", selected)
@@ -816,6 +858,8 @@ function UIKit.scrollList(parent: Instance, padding: number): ScrollingFrame
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Color3.fromRGB(98, 90, 120),
+		ScrollBarImageTransparency = 0.2,
 		Parent = parent,
 	}, {
 		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, padding) }),
@@ -982,7 +1026,8 @@ function UIKit.skinChunky(button: GuiObject, kind: string | Color3)
 	})
 	if not button:FindFirstChild("InkBorder") then
 		for _, child in button:GetChildren() do
-			if child:IsA("UIStroke") then
+			-- (a text outline, e.g. autoInk's, stays)
+			if child:IsA("UIStroke") and (child.ApplyStrokeMode == Enum.ApplyStrokeMode.Border or not (button:IsA("TextButton") or button:IsA("TextLabel"))) then
 				child:Destroy()
 			end
 		end

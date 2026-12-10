@@ -78,12 +78,12 @@ local function makeBar(screen: ScreenGui): (Frame, Frame, Frame)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.fromScale(1, 0.5),
 		Size = UDim2.fromOffset(BAR_SIZE.X, BAR_SIZE.Y),
-		BackgroundColor3 = Color3.fromRGB(18, 14, 28),
-		BackgroundTransparency = 0.25,
+		BackgroundColor3 = Color3.fromRGB(240, 236, 248),
+		BackgroundTransparency = 0,
 		Parent = holder,
 	}, {
 		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		UIKit.create("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.5, Transparency = 0.2 }),
+		UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2.5 }),
 	})
 	local fill = UIKit.create("Frame", {
 		Name = "Fill",

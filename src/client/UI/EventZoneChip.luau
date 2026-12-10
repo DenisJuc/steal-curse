@@ -58,13 +58,13 @@ function EventZoneChip.Start(screen: ScreenGui)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(22, 16, 32),
-		BackgroundTransparency = 0.08,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0,
 		Parent = holder,
 	}, { UIKit.corner(14) })
 	local pop = UIKit.create("UIScale", { Scale = 1, Parent = chip })
 	local gradient = UIKit.create("UIGradient", { Rotation = 0, Parent = chip })
-	local stroke = UIKit.stroke(colors.Trim, 2, 0)
+	local stroke = UIKit.stroke(colors.Trim, 3, 0)
 	stroke.Parent = chip
 
 	-- Icon in a round badge with a soft glow behind it.
@@ -81,10 +81,10 @@ function EventZoneChip.Start(screen: ScreenGui)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 8 + ICON / 2, 0.5, 0),
 		Size = UDim2.fromOffset(ICON + 4, ICON + 4),
-		BackgroundColor3 = Color3.fromRGB(14, 10, 22),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		Parent = chip,
 	}, { UIKit.corner(999) })
-	local badgeStroke = UIKit.stroke(colors.Trim, 2, 0)
+	local badgeStroke = UIKit.stroke(colors.Trim, 2.5, 0)
 	badgeStroke.Parent = badge
 	local iconHolder = UIKit.create("Frame", {
 		Name = "Icon",
@@ -149,11 +149,10 @@ function EventZoneChip.Start(screen: ScreenGui)
 		title.Text = string.upper(event.Name)
 		title.TextColor3 = color
 		effect.Text = event.Effect
-		stroke.Color = color
-		badgeStroke.Color = color
 		glow.BackgroundColor3 = color
 		tag.BackgroundColor3 = color
-		gradient.Color = ColorSequence.new(color:Lerp(Color3.fromRGB(22, 16, 32), 0.62), Color3.fromRGB(22, 16, 32))
+		-- A bright chip tinted by the event (ink borders, white ink-outlined title).
+		gradient.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.55), color:Lerp(Color3.new(1, 1, 1), 0.15))
 		iconHolder:ClearAllChildren()
 		local key = iconOf[event.Id]
 		local image = key and Icons.image(iconHolder, key, ICON - 6)

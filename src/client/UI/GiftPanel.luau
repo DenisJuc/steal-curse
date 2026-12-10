@@ -49,13 +49,19 @@ local HEADER_HEIGHT = 40
 local FOOTER_HEIGHT = 50
 local PANEL_SIZE = Vector2.new(620, 560)
 
--- Tile colours (top of the gradient) by state; the bottom is always the dark panel colour.
+-- Tile colours by state, top and bottom of the gradient (Dec 9 cohesion pass: bright cards, gold
+-- when ready to claim, greyed once claimed).
 local STATE_TOP = {
-	Ready = Color3.fromRGB(150, 104, 30),
-	Claimed = Color3.fromRGB(30, 26, 38),
-	Waiting = Color3.fromRGB(64, 40, 96),
+	Ready = Color3.fromRGB(255, 222, 110),
+	Claimed = Color3.fromRGB(232, 228, 240),
+	Waiting = Color3.fromRGB(252, 250, 255),
 }
-local TILE_BOTTOM = Color3.fromRGB(16, 12, 24)
+local STATE_BOTTOM = {
+	Ready = Color3.fromRGB(255, 168, 30),
+	Claimed = Color3.fromRGB(200, 194, 214),
+	Waiting = Color3.fromRGB(222, 214, 240),
+}
+local TILE_BOTTOM = Color3.fromRGB(24, 18, 38)
 local SOFT_TEXT = Color3.fromRGB(230, 222, 240)
 
 local INK = Color3.fromRGB(70, 44, 96)
@@ -457,10 +463,10 @@ local function tile(parent: Instance, name: string, order: number?): (Frame, UIS
 		-- Starts in the "Waiting" colours so a tile is never white before its first refresh.
 		UIKit.create("UIGradient", {
 			Rotation = 90,
-			Color = ColorSequence.new(STATE_TOP.Waiting, TILE_BOTTOM),
+			Color = ColorSequence.new(STATE_TOP.Waiting, STATE_BOTTOM.Waiting),
 		}),
 	})
-	local stroke = UIKit.stroke(UIKit.Colors.Trim, 2.5, 0.2)
+	local stroke = UIKit.stroke(UIKit.Colors.Trim, 2.5, 0)
 	stroke.Parent = card
 	return card, stroke
 end
@@ -473,9 +479,11 @@ local function paint(card: Frame, stroke: UIStroke, icons: { GuiObject }, state:
 	card:SetAttribute("State", state)
 	card:SetAttribute("Ready", state == "Ready")
 	local gradient = card:FindFirstChildOfClass("UIGradient") :: UIGradient
-	gradient.Color = ColorSequence.new(STATE_TOP[state], TILE_BOTTOM)
-	stroke.Color = if state == "Ready" or gold then UIKit.Colors.Gold else UIKit.Colors.Trim
-	stroke.Transparency = if state == "Claimed" then 0.7 else 0.1
+	gradient.Color = ColorSequence.new(STATE_TOP[state], STATE_BOTTOM[state])
+	-- The big gift keeps a gold border until it is claimed.
+	stroke.Color = if gold and state == "Waiting" then Color3.fromRGB(255, 170, 30) else UIKit.Colors.Trim
+	stroke.Thickness = if gold and state == "Waiting" then 3.5 else 2.5
+	stroke.Transparency = if state == "Claimed" then 0.5 else 0
 	local faded = if state == "Claimed" then 0.65 else 0
 	for _, icon in icons do
 		if icon:IsA("CanvasGroup") then
@@ -696,7 +704,7 @@ function GiftPanel.Start(
 			}, 1)
 			UIKit.create("UIGradient", {
 				Rotation = 90,
-				Color = ColorSequence.new(accent:Lerp(TILE_BOTTOM, 0.55), accent:Lerp(TILE_BOTTOM, 0.85)),
+				Color = ColorSequence.new(accent:Lerp(TILE_BOTTOM, 0.35), accent:Lerp(TILE_BOTTOM, 0.7)),
 				Parent = medallion,
 			})
 			UIKit.create("UIStroke", { Color = accent, Thickness = 2.5, Transparency = 0.1, Parent = medallion })

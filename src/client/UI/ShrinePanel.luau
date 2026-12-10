@@ -196,32 +196,32 @@ function ShrinePanel.Start(
 	end
 	UIKit.create("UIGradient", {
 		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 46, 24)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(38, 25, 50)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 15, 32)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 150)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 172, 44)),
 		}),
+		Rotation = 90,
 		Parent = banner,
 	})
 	local bannerCorner = banner:FindFirstChildOfClass("UICorner")
 	if bannerCorner then
 		bannerCorner.CornerRadius = UDim.new(0, 12)
 	end
-	UIKit.stroke(colors.Gold, 2, 0.1).Parent = banner
+	UIKit.stroke(colors.Trim, 3, 0).Parent = banner
 	local thumbHolder = UIKit.create("Frame", {
 		Name = "Thumb",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 6, 0.5, 0),
 		Size = UDim2.fromOffset(BANNER_THUMB, BANNER_THUMB),
-		BackgroundColor3 = Color3.fromRGB(20, 14, 28),
-		BackgroundTransparency = 0.2,
+		BackgroundColor3 = Color3.fromRGB(255, 248, 228),
+		BackgroundTransparency = 0,
 		Parent = banner,
-	}, { UIKit.corner(10), UIKit.stroke(colors.Trim, 1, 0.4) })
+	}, { UIKit.corner(10), UIKit.stroke(colors.Trim, 2, 0) })
 	UIKit.label({
 		Name = "Heading",
 		Text = "SHOWCASES",
 		FontFace = UIKit.TitleFont,
 		TextSize = 20,
-		TextColor3 = colors.Gold,
+		TextColor3 = Color3.new(1, 1, 1),
 		Position = UDim2.fromOffset(BANNER_THUMB + 16, 10),
 		Size = UDim2.new(1, -(BANNER_THUMB + 16 + 130), 0, 22),
 		Parent = banner,
@@ -253,6 +253,9 @@ function ShrinePanel.Start(
 		Parent = banner,
 	})
 	UIKit.corner(10).Parent = bannerAction
+	-- A green chunky pill on the gold banner.
+	UIKit.skinChunky(bannerAction, "Green")
+	bannerAction.TextColor3 = Color3.new(1, 1, 1)
 	local bannerDot = UIKit.create("Frame", {
 		Name = "Ready",
 		AnchorPoint = Vector2.new(0.5, 0.5),

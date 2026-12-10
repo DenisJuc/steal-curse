@@ -34,7 +34,7 @@ function Icons.pedestal(parent: Instance): Frame
 	local icon = box(parent)
 	local marble = Color3.fromRGB(215, 210, 228)
 	local shade = Color3.fromRGB(165, 158, 185)
-	local orb = rect(icon, 17, 1, 14, 14, UIKit.Colors.Accent, 7)
+	local orb = rect(icon, 17, 1, 14, 14, UIKit.DarkColors.Accent, 7)
 	UIKit.stroke(Color3.fromRGB(220, 190, 255), 2, 0.2).Parent = orb
 	rect(icon, 8, 18, 32, 6, marble, 2)
 	rect(icon, 15, 24, 18, 16, shade, 1)
@@ -82,7 +82,7 @@ function Icons.chest(parent: Instance): Frame
 	local icon = box(parent)
 	local wood = Color3.fromRGB(120, 74, 44)
 	local woodDark = Color3.fromRGB(88, 52, 30)
-	local gold = UIKit.Colors.Gold
+	local gold = UIKit.DarkColors.Gold
 	rect(icon, 5, 10, 38, 14, wood, 6)
 	rect(icon, 5, 22, 38, 22, woodDark, 3)
 	rect(icon, 5, 21, 38, 3, gold, 1)
@@ -158,8 +158,8 @@ function Icons.runeTree(parent: Instance): Frame
 		})
 	end
 	node(24, 9, 13, glow)
-	node(9, 17, 11, UIKit.Colors.Gold)
-	node(39, 17, 11, UIKit.Colors.Accent)
+	node(9, 17, 11, UIKit.DarkColors.Gold)
+	node(39, 17, 11, UIKit.DarkColors.Accent)
 	node(24, 43, 10, branch)
 	return icon
 end
@@ -191,7 +191,7 @@ function Icons.gear(parent: Instance): Frame
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(12, 12),
-		BackgroundColor3 = UIKit.Colors.Panel,
+		BackgroundColor3 = UIKit.DarkColors.Panel,
 		BorderSizePixel = 0,
 		Parent = ring,
 	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
@@ -267,7 +267,7 @@ function Icons.padlock(parent: Instance, size: number, color: Color3, open: bool
 		image.Name = "Padlock"
 		image.AnchorPoint = Vector2.new(0.5, 0.5)
 		image.Position = UDim2.fromScale(0.5, 0.5)
-		image.ImageTransparency = if color == UIKit.Colors.SubText then 0.4 else 0
+		image.ImageTransparency = if color == UIKit.Colors.SubText or color == UIKit.DarkColors.SubText then 0.4 else 0
 		return image
 	end
 	local icon = UIKit.create("Frame", {
@@ -303,7 +303,7 @@ function Icons.padlock(parent: Instance, size: number, color: Color3, open: bool
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.48),
 		Size = UDim2.fromScale(0.16, 0.36),
-		BackgroundColor3 = UIKit.Colors.Panel,
+		BackgroundColor3 = UIKit.DarkColors.Panel,
 		BorderSizePixel = 0,
 		Parent = body,
 	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })

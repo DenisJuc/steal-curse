@@ -98,7 +98,8 @@ function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.27),
 		Size = UDim2.fromScale(1, 0),
-		BackgroundColor3 = Color3.fromRGB(10, 6, 16),
+		-- The event's own colour, deep enough for white text (Dec 9 cohesion pass).
+		BackgroundColor3 = color:Lerp(UIKit.Ink, 0.55),
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -164,7 +165,7 @@ function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 		Name = "Subtitle",
 		Text = subtitle,
 		TextSize = 24,
-		TextColor3 = Color3.fromRGB(245, 238, 255),
+		TextColor3 = Color3.new(1, 1, 1),
 		TextStrokeTransparency = 0.4,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0.5, 0.5),

@@ -162,8 +162,7 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 			Text = title,
 			FontFace = UIKit.TitleFont,
 			TextSize = 22,
-			TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.25),
-			TextStrokeTransparency = 0.5,
+			TextColor3 = Color3.new(1, 1, 1),
 			Size = UDim2.new(1, 0, 0, 26),
 			Parent = column,
 		})

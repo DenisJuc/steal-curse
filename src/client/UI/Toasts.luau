@@ -66,10 +66,7 @@ local function hideCurrent(myToken: number)
 	local fade = TweenInfo.new(0.22, Enum.EasingStyle.Quad)
 	TweenService:Create(frame, fade, { BackgroundTransparency = 1, Position = UDim2.new(0.5, 0, 1, 8) }):Play()
 	TweenService:Create(label, fade, { TextTransparency = 1 }):Play()
-	local stroke = frame:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		TweenService:Create(stroke, fade, { Transparency = 1 }):Play()
-	end
+	TweenService:Create(UIKit.borderStroke(frame), fade, { Transparency = 1 }):Play()
 	local slot = iconSlot
 	if slot then
 		for _, child in slot:GetChildren() do
@@ -112,12 +109,10 @@ function showNext()
 		image.AnchorPoint = Vector2.new(0.5, 0.5)
 		image.Position = UDim2.fromScale(0.5, 0.5)
 	end
-	local stroke = frame:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = color
-		stroke.Transparency = 0.25
-	end
-	frame.BackgroundTransparency = 0.08
+	local stroke = UIKit.borderStroke(frame)
+	stroke.Color = color:Lerp(UIKit.Ink, 0.5)
+	stroke.Transparency = 0
+	frame.BackgroundTransparency = 0.02
 	frame.Position = UDim2.new(0.5, 0, 1, 10)
 	frame.Visible = true
 	TweenService:Create(frame, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Position = UDim2.fromScale(0.5, 1) }):Play()
@@ -178,14 +173,14 @@ function Toasts.Start(screen: ScreenGui)
 		Position = UDim2.fromScale(0.5, 1),
 		Size = UDim2.fromOffset(0, TOAST_HEIGHT),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = Color3.fromRGB(22, 16, 32),
-		BackgroundTransparency = 0.08,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.02,
 		Visible = false,
 		ZIndex = 31,
 		Parent = frame,
 	}, {
 		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		UIKit.create("UIStroke", { Color = colors.Trim, Thickness = 1.5, Transparency = 0.25 }),
+		UIKit.create("UIStroke", { Color = colors.Trim, Thickness = 2.5, Transparency = 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
 		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 16) }),
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,

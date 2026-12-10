@@ -66,16 +66,16 @@ local function emblem(parent: Instance, color: Color3, icon: string?): (Frame, U
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(EMBLEM, EMBLEM),
-		BackgroundColor3 = Color3.fromRGB(26, 18, 38),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
 		ZIndex = 47,
 		Parent = holder,
 	}, {
 		UIKit.corner(999),
-		UIKit.create("UIStroke", { Color = color, Thickness = 2 }),
+		UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3 }),
 		UIKit.create("UIGradient", {
 			Rotation = 90,
-			Color = ColorSequence.new(color:Lerp(Color3.fromRGB(26, 18, 38), 0.55), Color3.fromRGB(20, 14, 30)),
+			Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.45), color),
 		}),
 	})
 	local image = if icon then Icons.image(face, icon, EMBLEM - 14) else nil
@@ -124,7 +124,7 @@ local function listParts(text: string): { string }?
 end
 
 -- The details under the ribbon. Returns the frame and its text labels (faded in later).
-local function details(root: Frame, y: number, text: string, color: Color3): (Frame, { TextLabel })
+local function details(root: Frame, y: number, text: string, _color: Color3): (Frame, { TextLabel })
 	local labels = {}
 	local box = UIKit.create("Frame", {
 		Name = "Details",
@@ -150,7 +150,7 @@ local function details(root: Frame, y: number, text: string, color: Color3): (Fr
 			local chip = UIKit.create("Frame", {
 				Size = UDim2.fromOffset(0, 26),
 				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundColor3 = Color3.fromRGB(17, 13, 24),
+				BackgroundColor3 = Color3.new(1, 1, 1),
 				BackgroundTransparency = 1,
 				LayoutOrder = index,
 				ZIndex = 46,
@@ -158,7 +158,7 @@ local function details(root: Frame, y: number, text: string, color: Color3): (Fr
 			}, {
 				UIKit.corner(13),
 				UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
-				UIKit.create("UIStroke", { Color = color, Thickness = 1.5, Transparency = 1 }),
+				UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2.5, Transparency = 1 }),
 			})
 			table.insert(
 				labels,
@@ -166,7 +166,7 @@ local function details(root: Frame, y: number, text: string, color: Color3): (Fr
 					Text = part,
 					TextSize = 16,
 					FontFace = UIKit.TitleFont,
-					TextColor3 = if string.sub(part, 1, 1) == "+" then GOLD else Color3.fromRGB(240, 232, 250),
+					TextColor3 = if string.sub(part, 1, 1) == "+" then GOLD else Color3.new(1, 1, 1),
 					TextStrokeTransparency = 0.4,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromScale(0, 1),
@@ -182,7 +182,7 @@ local function details(root: Frame, y: number, text: string, color: Color3): (Fr
 			Position = UDim2.fromScale(0.5, 0),
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = Color3.fromRGB(17, 13, 24),
+			BackgroundColor3 = Color3.new(1, 1, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 46,
 			Parent = box,
@@ -201,7 +201,7 @@ local function details(root: Frame, y: number, text: string, color: Color3): (Fr
 				Text = text,
 				TextSize = 18,
 				TextWrapped = true,
-				TextColor3 = Color3.fromRGB(240, 232, 250),
+				TextColor3 = Color3.new(1, 1, 1),
 				TextStrokeTransparency = 0.45,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Size = UDim2.fromScale(1, 0),
@@ -248,9 +248,9 @@ local function playText(entry: Entry)
 		end
 		for _, frame in box:GetDescendants() do
 			if frame:IsA("Frame") and frame.BackgroundTransparency == 1 and frame.Parent ~= root then
-				tween(frame, 0.3, { BackgroundTransparency = 0.25 })
-			elseif frame:IsA("UIStroke") then
-				tween(frame, 0.3, { Transparency = 0.35 })
+				tween(frame, 0.3, { BackgroundTransparency = 0.04 })
+			elseif frame:IsA("UIStroke") and frame.Name ~= "AutoInk" then
+				tween(frame, 0.3, { Transparency = 0 })
 			end
 		end
 		for index, label in labels do

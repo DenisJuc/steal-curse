@@ -239,13 +239,13 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		BackgroundColor3 = colors.Panel,
 		Font = UIKit.Font,
 		TextSize = 18,
-		TextColor3 = colors.Text,
+		TextColor3 = UIKit.Bright.Ink,
 		PlaceholderText = "Enter code",
 		Text = "",
 		ClearTextOnFocus = false,
 		Parent = codeRow,
 	}, { UIKit.corner(8) })
-	local codeStroke = UIKit.stroke(colors.Trim, 1.5, 0.3)
+	local codeStroke = UIKit.stroke(colors.Trim, 2.5, 0)
 	codeStroke.Parent = codeBox
 	local redeeming = false
 	local redeem: TextButton
