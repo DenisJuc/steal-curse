@@ -837,6 +837,16 @@ function UIKit.watchMenus(screen: Instance, callback: (boolean) -> ())
 	update()
 end
 
+-- Side HUD that steps aside while a menu is open (Dec 9 decision with GPT 6.2: the wide menus
+-- covered the left column and ran into Spirit Sight and the timers). The CE and Luck pills stay
+-- so prices can still be judged. Only for objects whose Visible no other code sets: an object that
+-- other code also shows and hides hides a child instead, or folds the menu into its own rule.
+function UIKit.hideUnderMenus(screen: Instance, object: GuiObject)
+	UIKit.watchMenus(screen, function(open: boolean)
+		object.Visible = not open
+	end)
+end
+
 -- Opens or closes a menu window; returns true when it is now open.
 function UIKit.toggle(window: GuiObject): boolean
 	local open = not window.Visible or window:GetAttribute("Closing") == true

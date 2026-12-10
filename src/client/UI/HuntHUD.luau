@@ -91,6 +91,7 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		}),
 	})
 	UIKit.scaler(buttons)
+	UIKit.hideUnderMenus(screen, buttons)
 	-- The potion and event timers (BuffTimers) stack up from the bottom right corner: the hunt
 	-- buttons ride above the top one, so Spirit Sight never covers a timer (Dec 5: with three
 	-- potions and an event running, Spirit Sight sat on the Luck x2 pill).

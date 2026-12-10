@@ -214,6 +214,8 @@ function DiscoveryFeed.Start(screen: ScreenGui)
 		}),
 	})
 	UIKit.scaler(list)
+	-- Find lines would land on a menu's title and tabs.
+	UIKit.hideUnderMenus(screen, list)
 	-- Starts under the next-unlock chip while it shows (NextUnlockChip).
 	local function follow()
 		local top = screen:GetAttribute("TopChipHeight")

@@ -61,7 +61,6 @@ local STATE_BOTTOM = {
 	Claimed = Color3.fromRGB(200, 194, 214),
 	Waiting = Color3.fromRGB(222, 214, 240),
 }
-local TILE_BOTTOM = Color3.fromRGB(24, 18, 38)
 local SOFT_TEXT = Color3.fromRGB(230, 222, 240)
 
 local INK = Color3.fromRGB(70, 44, 96)
@@ -698,7 +697,8 @@ function GiftPanel.Start(
 			})
 			local mutation = relic and MutationConfig.ById[relic.Mutation]
 			local accent = if mutation then Color3.fromHex(mutation.Color) else colors.Gold
-			-- A dark medallion ringed in the variant's colour, so the relic stands out on the tile.
+			-- A bright medallion in the variant's colour with an ink rim and a pale inner ring (Dec 9
+			-- with GPT 6.2: the dark brown disc was the one dark spot on the bright Day 7 card).
 			local medallion = piece(relicFrame, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(46, 40),
@@ -707,10 +707,18 @@ function GiftPanel.Start(
 			}, 1)
 			UIKit.create("UIGradient", {
 				Rotation = 90,
-				Color = ColorSequence.new(accent:Lerp(TILE_BOTTOM, 0.35), accent:Lerp(TILE_BOTTOM, 0.7)),
+				Color = ColorSequence.new(accent:Lerp(Color3.new(1, 1, 1), 0.62), accent:Lerp(Color3.fromRGB(230, 130, 20), 0.15)),
 				Parent = medallion,
 			})
-			UIKit.create("UIStroke", { Color = accent, Thickness = 2.5, Transparency = 0.1, Parent = medallion })
+			UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3, Parent = medallion })
+			piece(medallion, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, -10, 1, -10),
+				BackgroundTransparency = 1,
+			}, 1)
+			local innerRing = medallion:FindFirstChildOfClass("Frame") :: Frame
+			UIKit.create("UIStroke", { Color = Color3.fromRGB(255, 244, 207), Thickness = 2, Transparency = 0.15, Parent = innerRing })
 			if relic then
 				local view = RelicViewport.new(relic.Id, {
 					Position = UDim2.fromOffset(4, 0),
@@ -725,7 +733,6 @@ function GiftPanel.Start(
 				FontFace = UIKit.TitleFont,
 				TextSize = 15,
 				TextColor3 = accent,
-				TextStrokeTransparency = 0.3,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Position = UDim2.fromOffset(0, 80),
 				Size = UDim2.new(1, 0, 0, 18),

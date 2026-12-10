@@ -95,6 +95,8 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	local chains: { [string]: Chain } = {}
 	local structure = ""
 	local canvasHeight = 0
+	-- The bottom line the combs grow up from (the branch names sit under it).
+	local baseline = 0
 	-- Map height (layout units) the last build was laid out for; a build never runs inside another
 	-- (reading AbsoluteSize mid-build can fire the resize handler right there).
 	local builtView = 0
@@ -429,7 +431,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 
 	local function hexPosition(place: SkillMapLayout.Place, index: number): UDim2
 		local column, row = SkillMapLayout.centre(place, index)
-		return UDim2.fromOffset(MAP_PAD + HEX_W / 2 + column * STEP_X, canvasHeight - BANNER - HEX_H / 2 - 4 - row * HEX_H)
+		return UDim2.fromOffset(MAP_PAD + HEX_W / 2 + column * STEP_X, baseline - BANNER - HEX_H / 2 - 4 - row * HEX_H)
 	end
 
 	local function showTip(node: SkillConfig.Node, hex: GuiObject, isGate: boolean)
@@ -486,6 +488,11 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		-- Tall enough for the combs shown so far (hidden ones above are laid out but not drawn).
 		canvasHeight = canvasFor(builtView)
 		map.CanvasSize = UDim2.fromOffset(width, canvasHeight)
+		-- While the combs shown are shorter than the window they sit in its middle, not at the
+		-- bottom of a mostly empty panel (Dec 9, GPT 6.2 review). At least one comb row of room
+		-- stays above them: combs coming out before the next rebuild must not rise off the top.
+		local spare = canvasHeight - (MAP_PAD + (shownTopRow() + 1) * HEX_H + BANNER + 4)
+		baseline = canvasHeight - math.floor(math.max(0, math.min(spare / 2, spare - HEX_H)))
 
 		for _, node in nodes do
 			local plan = plans[node.Id]
@@ -632,7 +639,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 					TextColor3 = BRANCH_COLORS[branch.Id] or WHITE,
 					TextXAlignment = Enum.TextXAlignment.Center,
 					AnchorPoint = Vector2.new(0.5, 1),
-					Position = UDim2.fromOffset(middle, canvasHeight - 6),
+					Position = UDim2.fromOffset(middle, baseline - 6),
 					Size = UDim2.fromOffset((high - low) * STEP_X + HEX_W + 20, 30),
 					Parent = map,
 				}, 3)

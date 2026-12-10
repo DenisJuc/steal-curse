@@ -37,7 +37,8 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		Text = "Tell us anything: bugs, confusing bits, ideas, what's fun. Send as many notes as you like.",
 		TextSize = 16,
 		TextWrapped = true,
-		TextColor3 = colors.Text,
+		-- Ink body copy on the white panel (Dec 9 UI overhaul).
+		TextColor3 = UIKit.Ink,
 		Size = UDim2.new(1, 0, 0, INTRO_HEIGHT),
 		Parent = content,
 	})

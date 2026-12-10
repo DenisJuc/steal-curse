@@ -18,7 +18,6 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
@@ -72,7 +71,6 @@ type Ui = {
 	Motes: { Frame },
 	Band: Frame,
 	BandTitle: TextLabel,
-	BandOdds: TextLabel,
 	Flash: Frame,
 	Card: Frame,
 	Stroke: UIStroke,
@@ -127,7 +125,8 @@ local function build(screen: ScreenGui): Ui
 	local dim = UIKit.create("Frame", {
 		Name = "RevealDim",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(0, 0, 0),
+		-- Deep ink, not black (Dec 9): the world goes dark around the find, the card stays bright.
+		BackgroundColor3 = Color3.fromRGB(16, 12, 28),
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 30,
@@ -148,7 +147,7 @@ local function build(screen: ScreenGui): Ui
 		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.new(1, 0, 0, CARD_SIZE.Y + 2 * BAND_MARGIN),
 		BackgroundColor3 = colors.Panel,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.06,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 31,
@@ -158,8 +157,8 @@ local function build(screen: ScreenGui): Ui
 			Name = "Fade",
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.15, 0.2),
-				NumberSequenceKeypoint.new(0.85, 0.2),
+				NumberSequenceKeypoint.new(0.15, 0.1),
+				NumberSequenceKeypoint.new(0.85, 0.1),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
 		}),
@@ -189,29 +188,21 @@ local function build(screen: ScreenGui): Ui
 		Parent = band,
 	})
 	UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 4, LineJoinMode = Enum.LineJoinMode.Round, Parent = bandTitle })
-	local bandOdds = UIKit.label({
-		Name = "Odds",
-		TextSize = 34,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -30),
-		Size = UDim2.new(1, 0, 0, 40),
-		ZIndex = 31,
-		Parent = band,
-	})
-	UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round, Parent = bandOdds })
-	UIKit.label({
+	-- The odds live on the card's tier line only (Dec 9: "1 in 341" showed twice). The close hint
+	-- sits just under the card, in the band's bottom margin.
+	local skipHint = UIKit.label({
 		Name = "SkipHint",
 		Text = "Tap anywhere to close",
-		TextSize = 18,
+		TextSize = 20,
 		TextColor3 = Color3.new(1, 1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -6),
-		Size = UDim2.new(1, 0, 0, 22),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 1, -BAND_MARGIN / 2),
+		Size = UDim2.new(1, 0, 0, 24),
 		ZIndex = 31,
 		Parent = band,
 	})
+	UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2.5, LineJoinMode = Enum.LineJoinMode.Round, Parent = skipHint })
 
 	-- Legendary and up: a pulsing glow of the tier color behind the card.
 	local glow = UIKit.create("Frame", {
@@ -453,7 +444,6 @@ local function build(screen: ScreenGui): Ui
 		Motes = motes,
 		Band = band,
 		BandTitle = bandTitle,
-		BandOdds = bandOdds,
 		Flash = flash,
 		Card = card,
 		Stroke = stroke,
@@ -565,6 +555,8 @@ local function play(entry: Presentation.Entry, dropped: number)
 	skipRequested = false
 	showing = true
 	showingLarge = large
+	RollReel.HideResult()
+	RollReel.SetCovered(true)
 	setModel(relic.Id, sizeId)
 	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
 	ui.TierLabel.TextColor3 = accent
@@ -646,10 +638,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
 		ui.BandTitle.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.25)
 		ui.BandTitle.TextSize = 60 + step * 8
-		ui.BandOdds.Text = Format.odds(Odds.item(relic.Id))
-		ui.BandOdds.TextColor3 = Color3.new(1, 1, 1)
-		-- A rarity-coloured band (deep enough that the white and tier text pops).
-		ui.Band.BackgroundColor3 = accent:Lerp(UIKit.Ink, 0.55)
+		-- A rarity-coloured band, deep and nearly solid (Dec 9: at 0.55 and see-through, the lit
+		-- world showed through and it read as a pale wash). The world around it is dimmed in ink.
+		ui.Band.BackgroundColor3 = accent:Lerp(UIKit.Ink, 0.62)
 		for _, edge in ui.Band:GetChildren() do
 			if edge.Name == "Edge" and edge:IsA("Frame") then
 				edge.BackgroundColor3 = accent
@@ -751,6 +742,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Band.Visible = false
 	ui.Dim.Visible = false
 	ui.Flash.Visible = false
+	RollReel.SetCovered(false)
 end
 
 local function runQueue()
@@ -776,6 +768,7 @@ local function runQueue()
 				ui.Band.Visible = false
 				ui.Dim.Visible = false
 				ui.Dim.Active = false
+				RollReel.SetCovered(false)
 			end
 		end
 		running = false

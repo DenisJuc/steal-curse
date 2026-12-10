@@ -468,13 +468,15 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		warning.Visible = false
 	end
 	local wasPaused = false
+	local menuOpen = false
 	local function refreshPaused()
 		local paused = player:GetAttribute("ScanPaused") == true
 		if warning then
 			warning.Visible = paused
 		end
-		-- The totals box only appears as the inventory-full warning (less text on screen).
-		panel.Visible = paused
+		-- The totals box only appears as the inventory-full warning (less text on screen), and
+		-- steps aside under a menu so the CE pill moves up clear of wide windows.
+		panel.Visible = paused and not menuOpen
 		titleLabel.Text = if paused then "INVENTORY FULL - PAUSED" else "SPIRIT RESONATOR"
 		titleLabel.TextColor3 = if paused then colors.Red else colors.Gold
 		if panelStroke then
@@ -487,6 +489,13 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	end
 	player:GetAttributeChangedSignal("ScanPaused"):Connect(refreshPaused)
 	refreshPaused()
+	-- Under a menu only the CE and Luck pills stay (UIKit.hideUnderMenus).
+	UIKit.hideUnderMenus(screen, pills)
+	UIKit.hideUnderMenus(screen, buttons)
+	UIKit.watchMenus(screen, function(open: boolean)
+		menuOpen = open
+		refreshPaused()
+	end)
 
 	return {
 		-- Spirit Sight hides management UI; scanning itself only stops when the inventory is full.

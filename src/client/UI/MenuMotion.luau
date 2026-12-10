@@ -1,6 +1,7 @@
 -- Menu windows (UIKit.modal) open with a springy pop and close with a quick shrink. While a menu
 -- is open the world behind it is blurred (not on Low effects) and dimmed, and clicking empty space
--- (or Escape / Backspace) closes it; the HUD stays bright and clickable.
+-- (or Escape / Backspace) closes it. The CE and Luck pills and the travel bar stay bright and clickable;
+-- the rest of the side HUD steps aside (UIKit.hideUnderMenus, Dec 9).
 -- RULE: a click closes menus only when its position is outside every open (or closing) window and
 -- outside every visible "MenuPopup" layer. Never rely on Active/input sinking for this: clicks on
 -- labels, images, scroll gaps or parts that stick out of a window reach the backdrop anyway. A popup

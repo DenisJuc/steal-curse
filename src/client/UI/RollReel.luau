@@ -201,6 +201,24 @@ function RollReel.SetEnabled(on: boolean)
 	end
 end
 
+-- The landed result steps aside for a reveal card of the same find (Dec 9, GPT 6.2 review: an
+-- Uncommon showed the big card and the landed slip under it). A roll still playing is left alone.
+function RollReel.HideResult()
+	if style and not spinning then
+		spinTicket += 1
+		style.Hide()
+	end
+end
+
+-- A reveal card is up (RevealController): the reel steps out from under it. Rolls keep landing
+-- and handing their results on; only the slips are out of sight (Dec 9: scans that landed while a
+-- Legendary card waited for its click peeked out under the card).
+function RollReel.SetCovered(on: boolean)
+	if reelFrame then
+		reelFrame.Visible = not on
+	end
+end
+
 -- The ROLL button was tapped (RollBar): the next result rolls even in Spirit Sight.
 function RollReel.NoteManualRoll()
 	manualAt = os.clock()

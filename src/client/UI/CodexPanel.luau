@@ -11,6 +11,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
@@ -359,6 +360,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
+	local mutationLabels: { TextLabel } = {}
 	for index, mutation in mutations do
 		local color = Color3.fromHex(mutation.Color)
 		local cell = UIKit.create("Frame", { Name = mutation.Id, LayoutOrder = index, BackgroundTransparency = 1, Parent = mutationGrid })
@@ -390,19 +392,45 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			lock.Visible = false
 			mutationLocks[mutation.Id] = lock
 		end
-		UIKit.inkLabel({
-			Name = "Label",
-			Text = mutation.Name,
-			TextSize = 13,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextScaled = true,
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.5, 1),
-			-- Inset so neighbours never touch ("Corrupted" ran into "Bloodmoon").
-			Size = UDim2.new(1, -6, 0, 16),
-			Parent = cell,
-		}, 2)
+		table.insert(
+			mutationLabels,
+			UIKit.inkLabel({
+				Name = "Label",
+				Text = mutation.Name,
+				TextSize = 13,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.fromScale(0.5, 1),
+				-- Inset so neighbours never touch ("Corrupted" ran into "Bloodmoon").
+				Size = UDim2.new(1, -6, 0, 16),
+				Parent = cell,
+			}, 2)
+		)
 		mutationButtons[mutation.Id] = hex
+	end
+	-- One size for every name: the biggest at which the longest still fits its cell (Dec 9 with
+	-- GPT 6.2: auto-sizing made "Bloodmoon" smaller than the rest).
+	local labelWidth = 60 - 6 - 4
+	local shared = 9
+	for size = 13, 9, -1 do
+		local fits = true
+		for _, label in mutationLabels do
+			if TextService:GetTextSize(label.Text, size, label.Font, Vector2.new(1000, 100)).X > labelWidth then
+				fits = false
+				break
+			end
+		end
+		if fits then
+			shared = size
+			break
+		end
+	end
+	-- The shared size is a ceiling: every name that fits renders at exactly that size, and one that
+	-- does not (a larger Roblox text setting, a future long name) shrinks instead of clipping.
+	for _, label in mutationLabels do
+		label.TextSize = shared
+		label.TextScaled = true
+		UIKit.create("UITextSizeConstraint", { MaxTextSize = shared, Parent = label })
 	end
 
 	-- Next Codex reward and the REWARDS button.

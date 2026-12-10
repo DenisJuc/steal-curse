@@ -105,6 +105,7 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 		}),
 	})
 	UIKit.scaler(bar)
+	UIKit.hideUnderMenus(screen, bar)
 
 	local backpack, backpackSlot = sideButton(bar, "BackpackButton", "Backpack", 1)
 	sideIcon(backpack, "Backpack")

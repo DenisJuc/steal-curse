@@ -835,16 +835,17 @@ function IntroController.Run(screen: ScreenGui)
 		card.AnchorPoint = Vector2.new(0.5, 0)
 		card.Position = UDim2.new(0.5, 0, 0.7, 12)
 		card.Size = UDim2.fromOffset(300, 92)
-		card.BackgroundColor3 = Color3.fromRGB(16, 12, 22)
-		card.BackgroundTransparency = 0.15
+		-- The bright card of the roll reveal (Dec 9 UI overhaul): white, ink border, outlined title.
+		card.BackgroundColor3 = Color3.new(1, 1, 1)
+		card.BackgroundTransparency = 0
 		card.GroupTransparency = 1
 		card.ZIndex = 7
 		card.Parent = gui
-		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 14)
 		local edge = Instance.new("UIStroke")
-		edge.Color = GOLD
-		edge.Thickness = 2
-		edge.Transparency = 0.3
+		edge.Color = UIKit.Ink
+		edge.Thickness = 3
+		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		edge.Parent = card
 		local function line(words: string, y: number, height: number, color: Color3)
 			local label = Instance.new("TextLabel")
@@ -860,7 +861,7 @@ function IntroController.Run(screen: ScreenGui)
 		end
 		line("SEALED", 8, 16, SPIRIT_COLOR)
 		line(if relic then relic.Name else "First relic", 26, 38, GOLD)
-		line(`{if relic then relic.Tier else "Relic"} · goes to your shrine`, 66, 16, Color3.fromRGB(220, 210, 230))
+		line(`{if relic then relic.Tier else "Relic"} · goes to your shrine`, 66, 16, UIKit.Colors.SubText)
 		return card
 	end
 

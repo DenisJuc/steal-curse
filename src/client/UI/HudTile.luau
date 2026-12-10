@@ -44,6 +44,8 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 	-- No box (Dec 9 restyle): the icon floats, a little larger, with its name under it.
 	UIKit.floatIcon(button)
 	Motion.button(button)
+	-- The holder's Visible belongs to HudUnlocks; the tile itself steps aside under a menu.
+	UIKit.hideUnderMenus(screen, button)
 	local icon = Icons.draw(button, iconKey)
 	if icon then
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)

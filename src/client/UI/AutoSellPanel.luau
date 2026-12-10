@@ -282,7 +282,8 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 		end
 		local fromTier = RarityConfig.Get(rules.KeepFrom)
 		local fromName = if fromTier then fromTier.Name else rules.KeepFrom
-		line(if fromIndex <= 1 then "Every rarity is kept." else `{fromName} and rarer are never sold.`, colors.Text, 17)
+		-- Ink like the safety note below it (Dec 9 UI overhaul).
+		line(if fromIndex <= 1 then "Every rarity is kept." else `{fromName} and rarer are never sold.`, UIKit.Ink, 17)
 
 		local protect = UIKit.create("Frame", {
 			Name = "Protect",

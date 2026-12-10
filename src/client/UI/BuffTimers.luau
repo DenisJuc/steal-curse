@@ -111,7 +111,7 @@ function BuffTimers.Start(screen: ScreenGui)
 	local lift = if UserInputService.TouchEnabled then TOUCH_LIFT else 0
 	local buffs = buffList()
 
-	local holder = UIKit.create("Frame", {
+	local holder: Frame = UIKit.create("Frame", {
 		Name = "BuffTimers",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -12, 1, -56 - lift),
@@ -127,6 +127,7 @@ function BuffTimers.Start(screen: ScreenGui)
 		}),
 	})
 	UIKit.scaler(holder)
+	UIKit.hideUnderMenus(screen, holder)
 	local layout = holder:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	local compact = false
 	local function place()

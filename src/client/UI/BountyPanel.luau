@@ -168,6 +168,9 @@ function BountyPanel.Start(screen: ScreenGui): { Toggle: () -> (), Open: () -> (
 		UIKit.label({
 			Text = entry.Text,
 			TextSize = 16,
+			-- Plain ink on the pale card (Dec 9: sentences in the menus are ink, outlined white is for
+			-- titles, numbers and text on colour).
+			TextColor3 = UIKit.Ink,
 			TextWrapped = true,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Position = UDim2.fromOffset(textLeft, 20),
