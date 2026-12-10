@@ -46,7 +46,9 @@ local SURGE_SECONDS = 2.6
 local PAPER = Color3.fromRGB(242, 234, 214)
 local INK = Color3.fromRGB(34, 28, 36)
 local WOOD = Color3.fromRGB(58, 30, 34)
-local GLYPH = "封"
+-- Dec 10 (Denis + GPT 6.2): 封 was everywhere; it stays on the loading screen, the intro seal, the
+-- seal rank badge and banner and the base seals. Rebirth companions carry 魂 (soul).
+local GLYPH = "魂"
 local DEFAULT_LOOK = "Seals"
 
 -- From this many Rebirths: this colour, and this much glow (0..1).

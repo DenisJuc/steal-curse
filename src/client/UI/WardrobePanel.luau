@@ -378,7 +378,7 @@ local function companionArt(parent: Instance, look: string, size: number, owned:
 			}, { UIKit.corner(3) })
 			UIKit.stroke(STAMP, 2, dim).Parent = paper
 			UIKit.label({
-				Text = "封",
+				Text = "魂", -- matches the companion seals (RebirthWisps)
 				TextScaled = true,
 				Font = Enum.Font.GothamBlack,
 				TextColor3 = STAMP,

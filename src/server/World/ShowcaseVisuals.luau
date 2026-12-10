@@ -148,14 +148,14 @@ local function ofuda(parent: Instance, name: string, size: Vector3, cframe: CFra
 		Color = PAPER,
 	}))
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local label = BuildUtil.surfaceText(paper, face, "封", ink)
+		local label = BuildUtil.surfaceText(paper, face, "宝", ink)
 		label.Font = Enum.Font.Arial
 	end
 	return paper
 end
 
 -- A small ofuda slip like the intro's seals (Dec 5, option C of research_shots/autorun_dec4/
--- showcase_seals): cream paper, red border and header band, violet 封.
+-- showcase_seals): cream paper, red border and header band, violet 宝.
 local SLIP_PAPER = Color3.fromRGB(236, 225, 198)
 local SLIP_RED = Color3.fromRGB(176, 48, 46)
 local SLIP_INK = Color3.fromRGB(128, 82, 196)
@@ -172,7 +172,7 @@ local function slip(parent: Instance, name: string, size: Vector3, cframe: CFram
 		gui.Face = face
 		-- Half lit: fully unlit cream glared against the night; fully lit took the base's orange.
 		gui.LightInfluence = 0.45
-		-- Pixels per stud, not the fixed 800x600 canvas, which squashed the 封 on a narrow slip.
+		-- Pixels per stud, not the fixed 800x600 canvas, which squashed the glyph on a narrow slip.
 		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
 		gui.PixelsPerStud = 100
 		local sheet = Instance.new("Frame")
@@ -195,7 +195,7 @@ local function slip(parent: Instance, name: string, size: Vector3, cframe: CFram
 		ink.BackgroundTransparency = 1
 		ink.Position = UDim2.fromScale(0.12, 0.26)
 		ink.Size = UDim2.fromScale(0.76, 0.56)
-		ink.Text = "封"
+		ink.Text = "宝" -- treasure (Dec 10: 封 was overused)
 		ink.TextScaled = true
 		ink.TextColor3 = SLIP_INK
 		ink.Font = Enum.Font.GothamBlack

@@ -537,10 +537,13 @@ end
 -- behind a curb lantern pair and a rope sagging across, hung with paper lanterns. Neon only, no
 -- PointLights (the curb lanterns already light the street; many overlapping lights go blocky).
 local STRING_TOP = 15
+-- Crossbars down the middle of the street (buildTown).
+local STREET_BAR_SPACING = 34
 local STRING_SAG = 2.6
 local STRING_SEGMENTS = 6
 -- Amber, red and shrine violet (pale paper bloomed to plain white).
-local PAPER_COLORS = { Color3.fromRGB(230, 128, 52), Color3.fromRGB(196, 52, 52), Color3.fromRGB(146, 92, 214) }
+-- GPT 6.2: the red and violet cores were the brightest things on the street; softened a little.
+local PAPER_COLORS = { Color3.fromRGB(230, 128, 52), Color3.fromRGB(176, 48, 54), Color3.fromRGB(128, 82, 192) }
 local function festivalString(folder: Instance, street: any, distance: number)
 	local model = Instance.new("Model")
 	model.Name = "LanternString"
@@ -635,10 +638,9 @@ local function buildTown(folder: Instance)
 	local gate = Vector3.new(gx, PAVE_TOP, gz)
 	MapProps.build(folder, "ShrineGate", CFrame.lookAt(gate, gate + along))
 
-	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 map review (Claude + GPT 6.2:
-	-- the white lines and diamonds read as a modern highway): round slate seal stones set into the
-	-- cobbles down the center, each with a soft lavender inlay, brighter where a plot opens onto the
-	-- street.
+	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 (GPT 6.2, Denis picked it over
+	-- the round seal stones): flush basalt crossbars down the middle, each a split bronze inlay with a
+	-- hairline violet seam. StreetPulse (client) runs a soft pulse along the seam as you cross one.
 	local entrances: { number } = {}
 	for index = 1, plots.Count do
 		table.insert(entrances, (WorldLayout.plotStreet(plots, index)))
@@ -652,27 +654,40 @@ local function buildTown(folder: Instance)
 		return false
 	end
 	local flat = CFrame.Angles(0, 0, math.rad(90))
-	for distance = startAt + 6, world.WildInner - 2, 12 do
+	for distance = startAt + 20, world.WildInner - 16, STREET_BAR_SPACING do
 		local x, z = WorldLayout.fromStreet(street, distance, 0)
-		local center = Vector3.new(x, PAVE_TOP + 0.02, z)
-		local bright = nearEntrance(distance, 7)
-		local stone = BuildUtil.decor(BuildUtil.part(folder, {
-			Name = "SealStone",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.24, 2.9, 2.9),
-			CFrame = CFrame.new(center) * flat,
+		-- Local X runs across the street, Z along it. Sunk so its top is almost flush with the cobbles.
+		local center = Vector3.new(x, PAVE_TOP - 0.08, z)
+		local frame = CFrame.lookAt(center, center + along)
+		local model = Instance.new("Model")
+		model.Name = "StreetBar"
+		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		local bar = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Bar",
+			Size = Vector3.new(6.4, 0.24, 1.9),
+			CFrame = frame,
 			Material = Enum.Material.Slate,
-			Color = Color3.fromRGB(58, 52, 74),
+			Color = Color3.fromRGB(38, 34, 44),
 		}))
-		BuildUtil.decor(BuildUtil.part(folder, {
-			Name = "SpiritLane",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.1, if bright then 1.9 else 1.5, if bright then 1.9 else 1.5),
-			CFrame = stone.CFrame * CFrame.new(0.1, 0, 0),
+		CollectionService:AddTag(bar, "StreetBar")
+		for _, sign in { -1, 1 } do
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "Inlay",
+				Size = Vector3.new(2.85, 0.06, 0.7),
+				CFrame = frame * CFrame.new(sign * 1.55, 0.13, 0),
+				Material = Enum.Material.Metal,
+				Color = Color3.fromRGB(138, 104, 62),
+			}))
+		end
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Seam",
+			Size = Vector3.new(5.9, 0.05, 0.12),
+			CFrame = frame * CFrame.new(0, 0.14, 0),
 			Material = Enum.Material.Neon,
 			Color = Color3.fromRGB(150, 112, 235),
-			Transparency = if bright then 0.35 else 0.6,
+			Transparency = 0.55,
 		}))
+		model.Parent = folder
 	end
 
 	-- Dressing along the walls (Dec 10 map review): one small cluster per plot beside its entrance,

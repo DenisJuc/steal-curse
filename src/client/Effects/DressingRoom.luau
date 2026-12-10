@@ -241,7 +241,8 @@ local function build(root: BasePart): Rig
 		table.insert(doors, { Hinge = hinge, Sign = sign, Parts = doorParts })
 	end
 
-	-- The seal across both doors: a paper strip with 封 that bursts as the doors open.
+	-- The seal across both doors: a paper strip with 霊 (spirit, Dec 10: 封 was overused) that
+-- bursts as the doors open.
 	local seal = part(model, "Seal", Vector3.new(1.3, 3.2, 0.05), PAPER, Enum.Material.SmoothPlastic)
 	add(seal, CFrame.new(0, HEIGHT * 0.55, frontZ - 0.3))
 	local gui = Instance.new("SurfaceGui")
@@ -253,7 +254,7 @@ local function build(root: BasePart): Rig
 	local stamp = Instance.new("TextLabel")
 	stamp.BackgroundTransparency = 1
 	stamp.Size = UDim2.fromScale(1, 1)
-	stamp.Text = "封"
+	stamp.Text = "霊"
 	stamp.TextScaled = true
 	stamp.Font = Enum.Font.GothamBlack
 	stamp.TextColor3 = Color3.fromRGB(200, 40, 50)
