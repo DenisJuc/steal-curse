@@ -1382,6 +1382,10 @@ Config.Hub = {
 	},
 	-- Leaderboard tablets beside the street mouth, facing down the street (hub space {x, z}).
 	Leaderboards = { Seals = { -40, -34 }, Rarest = { 40, -34 } },
+	-- Champion monuments on the two gravel beds by the temple (Dec 11, Denis), hub space {x, z}:
+	-- the rarest relic ever found floats over one, the top Seals player's statue stands on the
+	-- other (ChampionMonuments). Same sides as their tablets.
+	Monuments = { Rarest = { 38, 19 }, Seals = { -38, 19 } },
 }
 
 -- Lasting Luck: the luck multiplier from permanent sources only (MultiplierService source names).

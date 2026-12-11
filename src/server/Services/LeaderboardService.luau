@@ -5,6 +5,10 @@
 --                 OrderedDataStores. Scores are written every WRITE_SECONDS and on leave, the boards
 --                 re-read every READ_SECONDS. In Studio (or when the store is unavailable) nothing is
 --                 written and the boards rank the players in this server instead.
+--   Monuments     each board's #1 also stands in the Shrine Court (ChampionMonuments): the rarest
+--                 relic itself and a statue of the top Seals player. The Rarest board only holds
+--                 a 1-in-N number, so each player's rarest relic id is saved too, keyed by their
+--                 user id (RarestRelic store), and read back for whoever is #1.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -17,7 +21,9 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
 local RollRules = require(ReplicatedStorage.Shared.RollRules)
 local BuildUtil = require(script.Parent.Parent.World.BuildUtil)
+local ChampionMonuments = require(script.Parent.Parent.World.ChampionMonuments)
 local HubBuilder = require(script.Parent.Parent.World.HubBuilder)
+local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 
@@ -30,6 +36,8 @@ local GOLD = Color3.fromRGB(255, 205, 90)
 local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 
 type Board = { Key: string, Title: string, Store: OrderedDataStore?, Rows: { TextLabel }, Format: (number) -> string }
+-- One ranked row. RelicId: the rarest relic behind a Rarest value, when known.
+type Entry = { UserId: number, Name: string, Value: number, RelicId: string? }
 
 local live = not RunService:IsStudio()
 -- Studio ranks only this server, so it can refresh often.
@@ -37,6 +45,12 @@ local READ_SECONDS = if live then 120 else 15
 local boards: { Board } = {}
 local written: { [Player]: { [string]: number } } = {}
 local names: { [number]: string } = {}
+-- Each board's #1 after the last read, for the monuments.
+local tops: { [string]: Entry? } = {}
+-- Each player's rarest relic id, keyed by user id (live only).
+local rarestRelics: DataStore? = nil
+-- "<userId>:<oneIn>" -> relic id read back from rarestRelics.
+local relicOfTop: { [string]: string } = {}
 
 -- 1 in N at base luck for one relic (cached; the rules never change mid-server).
 local oneInCache: { [string]: number } = {}
@@ -67,11 +81,14 @@ local function scores(player: Player): { [string]: number }?
 	if not data then
 		return nil
 	end
-	local rarest = 0
+	local rarest, rarestId = 0, nil
 	for relicId in data.Discovered do
-		rarest = math.max(rarest, oneIn(relicId))
+		local n = oneIn(relicId)
+		if n > rarest then
+			rarest, rarestId = n, relicId
+		end
 	end
-	return { Seals = math.floor(data.TotalScans or 0), Rarest = rarest }
+	return { Seals = math.floor(data.TotalScans or 0), Rarest = rarest, RarestId = rarestId }
 end
 
 local function rarestText(n: number): string
@@ -126,6 +143,17 @@ local function writeScores(player: Player)
 	end
 	local last = written[player] or {}
 	written[player] = last
+	-- Which relic that Rarest value is, under the player's own user id (tagged for erasure). Saved
+	-- before the rank goes up, so whoever reads a new #1 can find the relic behind it.
+	local relicStore = rarestRelics
+	if relicStore and now.RarestId and last.RarestRelic ~= now.Rarest then
+		local ok, err = pcall(relicStore.SetAsync, relicStore, tostring(player.UserId), now.RarestId, { player.UserId })
+		if ok then
+			last.RarestRelic = now.Rarest
+		else
+			warn(`[LeaderboardService] rarest relic write failed: {err}`)
+		end
+	end
 	for _, board in boards do
 		local value = now[board.Key]
 		local store = board.Store
@@ -140,7 +168,7 @@ local function writeScores(player: Player)
 	end
 end
 
-local function showRows(board: Board, entries: { { Name: string, Value: number } })
+local function showRows(board: Board, entries: { Entry })
 	for index, row in board.Rows do
 		local entry = entries[index]
 		row.Text = if entry then `{index}.  {entry.Name}  ·  {board.Format(entry.Value)}` else ""
@@ -152,30 +180,83 @@ local function readBoard(board: Board)
 	if live and store then
 		local ok, pages = pcall(store.GetSortedAsync, store, false, ROWS)
 		if ok then
-			local entries = {}
+			local entries: { Entry } = {}
 			for _, item in pages:GetCurrentPage() do
 				local userId = tonumber(item.key)
 				if userId then
-					table.insert(entries, { Name = nameOf(userId), Value = item.value })
+					table.insert(entries, { UserId = userId, Name = nameOf(userId), Value = item.value })
 				end
 			end
 			showRows(board, entries)
+			tops[board.Key] = entries[1]
 			return
 		end
+		-- Keep the last global rows and champions; never crown this server's players instead.
 		warn(`[LeaderboardService] {board.Key} read failed: {pages}`)
+		return
 	end
 	-- Studio / store down: rank this server's players.
-	local entries = {}
+	local entries: { Entry } = {}
 	for _, player in Players:GetPlayers() do
 		local now = scores(player)
 		if now and now[board.Key] > 0 then
-			table.insert(entries, { Name = player.DisplayName, Value = now[board.Key] })
+			table.insert(entries, {
+				UserId = player.UserId,
+				Name = player.DisplayName,
+				Value = now[board.Key],
+				RelicId = if board.Key == "Rarest" then now.RarestId else nil,
+			})
 		end
 	end
 	table.sort(entries, function(a, b)
 		return a.Value > b.Value
 	end)
 	showRows(board, entries)
+	tops[board.Key] = entries[1]
+end
+
+-- The first relic that is exactly 1 in `n` at base luck (for a #1 saved before relic ids were).
+local function relicWithOdds(n: number): string?
+	for _, relic in RelicConfig.Relics do
+		if oneIn(relic.Id) == n then
+			return relic.Id
+		end
+	end
+	return nil
+end
+
+-- Which relic the Rarest #1 found: their saved relic id, else the relic with those odds.
+local function relicOf(entry: Entry): string?
+	if entry.RelicId then
+		return entry.RelicId
+	end
+	local key = `{entry.UserId}:{entry.Value}`
+	local known = relicOfTop[key]
+	if known then
+		return known
+	end
+	-- Only a saved relic id is cached; a guess from the odds is read again next time, in case the
+	-- id arrives later.
+	local store = rarestRelics
+	if store then
+		local ok, value = pcall(store.GetAsync, store, tostring(entry.UserId))
+		if ok and type(value) == "string" and RelicConfig.ById[value] and oneIn(value) == entry.Value then
+			relicOfTop[key] = value
+			return value
+		end
+	end
+	return relicWithOdds(entry.Value)
+end
+
+-- Puts both boards' #1 on the Shrine Court monuments.
+local function updateMonuments()
+	local seals = tops.Seals
+	ChampionMonuments.SetSeals(if seals then { UserId = seals.UserId, Name = seals.Name, Seals = seals.Value } else nil)
+	local rarest = tops.Rarest
+	local relicId = if rarest then relicOf(rarest) else nil
+	ChampionMonuments.SetRarest(if rarest and relicId
+		then { UserId = rarest.UserId, Name = rarest.Name, RelicId = relicId, OneIn = rarest.Value }
+		else nil)
 end
 
 -- One tablet: dark slab on a plinth, gold title, ten rows on a SurfaceGui facing the plaza.
@@ -262,6 +343,11 @@ end
 
 function LeaderboardService.Init()
 	buildBoards()
+	ChampionMonuments.Init()
+	if live then
+		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, `RarestRelic_v{Config.Save.LeaderboardVersion or 1}`)
+		rarestRelics = if ok then result else nil
+	end
 
 	Players.PlayerAdded:Connect(setupStats)
 	for _, player in Players:GetPlayers() do
@@ -307,6 +393,7 @@ function LeaderboardService.Init()
 			for _, board in boards do
 				readBoard(board)
 			end
+			updateMonuments()
 			task.wait(READ_SECONDS)
 			sinceWrite += READ_SECONDS
 		end

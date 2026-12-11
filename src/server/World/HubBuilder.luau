@@ -28,8 +28,9 @@ local SIGNPOST_AT = Vector3.new(26, 0, -25)
 -- Shrine Court (Dec 11, Denis picked it; GPT 6.2 + Claude): the plaza was one dark slab with a
 -- glowing disc under the temple and kiosks at the far edges. The slab stays the walking surface
 -- (the street and the side paths join it at the same height); the front half is the arrival
--- court and the walks to the side paths, the back half a garden: raked gravel either side of the
--- temple, moss lawn behind, and paved bays for three kiosks. The temple stands on a stone footing.
+-- court and the walks to the side paths, the back half a garden: gravel beds either side of the
+-- temple holding the champion monuments' plinths, moss lawn behind, and paved bays for three
+-- kiosks. The temple stands on a stone footing.
 local FOOTING = { X = 17, Front = -20, Back = 17, H = 0.6 }
 local MOSS = Color3.fromRGB(50, 64, 46)
 local GRAVEL = Color3.fromRGB(110, 105, 109)
@@ -39,11 +40,13 @@ local STONE_EDGE = Color3.fromRGB(167, 151, 134)
 local GRAVEL_BEDS = { { 21, 55, 2, 36 } }
 local MOSS_BEDS = { { 55, 95, 26, 42 }, { 74, 95, -42, -20 } }
 
-local function prop(parent: Instance, id: string, x: number, z: number, scale: number, turn: number)
-	if MapProps.has(id) then
-		MapProps.build(parent, id, CFrame.new(x, 1.2, z) * CFrame.Angles(0, math.rad(turn), 0), scale)
-	end
-end
+-- Champion monument plinths (Config.Hub.Monuments): a step, a dark drum and a pale lip. Hub-space
+-- height of the lip's top, where ChampionMonuments stands the relic and the statue.
+local MONUMENT_STEP = { Size = 18, H = 1 }
+local MONUMENT_DRUM = { Size = 12, H = 3 }
+local MONUMENT_LIP = 0.4
+HubBuilder.MonumentTop = 1 + MONUMENT_STEP.H + MONUMENT_DRUM.H + MONUMENT_LIP
+HubBuilder.MonumentDrumHalf = MONUMENT_DRUM.Size / 2
 
 local function buildCenter(hub: Model)
 	local size = Config.Hub.PlazaSize
@@ -107,16 +110,31 @@ local function buildCenter(hub: Model)
 		for _, b in GRAVEL_BEDS do
 			local x0, x1 = side * b[1], side * b[2]
 			bed("CourtGravel", math.min(x0, x1), math.max(x0, x1), b[3], b[4], 0.2, Enum.Material.Pebble, GRAVEL)
-			-- A big rock and a small one, placed differently on each side (GPT 6.2: one mirrored
-			-- rock and a rake line read as a seam in a sparse box).
-			local big = if side < 0 then { 0.6, 0.65 } else { 0.4, 0.45 }
-			local small = if side < 0 then { 0.3, 0.25 } else { 0.72, 0.8 }
-			prop(hub, "MossRock3", side * (b[1] + (b[2] - b[1]) * big[1]), b[3] + (b[4] - b[3]) * big[2], 1.1, side * 30)
-			prop(hub, "MossRock2", side * (b[1] + (b[2] - b[1]) * small[1]), b[3] + (b[4] - b[3]) * small[2], 0.8, side * -50)
 		end
 		for _, b in MOSS_BEDS do
 			local x0, x1 = side * b[1], side * b[2]
 			bed("CourtMoss", math.min(x0, x1), math.max(x0, x1), b[3], b[4], 0.25, Enum.Material.Grass, MOSS)
+		end
+	end
+	-- Each gravel bed holds a champion monument's plinth (Dec 11, Denis: the beds became the
+	-- leaderboards' monuments; ChampionMonuments builds the relic and the statue on top).
+	for _, spot in Config.Hub.Monuments do
+		local x, z = spot[1], spot[2]
+		local y = 1
+		for _, layer in {
+			{ "MonumentStep", MONUMENT_STEP.Size, MONUMENT_STEP.H, Enum.Material.Slate, Color3.fromRGB(75, 67, 87) },
+			{ "MonumentDrum", MONUMENT_DRUM.Size, MONUMENT_DRUM.H, Enum.Material.Basalt, Color3.fromRGB(44, 40, 54) },
+			{ "MonumentLip", MONUMENT_DRUM.Size + 0.8, MONUMENT_LIP, Enum.Material.Slate, STONE_EDGE },
+		} do
+			local size, height = layer[2] :: number, layer[3] :: number
+			BuildUtil.part(hub, {
+				Name = layer[1] :: string,
+				Size = Vector3.new(size, height, size),
+				CFrame = CFrame.new(x, y + height / 2, z),
+				Material = layer[4] :: Enum.Material,
+				Color = layer[5] :: Color3,
+			})
+			y += height
 		end
 	end
 	-- Behind the temple and the gravel beds: one strip, and the temple's back yard.

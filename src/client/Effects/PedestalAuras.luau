@@ -206,11 +206,14 @@ end
 local function activate(part: BasePart)
 	local handles = {}
 	local low = Settings.LowEffects()
+	-- AuraBoost: an extra size factor (the hub's giant champion relic tones its aura down with it).
+	local auraBoost = part:GetAttribute("AuraBoost")
+	local extra = if type(auraBoost) == "number" and auraBoost > 0 then auraBoost else 1
 	for _, item in templatesFor(part) do
 		table.insert(
 			handles,
 			RelicAura.attach(part, item.Template, {
-				Boost = item.Boost,
+				Boost = item.Boost * extra,
 				Scale = item.Scale,
 				Low = low,
 				Tint = item.Tint,
