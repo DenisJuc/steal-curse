@@ -538,8 +538,76 @@ end
 -- PointLights (the curb lanterns already light the street; many overlapping lights go blocky).
 local STRING_TOP = 15
 -- Spirit speed pads down the middle of the street (buildTown; tuning in Config.Plots.Street.Pads).
-local PAD_RING_DASHES = 14
 local PAD_LIGHT = Color3.fromRGB(175, 140, 255)
+local PAD_RIM = Color3.fromRGB(214, 192, 255)
+local PAD_SPREAD = 1.7 -- the pad's canvas is this many times the ring, room for the shockwave
+
+-- A round frame (a full UICorner) centred at the canvas middle, `scale` of the canvas wide, with a
+-- stroke of `thickness` px: the spirit pad's rings are drawn from these.
+local function padCircle(parent: Instance, name: string, scale: number, thickness: number, color: Color3, transparency: number): Frame
+	local frame = Instance.new("Frame")
+	frame.Name = name
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	frame.Size = UDim2.fromScale(scale, scale)
+	frame.BackgroundTransparency = 1
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = frame
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = thickness
+	stroke.Color = color
+	stroke.Transparency = transparency
+	stroke.Parent = frame
+	frame.Parent = parent
+	return frame
+end
+
+-- The seal a spirit pad draws on the cobbles: a soft glow, a bright rim, a pale pool inside, and
+-- an inner ring with three diamond marks that the client spins. "Wave" is the shockwave ring the
+-- client plays when you run through (hidden at rest).
+local function padSeal(disc: BasePart)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Seal"
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 24
+	gui.LightInfluence = 0
+	gui.Brightness = 2.2
+	gui.MaxDistance = 220
+	local ring = 1 / PAD_SPREAD
+	for step, glow in { { 20, 0.93 }, { 13, 0.86 }, { 7, 0.72 } } do
+		padCircle(gui, "Glow" .. step, ring, glow[1], PAD_LIGHT, glow[2])
+	end
+	padCircle(gui, "Rim", ring, 3, PAD_RIM, 0)
+	local pool = padCircle(gui, "Pool", ring * 0.96, 0, PAD_LIGHT, 1)
+	pool.BackgroundTransparency = 0.8
+	pool.BackgroundColor3 = PAD_LIGHT
+	local pale = Instance.new("UIGradient")
+	pale.Rotation = 90
+	pale.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 0.4),
+	})
+	pale.Parent = pool
+	local inner = padCircle(gui, "Inner", ring * 0.56, 1.8, PAD_RIM, 0.25)
+	for index = 1, 3 do
+		local angle = index / 3 * math.pi * 2
+		local mark = Instance.new("Frame")
+		mark.Name = "Mark"
+		mark.AnchorPoint = Vector2.new(0.5, 0.5)
+		mark.Position = UDim2.fromScale(0.5 + math.cos(angle) * 0.5, 0.5 + math.sin(angle) * 0.5)
+		mark.Size = UDim2.fromOffset(11, 11)
+		mark.Rotation = 45
+		mark.BackgroundColor3 = PAD_RIM
+		mark.BorderSizePixel = 0
+		mark.Parent = inner
+	end
+	local wave = padCircle(gui, "Wave", ring, 4, PAD_RIM, 1)
+	wave.Visible = false
+	gui.Parent = disc
+end
 local STRING_SAG = 2.6
 local STRING_SEGMENTS = 6
 -- Amber, red and shrine violet (pale paper bloomed to plain white).
@@ -640,8 +708,8 @@ local function buildTown(folder: Instance)
 	MapProps.build(folder, "ShrineGate", CFrame.lookAt(gate, gate + along))
 
 	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 (Denis: the crossbars were
-	-- underwhelming, make them speed pads): spirit speed pads down the middle, a dashed ring of
-	-- light with three wisps over it. SpiritPads (client) runs the boost and its effects.
+	-- underwhelming, make them speed pads): spirit speed pads down the middle, a glowing seal on
+	-- the cobbles with three wisps circling over it. SpiritPads (client) runs the boost and its effects.
 	local entrances: { number } = {}
 	for index = 1, plots.Count do
 		table.insert(entrances, (WorldLayout.plotStreet(plots, index)))
@@ -670,40 +738,65 @@ local function buildTown(folder: Instance)
 			Transparency = 1,
 		}))
 		CollectionService:AddTag(core, "SpiritPad")
-		-- A dashed ring of spirit light on the cobbles.
-		for index = 1, PAD_RING_DASHES do
-			local angle = (index - 0.5) / PAD_RING_DASHES * math.pi * 2
-			BuildUtil.decor(BuildUtil.part(model, {
-				Name = "Ring",
-				Size = Vector3.new(2 * math.pi * pads.Radius / PAD_RING_DASHES * 0.6, 0.06, 0.3),
-				CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * pads.Radius, 0.05, math.sin(angle) * pads.Radius))
-					* CFrame.Angles(0, -angle + math.pi / 2, 0),
-				Material = Enum.Material.Neon,
-				Color = PAD_LIGHT,
-				Transparency = 0.3,
-			}))
-		end
+		-- The glowing seal on the cobbles (a SurfaceGui, so the circles are smooth), a violet pool
+		-- of light, and motes drifting up out of it.
+		local width = pads.Radius * 2 * PAD_SPREAD
+		local disc = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Disc",
+			Size = Vector3.new(width, 0.05, width),
+			CFrame = CFrame.lookAt(center + Vector3.new(0, 0.08, 0), center + Vector3.new(0, 0.08, 0) + along),
+			Transparency = 1,
+		}))
+		padSeal(disc)
+		local glow = Instance.new("PointLight")
+		glow.Color = PAD_LIGHT
+		glow.Range = 13
+		glow.Brightness = 2.6
+		glow.Shadows = false
+		glow.Parent = disc
+		CollectionService:AddTag(glow, "MapLight")
+		local motes = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Motes",
+			-- Square, so its corners (where motes can start) must stay inside the ring.
+			Size = Vector3.new(pads.Radius * 1.2, 0.1, pads.Radius * 1.2),
+			CFrame = CFrame.new(center + Vector3.new(0, 0.1, 0)),
+			Transparency = 1,
+		}))
+		local rise = Instance.new("ParticleEmitter")
+		rise.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		rise.Color = ColorSequence.new(PAD_RIM, PAD_LIGHT)
+		rise.LightEmission = 1
+		rise.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+		rise.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		rise.Lifetime = NumberRange.new(1.2, 1.8)
+		rise.Speed = NumberRange.new(1.5, 3)
+		rise.EmissionDirection = Enum.NormalId.Top
+		rise.Rate = 7
+		rise.Enabled = false -- SpiritPads turns these on only for pads near you
+		rise.Parent = motes
 		-- Three hitodama wisps hovering over it (the client turns them in a slow circle).
 		for index = 1, 3 do
 			local angle = index / 3 * math.pi * 2
 			local wisp = BuildUtil.decor(BuildUtil.part(model, {
 				Name = "Wisp",
 				Shape = Enum.PartType.Ball,
-				Size = Vector3.new(0.5, 0.5, 0.5),
+				Size = Vector3.new(0.42, 0.42, 0.42),
 				CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * 1.7, 2.6, math.sin(angle) * 1.7)),
 				Material = Enum.Material.Neon,
 				Color = Color3.fromRGB(160, 120, 255),
+				Transparency = 0.2, -- a little dim at rest; the flash is saved for the boost
 			}))
 			local tail = Instance.new("ParticleEmitter")
 			tail.Texture = "rbxasset://textures/particles/fire_main.dds"
 			tail.Color = ColorSequence.new(Color3.fromRGB(200, 170, 255), Color3.fromRGB(110, 120, 255))
 			tail.LightEmission = 1
-			tail.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
-			tail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-			tail.Lifetime = NumberRange.new(0.35, 0.55)
-			tail.Speed = NumberRange.new(0.3, 0.8)
-			tail.Acceleration = Vector3.new(0, 3, 0)
-			tail.Rate = 12
+			-- Left behind in the world as the wisp circles, so each one draws a comet tail.
+			tail.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.62), NumberSequenceKeypoint.new(1, 0) })
+			tail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+			tail.Lifetime = NumberRange.new(0.55, 0.8)
+			tail.Speed = NumberRange.new(0, 0.2)
+			tail.Acceleration = Vector3.new(0, 1.2, 0)
+			tail.Rate = 24
 			tail.Enabled = false -- SpiritPads turns tails on only for pads near you
 			tail.Parent = wisp
 		end

@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CameraFov = require(script.Parent.CameraFov)
+local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
 
 local SpiritPads = {}
@@ -20,19 +21,26 @@ local SpiritPads = {}
 local PADS = Config.Plots.Street.Pads
 local TRAIL_COLOR = Color3.fromRGB(190, 160, 255)
 local ORBIT_RANGE = 160 -- wisps only turn on pads this close to the camera
+local SPIN_RANGE = 90 -- the seal's inner ring only turns this close (each turn redraws the GUI)
+local LOW_RANGE = 60 -- with Low effects, tails and motes only run this close
+local WISP_REST = 0.2 -- the wisps' resting transparency
 local ORBIT_RADIUS = 1.7
 local WISP_HEIGHT = 2.6
-local RING_REST = 0.3 -- the ring's resting transparency
+local SPIN = 30 -- degrees/s the inner ring turns at rest
+local SPIN_BURST = 540 -- extra degrees/s right after you run through, easing off
+local POOL_REST = 0.8 -- the seal's inner pool at rest
 local FADE_OUT = 0.4 -- the boost eases off over its last seconds
 local MAX_STEP_SPEED = 150 -- studs/s between frames; faster is a teleport, not a run
 local BAND = 7 -- how far above or below a pad still counts as on it
 local PAD_COOLDOWN = 0.8
 
-type Ring = { Part: BasePart, Rest: CFrame, Size: Vector3, Out: Vector3 }
 type Pad = {
 	Core: BasePart,
 	Wisps: { BasePart },
-	Rings: { Ring },
+	Disc: BasePart?,
+	Motes: BasePart?,
+	Angle: number,
+	SpinUntil: number,
 	Hidden: boolean,
 	Ready: number,
 	Inside: boolean,
@@ -59,11 +67,13 @@ local function track(core: Instance)
 	if not model then
 		return
 	end
-	local center = core.Position - Vector3.new(0, 0.5, 0)
 	local pad: Pad = {
 		Core = core,
 		Wisps = {},
-		Rings = {},
+		Disc = nil,
+		Motes = nil,
+		Angle = 0,
+		SpinUntil = 0,
 		Hidden = false,
 		Ready = 0,
 		Inside = false,
@@ -83,9 +93,14 @@ local function track(core: Instance)
 					emitter.Enabled = pad.Emitting and not pad.Hidden
 				end
 			end
-		elseif part.Name == "Ring" then
-			local flat = Vector3.new(part.Position.X - center.X, 0, part.Position.Z - center.Z)
-			table.insert(pad.Rings, { Part = part, Rest = part.CFrame, Size = part.Size, Out = flat * 1.25 })
+		elseif part.Name == "Disc" then
+			pad.Disc = part
+		elseif part.Name == "Motes" then
+			pad.Motes = part
+			local emitter = part:FindFirstChildOfClass("ParticleEmitter")
+			if emitter then
+				emitter.Enabled = pad.Emitting
+			end
 		end
 	end
 	for _, part in model:GetChildren() do
@@ -124,6 +139,17 @@ local function setEmitting(pad: Pad, on: boolean)
 			end
 		end
 	end
+	local motes = pad.Motes and pad.Motes:FindFirstChildOfClass("ParticleEmitter")
+	if motes then
+		motes.Enabled = on
+	end
+end
+
+-- The pad's seal (a SurfaceGui on its Disc), once it has streamed in.
+local function sealOf(pad: Pad): SurfaceGui?
+	local disc = pad.Disc
+	local seal = disc and disc.Parent and disc:FindFirstChild("Seal")
+	return if seal and seal:IsA("SurfaceGui") then seal else nil
 end
 
 local function trailOn(root: BasePart): Trail
@@ -133,11 +159,11 @@ local function trailOn(root: BasePart): Trail
 	end
 	local top = Instance.new("Attachment")
 	top.Name = "PadTrailTop"
-	top.Position = Vector3.new(0, 0.6, 0)
+	top.Position = Vector3.new(0, 0.2, 0)
 	top.Parent = root
 	local bottom = Instance.new("Attachment")
 	bottom.Name = "PadTrailBottom"
-	bottom.Position = Vector3.new(0, -1.6, 0)
+	bottom.Position = Vector3.new(0, -1, 0)
 	bottom.Parent = root
 	local made = Instance.new("Trail")
 	made.Name = "PadTrail"
@@ -148,32 +174,46 @@ local function trailOn(root: BasePart): Trail
 	-- Tapers to a point so it reads as a speed streak, not a sheet of light.
 	made.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
 	made.LightEmission = 1
-	made.Lifetime = 0.35
+	made.Lifetime = 0.28
 	made.FaceCamera = true
 	made.Enabled = false
 	made.Parent = root
 	return made
 end
 
+-- A ring of light races out across the cobbles, the rim flares and the pool flashes bright;
+-- the inner ring whirls (the spin loop reads SpinUntil).
 local function shockwave(pad: Pad, gen: number)
-	for _, ring in pad.Rings do
-		ring.Part.CFrame = ring.Rest
-		ring.Part.Size = ring.Size
-		ring.Part.Transparency = RING_REST
-		play(pad, ring.Part, 0.45, {
-			CFrame = ring.Rest + ring.Out,
-			Size = Vector3.new(ring.Size.X * 1.8, ring.Size.Y, ring.Size.Z * 1.6),
-			Transparency = 1,
-		})
+	pad.SpinUntil = os.clock() + 0.9
+	local seal = sealOf(pad)
+	if not seal then
+		return
+	end
+	local wave = seal:FindFirstChild("Wave")
+	local rim = seal:FindFirstChild("Rim")
+	local pool = seal:FindFirstChild("Pool")
+	local waveStroke = wave and wave:FindFirstChildOfClass("UIStroke")
+	local rimStroke = rim and rim:FindFirstChildOfClass("UIStroke")
+	if wave and wave:IsA("Frame") and waveStroke and rim and rim:IsA("Frame") then
+		local rest = rim.Size
+		wave.Size = rest
+		wave.Visible = true
+		waveStroke.Transparency = 0
+		waveStroke.Thickness = 7
+		play(pad, wave, 0.5, { Size = UDim2.fromScale(0.97, 0.97) })
+		play(pad, waveStroke, 0.5, { Transparency = 1, Thickness = 2 })
+	end
+	if rimStroke then
+		rimStroke.Thickness = 7
+		play(pad, rimStroke, 0.6, { Thickness = 3 })
+	end
+	if pool and pool:IsA("Frame") then
+		pool.BackgroundTransparency = 0.45
+		play(pad, pool, 0.7, { BackgroundTransparency = POOL_REST })
 	end
 	task.delay(0.55, function()
-		if pad.Gen ~= gen then
-			return
-		end
-		for _, ring in pad.Rings do
-			ring.Part.CFrame = ring.Rest
-			ring.Part.Size = ring.Size
-			play(pad, ring.Part, 0.6, { Transparency = RING_REST })
+		if pad.Gen == gen and wave and wave:IsA("Frame") then
+			wave.Visible = false
 		end
 	end)
 end
@@ -226,7 +266,7 @@ local function wispsToYou(pad: Pad, root: BasePart, gen: number)
 			return
 		end
 		for _, wisp in pad.Wisps do
-			play(pad, wisp, 0.5, { Transparency = 0 })
+			play(pad, wisp, 0.5, { Transparency = WISP_REST })
 		end
 		-- The orbit loop turns the tails back on if the pad is near you.
 		pad.Hidden = false
@@ -333,30 +373,48 @@ function SpiritPads.Start()
 	CollectionService:GetInstanceRemovedSignal("SpiritPad"):Connect(function(core)
 		local pad = if core:IsA("BasePart") then pads[core] else nil
 		if pad then
+			-- Streamed out: stand down its animations and any delayed restore.
 			if pad.Watch then
 				pad.Watch:Disconnect()
 			end
+			pad.Gen += 1
+			for _, tween in pad.Tweens do
+				tween:Cancel()
+			end
+			table.clear(pad.Tweens)
 			pads[core] = nil
 		end
 	end)
 
 	-- Wisps turn slowly and bob over the pads near you.
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		local camera = workspace.CurrentCamera
 		if not camera then
 			return
 		end
 		local eye = camera.CFrame.Position
 		local now = os.clock()
+		local emitRange = if Settings.LowEffects() then LOW_RANGE else ORBIT_RANGE
 		for core, pad in pads do
-			local near = (core.Position - eye).Magnitude <= ORBIT_RANGE
-			setEmitting(pad, near and not pad.Hidden)
-			if pad.Hidden or not near then
+			local distance = (core.Position - eye).Magnitude
+			setEmitting(pad, distance <= emitRange and not pad.Hidden)
+			if distance > ORBIT_RANGE then
+				continue
+			end
+			-- The seal's inner ring turns slowly, and whirls for a moment after you run through.
+			local burst = math.clamp((pad.SpinUntil - now) / 0.9, 0, 1)
+			pad.Angle = (pad.Angle + dt * (SPIN + SPIN_BURST * burst * burst)) % 360
+			local seal = if distance <= SPIN_RANGE then sealOf(pad) else nil
+			local inner = seal and seal:FindFirstChild("Inner")
+			if inner and inner:IsA("GuiObject") then
+				inner.Rotation = pad.Angle
+			end
+			if pad.Hidden then
 				continue
 			end
 			local center = core.Position - Vector3.new(0, 0.5, 0)
 			for index, wisp in pad.Wisps do
-				local angle = now * 1.1 + index / #pad.Wisps * math.pi * 2
+				local angle = now * 1.9 + index / #pad.Wisps * math.pi * 2
 				local bob = math.sin(now * 2 + index * 1.7) * 0.25
 				wisp.CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * ORBIT_RADIUS, WISP_HEIGHT + bob, math.sin(angle) * ORBIT_RADIUS))
 			end
