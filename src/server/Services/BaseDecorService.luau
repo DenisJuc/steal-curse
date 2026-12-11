@@ -193,7 +193,8 @@ local function refreshRank(player: Player, plot: Model)
 	local index, tier = sealTier(player)
 	setPlaque(plot, player.DisplayName, tier.Name, Color3.fromRGB(tier.Color[1], tier.Color[2], tier.Color[3]))
 	local data = DataService.Get(player)
-	local garden = BaseDecor.chooseGarden(data and data.GardenChoice, plot:GetAttribute("GardenId"), player.UserId, takenGardens(plot))
+	local rebirths = if data then data.Rebirths or 0 else 0
+	local garden = BaseDecor.chooseGarden(data and data.GardenChoice, plot:GetAttribute("GardenId"), player.UserId, takenGardens(plot), rebirths)
 	buildGarden(plot, garden, BaseDecor.stageFor(index))
 end
 
@@ -250,7 +251,9 @@ local pendingPick: { [Player]: string } = {}
 local function applyPick(player: Player, id: string)
 	local data = DataService.Get(player)
 	local plot = PlotService.GetPlot(player)
-	if not data or not plot or not player.Parent then
+	local garden = BaseDecor.gardenById(id)
+	-- Checked again here: a pick queued behind the cooldown may land after Rebirths changed.
+	if not data or not plot or not player.Parent or not garden or not BaseDecor.gardenUnlocked(garden, data.Rebirths or 0) then
 		return
 	end
 	lastPick[player] = os.clock()
@@ -264,7 +267,9 @@ local function applyPick(player: Player, id: string)
 end
 
 local function onPickGarden(player: Player, id: any)
-	if not BaseDecor.gardenById(id) or not PlotService.GetPlot(player) then
+	local garden = BaseDecor.gardenById(id)
+	local data = DataService.Get(player)
+	if not garden or not data or not PlotService.GetPlot(player) or not BaseDecor.gardenUnlocked(garden, data.Rebirths or 0) then
 		return
 	end
 	local wait = PICK_SECONDS - (os.clock() - (lastPick[player] or -math.huge))

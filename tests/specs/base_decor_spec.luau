@@ -57,11 +57,24 @@ return {
 				all[garden.Id] = true
 			end
 			expect.truthy(BaseDecor.gardenFor(7, all) ~= nil, "more owners than themes still get one")
+			-- Locked themes (Dec 11): Withered at Rebirth 1, Rune at Rebirth 3; never handed out free.
+			local withered, rune = BaseDecor.gardenById("Withered"), BaseDecor.gardenById("Rune")
+			expect.truthy(withered and rune, "Withered and Rune exist")
+			expect.truthy(not BaseDecor.gardenUnlocked(withered :: any, 0) and BaseDecor.gardenUnlocked(withered :: any, 1), "Withered at Rebirth 1")
+			expect.truthy(not BaseDecor.gardenUnlocked(rune :: any, 2) and BaseDecor.gardenUnlocked(rune :: any, 3), "Rune at Rebirth 3")
+			for id = 1, 200 do
+				local free = BaseDecor.gardenFor(id * 7919, {})
+				expect.equal(free.Rebirths, nil, "the automatic pick is a free theme")
+			end
+			expect.equal(BaseDecor.chooseGarden("Rune", "Rune", 7, {}, 2).Rebirths, nil, "a locked pick or shown theme falls back")
+			expect.equal(BaseDecor.chooseGarden("Rune", nil, 7, {}, 3).Id, "Rune", "an unlocked pick wins")
+			expect.equal(BaseDecor.chooseGarden("Rune", "Withered", 7, {}, 1).Rebirths, nil, "a locked pick never keeps a gated shown theme")
+			expect.equal(BaseDecor.chooseGarden("", "Withered", 7, {}, 1).Id, "Withered", "no pick keeps an unlocked shown theme")
 			-- Garden picker: the owner's pick wins (even over a neighbour's theme), then the shown one.
 			local picked = BaseDecor.Gardens[2].Id
-			expect.equal(BaseDecor.chooseGarden(picked, nil, 153530464, { [picked] = true }).Id, picked, "the pick wins")
-			expect.equal(BaseDecor.chooseGarden("", first.Id, 7, {}).Id, first.Id, "no pick keeps the shown theme")
-			expect.equal(BaseDecor.chooseGarden("Nope", nil, 153530464, {}).Id, first.Id, "an unknown pick falls back")
+			expect.equal(BaseDecor.chooseGarden(picked, nil, 153530464, { [picked] = true }, 0).Id, picked, "the pick wins")
+			expect.equal(BaseDecor.chooseGarden("", first.Id, 7, {}, 0).Id, first.Id, "no pick keeps the shown theme")
+			expect.equal(BaseDecor.chooseGarden("Nope", nil, 153530464, {}, 0).Id, first.Id, "an unknown pick falls back")
 			expect.equal(BaseDecor.gardenById(42), nil, "only theme ids")
 			for _, garden in BaseDecor.Gardens do
 				expect.truthy(#garden.Accent == 3 and #garden.Ground.Color == 3, `{garden.Id} has a tile colour and a ground`)

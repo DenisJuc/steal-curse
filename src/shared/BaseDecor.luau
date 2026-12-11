@@ -16,8 +16,9 @@ export type Piece = { Prop: string, At: { number }, Scale: number?, Turn: number
 -- Ground: the bed under the garden (a Material name and an RGB colour), so each theme reads as
 -- its own place before any prop grows (Dec 11, Denis: the corner looked the same for everyone).
 export type Ground = { Material: string, Color: { number } }
--- Accent: the theme's colour on its tile in the garden picker.
-export type Garden = { Id: string, Name: string, Accent: { number }, Ground: Ground, Pieces: { Piece } }
+-- Accent: the theme's colour on its tile in the garden picker. Rebirths: the Rebirths that unlock it
+-- (Dec 11, Denis: lock two themes; none = free from the start).
+export type Garden = { Id: string, Name: string, Accent: { number }, Rebirths: number?, Ground: Ground, Pieces: { Piece } }
 
 -- The bed of an unclaimed shrine's garden: plain gravel.
 BaseDecor.BareGround = { Material = "Pebble", Color = { 92, 88, 100 } } :: Ground
@@ -57,7 +58,7 @@ BaseDecor.Gardens = {
 		{ Prop = "StoneLantern", At = { 5, 7 }, Stage = 2 },
 		{ Prop = "FernBush", At = { -5, -6 }, Scale = 0.8, Stage = 3 },
 	} },
-	{ Id = "Withered", Name = "Withered Grove", Accent = { 214, 140, 76 }, Ground = { Material = "Ground", Color = { 62, 50, 46 } }, Pieces = {
+	{ Id = "Withered", Name = "Withered Grove", Accent = { 214, 140, 76 }, Rebirths = 1, Ground = { Material = "Ground", Color = { 62, 50, 46 } }, Pieces = {
 		{ Prop = "DeadTree2", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "GlowMushrooms", At = { 5, -5 }, Stage = 1 },
 		{ Prop = "JizoStatue", At = { -6, -5 }, Stage = 1 },
@@ -71,7 +72,7 @@ BaseDecor.Gardens = {
 		{ Prop = "MossLantern", At = { 6, -5 }, Stage = 2 },
 		{ Prop = "MossRock2", At = { 5, 6 }, Turn = 120, Stage = 3 },
 	} },
-	{ Id = "Rune", Name = "Rune Garden", Accent = { 160, 110, 255 }, Ground = { Material = "Slate", Color = { 56, 48, 74 } }, Pieces = {
+	{ Id = "Rune", Name = "Rune Garden", Accent = { 160, 110, 255 }, Rebirths = 3, Ground = { Material = "Slate", Color = { 56, 48, 74 } }, Pieces = {
 		{ Prop = "RuneObelisk", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "BrokenPillar2", At = { -6, -4 }, Stage = 1 },
 		{ Prop = "BrokenPillar1", At = { 6, 4 }, Stage = 1 },
@@ -111,10 +112,21 @@ function BaseDecor.resonatorTierFor(rebirths: number): number
 	return best
 end
 
--- Garden theme for `userId`: its own pick from the UserId, or the next one not in `taken`
--- (themes already used by other owners in the server). With more owners than themes, repeats.
+-- Whether `garden` is unlocked at this many Rebirths.
+function BaseDecor.gardenUnlocked(garden: Garden, rebirths: number): boolean
+	return rebirths >= (garden.Rebirths or 0)
+end
+
+-- Garden theme for `userId` before they pick one: from the free themes only, its own from the
+-- UserId, or the next one not in `taken` (themes other owners in the server already show). With
+-- more owners than free themes, repeats.
 function BaseDecor.gardenFor(userId: number, taken: { [string]: boolean }): Garden
-	local gardens = BaseDecor.Gardens
+	local gardens = {}
+	for _, garden in BaseDecor.Gardens do
+		if BaseDecor.gardenUnlocked(garden, 0) then
+			table.insert(gardens, garden)
+		end
+	end
 	local start = math.abs(userId) % #gardens
 	for step = 0, #gardens - 1 do
 		local garden = gardens[(start + step) % #gardens + 1]
@@ -135,10 +147,20 @@ function BaseDecor.gardenById(id: any): Garden?
 	return nil
 end
 
--- The owner's garden: their own pick from the garden picker (Dec 11, Denis) when it is a known
--- theme, even if a neighbour has it too; else the theme the plot already shows; else gardenFor.
-function BaseDecor.chooseGarden(choice: string?, current: string?, userId: number, taken: { [string]: boolean }): Garden
-	return BaseDecor.gardenById(choice) or BaseDecor.gardenById(current) or BaseDecor.gardenFor(userId, taken)
+-- The owner's garden: their own pick from the garden picker (Dec 11, Denis), even if a neighbour
+-- has it too; else the theme the plot already shows; else gardenFor. A theme counts only while
+-- the owner's `rebirths` unlock it. When the pick itself is locked (Rebirths went down), the shown
+-- theme is kept only if it is a free one. The pick stays saved and comes back once unlocked again.
+function BaseDecor.chooseGarden(choice: string?, current: string?, userId: number, taken: { [string]: boolean }, rebirths: number): Garden
+	local picked = BaseDecor.gardenById(choice)
+	if picked and BaseDecor.gardenUnlocked(picked, rebirths) then
+		return picked
+	end
+	local shown = BaseDecor.gardenById(current)
+	if shown and BaseDecor.gardenUnlocked(shown, if picked then 0 else rebirths) then
+		return shown
+	end
+	return BaseDecor.gardenFor(userId, taken)
 end
 
 -- The pieces shown at `stage`.

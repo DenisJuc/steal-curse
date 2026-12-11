@@ -4,6 +4,8 @@
 -- Not a menu window: a window would blur and dim the garden behind it. It still sits in Main's
 -- menu list, so opening another menu closes it.
 -- Closes with the X, Escape / B, another menu, dying or walking away from the garden.
+-- Locked themes (Dec 11, Denis: Withered at Rebirth 1, Rune at Rebirth 3) show grey with a padlock
+-- and the Rebirth they need, after the free ones; a tap on one only shakes it.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -13,6 +15,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local BaseDecor = require(ReplicatedStorage.Shared.BaseDecor)
+local Icons = require(script.Parent.Icons)
 local UIKit = require(script.Parent.UIKit)
 
 local PickGarden = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickGarden") :: RemoteEvent
@@ -42,7 +45,14 @@ end
 
 function GardenPicker.Start(screen: ScreenGui, onOpen: () -> ())
 	local player = Players.LocalPlayer
-	local gardens = BaseDecor.Gardens
+	-- Free themes first, then the locked ones by the Rebirth that unlocks them.
+	local gardens = table.clone(BaseDecor.Gardens)
+	table.sort(gardens, function(a, b)
+		if (a.Rebirths or 0) ~= (b.Rebirths or 0) then
+			return (a.Rebirths or 0) < (b.Rebirths or 0)
+		end
+		return (table.find(BaseDecor.Gardens, a) or 0) < (table.find(BaseDecor.Gardens, b) or 0)
+	end)
 	local width = #gardens * CELL + (#gardens - 1) * GAP + 40
 
 	local strip = UIKit.create("Frame", {
@@ -77,10 +87,16 @@ function GardenPicker.Start(screen: ScreenGui, onOpen: () -> ())
 	local lastTap = 0
 	local shownId: string? = nil
 	local tiles: { [string]: { Glow: ImageLabel, Hex: GuiObject } } = {}
+	local refreshLocks: () -> ()
 	local leaveWatch: RBXScriptConnection? = nil
 	local cameraTween: Tween? = nil
 	local tookCamera: Camera? = nil
 	local tapToken = 0
+
+	local function rebirths(): number
+		local n = player:GetAttribute("Rebirths")
+		return if type(n) == "number" then n else 0
+	end
 
 	local function currentId(): string?
 		local id = plot and plot:GetAttribute("GardenId")
@@ -139,6 +155,21 @@ function GardenPicker.Start(screen: ScreenGui, onOpen: () -> ())
 			Size = UDim2.fromOffset(TILE - 12, (TILE - 12) * UIKit.HEX_RATIO),
 			Parent = cell,
 		}, color(garden.Accent), function()
+			if not BaseDecor.gardenUnlocked(garden, rebirths()) then
+				-- Locked: a quick shake, no pick (the server refuses it too).
+				local tile = tiles[garden.Id].Hex
+				if tile:GetAttribute("Shaking") then
+					return
+				end
+				tile:SetAttribute("Shaking", true)
+				local shake = TweenService:Create(tile, TweenInfo.new(0.05, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 3, true), { Rotation = 8 })
+				shake.Completed:Once(function()
+					tile.Rotation = 0
+					tile:SetAttribute("Shaking", nil)
+				end)
+				shake:Play()
+				return
+			end
 			-- (The shown theme can be tapped too: until a player picks, it is only the default,
 			-- and tapping it saves it. The server ignores a pick it already has.)
 			if os.clock() - lastTap < TAP_SECONDS then
@@ -165,6 +196,11 @@ function GardenPicker.Start(screen: ScreenGui, onOpen: () -> ())
 			BackgroundColor3 = color(garden.Ground.Color),
 			Parent = hex,
 		}, { UIKit.corner(999), UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2 }) })
+		local lock = Icons.padlock(hex, 30, UIKit.Bright.TextSoft)
+		lock.Name = "Lock"
+		lock.AnchorPoint = Vector2.new(0.5, 0.5)
+		lock.Position = UDim2.fromScale(0.5, 0.5)
+		lock.ZIndex = hex.ZIndex + 2
 		UIKit.inkLabel({
 			Name = "Name",
 			Text = garden.Name,
@@ -177,6 +213,31 @@ function GardenPicker.Start(screen: ScreenGui, onOpen: () -> ())
 		})
 		tiles[garden.Id] = { Glow = glow, Hex = hex }
 	end
+	-- Grey tile, padlock and "Rebirth N" for each theme the player has not unlocked.
+	refreshLocks = function()
+		for _, garden in gardens do
+			local hex = tiles[garden.Id].Hex
+			local locked = not BaseDecor.gardenUnlocked(garden, rebirths())
+			local image = hex :: ImageLabel
+			image.ImageColor3 = if locked then UIKit.Bright.Unknown else color(garden.Accent)
+			local ground = hex:FindFirstChild("Ground") :: GuiObject?
+			local lock = hex:FindFirstChild("Lock") :: GuiObject?
+			local name = (hex.Parent :: Instance):FindFirstChild("Name") :: TextLabel?
+			if ground then
+				ground.Visible = not locked
+			end
+			if lock then
+				lock.Visible = locked
+			end
+			if name then
+				name.Text = if locked then `Rebirth {garden.Rebirths}` else garden.Name
+				name.TextColor3 = if locked then UIKit.Bright.TextSoft else UIKit.Bright.Text
+			end
+		end
+	end
+	refreshLocks()
+	player:GetAttributeChangedSignal("Rebirths"):Connect(refreshLocks)
+
 	UIKit.chunkyButton({
 		Name = "Close",
 		Text = "X",
