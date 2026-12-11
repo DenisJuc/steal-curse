@@ -140,7 +140,9 @@ return {
 			expect.equal(BalanceTrials.coreLuckMaxRank(0), 18, "CL pre-R1")
 			expect.equal(BalanceTrials.coreLuckMaxRank(1), 25, "CL post-R1")
 			expect.equal(BalanceTrials.pedestalMasteryMaxRank(0), 2, "mastery pre-R1")
-			expect.equal(BalanceTrials.pedestalMasteryMaxRank(1), 5, "mastery post-R1")
+			-- Dec 11: ranks 4 and 5 also wait for Rebirths 2 and 3 (RankRebirths).
+			expect.equal(BalanceTrials.pedestalMasteryMaxRank(1), 3, "mastery at R1")
+			expect.equal(BalanceTrials.pedestalMasteryMaxRank(3), 5, "mastery at R3")
 			expect.equal(BalanceTrials.pedestalMasteryIncomeMult(2), 1.08, "×1.08 at rank 2")
 			local reb = BalanceTrials.rebirthSettings(Config.Rebirth)
 			expect.equal(reb.BaseCost, Config.Rebirth.BaseCost, "BaseCost live")
@@ -162,7 +164,7 @@ return {
 			expect.equal(BalanceTrials.softCapProfile(), "Default", "P4 Default bands")
 			expect.equal(BalanceTrials.coreLuckMaxRank(0), 18, "CL18 pre-R1")
 			expect.equal(BalanceTrials.coreLuckMaxRank(1), 25, "CL25 post-R1")
-			expect.equal(BalanceTrials.pedestalMasteryMaxRank(1), 5, "Mastery 5 post-R1")
+			expect.equal(BalanceTrials.pedestalMasteryMaxRank(3), 5, "Mastery 5 from R3")
 			local reb = BalanceTrials.rebirthSettings(Config.Rebirth)
 			expect.equal(reb.BaseCost, Config.Rebirth.BaseCost, "BaseCost live 400M")
 			BalanceTrials.AllowNonStudioActive = prevAllow

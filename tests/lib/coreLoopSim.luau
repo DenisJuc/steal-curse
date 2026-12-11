@@ -78,6 +78,8 @@ export type Result = {
 	Rolls: number?,
 	Captures: number?,
 	Snapshots: { Snapshot }?,
+	-- CE spent in Rebirth stage n (before Rebirth n) per upgrade group (CoreLoop.SinkGroup).
+	SpendByStage: { [number]: { [string]: number } }?,
 	-- Schedule runs only (NextSession).
 	Moments: { Moment }?,
 	Sessions: number?,
@@ -166,7 +168,19 @@ export type LiveState = {
 	BoardTitanic: number,
 	BoardTop: number,
 	PedLevelMin: number,
+	-- Live tables (read only): skill ranks by node id, pedestal levels by slot.
+	Skills: { [string]: number },
+	PedLevels: { number },
 }
+
+-- Upgrade groups for the Dec 11 sink study: each skill node's tree, Core Luck on its own.
+local SINK_GROUP: { [string]: string } = { CoreLuck = "CoreLuck" }
+for _, node in SkillConfig.Nodes do
+	if node.Id ~= "CoreLuck" then
+		SINK_GROUP[node.Id] = node.Branch or node.Id
+	end
+end
+CoreLoop.SinkGroup = SINK_GROUP
 
 local TIER_I = RarityConfig.IndexById
 local RARE_I = TIER_I.Rare or 3
@@ -365,6 +379,7 @@ function CoreLoop.run(options: Options): Result
 	local clCapAt: number? = nil
 	local treeDoneAt: number? = nil
 	local snapshots: { Snapshot } = {}
+	local spendByStage: { [number]: { [string]: number } } = {}
 
 	local luckDiv = 12
 	do
@@ -481,7 +496,15 @@ function CoreLoop.run(options: Options): Result
 		ceBySource[source] += amount
 	end
 
-	local function notePurchase(sec: number, cost: number, always: boolean?)
+	local function notePurchase(sec: number, cost: number, always: boolean?, group: string?)
+		-- Dec 11 sink study: CE spent per Rebirth stage on each group of upgrades.
+		local stageSpend = spendByStage[rebirths + 1]
+		if not stageSpend then
+			stageSpend = {}
+			spendByStage[rebirths + 1] = stageSpend
+		end
+		local key = group or "Other"
+		stageSpend[key] = (stageSpend[key] or 0) + cost
 		if always or cost >= incomePerSec() * 30 then
 			table.insert(purchaseTimes, sec)
 			moment(sec, "Buy", 0)
@@ -559,7 +582,7 @@ function CoreLoop.run(options: Options): Result
 		end
 		ce -= cost
 		skills[id] = rank + 1
-		notePurchase(sec, cost, id == "CoreLuck")
+		notePurchase(sec, cost, id == "CoreLuck", SINK_GROUP[id] or id)
 		if id == "CoreLuck" and not clCapAt and skills.CoreLuck >= BalanceTrials.skillMaxRank("CoreLuck", 99) then
 			clCapAt = sec / 60
 		end
@@ -604,7 +627,7 @@ function CoreLoop.run(options: Options): Result
 			pedLevels[bestI] += 1
 		end
 		if spent > 0 then
-			notePurchase(sec, spent)
+			notePurchase(sec, spent, nil, "Pedestals")
 		end
 	end
 
@@ -616,7 +639,7 @@ function CoreLoop.run(options: Options): Result
 			if nextSlot == 4 or (nextSlot == 5 and incomePerSec() > 5000) or (nextSlot == 6 and incomePerSec() > 5e5) then
 				ce -= price
 				slots = nextSlot
-				notePurchase(sec, price, true)
+				notePurchase(sec, price, true, "Slots")
 				slotTimes[nextSlot] = sec / 60
 				moment(sec, "Slot", nextSlot)
 			end
@@ -631,7 +654,7 @@ function CoreLoop.run(options: Options): Result
 			elseif ce >= 500000 * 4 then
 				ce -= 500000
 				showcaseLevel = 1
-				notePurchase(sec, 500000, true)
+				notePurchase(sec, 500000, true, "Showcase")
 			end
 			return
 		end
@@ -639,7 +662,7 @@ function CoreLoop.run(options: Options): Result
 		if cost and ce >= cost * 3 then
 			ce -= cost
 			showcaseLevel += 1
-			notePurchase(sec, cost, true)
+			notePurchase(sec, cost, true, "Showcase")
 		end
 	end
 
@@ -1106,6 +1129,8 @@ function CoreLoop.run(options: Options): Result
 			BoardTitanic = boardCount("Titanic"),
 			BoardTop = boardTop(),
 			PedLevelMin = pedLevelMin(),
+			Skills = skills,
+			PedLevels = pedLevels,
 		}
 	end
 
@@ -1442,6 +1467,7 @@ function CoreLoop.run(options: Options): Result
 		Rolls = rolls,
 		Captures = captures,
 		Snapshots = snapshots,
+		SpendByStage = spendByStage,
 		Moments = if nextSession then moments else nil,
 		Sessions = if nextSession then sessionN else nil,
 		CalSec = if nextSession then calSec else nil,

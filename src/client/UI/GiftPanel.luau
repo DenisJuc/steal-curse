@@ -86,6 +86,15 @@ for _, lantern in Config.Lanterns.List do
 	lanterns[lantern.Id] = lantern
 end
 
+-- The tier a Fortune Slip really rolls at for you: Rebirths lift its floor (Config.SlipFloors).
+local TIER_IDS = {}
+for _, tier in RarityConfig.Tiers do
+	table.insert(TIER_IDS, tier.Id)
+end
+local function slipTier(tier: string): string
+	return GiftRewards.slipTier(tier, player:GetAttribute("Rebirths") or 0, Config.SlipFloors, TIER_IDS)
+end
+
 local function sameArt(a: Art, b: Art): boolean
 	return a.Icon == b.Icon and a.Slip == b.Slip and a.Mystery == b.Mystery and a.Lantern == b.Lantern
 end
@@ -97,7 +106,7 @@ local function artOf(gift: any): Art
 	elseif gift.Mystery then
 		return { Mystery = true }
 	elseif gift.Slip then
-		return { Slip = gift.Slip }
+		return { Slip = slipTier(gift.Slip) }
 	end
 	for _, item in ItemConfig.Items do
 		if gift.Potions and gift.Potions[item.Id] then
@@ -129,7 +138,8 @@ local function partsOf(gift: any): { Part }
 		table.insert(parts, { Art = { Icon = "Crown" }, Text = "Title" })
 	end
 	if gift.Slip then
-		table.insert(parts, { Art = { Slip = gift.Slip }, Text = `{tierName(gift.Slip)}+ Fortune Slip` })
+		local tier = slipTier(gift.Slip)
+		table.insert(parts, { Art = { Slip = tier }, Text = `{tierName(tier)}+ Fortune Slip` })
 	end
 	return parts
 end
@@ -144,7 +154,8 @@ local function shortReward(gift: any): string
 	elseif gift.Mystery then
 		return "Mystery gift"
 	elseif gift.Slip then
-		return `<font color="#{tierColor(gift.Slip):ToHex()}">{tierName(gift.Slip)}+</font> Fortune Slip`
+		local tier = slipTier(gift.Slip)
+		return `<font color="#{tierColor(tier):ToHex()}">{tierName(tier)}+</font> Fortune Slip`
 	end
 	local potions = 0
 	local name = nil
@@ -320,8 +331,9 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 	local pictures = {}
 	for order, group in GiftRewards.odds(pool) do
 		local item = group.Item and ItemConfig.ById[group.Item]
-		local art: Art = if group.Kind == "Slip"
-			then { Slip = group.Tier }
+		local tier = if group.Kind == "Slip" and group.Tier then slipTier(group.Tier) else group.Tier
+		local art: Art = if group.Kind == "Slip" and tier
+			then { Slip = tier }
 			elseif group.Kind == "CE" then { Icon = "CursedEnergy" }
 			elseif item then { Icon = `Potion{item.Effect}` }
 			else { Icon = "Gift" }
@@ -334,7 +346,7 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 			-- Shrinks to fit: "20%" at 13 spilled past its 23px slot (Dec 9 audit). The 14px box
 			-- caps short ones ("1%") near the old size.
 			TextScaled = true,
-			TextColor3 = if group.Tier then tierColor(group.Tier) else SOFT_TEXT,
+			TextColor3 = if tier then tierColor(tier) else SOFT_TEXT,
 			TextStrokeTransparency = 0.5,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(0, 17, 0.5, 0),

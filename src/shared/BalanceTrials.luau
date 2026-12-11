@@ -366,7 +366,10 @@ function BalanceTrials.pedestalMasteryMaxRank(rebirths: number?): number
 	end
 	local nodeMax = SkillConfig.ById.PedestalMastery and SkillConfig.ById.PedestalMastery.MaxRank or 5
 	if (rebirths or 0) >= 1 then
-		return math.min(nodeMax, p3.PedestalMasteryPostR1Max)
+		-- Dec 11: the node's RankRebirths gates apply on top.
+		local node = SkillConfig.ById.PedestalMastery
+		local gated = if node then SkillConfig.rankCap(node, rebirths) else nodeMax
+		return math.min(nodeMax, p3.PedestalMasteryPostR1Max, gated)
 	end
 	return math.min(nodeMax, p3.PedestalMasteryPreR1Max)
 end

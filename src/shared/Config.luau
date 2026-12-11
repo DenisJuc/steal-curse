@@ -345,10 +345,16 @@ Config.Economy = {
 	},
 	-- Level curve (step 7, replaces SoftLevel / LevelGrowth / UpgradeCost* below): from level From,
 	-- each level costs Cost x the one before and multiplies income by Income.
+	-- Dec 11 (Denis's playtest: "after rebirthing, the pedestal costs are basically nothing"):
+	-- the levels each Rebirth opens up to 55 cost a real part of the stage (x7.7 at level 31, then
+	-- x1.6 a level; was x1.28 to 42 then x2.0), landing back on the step-7 prices by level 56.
 	LevelSegments = {
 		{ From = 1, Cost = 1.28, Income = 1.10 },
-		{ From = 43, Cost = 2.0, Income = 1.10 },
-		{ From = 50, Cost = 2.0, Income = 1.06 },
+		{ From = 31, Cost = 7.68, Income = 1.10 },
+		{ From = 32, Cost = 1.6, Income = 1.10 },
+		{ From = 43, Cost = 1.25, Income = 1.10 },
+		{ From = 49, Cost = 1.631, Income = 1.10 },
+		{ From = 50, Cost = 1.631, Income = 1.06 },
 		{ From = 56, Cost = 1.23, Income = 1.06 },
 		{ From = 87, Cost = 1.22, Income = 1.035 },
 	},
@@ -469,6 +475,14 @@ Config.LoginCalendar = {
 -- day's gift: Rengoku's Nichirin Blade in the Sunlit variant (MutationConfig.Exclusive), which
 -- nothing else gives. Favourited so selling never takes it.
 Config.LoginRelic = { Id = "FlameNichirenBlade", Mutation = "Sunlit" }
+
+-- Dec 11 (Denis's playtest: "by the time i unlocked the rare slip ... i was already on
+-- legendaries"): a Fortune Slip never lands below these tiers once you have Rebirthed this often
+-- (GiftRewards.slipTier). The gift's own tier wins when it is higher.
+Config.SlipFloors = {
+	{ Rebirths = 1, Tier = "Epic" },
+	{ Rebirths = 3, Tier = "Legendary" },
+}
 
 Config.PlaytimeGifts = {
 	{ Minutes = 0, Potions = { LuckPotion = 1 } },
@@ -601,8 +615,8 @@ Config.Rebirth = {
 	IncomeStep = 0.25,
 	LuckStep = 0.1,
 	Costs = {
-		5e5, 1.5e8, 7.6e9, 4.3e10, 1.8e11, 2.3e11, 4.6e11, 8.6e11,
-		1.7e12, 2.2e12, 4.7e12, 1.3e13, 1.7e13, 4.7e13, 2.9e14, 2.3e15,
+		5e5, 1.5e8, 5.3e9, 1.2e10, 4.2e10, 2.2e11, 4.2e11, 7.3e11,
+		1.4e12, 3.1e12, 5e12, 1.35e13, 1.7e13, 4.7e13, 2.9e14, 2.3e15,
 		1.7e16, 2.2e16, 2.7e16, 3.4e16, 1.3e17, 2.7e17, 4.9e17, 1.4e18,
 		2.4e18, 3.1e18, 4.2e18, 5.5e18, 7.2e18, 9.6e18,
 	},
@@ -1236,9 +1250,11 @@ Config.Ambience = {
 		SoundId = "rbxassetid://9112764573",
 		Distant = { "WindChimes" },
 	},
+	-- Dec 11 (Denis: "make it so we cant see the end of the map"): the wild areas' fog is thicker
+	-- (Density ~0.5 -> 0.6, Haze 1.6 -> 2.6) and Offset 0 so the horizon melts into it.
 	Areas = {
 		HauntedForest = {
-			Atmosphere = { Density = 0.5, Offset = 0.2, Haze = 1.6, Color = { 78, 112, 118 }, Decay = { 44, 70, 80 } },
+			Atmosphere = { Density = 0.62, Offset = 0, Haze = 2.6, Color = { 78, 112, 118 }, Decay = { 44, 70, 80 } },
 			Lighting = WILD_LIGHT,
 			Tint = { 225, 255, 238 },
 			Saturation = -0.05,
@@ -1251,7 +1267,7 @@ Config.Ambience = {
 			Distant = { "DistantWhisper", "BranchSnap", "DistantHowl" },
 		},
 		AbandonedVillage = {
-			Atmosphere = { Density = 0.5, Offset = 0.2, Haze = 1.6, Color = { 120, 92, 84 }, Decay = { 70, 46, 44 } },
+			Atmosphere = { Density = 0.62, Offset = 0, Haze = 2.6, Color = { 120, 92, 84 }, Decay = { 70, 46, 44 } },
 			Lighting = WILD_LIGHT,
 			Tint = { 255, 236, 220 },
 			Saturation = -0.1,
@@ -1263,7 +1279,7 @@ Config.Ambience = {
 			Distant = { "BellToll", "DistantWhisper", "BranchSnap" },
 		},
 		AncientRuins = {
-			Atmosphere = { Density = 0.48, Offset = 0.2, Haze = 1.5, Color = { 86, 96, 140 }, Decay = { 48, 52, 92 } },
+			Atmosphere = { Density = 0.6, Offset = 0, Haze = 2.5, Color = { 86, 96, 140 }, Decay = { 48, 52, 92 } },
 			Lighting = WILD_LIGHT,
 			Tint = { 230, 236, 255 },
 			Saturation = 0.05,

@@ -164,4 +164,22 @@ return {
 			expect.truthy(MutationConfig.isExclusive(relic.Mutation), "login relic variant is exclusive")
 		end,
 	},
+	{
+		Name = "fortune slip floor rises with Rebirths, never lowers a gift's own tier (Dec 11)",
+		Run = function()
+			local ids = {}
+			for _, tier in RarityConfig.Tiers do
+				table.insert(ids, tier.Id)
+			end
+			local floors = Config.SlipFloors
+			expect.equal(GiftRewards.slipTier("Rare", 0, floors, ids), "Rare", "Rare before any Rebirth")
+			expect.equal(GiftRewards.slipTier("Rare", 1, floors, ids), "Epic", "Epic from Rebirth 1")
+			expect.equal(GiftRewards.slipTier("Epic", 2, floors, ids), "Epic", "Epic at Rebirth 2")
+			expect.equal(GiftRewards.slipTier("Rare", 3, floors, ids), "Legendary", "Legendary from Rebirth 3")
+			expect.equal(GiftRewards.slipTier("Legendary", 0, floors, ids), "Legendary", "a higher gift tier wins")
+			for _, floor in floors do
+				expect.truthy(table.find(ids, floor.Tier) ~= nil, `floor tier {floor.Tier} exists`)
+			end
+		end,
+	},
 }

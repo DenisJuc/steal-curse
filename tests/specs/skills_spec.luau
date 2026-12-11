@@ -51,9 +51,17 @@ return {
 			end
 			-- Listed prices x CostScale (Dec 5), x RebirthGrowth more per Rebirth.
 			local k = SkillConfig.CostScale
-			local merchant = { 2000, 5000, 12500, 31250, 78125 }
+			-- Ranks 3-5 wait for Rebirths and have fixed prices (Dec 11).
+			local merchant = { 2000, 5000 }
 			for rank, cost in merchant do
 				expect.equal(SkillConfig.cost(nodes.SpiritMerchant, rank - 1), cost * k, `Spirit Merchant rank {rank}`)
+			end
+			for rank = 3, 5 do
+				expect.equal(
+					SkillConfig.cost(nodes.SpiritMerchant, rank - 1),
+					math.ceil((nodes.SpiritMerchant.RankCosts :: any)[rank]),
+					`Spirit Merchant rank {rank} fixed`
+				)
 			end
 			expect.truthy(nodes.FrequencyFocus == nil, "Frequency Focus was removed (Dec 8)")
 			expect.equal(SkillConfig.cost(nodes.ScanSpeed, 0), 250 * k, "Scan Speed first rank")
@@ -182,6 +190,8 @@ return {
 			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 0), 3, "Huge ranks 1-3 any time")
 			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 5), 8, "Huge rank 8 at R5")
 			expect.equal(SkillConfig.rankCap(nodes.HugeAttunement, 19), 15, "all 15 at R19")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 0), 12, "Energy 1-12 any time (Dec 11)")
+			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 1), 14, "two more at R1")
 			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 4), 20, "Energy stops at 20 before R5")
 			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 5), 22, "two more at R5")
 			expect.equal(SkillConfig.rankCap(nodes.EnergyConduction, 14), 40, "40 at R14")
@@ -189,6 +199,50 @@ return {
 			expect.equal(BalanceTrials.skillMaxRank("TitanicAttunement", 7), 3, "skillMaxRank honours the gate")
 			expect.equal(SkillConfig.rankCap(nodes.ScanSpeed, 0), nodes.ScanSpeed.MaxRank, "ungated node")
 			expect.equal(SkillConfig.RebirthGrowth, 1, "prices no longer grow per Rebirth")
+		end,
+	},
+	{
+		Name = "Dec 11: Binding Arts and Sanctuary open across Rebirths; gated ranks always cost more",
+		Run = function()
+			local function maxedAt(id: string): number
+				for r = 0, 40 do
+					if SkillConfig.rankCap(nodes[id], r) >= nodes[id].MaxRank then
+						return r
+					end
+				end
+				return math.huge
+			end
+			local binding = 0
+			for _, node in SkillConfig.Nodes do
+				if node.Branch == "BindingArts" then
+					binding = math.max(binding, maxedAt(node.Id))
+				end
+			end
+			expect.equal(binding, 7, "Binding Arts is complete at Rebirth 7")
+			for _, id in { "SpiritMerchant", "SpiritReservoir", "Kindred", "PedestalMastery" } do
+				expect.truthy(maxedAt(id) >= 2 and maxedAt(id) <= 3, `{id} completes at Rebirth 2-3`)
+			end
+			-- Every rank costs more than the one before it.
+			for _, node in SkillConfig.Nodes do
+				if node.Id ~= "CoreLuck" then
+					local prev = 0
+					for rank = 0, node.MaxRank - 1 do
+						local cost = SkillConfig.cost(node, rank) or 0
+						expect.truthy(cost > prev, `{node.Id} rank {rank + 1} costs more than rank {rank}`)
+						prev = cost
+					end
+				end
+			end
+			-- Binding Arts as a whole is a long goal now (was ~6.5M CE, maxed at Rebirth 2).
+			local total = 0
+			for _, node in SkillConfig.Nodes do
+				if node.Branch == "BindingArts" then
+					for rank = 0, node.MaxRank - 1 do
+						total += SkillConfig.cost(node, rank) or 0
+					end
+				end
+			end
+			expect.truthy(total > 1e11, `Binding Arts costs {total} in all`)
 		end,
 	},
 }

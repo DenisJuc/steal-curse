@@ -821,7 +821,8 @@ local function buildTown(folder: Instance)
 		for step, offset in { -3, 3 } do
 			local bx, bz = WorldLayout.fromStreet(street, distance + offset, across)
 			local foot = Vector3.new(bx, PAVE_TOP, bz)
-			local face = CFrame.lookAt(foot, foot + along)
+			-- Dec 11 (Denis): the two cloths hang outward, away from each other (mirror images).
+			local face = CFrame.lookAt(foot, foot + along * (if offset < 0 then 1 else -1))
 			BuildUtil.decor(BuildUtil.part(folder, {
 				Name = "NoboriPole",
 				Shape = Enum.PartType.Cylinder,

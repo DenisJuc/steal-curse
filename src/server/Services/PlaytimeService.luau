@@ -91,6 +91,11 @@ export type Paid = {
 	Relics: { { Id: string, Mutation: string?, Source: string } },
 }
 
+local TIER_IDS = {}
+for _, tier in RarityConfig.Tiers do
+	table.insert(TIER_IDS, tier.Id)
+end
+
 local function tierName(tierId: string): string
 	local tier = RarityConfig.Get(tierId)
 	return if tier then tier.Name else tierId
@@ -144,10 +149,13 @@ local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 		end
 	end
 	if gift.Slip then
-		local result = RollService.RollSlip(player, gift.Slip)
+		-- Rebirths lift the floor (Config.SlipFloors), so a late slip still beats an ordinary roll.
+		local data = DataService.Get(player)
+		local slipTier = GiftRewards.slipTier(gift.Slip, if data then data.Rebirths or 0 else 0, Config.SlipFloors, TIER_IDS)
+		local result = RollService.RollSlip(player, slipTier)
 		if result then
 			table.insert(paid.Slips, { Id = result.Id, Mutation = result.Mutation, Source = "Fortune Slip" })
-			local name = tierName(gift.Slip)
+			local name = tierName(slipTier)
 			local article = if string.find(name, "^[AEIOUaeiou]") then "an" else "a"
 			table.insert(paid.Parts, `{article} {name}+ Fortune Slip`)
 		end

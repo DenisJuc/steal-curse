@@ -67,8 +67,9 @@ local VFX: { [string]: { Vfx } } = {
 		{ Template = "Aura_P027", At = { 0, 0.5, 2.5 }, Scale = 1.4, Level = 4 },
 	},
 	GoldenGuardian = {
-		{ Template = "Aura_P072", At = { 0, 4, 5.4 }, Scale = 0.8, Level = 3 }, -- Dec 8: was 1.2 (Denis: too strong)
-		{ Template = "Aura_P142", At = { 0, 9, 6 }, Scale = 0.75, Level = 4 }, -- Dec 8: was 1.2
+		-- Dec 11 (Denis: "guardian aura to be 50% smaller"): half of Dec 8's 0.8 / 0.75 (was 1.2 each).
+		{ Template = "Aura_P072", At = { 0, 4, 5.4 }, Scale = 0.4, Level = 3 },
+		{ Template = "Aura_P142", At = { 0, 9, 6 }, Scale = 0.375, Level = 4 },
 	},
 	ForestGrove = {
 		{ Template = "Aura_P064", At = { 0, 3, 4 }, Scale = 2, Level = 3 },

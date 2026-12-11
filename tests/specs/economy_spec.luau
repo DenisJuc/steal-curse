@@ -50,11 +50,14 @@ return {
 				expect.truthy(cost > previous, `level {level} costs more`)
 				expect.near(cost / previous, growth, 0.05, `level {level} growth`)
 			end
-			-- Step 7: levels 43-55 double in price (the mid-game wall), so level 50 costs far more.
-			local to42 = Economy.upgradeCostRange(settings, 1, 42)
-			local to50 = Economy.upgradeCostRange(settings, 1, 50)
-			expect.truthy(to42 > 1e5 and to42 < 1e7, `pedestal 1 to level 42 costs {to42}`)
-			expect.truthy(to50 > 20 * to42, `levels 42-50 cost over 20x the first 42 ({to50})`)
+			-- Dec 11: the levels Rebirths 1-4 open (31-54) cost a real part of each stage (was x1.28 a
+			-- level to 42, so they took seconds), landing back near the step-7 price by level 56.
+			local to30 = Economy.upgradeCostRange(settings, 1, 31)
+			local mid = Economy.upgradeCostRange(settings, 31, 43)
+			expect.truthy(to30 > 1e5 and to30 < 1e6, `pedestal 1 to level 30 costs {to30}`)
+			expect.truthy(mid > 300 * to30, `levels 31-42 cost over 300x the first 30 ({mid})`)
+			local at56 = Economy.upgradeCost(settings, 56)
+			expect.truthy(at56 > 1.2e10 and at56 < 1.8e10, `level 56 stays near step 7's 1.56e10 ({at56})`)
 			for slot = 2, 6 do
 				expect.near(
 					Economy.upgradeCost(settings, 10, slot) / Economy.upgradeCost(settings, 10, slot - 1),

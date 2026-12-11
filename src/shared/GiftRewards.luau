@@ -19,6 +19,24 @@ export type Gift = {
 }
 export type Outcome = Gift & { Weight: number }
 
+-- The tier a Fortune Slip of `tier` really rolls at after `rebirths` Rebirths: `floors` (Config.
+-- SlipFloors, { Rebirths, Tier } rising) can lift it, never lower it. `tierIds` is common -> rare.
+function GiftRewards.slipTier(
+	tier: string,
+	rebirths: number,
+	floors: { { Rebirths: number, Tier: string } },
+	tierIds: { string }
+): string
+	local best = table.find(tierIds, tier) or 1
+	for _, floor in floors do
+		local index = table.find(tierIds, floor.Tier)
+		if rebirths >= floor.Rebirths and index and index > best then
+			best = index
+		end
+	end
+	return tierIds[best] or tier
+end
+
 -- One outcome of a mystery pool by weight, and its index.
 function GiftRewards.pick(pool: { Outcome }, nextNumber: () -> number): (Outcome, number)
 	local total = 0

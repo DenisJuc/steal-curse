@@ -86,7 +86,10 @@ SkillConfig.Nodes = {
 		MaxRank = 60,
 		CostBase = 500,
 		CostGrowth = 1.7,
+		-- Dec 11 (Denis's playtest: Sanctuary maxed by Rebirth 2): ranks 13-20 open two per Rebirth
+		-- from Rebirth 1 to 4, priced by tests/economyTuneDec11 like the later ones.
 		RankRebirths = {
+			[13] = 1, [14] = 1, [15] = 2, [16] = 2, [17] = 3, [18] = 3, [19] = 4, [20] = 4,
 			[21] = 5, [22] = 5, [23] = 6, [24] = 6, [25] = 7, [26] = 7, [27] = 8, [28] = 8, [29] = 9, [30] = 9,
 			[31] = 10, [32] = 10, [33] = 11, [34] = 11, [35] = 12, [36] = 12, [37] = 13, [38] = 13, [39] = 14, [40] = 14,
 			-- Ranks 41-60: one per Rebirth from 15 to 34 (late-game upgrades).
@@ -94,6 +97,8 @@ SkillConfig.Nodes = {
 			[51] = 25, [52] = 26, [53] = 27, [54] = 28, [55] = 29, [56] = 30, [57] = 31, [58] = 32, [59] = 33, [60] = 34,
 		},
 		RankCosts = {
+			[13] = 6.1e6, [14] = 6.7e6, [15] = 4.1e8, [16] = 4.5e8, [17] = 1.3e9,
+			[18] = 1.4e9, [19] = 6.2e9, [20] = 6.9e9,
 			[21] = 3.3e10, [22] = 6.1e10, [23] = 7.6e10, [24] = 1.4e11, [25] = 2.2e11,
 			[26] = 4.1e11, [27] = 4.5e11, [28] = 7e11, [29] = 7.7e11, [30] = 1e12,
 			[31] = 1.1e12, [32] = 1.9e12, [33] = 2e12, [34] = 3.1e12, [35] = 3.4e12,
@@ -116,7 +121,12 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 180000,
 		CostGrowth = 2.8,
-		Summary = "Deeper pedestal craft — +4% pedestal income per rank (2 ranks pre-Rebirth, 5 after).",
+		-- Dec 11: ranks 4 and 5 wait for Rebirths 2 and 3 (on top of 2 ranks before Rebirth 1).
+		RankRebirths = { [4] = 2, [5] = 3 },
+		RankCosts = {
+			[4] = 2.5e8, [5] = 7.9e8,
+		},
+		Summary = "Deeper pedestal craft — +4% pedestal income per rank (2 ranks before Rebirth 1, all 5 by Rebirth 3).",
 	},
 	{
 		Id = "SpiritMerchant",
@@ -128,6 +138,10 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 2000,
 		CostGrowth = 2.5,
+		RankRebirths = { [3] = 1, [4] = 2, [5] = 3 },
+		RankCosts = {
+			[3] = 1.8e6, [4] = 1.2e8, [5] = 3.9e8,
+		},
 		Summary = "Relics sell for more: +10% per rank (up to +50%).",
 	},
 	{
@@ -139,6 +153,10 @@ SkillConfig.Nodes = {
 		Name = "Spirit Reservoir",
 		MaxRank = 2,
 		Costs = { 1000000, 50000000 },
+		RankRebirths = { [2] = 2 },
+		RankCosts = {
+			[2] = 2.5e8,
+		},
 		Summary = "Offline earnings last longer: 2 h, then 3 h, then 4 h.",
 	},
 	{
@@ -151,6 +169,11 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 2000,
 		CostGrowth = 2.2,
+		-- Dec 11 (Denis: "i max binding arts way too soon"): Binding Arts opens across Rebirths 1-7.
+		RankRebirths = { [3] = 1, [4] = 3, [5] = 5 },
+		RankCosts = {
+			[3] = 2.4e6, [4] = 5.2e8, [5] = 1.1e10,
+		},
 		Summary = "See signals from farther away and pulse more often.",
 	},
 	{
@@ -163,6 +186,10 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 3000,
 		CostGrowth = 2.4,
+		RankRebirths = { [3] = 2, [4] = 4, [5] = 6 },
+		RankCosts = {
+			[3] = 1.6e8, [4] = 2.5e9, [5] = 2.8e10,
+		},
 		Summary = "Signals resist less: the hold to bind gets shorter.",
 	},
 	{
@@ -175,6 +202,10 @@ SkillConfig.Nodes = {
 		MaxRank = 5,
 		CostBase = 5000,
 		CostGrowth = 2.6,
+		RankRebirths = { [2] = 1, [3] = 3, [4] = 5, [5] = 7 },
+		RankCosts = {
+			[2] = 2.4e6, [3] = 5.2e8, [4] = 1.1e10, [5] = 5.7e10,
+		},
 		Summary = "More bonus discoveries per capture: +10% per rank.",
 	},
 	{
@@ -186,6 +217,10 @@ SkillConfig.Nodes = {
 		MaxRank = 10,
 		CostBase = 1000,
 		CostGrowth = 1.9,
+		RankRebirths = { [5] = 1, [6] = 2, [7] = 3, [8] = 4, [9] = 5, [10] = 6 },
+		RankCosts = {
+			[5] = 1.8e6, [6] = 1.2e8, [7] = 3.9e8, [8] = 1.9e9, [9] = 7.9e9, [10] = 2.1e10,
+		},
 		Summary = "Walk faster: +4 walk speed per rank (16 up to 56).",
 	},
 	{
@@ -241,6 +276,10 @@ SkillConfig.Nodes = {
 		Name = "Kindred Spirits",
 		MaxRank = 4,
 		Costs = { 50000, 250000, 1250000, 6000000 },
+		RankRebirths = { [3] = 1, [4] = 3 },
+		RankCosts = {
+			[3] = 1.9e6, [4] = 3.9e8,
+		},
 		Summary = "Friends in your server help more: +1% luck per friend per rank.",
 	},
 } :: { Node }
