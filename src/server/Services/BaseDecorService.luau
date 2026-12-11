@@ -1,5 +1,6 @@
 -- Owner-driven base interior (BaseDecor rules): the Seal Shrine plaque (name + seal rank), the
--- owner's garden in the back-left corner (theme from the UserId, grows with seal rank) and the
+-- owner's garden in the back-left corner (the theme they picked at the garden, else one from
+-- their UserId; grows with seal rank) and the
 -- Great Altar showing their best Huge or Titanic relic, and the Spirit Resonator monument, which
 -- grows with their Rebirths (ResonatorMonument). Unclaimed shrines are bare: no garden,
 -- "Unclaimed" plaque, sealed stone on the altar.
@@ -20,6 +21,9 @@ local ResonatorMonument = require(script.Parent.Parent.World.ResonatorMonument)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 local PlotService = require(script.Parent.PlotService)
+local RemoteGuard = require(script.Parent.RemoteGuard)
+
+local PickGarden = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickGarden") :: RemoteEvent
 
 local BaseDecorService = {}
 
@@ -188,14 +192,8 @@ end
 local function refreshRank(player: Player, plot: Model)
 	local index, tier = sealTier(player)
 	setPlaque(plot, player.DisplayName, tier.Name, Color3.fromRGB(tier.Color[1], tier.Color[2], tier.Color[3]))
-	local current = plot:GetAttribute("GardenId")
-	local garden = nil
-	for _, candidate in BaseDecor.Gardens do
-		if candidate.Id == current then
-			garden = candidate
-		end
-	end
-	garden = garden or BaseDecor.gardenFor(player.UserId, takenGardens(plot))
+	local data = DataService.Get(player)
+	local garden = BaseDecor.chooseGarden(data and data.GardenChoice, plot:GetAttribute("GardenId"), player.UserId, takenGardens(plot))
 	buildGarden(plot, garden, BaseDecor.stageFor(index))
 end
 
@@ -242,7 +240,53 @@ local function unwatch(player: Player)
 	watching[player] = nil
 end
 
+-- Garden picker (PickGarden remote): saves the theme and rebuilds the owner's garden at once.
+-- Rebuilds are at most one per PICK_SECONDS per player; a pick inside that wait is applied when it
+-- ends (the latest one wins), so tapping through the themes never queues a pile of rebuilds.
+local PICK_SECONDS = 0.6
+local lastPick: { [Player]: number } = {}
+local pendingPick: { [Player]: string } = {}
+
+local function applyPick(player: Player, id: string)
+	local data = DataService.Get(player)
+	local plot = PlotService.GetPlot(player)
+	if not data or not plot or not player.Parent then
+		return
+	end
+	lastPick[player] = os.clock()
+	if data.GardenChoice ~= id then
+		data.GardenChoice = id
+		DataService.RequestSave(player)
+	end
+	if plot:GetAttribute("GardenId") ~= id then
+		refreshRank(player, plot)
+	end
+end
+
+local function onPickGarden(player: Player, id: any)
+	if not BaseDecor.gardenById(id) or not PlotService.GetPlot(player) then
+		return
+	end
+	local wait = PICK_SECONDS - (os.clock() - (lastPick[player] or -math.huge))
+	if wait <= 0 then
+		applyPick(player, id)
+		return
+	end
+	local waiting = pendingPick[player] ~= nil
+	pendingPick[player] = id
+	if not waiting then
+		task.delay(wait, function()
+			local latest = pendingPick[player]
+			pendingPick[player] = nil
+			if latest then
+				applyPick(player, latest)
+			end
+		end)
+	end
+end
+
 function BaseDecorService.Init()
+	RemoteGuard.Event(PickGarden, onPickGarden, "Settings")
 	GameEvents.On("PlotAssigned", function(player: Player, plot: Model)
 		refreshRank(player, plot)
 		refreshAltar(player, plot)
@@ -272,6 +316,8 @@ function BaseDecorService.Init()
 	end)
 	GameEvents.On("PlotReleased", function(player: Player, plot: Model)
 		unwatch(player)
+		lastPick[player] = nil
+		pendingPick[player] = nil
 		clearGarden(plot)
 		resetAltar(plot)
 		refreshResonator(plot, nil)

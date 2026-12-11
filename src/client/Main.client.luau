@@ -35,6 +35,7 @@ local RewardPop = require(script.Parent.UI.RewardPop)
 local Toasts = require(script.Parent.UI.Toasts)
 local UIKit = require(script.Parent.UI.UIKit)
 local WardrobePanel = require(script.Parent.UI.WardrobePanel)
+local GardenPicker = require(script.Parent.UI.GardenPicker)
 local WelcomeBack = require(script.Parent.UI.WelcomeBack)
 local ZoneLabel = require(script.Parent.UI.ZoneLabel)
 local EventZoneChip = require(script.Parent.UI.EventZoneChip)
@@ -145,6 +146,11 @@ wardrobePanel = WardrobePanel.Start(screen, function()
 	closeAllExcept(wardrobePanel)
 	wardrobePanel.Toggle()
 end)
+local gardenPicker
+gardenPicker = GardenPicker.Start(screen, function()
+	closeAllExcept(gardenPicker)
+	gardenPicker.Open()
+end)
 local settingsPanel = SettingsPanel.Start(screen)
 local shopPanel
 shopPanel = ShopPanel.Start(screen, function()
@@ -172,6 +178,7 @@ menus = {
 	codexPanel,
 	bountyPanel,
 	wardrobePanel,
+	gardenPicker,
 	settingsPanel,
 	shopPanel,
 	giftPanel,

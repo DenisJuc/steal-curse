@@ -139,6 +139,8 @@ export type Data = {
 	OfferingPity: number,
 	-- Title shown over the player's head: an earned title, "Auto" (best earned) or "Off".
 	TitleChoice: string,
+	-- Garden theme picked at the shrine's garden (BaseDecor.Gardens id; "" = not chosen yet).
+	GardenChoice: string,
 	-- Spirit lantern colours (Config.Lanterns): owned ids and the one shown ("" = default).
 	Lanterns: {
 		Owned: { [string]: number },
@@ -291,6 +293,7 @@ DataTemplate.Template = {
 	LoginCalendar = { Streak = 0, LastDay = -1 },
 	OfferingPity = 0,
 	TitleChoice = "Auto",
+	GardenChoice = "",
 	Lanterns = {
 		Owned = {},
 		Active = "",

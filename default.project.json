@@ -151,6 +151,9 @@
         "WardrobeOpen": {
           "$className": "RemoteEvent"
         },
+        "PickGarden": {
+          "$className": "RemoteEvent"
+        },
         "ShrineAction": {
           "$className": "RemoteEvent"
         },

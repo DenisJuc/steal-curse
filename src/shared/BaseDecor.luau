@@ -2,7 +2,8 @@
 -- garden. Every shrine shares the same frame (walls, gate, binding circle, seals); what makes one
 -- base look different from the next comes from its owner:
 --   * Great Altar: the owner's best Huge or Titanic relic (Titanic first, then rarer tier).
---   * Garden: one of several themes in the back-left corner, picked from the owner's UserId (so
+--   * Garden: one of several themes in the back-left corner, chosen by the owner at the garden
+--     (garden picker) or, until they choose, picked from the owner's UserId (so
 --     the same player keeps the same garden) and moved to a free theme when a neighbour in the same
 --     server already has it. It grows with the owner's Seal ladder rank: more pieces at higher
 --     ranks, so a base at hour five looks different from hour one. Unclaimed shrines stay bare.
@@ -15,7 +16,8 @@ export type Piece = { Prop: string, At: { number }, Scale: number?, Turn: number
 -- Ground: the bed under the garden (a Material name and an RGB colour), so each theme reads as
 -- its own place before any prop grows (Dec 11, Denis: the corner looked the same for everyone).
 export type Ground = { Material: string, Color: { number } }
-export type Garden = { Id: string, Name: string, Ground: Ground, Pieces: { Piece } }
+-- Accent: the theme's colour on its tile in the garden picker.
+export type Garden = { Id: string, Name: string, Accent: { number }, Ground: Ground, Pieces: { Piece } }
 
 -- The bed of an unclaimed shrine's garden: plain gravel.
 BaseDecor.BareGround = { Material = "Pebble", Color = { 92, 88, 100 } } :: Ground
@@ -41,35 +43,35 @@ end
 
 -- stylua: ignore
 BaseDecor.Gardens = {
-	{ Id = "Sakura", Name = "Sakura Garden", Ground = { Material = "Grass", Color = { 70, 84, 58 } }, Pieces = {
+	{ Id = "Sakura", Name = "Sakura Garden", Accent = { 255, 150, 190 }, Ground = { Material = "Grass", Color = { 70, 84, 58 } }, Pieces = {
 		{ Prop = "HomeBlossomTree", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "SpiderLilyPatch", At = { 6, -6 }, Stage = 1 },
 		{ Prop = "StoneLantern", At = { -7, -5 }, Stage = 1 },
 		{ Prop = "SpiderLilyPatch", At = { -5, 6 }, Scale = 0.8, Stage = 2 },
 		{ Prop = "MossRock1", At = { 7, 5 }, Scale = 0.7, Stage = 3 },
 	} },
-	{ Id = "Bamboo", Name = "Bamboo Grove", Ground = { Material = "LeafyGrass", Color = { 46, 66, 44 } }, Pieces = {
+	{ Id = "Bamboo", Name = "Bamboo Grove", Accent = { 110, 190, 96 }, Ground = { Material = "LeafyGrass", Color = { 46, 66, 44 } }, Pieces = {
 		{ Prop = "BambooGrove", At = { 0, 2 }, Stage = 1 },
 		{ Prop = "FernBush", At = { 6, -5 }, Stage = 1 },
 		{ Prop = "BambooGrove2", At = { -7, 3 }, Scale = 0.85, Turn = 90, Stage = 1 },
 		{ Prop = "StoneLantern", At = { 5, 7 }, Stage = 2 },
 		{ Prop = "FernBush", At = { -5, -6 }, Scale = 0.8, Stage = 3 },
 	} },
-	{ Id = "Withered", Name = "Withered Grove", Ground = { Material = "Ground", Color = { 62, 50, 46 } }, Pieces = {
+	{ Id = "Withered", Name = "Withered Grove", Accent = { 214, 140, 76 }, Ground = { Material = "Ground", Color = { 62, 50, 46 } }, Pieces = {
 		{ Prop = "DeadTree2", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "GlowMushrooms", At = { 5, -5 }, Stage = 1 },
 		{ Prop = "JizoStatue", At = { -6, -5 }, Stage = 1 },
 		{ Prop = "GlowMushrooms", At = { -5, 5 }, Scale = 0.8, Stage = 2 },
 		{ Prop = "FallenLog", At = { 6, 5 }, Scale = 0.6, Turn = 60, Stage = 3 },
 	} },
-	{ Id = "Stone", Name = "Stone Garden", Ground = { Material = "Sand", Color = { 132, 128, 122 } }, Pieces = {
+	{ Id = "Stone", Name = "Stone Garden", Accent = { 176, 172, 164 }, Ground = { Material = "Sand", Color = { 132, 128, 122 } }, Pieces = {
 		{ Prop = "MossRock3", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "JizoStatue", At = { -5, -5 }, Stage = 1 },
 		{ Prop = "MossSlab", At = { -1, -6 }, Turn = 15, Stage = 1 },
 		{ Prop = "MossLantern", At = { 6, -5 }, Stage = 2 },
 		{ Prop = "MossRock2", At = { 5, 6 }, Turn = 120, Stage = 3 },
 	} },
-	{ Id = "Rune", Name = "Rune Garden", Ground = { Material = "Slate", Color = { 56, 48, 74 } }, Pieces = {
+	{ Id = "Rune", Name = "Rune Garden", Accent = { 160, 110, 255 }, Ground = { Material = "Slate", Color = { 56, 48, 74 } }, Pieces = {
 		{ Prop = "RuneObelisk", At = { 0, 0 }, Stage = 1 },
 		{ Prop = "BrokenPillar2", At = { -6, -4 }, Stage = 1 },
 		{ Prop = "BrokenPillar1", At = { 6, 4 }, Stage = 1 },
@@ -121,6 +123,22 @@ function BaseDecor.gardenFor(userId: number, taken: { [string]: boolean }): Gard
 		end
 	end
 	return gardens[start + 1]
+end
+
+-- The garden theme with this id, or nil.
+function BaseDecor.gardenById(id: any): Garden?
+	for _, garden in BaseDecor.Gardens do
+		if garden.Id == id then
+			return garden
+		end
+	end
+	return nil
+end
+
+-- The owner's garden: their own pick from the garden picker (Dec 11, Denis) when it is a known
+-- theme, even if a neighbour has it too; else the theme the plot already shows; else gardenFor.
+function BaseDecor.chooseGarden(choice: string?, current: string?, userId: number, taken: { [string]: boolean }): Garden
+	return BaseDecor.gardenById(choice) or BaseDecor.gardenById(current) or BaseDecor.gardenFor(userId, taken)
 end
 
 -- The pieces shown at `stage`.

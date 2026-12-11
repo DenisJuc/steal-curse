@@ -57,6 +57,15 @@ return {
 				all[garden.Id] = true
 			end
 			expect.truthy(BaseDecor.gardenFor(7, all) ~= nil, "more owners than themes still get one")
+			-- Garden picker: the owner's pick wins (even over a neighbour's theme), then the shown one.
+			local picked = BaseDecor.Gardens[2].Id
+			expect.equal(BaseDecor.chooseGarden(picked, nil, 153530464, { [picked] = true }).Id, picked, "the pick wins")
+			expect.equal(BaseDecor.chooseGarden("", first.Id, 7, {}).Id, first.Id, "no pick keeps the shown theme")
+			expect.equal(BaseDecor.chooseGarden("Nope", nil, 153530464, {}).Id, first.Id, "an unknown pick falls back")
+			expect.equal(BaseDecor.gardenById(42), nil, "only theme ids")
+			for _, garden in BaseDecor.Gardens do
+				expect.truthy(#garden.Accent == 3 and #garden.Ground.Color == 3, `{garden.Id} has a tile colour and a ground`)
+			end
 			expect.equal(BaseDecor.stageFor(1), 1, "Paper Charm: stage 1")
 			expect.equal(BaseDecor.stageFor(5), 2, "Bronze: stage 2")
 			expect.equal(BaseDecor.stageFor(12), 3, "Eternal: stage 3")
