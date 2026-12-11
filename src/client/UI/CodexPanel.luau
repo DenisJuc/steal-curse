@@ -818,10 +818,33 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 	end
 
-	-- Odds under a tile: the relic's own odds, or the odds of finding it at the filtered size
-	-- (its tier's size chance times the player's Attunement upgrade).
+	-- The picked variant when it is a rolled one (not Moonlit / Sunlit), else nil.
+	local function rolledVariant(): any
+		return if mutationFilter and not pickedExclusive() then MutationConfig.ById[mutationFilter] else nil
+	end
+
+	-- A rolled variant the player's Mutation Resonance has not unlocked yet.
+	local function variantLocked(mutation: any): boolean
+		local rank = player:GetAttribute("MutationRank")
+		return (if type(rank) == "number" then rank else 0) < mutation.UnlockRank
+	end
+
+	-- Odds under a tile: the relic's own odds, times the picked variant's chance for its rarity
+	-- (with running events, as the server rolls it), times the picked size's chance (its tier's
+	-- size chance times the player's Attunement upgrade). Dec 11: Huge Golden shows Huge Golden odds.
 	local function tileOdds(relicId: string): number
-		local probability = Odds.item(relicId)
+		local variant = rolledVariant()
+		local probability
+		if variant then
+			local ctx = Odds.current()
+			local eventFactor = eventMutationFactor()
+			if eventFactor ~= 1 then
+				ctx.MutationChance = math.min(1, ctx.MutationChance * eventFactor)
+			end
+			probability = RollMath.comboProbability(ctx, relicId, variant.Id)
+		else
+			probability = Odds.item(relicId)
+		end
 		local sizeId = pickedSize()
 		if not sizeId then
 			return probability
@@ -865,8 +888,12 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		detailTier.Text = if tier then tier.Name else relic.Tier
 		detailTier.TextColor3 = tierColor
 		local lines = { `<b>{Format.odds(Odds.item(relicId))}</b> at your luck` }
-		if sizeId then
-			table.insert(lines, `<b>{Format.odds(tileOdds(relicId))}</b> as {sizeId}`)
+		local variant = rolledVariant()
+		if variant and variantLocked(variant) then
+			table.insert(lines, `{variant.Name} unlocks at Mutation Resonance {variant.UnlockRank}`)
+		elseif sizeId or variant then
+			local form = if variant then (if sizeId then `{sizeId} {variant.Name}` else variant.Name) else sizeId
+			table.insert(lines, `<b>{Format.odds(tileOdds(relicId))}</b> as {form}`)
 		end
 		if isKnown and not formKnown then
 			local mutation = if mutationFilter then MutationConfig.ById[mutationFilter] else nil
@@ -995,8 +1022,12 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 		UIKit.inkLabel({
 			Name = "Odds",
-			-- An exclusive variant's page: where it comes from instead of roll odds.
-			Text = if exclusive then exclusive.Exclusive else Format.odds(tileOdds(relicId)),
+			-- An exclusive variant's page: where it comes from instead of roll odds; a variant not
+			-- unlocked yet says so instead of "never".
+			Text = if exclusive
+				then exclusive.Exclusive
+				elseif mutation and variantLocked(mutation) then "Locked"
+				else Format.odds(tileOdds(relicId)),
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(0.5, 1),
