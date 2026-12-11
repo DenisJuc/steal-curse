@@ -38,6 +38,15 @@ local RELIC_AURA = 0.55
 -- Avatar scale and its turn toward the court's middle (degrees).
 local STATUE_SCALE = 3
 local STATUE_TURN = 14
+-- The sealed-curse orb held between the hands in the Seal pose (sizes in avatar studs, before
+-- the statue scale): a bright core inside a swirling shell, just in front of the palms.
+local ORB_CORE = 0.48
+local ORB_SHELL = 0.86
+local ORB_FORWARD = 0.5
+local ORB_RISE = 0.05
+local ORB_CORE_COLOR = Color3.fromRGB(205, 160, 255)
+local ORB_SHELL_COLOR = Color3.fromRGB(130, 70, 255)
+local ORB_GLOW = Color3.fromRGB(176, 120, 255)
 
 type Plate = { Main: TextLabel, Sub: TextLabel }
 
@@ -381,6 +390,70 @@ local function assemble(avatar: Model, root: BasePart)
 end
 
 -- The player's avatar as a still statue on the Seals plinth, or nil if Roblox can't build it.
+-- Where a posed hand is: the R15 hand part, or the far end of an R6 arm.
+local function handPoint(model: Model, side: string): Vector3?
+	local hand = model:FindFirstChild(side .. "Hand")
+	if hand and hand:IsA("BasePart") then
+		return hand.Position
+	end
+	local arm = model:FindFirstChild(side .. " Arm")
+	if arm and arm:IsA("BasePart") then
+		return arm.CFrame:PointToWorldSpace(Vector3.new(0, -arm.Size.Y * 0.4, 0))
+	end
+	return nil
+end
+
+-- A glowing sealed-curse orb held between the hands (the Seal pose), with violet motes.
+local function addSealOrb(model: Model)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local right, left = handPoint(model, "Right"), handPoint(model, "Left")
+	if not (root and root:IsA("BasePart") and right and left) then
+		return
+	end
+	local at = root.CFrame.Rotation
+		+ (right + left) / 2
+		+ root.CFrame.LookVector * ORB_FORWARD * STATUE_SCALE
+		+ Vector3.new(0, ORB_RISE * STATUE_SCALE, 0)
+	local orb = Instance.new("Model")
+	orb.Name = "SealOrb"
+	local function ball(name: string, diameter: number, color: Color3, material: Enum.Material): Part
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.one * diameter * STATUE_SCALE
+		part.CFrame = at
+		part.Color = color
+		part.Material = material
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Parent = orb
+		return part
+	end
+	local core = ball("Core", ORB_CORE, ORB_CORE_COLOR, Enum.Material.Neon)
+	ball("Shell", ORB_SHELL, ORB_SHELL_COLOR, Enum.Material.ForceField)
+	local light = Instance.new("PointLight")
+	light.Color = ORB_GLOW
+	light.Range = 10
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Parent = core
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(Color3.fromRGB(190, 140, 255), Color3.fromRGB(255, 220, 160))
+	motes.LightEmission = 1
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	motes.Transparency = NumberSequence.new(0.1, 1)
+	motes.Lifetime = NumberRange.new(0.8, 1.4)
+	motes.Rate = 14
+	motes.Speed = NumberRange.new(1, 2.2)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Parent = core
+	orb.Parent = model
+end
+
 local function buildStatue(userId: number, poseName: string, at: CFrame): Model?
 	local ok, model = pcall(Players.CreateHumanoidModelFromUserId, Players, userId)
 	if not ok or not model then
@@ -433,6 +506,9 @@ local function buildStatue(userId: number, poseName: string, at: CFrame): Model?
 		end
 	end
 	pose(avatar, carriedBy, poseName)
+	if poseName == "Seal" then
+		addSealOrb(avatar)
+	end
 	-- Stand it on the plinth: the lowest point of the posed body on the plinth top.
 	local root = avatar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local bottom = math.huge
