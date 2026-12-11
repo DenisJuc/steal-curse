@@ -223,7 +223,7 @@ return {
 			expect.equal(BalanceTrials.incomeProfile(), "SoftenD", "income stays on SoftenD")
 			expect.equal(BalanceTrials.sizeProfile(), "Balanced_Studio", "balanced size")
 			expect.equal(SizeConfig.activeProfile(), "Balanced_Studio", "SizeConfig synced")
-			expect.near(SizeConfig.ChanceByTier.Common.Huge, 1 / (1000 * (29 / 7)), 1e-12, "common huge (Dec 9 thinned)")
+			expect.near(SizeConfig.ChanceByTier.Common.Huge, 1 / (265 * (29 / 7)), 1e-12, "common huge (Dec 11 flattened)")
 			expect.equal(SizeConfig.ChanceByTier.Common.Titanic, 0, "no common tit")
 			expect.near(SizeConfig.ChanceByTier.Uncommon.Titanic, 1 / (4000 * (99 / 14)), 1e-12, "unc tit (Dec 9 thinned)")
 			expect.equal(SizeConfig.IncomeMult.Huge, 8, "income huge")

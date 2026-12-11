@@ -74,12 +74,13 @@ function DiscoveryPipeline.MarkExclusive(data: any, relicId: string, mutationId:
 	end
 end
 
--- Applies one entry. Returns item, first base discovery, priority save, new mutation stamp, new size stamp.
+-- Applies one entry. Returns item, first base discovery, priority save, new mutation stamp, new size
+-- stamp, new size x mutation pairing.
 function DiscoveryPipeline.ApplyEntry(
 	data: any,
 	entry: Entry,
 	now: number
-): (any, boolean, boolean, boolean, boolean)
+): (any, boolean, boolean, boolean, boolean, boolean)
 	local size = SizeConfig.normalize(entry.Size)
 	local item = {
 		Uid = data.NextUid,
@@ -100,6 +101,8 @@ function DiscoveryPipeline.ApplyEntry(
 	-- Exclusive variants (Starter Pack, events) are not Codex variants: they would count toward
 	-- mutated milestones that everyone else has to roll for.
 	local newVariant = false
+	-- A size x variant pairing not seen before (Huge Corrupted after Normal Corrupted).
+	local newCombo = false
 	if entry.Mutation and MutationConfig.isExclusive(entry.Mutation) then
 		-- Their own Codex page instead (CodexPanel's Moonlit / Sunlit filters), Dec 11.
 		DiscoveryPipeline.MarkExclusive(data, entry.Id, entry.Mutation, now)
@@ -113,6 +116,7 @@ function DiscoveryPipeline.ApplyEntry(
 			seen[entry.Mutation] = now
 			newVariant = true
 		end
+		newCombo = CodexService.MarkVariant(data, entry.Id, size, entry.Mutation, now)
 	end
 
 	local newSize = false
@@ -148,7 +152,7 @@ function DiscoveryPipeline.ApplyEntry(
 	end
 
 	local priority = first or index >= PRIORITY_INDEX or mutatedRare or sizedRare
-	return item, first, priority, newVariant, newSize
+	return item, first, priority, newVariant, newSize, newCombo
 end
 
 -- Grants every entry as one batch: one data update, at most one save request, one client message.
@@ -167,8 +171,12 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 	-- are never rolled either, so every copy counts and is kept.
 	local variants: { [number]: boolean } = {}
 	local needsSave, codexChanged = false, false
+	local newCombos = 0
 	for _, entry in entries do
-		local item, first, priority, newVariant, newSize = DiscoveryPipeline.ApplyEntry(data, entry, now)
+		local item, first, priority, newVariant, newSize, newCombo = DiscoveryPipeline.ApplyEntry(data, entry, now)
+		if newCombo then
+			newCombos += 1
+		end
 		needsSave = needsSave or priority
 		codexChanged = codexChanged or first or newVariant or newSize
 		firsts[item.Uid] = first
@@ -192,6 +200,10 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 			local CollectionService = require(script.Parent.Services.CollectionService)
 			CollectionService.GrantPursuitMutEssence(player, entry.Id)
 		end
+	end
+	-- Nothing else tells an open Codex about a new pairing (its size and mutation may both be known).
+	if newCombos > 0 then
+		player:SetAttribute("CodexCombos", (player:GetAttribute("CodexCombos") or 0) + newCombos)
 	end
 
 	local shown: { [number]: boolean } = {}

@@ -20,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
@@ -218,12 +219,24 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	-- ---------------------------------------------------------------- Relics page
 	local renders = RelicViewport.cache(#CodexBook.AllIds + 24)
 	local tileSize = TILE
-	local filterKind, filterId = "Size", "Normal"
+	-- Dec 11 (Denis: "normal/huge/titanic as toggles and mutations to follow them"): one size is
+	-- always picked and a variant can be added on top (Huge + Corrupted). An exclusive variant
+	-- (Moonlit, Sunlit) has its own page and takes the size back to Normal.
+	local sizeFilter: string, mutationFilter: string? = "Normal", nil
+	-- The picked size unless it is Normal, the picked variant, and an exclusive variant's config.
+	local function pickedSize(): string?
+		return if sizeFilter ~= "Normal" then sizeFilter else nil
+	end
+	local function pickedExclusive(): any
+		return if mutationFilter and MutationConfig.isExclusive(mutationFilter) then MutationConfig.ById[mutationFilter] else nil
+	end
 	-- Only this family's relics in the grid (nil = all).
 	local familyFilter: string? = nil
 	local lastState: Codex.State = { Discovered = {}, Mutations = {} }
 	local lastSizes: { [string]: { [string]: number } } = {}
 	local lastExclusive: { [string]: { [string]: number } } = {}
+	-- [relicId][size][mutation]: variants found at each size (CodexService.MarkVariant).
+	local lastVariants: { [string]: { [string]: { [string]: number } } } = {}
 	local lastClaimed: { [string]: any } = {}
 	local selectedRelic: string? = nil
 
@@ -346,20 +359,34 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local renderGrid: () -> ()
 	local refreshRail: () -> ()
 
-	local function setFilter(kind: string, id: string)
-		if filterKind == kind and filterId == id then
+	local function applyFilter(size: string, mutation: string?)
+		if size == sizeFilter and mutation == mutationFilter then
 			return
 		end
-		filterKind, filterId = kind, id
+		sizeFilter, mutationFilter = size, mutation
 		selectedRelic = nil
 		refreshRail()
 		renderGrid()
+	end
+	-- A size keeps the picked variant (an exclusive one has no sizes, so it is dropped).
+	local function pickSize(size: string)
+		applyFilter(size, if pickedExclusive() then nil else mutationFilter)
+	end
+	-- A variant toggles on top of the size; tapping it again goes back to the size alone.
+	local function toggleMutation(mutationId: string)
+		if mutationFilter == mutationId then
+			applyFilter(sizeFilter, nil)
+		elseif MutationConfig.isExclusive(mutationId) then
+			applyFilter("Normal", mutationId)
+		else
+			applyFilter(sizeFilter, mutationId)
+		end
 	end
 
 	for index, sizeId in SIZE_IDS do
 		local cell = UIKit.create("Frame", { Name = sizeId, LayoutOrder = index, BackgroundTransparency = 1, Size = UDim2.fromOffset(80, 96), Parent = sizeRow })
 		local hex = filterHex(cell, SIZE_HEX, 38, SIZE_COLORS[sizeId], function()
-			setFilter("Size", sizeId)
+			pickSize(sizeId)
 		end)
 		UIKit.inkLabel({
 			Name = "Label",
@@ -394,7 +421,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		local color = Color3.fromHex(mutation.Color)
 		local cell = UIKit.create("Frame", { Name = mutation.Id, LayoutOrder = index, BackgroundTransparency = 1, Parent = mutationGrid })
 		local hex = filterHex(cell, VARIANT_HEX, 31, color, function()
-			setFilter("Mutation", mutation.Id)
+			toggleMutation(mutation.Id)
 		end)
 		local pill = UIKit.create("Frame", {
 			Name = "Multiplier",
@@ -579,24 +606,25 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local detailRender: ViewportFrame? = nil
 
 	local function known(relicId: string): boolean
-		if filterKind == "Mutation" and MutationConfig.isExclusive(filterId) then
+		if pickedExclusive() then
 			local seen = lastExclusive[relicId]
-			return seen ~= nil and seen[filterId] ~= nil
-		elseif filterKind == "Mutation" then
-			local seen = lastState.Mutations[relicId]
-			return seen ~= nil and seen[filterId] ~= nil
-		elseif filterId == "Normal" then
+			return seen ~= nil and seen[mutationFilter :: string] ~= nil
+		elseif mutationFilter then
+			local bySize = lastVariants[relicId]
+			local seen = bySize and bySize[sizeFilter]
+			return seen ~= nil and seen[mutationFilter] ~= nil
+		elseif sizeFilter == "Normal" then
 			return lastState.Discovered[relicId] ~= nil
 		end
 		local seen = lastSizes[relicId]
-		return seen ~= nil and seen[filterId] ~= nil
+		return seen ~= nil and seen[sizeFilter] ~= nil
 	end
 
 	local function inFamily(relicId: string): boolean
 		-- An exclusive variant's page lists only the relics that come in it (Dec 11, Denis: "why
 		-- do we have moonlit and sunlit if we can only get one item from it").
-		if filterKind == "Mutation" and MutationConfig.isExclusive(filterId) then
-			local relics = EXCLUSIVE_RELICS[filterId]
+		if pickedExclusive() then
+			local relics = EXCLUSIVE_RELICS[mutationFilter :: string]
 			if not (relics and relics[relicId]) then
 				return false
 			end
@@ -647,11 +675,22 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	local function filterColor(): Color3
-		if filterKind == "Mutation" then
-			local mutation = MutationConfig.ById[filterId]
+		if mutationFilter then
+			local mutation = MutationConfig.ById[mutationFilter]
 			return if mutation then Color3.fromHex(mutation.Color) else WHITE
 		end
-		return if filterId == "Normal" then Color3.fromRGB(255, 214, 90) else SIZE_COLORS[filterId]
+		return if sizeFilter == "Normal" then Color3.fromRGB(255, 214, 90) else SIZE_COLORS[sizeFilter]
+	end
+
+	-- "Huge Corrupted relics earn x31 CE up to Epic and x12 from Legendary." (size and variant
+	-- bonuses combine as Economy.variantMultiplier does).
+	local function comboLine(sizeId: string, mutation: any): string
+		local function both(sizeMult: number): string
+			local value = Economy.variantMultiplier(sizeMult, mutation.IncomeMultiplier)
+			return multiplierText(math.floor(value * 10 + 0.5) / 10)
+		end
+		local early, late = SizeConfig.EarlyIncomeMult[sizeId], SizeConfig.IncomeMult[sizeId]
+		return `{sizeId} {mutation.Name} relics earn <b>{both(early)}</b> CE up to Epic and <b>{both(late)}</b> from Legendary.`
 	end
 
 	local function nextMilestone(): Codex.Milestone?
@@ -664,33 +703,35 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	function refreshRail()
-		local name = filterId
-		if filterKind == "Mutation" then
-			local mutation = MutationConfig.ById[filterId]
-			name = if mutation then mutation.Name else filterId
-		end
+		local picked = if mutationFilter then MutationConfig.ById[mutationFilter] else nil
+		local pickedSizeId = pickedSize()
+		local plain = pickedSizeId == nil and picked == nil
+		local name = if picked
+			then (if pickedSizeId then `{pickedSizeId} {picked.Name}` else picked.Name)
+			else sizeFilter
 		local found, total = foundCount()
-		filterTitle.Text = if familyFilter
-			then (if filterKind == "Size" and filterId == "Normal" then familyFilter else `{familyFilter} {name}`)
-			else `{name} Codex`
+		filterTitle.Text = if familyFilter then (if plain then familyFilter else `{familyFilter} {name}`) else `{name} Codex`
+		-- Long pairs ("Titanic Bloodmoon Codex") shrink to fit the rail.
+		filterTitle.TextScaled = #filterTitle.Text > 16
 		filterCount.Text = `[{found}/{total}]`
 		filterCount.TextColor3 = filterColor()
 		familyClose.Visible = familyFilter ~= nil
-		if familyFilter and filterKind == "Size" and filterId == "Normal" then
+		if familyFilter and plain then
 			filterBlurb.Text = `The <b>{familyFilter}</b> family by rarity. Unknown ones stay hidden until you find them.`
-		elseif filterKind == "Mutation" then
-			local mutation = MutationConfig.ById[filterId]
-			filterBlurb.Text = if mutation then mutationLine(mutation) else ""
-		elseif filterId == "Normal" then
+		elseif picked and pickedSizeId then
+			filterBlurb.Text = comboLine(pickedSizeId, picked)
+		elseif picked then
+			filterBlurb.Text = mutationLine(picked)
+		elseif sizeFilter == "Normal" then
 			local luck, income = Codex.bonuses(CodexBook, lastClaimed)
 			filterBlurb.Text = `Codex bonus <b>+{math.round(luck * 100)}% Luck</b>, <b>+{math.round(income * 100)}% CE</b>. Tap a relic to see it.`
 		else
-			filterBlurb.Text = sizeLine(filterId)
+			filterBlurb.Text = sizeLine(sizeFilter)
 		end
 		-- The selected filter grows; locked mutations are greyed.
 		local rank = player:GetAttribute("MutationRank")
 		local resonance = if type(rank) == "number" then rank else 0
-		local key = `{filterKind}|{filterId}`
+		local key = `{sizeFilter}|{mutationFilter or ""}`
 		local changed = key ~= selectedFilter
 		selectedFilter = key
 		local grow = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -710,12 +751,12 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end
 		end
 		for sizeId, hex in sizeButtons do
-			local on = filterKind == "Size" and filterId == sizeId
+			local on = sizeFilter == sizeId
 			markFilter(hex, on, if on then SIZE_HEX_ON else SIZE_HEX)
 		end
 		for mutationId, hex in mutationButtons do
 			local mutation = MutationConfig.ById[mutationId]
-			local on = filterKind == "Mutation" and filterId == mutationId
+			local on = mutationFilter == mutationId
 			local unlocked = mutation ~= nil and (mutation.Exclusive ~= nil or resonance >= mutation.UnlockRank)
 			markFilter(hex, on, if on then VARIANT_HEX_ON else VARIANT_HEX)
 			hex:SetAttribute("Unlocked", unlocked)
@@ -781,15 +822,16 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	-- (its tier's size chance times the player's Attunement upgrade).
 	local function tileOdds(relicId: string): number
 		local probability = Odds.item(relicId)
-		if filterKind ~= "Size" or filterId == "Normal" then
+		local sizeId = pickedSize()
+		if not sizeId then
 			return probability
 		end
 		local relic = RelicConfig.ById[relicId]
 		local row = if relic and SizeConfig.enabled() then SizeConfig.ChanceByTier[relic.Tier] else nil
-		local chance = if row then (row :: any)[filterId] or 0 else 0
-		local attribute = player:GetAttribute(`Skill_{filterId}Attunement`)
+		local chance = if row then (row :: any)[sizeId] or 0 else 0
+		local attribute = player:GetAttribute(`Skill_{sizeId}Attunement`)
 		local rank = if type(attribute) == "number" then attribute else 0
-		local mult = if filterId == "Huge" then SkillConfig.hugeChanceMult(rank) else SkillConfig.titanicChanceMult(rank)
+		local mult = if sizeId == "Huge" then SkillConfig.hugeChanceMult(rank) else SkillConfig.titanicChanceMult(rank)
 		return probability * chance * mult
 	end
 
@@ -809,7 +851,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		if detailRender then
 			detailRender.Parent = nil
 		end
-		local sizeId = if filterKind == "Size" and filterId ~= "Normal" then filterId else nil
+		local sizeId = pickedSize()
 		local render = renders.Get(`detail|{relicId}|{sizeId or ""}`, relicId, sizeId)
 		RelicViewport.refit(render, RENDER_FILL[sizeId or "Normal"])
 		render.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -827,20 +869,26 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			table.insert(lines, `<b>{Format.odds(tileOdds(relicId))}</b> as {sizeId}`)
 		end
 		if isKnown and not formKnown then
-			local form = sizeId or filterId
-			local mutation = MutationConfig.ById[filterId]
-			if filterKind == "Mutation" and mutation then
-				form = mutation.Name
-			end
+			local mutation = if mutationFilter then MutationConfig.ById[mutationFilter] else nil
+			local form = if mutation then (if sizeId then `{sizeId} {mutation.Name}` else mutation.Name) else sizeFilter
 			table.insert(lines, `<font color="#{bright.Red:ToHex()}"><b>Not found as {form} yet</b></font>`)
 		end
 		if isKnown then
 			table.insert(lines, `Earns <b>{Format.rate(RelicIncome.base(relicId))}</b>`)
 			local sizes = lastSizes[relicId] or {}
+			local bySize = lastVariants[relicId] or {}
 			local found = {}
 			for _, id in { "Huge", "Titanic" } do
 				if sizes[id] then
-					table.insert(found, `<font color="#{SIZE_COLORS[id]:ToHex()}"><b>{id}</b></font>`)
+					-- "Huge (Golden, Corrupted)": the variants found at that size.
+					local withVariants = {}
+					for _, each in mutations do
+						if bySize[id] and bySize[id][each.Id] then
+							table.insert(withVariants, each.Name)
+						end
+					end
+					local extra = if #withVariants > 0 then ` ({table.concat(withVariants, ", ")})` else ""
+					table.insert(found, `<font color="#{SIZE_COLORS[id]:ToHex()}"><b>{id}</b></font>{extra}`)
 				end
 			end
 			local seen = lastState.Mutations[relicId] or {}
@@ -868,17 +916,15 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	local function relicTile(parent: Frame, relicId: string, index: number)
-		local exclusive = if filterKind == "Mutation" and MutationConfig.isExclusive(filterId)
-			then MutationConfig.ById[filterId]
-			else nil
+		local exclusive = pickedExclusive()
 		local relic = RelicConfig.ById[relicId]
 		local isKnown = known(relicId)
-		local mutation = if filterKind == "Mutation" then MutationConfig.ById[filterId] else nil
+		local mutation = if mutationFilter then MutationConfig.ById[mutationFilter] else nil
 		local color = if not isKnown
 			then bright.Unknown
 			elseif mutation then Color3.fromHex(mutation.Color)
 			else UIKit.tierColor(relic.Tier)
-		local sizeId = if filterKind == "Size" and filterId ~= "Normal" then filterId else nil
+		local sizeId = pickedSize()
 		local cell = UIKit.create("Frame", { Name = relicId, LayoutOrder = index, BackgroundTransparency = 1, Parent = parent })
 		local hex = UIKit.hexTile({ Size = UDim2.fromOffset(tileSize, math.round(tileSize * UIKit.HEX_RATIO)), Parent = cell }, color, function()
 			showDetail(relicId)
@@ -915,9 +961,10 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				Parent = hex,
 			}, 2)
 		end
-		-- Mutations already seen on this relic: little dots (Normal filter only).
-		local seen = lastState.Mutations[relicId]
-		if isKnown and seen and filterKind == "Size" and filterId == "Normal" then
+		-- Variants already found on this relic at the picked size: little dots (no variant picked).
+		local bySize = lastVariants[relicId]
+		local seen = if bySize then bySize[sizeFilter] else nil
+		if isKnown and seen and next(seen) ~= nil and mutationFilter == nil then
 			local dots = UIKit.create("Frame", {
 				Name = "Seen",
 				BackgroundTransparency = 1,
@@ -1064,7 +1111,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local function setFamily(family: string?)
 		familyFilter = family
 		if family then
-			filterKind, filterId = "Size", "Normal"
+			sizeFilter, mutationFilter = "Normal", nil
 		end
 		closeDetail()
 		refreshRail()
@@ -1340,6 +1387,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		lastState = state
 		lastSizes = snapshot.Sizes or {}
 		lastExclusive = snapshot.Exclusive or {}
+		lastVariants = snapshot.Variants or {}
 		lastClaimed = snapshot.Claimed or {}
 		refreshRail()
 		renderGrid()
@@ -1408,6 +1456,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	player:GetAttributeChangedSignal("DiscoveredCount"):Connect(queueRefresh)
 	-- Variant finds (a first Huge, a new mutation) leave DiscoveredCount alone; the new-find count moves.
 	player:GetAttributeChangedSignal("CodexNew"):Connect(queueRefresh)
+	-- A new size x variant pairing (Huge Corrupted after Normal Corrupted) moves neither (Dec 11).
+	player:GetAttributeChangedSignal("CodexCombos"):Connect(queueRefresh)
 	-- The Zones tab follows cleansing and mastery live while it is open.
 	local function refreshZones()
 		if panel.Visible and zonesPage.Visible then

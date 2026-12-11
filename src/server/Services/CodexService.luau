@@ -101,6 +101,30 @@ function CodexService.Evaluate(player: Player)
 	end
 end
 
+-- Records a mutation found at a size (nil = Normal) for the Codex's size x variant filter.
+-- Returns true for a pairing not seen before.
+function CodexService.MarkVariant(data: any, relicId: string, size: string?, mutationId: string, now: number): boolean
+	if type(data.CodexVariants) ~= "table" then
+		data.CodexVariants = {}
+	end
+	local bySize = data.CodexVariants[relicId]
+	if not bySize then
+		bySize = {}
+		data.CodexVariants[relicId] = bySize
+	end
+	local key = size or "Normal"
+	local seen = bySize[key]
+	if not seen then
+		seen = {}
+		bySize[key] = seen
+	end
+	if seen[mutationId] == nil then
+		seen[mutationId] = now
+		return true
+	end
+	return false
+end
+
 local function snapshot(player: Player)
 	local data = DataService.Get(player)
 	if not data then
@@ -113,6 +137,7 @@ local function snapshot(player: Player)
 		Ready = data.CodexReady,
 		Claimed = data.CodexMilestones,
 		Sizes = data.CodexSizes,
+		Variants = data.CodexVariants,
 	}
 end
 
@@ -162,6 +187,10 @@ function CodexService.Init()
 					local seen = data.CodexExclusive[item.Id] or {}
 					data.CodexExclusive[item.Id] = seen
 					seen[item.Mutation] = seen[item.Mutation] or item.At or os.time()
+				elseif item.Mutation then
+					-- Size x variant finds (Dec 11) for what is still owned. Older finds already sold
+					-- left no size behind, so they are not guessed (GPT 6.2 review): only exact ones.
+					CodexService.MarkVariant(data, item.Id, item.Size, item.Mutation, item.At or os.time())
 				end
 			end
 		end

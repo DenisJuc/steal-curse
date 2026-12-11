@@ -72,9 +72,14 @@ local BASELINE_CHANCE: { [string]: ChanceRow } = {
 local BALANCED_STUDIO_CHANCE: { [string]: ChanceRow } = {
 	-- Dec 9: Common..Epic thinned for the x30 / x100 early sizes (was 1/1000; 1/420, 1/4000;
 	-- 1/170, 1/2400; 1/95, 1/800).
-	Common = { Huge = 1 / (1000 * EARLY_HUGE_THIN), Titanic = 0 },
-	Uncommon = { Huge = 1 / (420 * EARLY_HUGE_THIN), Titanic = 1 / (4000 * EARLY_TITANIC_THIN) },
-	Rare = { Huge = 1 / (170 * EARLY_HUGE_THIN), Titanic = 1 / (2400 * EARLY_TITANIC_THIN) },
+	-- Dec 11 (Denis: "i was unlocking huges in a bad order"): luck makes Commons rarer, so a
+	-- Common Huge was the hardest Huge to find (1 in ~230K a relic at luck 1000 vs ~33K for a
+	-- Rare). Common and Uncommon Huges are ~4x / ~1.6x as likely and Rare ones a bit less, so
+	-- every Common..Rare Huge is within ~2x of the others from mid luck on (was 1/1000, 1/420,
+	-- 1/170 before the thinning). Epic is unchanged.
+	Common = { Huge = 1 / (265 * EARLY_HUGE_THIN), Titanic = 0 },
+	Uncommon = { Huge = 1 / (265 * EARLY_HUGE_THIN), Titanic = 1 / (4000 * EARLY_TITANIC_THIN) },
+	Rare = { Huge = 1 / (240 * EARLY_HUGE_THIN), Titanic = 1 / (2400 * EARLY_TITANIC_THIN) },
 	Epic = { Huge = 1 / (95 * EARLY_HUGE_THIN), Titanic = 1 / (800 * EARLY_TITANIC_THIN) },
 	Legendary = { Huge = 1 / 75, Titanic = 1 / 520 },
 	Mythic = { Huge = 1 / 55, Titanic = 1 / 320 },

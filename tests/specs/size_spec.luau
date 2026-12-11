@@ -112,11 +112,11 @@ return {
 				expect.equal(SizeConfig.activeProfile(), "Balanced_Studio", "active")
 				local c = SizeConfig.ChanceByTier
 				-- Dec 9: Common..Epic sizes thinned by 29/7 (Huge) and 99/14 (Titanic) for x30 / x100.
-				nearProb(c.Common.Huge, 1 / (1000 * (29 / 7)), "common huge")
+				nearProb(c.Common.Huge, 1 / (265 * (29 / 7)), "common huge (Dec 11 flattened)")
 				nearProb(c.Common.Titanic, 0, "no common titanic")
-				nearProb(c.Uncommon.Huge, 1 / (420 * (29 / 7)), "unc huge")
+				nearProb(c.Uncommon.Huge, 1 / (265 * (29 / 7)), "unc huge (Dec 11)")
 				nearProb(c.Uncommon.Titanic, 1 / (4000 * (99 / 14)), "unc titanic")
-				nearProb(c.Rare.Huge, 1 / (170 * (29 / 7)), "rare huge")
+				nearProb(c.Rare.Huge, 1 / (240 * (29 / 7)), "rare huge (Dec 11)")
 				nearProb(c.Rare.Titanic, 1 / (2400 * (99 / 14)), "rare titanic")
 				nearProb(c.Epic.Huge, 1 / (95 * (29 / 7)), "epic huge")
 				nearProb(c.Epic.Titanic, 1 / (800 * (99 / 14)), "epic titanic")

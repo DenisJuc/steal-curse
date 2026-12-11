@@ -73,6 +73,9 @@ export type Data = {
 	CodexExclusive: { [string]: { [string]: number } },
 	-- SoftCap Studio size stamps: [relicId]["Huge"|"Titanic"] = unix time first seen.
 	CodexSizes: { [string]: { [string]: number } },
+	-- Size + mutation found together (Dec 11, the Codex's size x variant filter, e.g. Huge
+	-- Corrupted): [relicId]["Normal"|"Huge"|"Titanic"][mutation] = time. Display only.
+	CodexVariants: { [string]: { [string]: { [string]: number } } },
 	-- Milestones reached but not yet claimed (kept even if a bigger roster raises the threshold).
 	CodexReady: { [string]: number },
 	-- Claimed Codex milestones; only these give rewards (never removed): [milestoneId] = time.
@@ -219,6 +222,7 @@ DataTemplate.Template = {
 	CodexMutations = {},
 	CodexExclusive = {},
 	CodexSizes = {},
+	CodexVariants = {},
 	CodexReady = {},
 	CodexMilestones = {},
 	CodexPity = {},
