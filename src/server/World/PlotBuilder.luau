@@ -1,6 +1,7 @@
 -- Builds one shrine plot: stone courtyard, path, walls, gate, raised resonator terrace,
 -- pedestals and Showcase podium. Plot local -Z faces the hub.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -30,6 +31,20 @@ local ROPE = Color3.fromRGB(176, 146, 98)
 local SEAL_GLOW = Color3.fromRGB(170, 130, 245)
 local CIRCLE_CENTER = { 0, -10 }
 
+-- Dec 11 base rework (Denis + GPT 6.2: the floor read as one dark parking lot): warm pale stone
+-- on the two collection lanes, cooler charcoal around them, a quieter bronze circle so the gold
+-- collect pads are the brightest gold on the floor.
+local LANE_STONE = Color3.fromRGB(124, 106, 94)
+local FLOOR_CHARCOAL = Color3.fromRGB(54, 56, 66)
+local BORDER_DARK = Color3.fromRGB(40, 40, 48)
+local CIRCLE_BRONZE = Color3.fromRGB(122, 94, 62)
+local PALE_STONE = Color3.fromRGB(150, 144, 166)
+local ROOF_TILE = Color3.fromRGB(46, 40, 58)
+local LACQUER = Color3.fromRGB(40, 30, 34)
+local GOLD = Color3.fromRGB(214, 168, 86)
+local SCREEN_VIOLET = Color3.fromRGB(78, 58, 124)
+local PAPER_GLOW = Color3.fromRGB(255, 170, 90)
+
 local FLOOR_TOP = 1.2
 -- Width of the paved path from the gate to the front cross lane.
 local PATH_W = 10
@@ -38,6 +53,8 @@ local WALL_H = 8
 local FRONT_H = 3
 local GATE_GAP = 16
 local TERRACE_H = 1.0
+-- The violet screen on the back wall inside the Resonator hall (between two wall buttresses).
+local HALL_SCREEN_W = 9
 
 -- Collect pad in the lane beside each pedestal: the pedestal's CE piles up there and walking onto
 -- it claims the lot (PedestalService). A big round pressure plate (2026-11-08): a gold-rimmed
@@ -315,6 +332,36 @@ local function buildShowcasePodium(parent: Instance, at: (number, number, number
 		Material = Enum.Material.Basalt,
 		Color = WALL_PILLAR,
 	}))
+	-- Dec 11: a pale collar at the foot of the dais, and a crest standing behind it on the wall
+	-- side (a dark tablet in a gold frame with a violet diamond), so the Showcase has a profile.
+	BuildUtil.cylinder(model, at(x, FLOOR_TOP + 0.15, z), 0.3, 17.6, {
+		Name = "Collar",
+		Material = Enum.Material.Slate,
+		Color = PALE_STONE,
+	})
+	local crestX = x + 10.8
+	BuildUtil.part(model, {
+		Name = "CrestFrame",
+		Size = Vector3.new(0.6, 6.4, 4.8),
+		CFrame = at(crestX + 0.15, FLOOR_TOP + 3.2, z),
+		Material = Enum.Material.Metal,
+		Color = GOLD,
+	})
+	BuildUtil.part(model, {
+		Name = "Crest",
+		Size = Vector3.new(0.7, 6, 4.4),
+		CFrame = at(crestX - 0.05, FLOOR_TOP + 3.1, z),
+		Material = Enum.Material.Slate,
+		Color = WALL_PILLAR,
+	})
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "CrestGem",
+		Size = Vector3.new(0.1, 1.5, 1.5),
+		CFrame = at(crestX - 0.45, FLOOR_TOP + 4.4, z) * CFrame.Angles(math.rad(45), 0, 0),
+		Material = Enum.Material.Neon,
+		Color = SEAL_GLOW,
+		Transparency = 0.25,
+	}))
 	-- Only up close (Dec 5 audit: all 8 plots' podium labels showed from 400 studs at home).
 	local podiumLabel = BuildUtil.billboard(dais, "Showcase", 8, 1.6, 3, Color3.fromRGB(255, 210, 140))
 	local podiumGui = podiumLabel.Parent :: BillboardGui
@@ -447,7 +494,7 @@ local function buildCourtyardFloor(parent: Instance, at: (number, number, number
 		Size = Vector3.new(size - 4, 0.22, size - 4),
 		CFrame = at(0, FLOOR_TOP - 0.05, 0),
 		Material = Enum.Material.Limestone,
-		Color = STONE,
+		Color = FLOOR_CHARCOAL,
 	})
 
 	-- Dark border frame
@@ -468,7 +515,7 @@ local function buildCourtyardFloor(parent: Instance, at: (number, number, number
 			Size = frame[1],
 			CFrame = frame[2],
 			Material = Enum.Material.Slate,
-			Color = STONE_DARK,
+			Color = BORDER_DARK,
 		})
 	end
 
@@ -482,7 +529,7 @@ local function buildCourtyardFloor(parent: Instance, at: (number, number, number
 			Size = Vector3.new(sizeX, 0.14, sizeZ),
 			CFrame = at(x, FLOOR_TOP + 0.08, z),
 			Material = Enum.Material.Cobblestone,
-			Color = STONE_DARK,
+			Color = LANE_STONE,
 		})
 	end
 	for _, side in { -1, 1 } do
@@ -500,7 +547,10 @@ end
 -- Reflecting pool between the lanes: a basalt kerb around dark violet water with a few floating
 -- paper lanterns (neon, no lights: many overlapping lights drop in blocky patches).
 -- Deep blue-violet: the old (28, 18, 52) read as a black hole in the floor at night.
-local POOL_WATER = Color3.fromRGB(46, 66, 112)
+-- Dec 11: still a black hole at eye level (the glass mirrored the night sky). Now a plum surface
+-- lit from a faint glow underneath, a pale coping on the kerb and broken lavender reflection
+-- streaks across it, so the water reads as a surface from the gate.
+local POOL_WATER = Color3.fromRGB(96, 78, 156)
 local function buildPool(parent: Instance, at: (number, number, number) -> CFrame)
 	local plots = Config.Plots
 	local w = plots.PoolHalfWidth * 2
@@ -518,9 +568,31 @@ local function buildPool(parent: Instance, at: (number, number, number) -> CFram
 		CFrame = at(0, FLOOR_TOP + 0.45, cz),
 		Material = Enum.Material.Glass,
 		Color = POOL_WATER,
-		Transparency = 0.15,
-		Reflectance = 0.35,
+		Transparency = 0.1,
+		Reflectance = 0.12,
 	})
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "UnderGlow",
+		Size = Vector3.new(w - kerbT * 2, 0.05, depth - kerbT * 2),
+		CFrame = at(0, FLOOR_TOP + 0.3, cz),
+		Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(120, 96, 200),
+		Transparency = 0.82,
+	}))
+	local inner = w - kerbT * 2
+	-- Two short streaks, staggered off the centre line so they read as reflections, not lane marks.
+	for _, streak in { { -0.24, 0.28, -0.22 }, { 0.22, 0.22, 0.24 } } do
+		local z = cz + streak[1] * depth
+		local long = inner * streak[2]
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Glint",
+			Size = Vector3.new(long, 0.04, 0.18),
+			CFrame = at(streak[3] * inner, FLOOR_TOP + 0.57, z),
+			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(150, 170, 240),
+			Transparency = 0.86,
+		}))
+	end
 	for _, spec in {
 		{ w, depth / 2 - kerbT / 2, 0 },
 		{ w, -(depth / 2 - kerbT / 2), 0 },
@@ -535,6 +607,13 @@ local function buildPool(parent: Instance, at: (number, number, number) -> CFram
 			CFrame = at(spec[3], FLOOR_TOP + kerbH / 2, cz + spec[2]),
 			Material = Enum.Material.Basalt,
 			Color = WALL_PILLAR,
+		})
+		BuildUtil.part(model, {
+			Name = "Coping",
+			Size = if long then Vector3.new(kerbT, 0.12, depth - kerbT * 2) else Vector3.new(w, 0.12, kerbT),
+			CFrame = at(spec[3], FLOOR_TOP + kerbH + 0.06, cz + spec[2]),
+			Material = Enum.Material.Slate,
+			Color = PALE_STONE,
 		})
 	end
 	-- (The four floating lanterns were removed on 2026-11-09: from above they read as stray red
@@ -644,8 +723,10 @@ local function buildWallSeals(parent: Instance, at: (number, number, number) -> 
 				local hang = at(p.X + face.X * 2.05, FLOOR_TOP + WALL_H - chainH - 0.2, p.Z + face.Z * 2.05)
 				MapProps.build(parent, "IronChain", CFrame.lookAt(hang.Position, hang.Position + inward))
 			end
-			if i * spacing < Config.Plots.Size - 1 then
-				local mid = p + along * (spacing / 2)
+			local mid = p + along * (spacing / 2)
+			-- The back wall's seal behind the Resonator hall gives way to its screen.
+			local behindHall = face.Z < 0 and math.abs(mid.X) < HALL_SCREEN_W / 2 + 1
+			if i * spacing < Config.Plots.Size - 1 and not behindHall then
 				local origin = at(mid.X, FLOOR_TOP + 5, mid.Z)
 				seals += 1
 				buildOfuda(parent, CFrame.lookAt(origin.Position, origin.Position + inward), seals)
@@ -710,13 +791,13 @@ local function buildSealCircle(parent: Instance, at: (number, number, number) ->
 	-- Clear of the pedestal daises (inside) and the Showcase podium (outside). Dec 4 (review S6):
 	-- the outer ring is a gold inlay, not neon, and the violet glow is fainter; all-neon magenta
 	-- read as a placeholder next to the relic models.
-	ring("SealRing", 31, 44, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = PAD_GOLD })
-	-- Dec 5 review: still the loudest thing on the plot under bloom; dimmer again.
-	ring("SealRing", 29.4, 40, 0.25, 0.05, 0.86, 0.2)
+	-- Dec 11 (part budget): the faint violet inner ring (40 segments at 86% transparency, barely
+	-- visible) is gone, and the bronze ring and gravel band use fewer, longer segments.
+	ring("SealRing", 31, 32, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = CIRCLE_BRONZE })
 	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.78, 0.28)
 	-- Dec 10 map review (GPT 6.2: the circle should stand out from the dark tile): a pale gravel
 	-- band just outside the gold ring.
-	ring("GravelBand", 33.2, 40, 2.4, 0, 0, 0.11, { Material = Enum.Material.Pebble, Color = Color3.fromRGB(122, 116, 136) })
+	ring("GravelBand", 33.2, 24, 2.4, 0, 0, 0.11, { Material = Enum.Material.Pebble, Color = Color3.fromRGB(122, 116, 136) })
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)
@@ -757,6 +838,279 @@ local function buildResonatorTerrace(parent: Instance, at: (number, number, numb
 			Color = Color3.fromRGB(78, 80, 90),
 		})
 	end
+
+	-- Dec 11: a pale nosing so the terrace edge reads from the gate, and a paper lantern at each
+	-- front corner (glowing paper, no light: lights here patched the floor before).
+	local front = z - depth / 2
+	BuildUtil.decor(BuildUtil.part(parent, {
+		Name = "TerraceNosing",
+		Size = Vector3.new(width, 0.08, 0.7),
+		CFrame = at(0, FLOOR_TOP + TERRACE_H + 0.04, front + 0.35),
+		Material = Enum.Material.Slate,
+		Color = PALE_STONE,
+	}))
+	for _, side in { -1, 1 } do
+		local x = side * (width / 2 - 2.6)
+		local lz = front + 1.6
+		local top = FLOOR_TOP + TERRACE_H
+		BuildUtil.part(parent, {
+			Name = "AndonPost",
+			Size = Vector3.new(0.45, 2.4, 0.45),
+			CFrame = at(x, top + 1.2, lz),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		})
+		BuildUtil.decor(BuildUtil.part(parent, {
+			Name = "AndonPaper",
+			Size = Vector3.new(1.3, 1.7, 1.3),
+			CFrame = at(x, top + 3.25, lz),
+			Material = Enum.Material.Neon,
+			Color = PAPER_GLOW,
+			Transparency = 0.45,
+		}))
+		BuildUtil.decor(BuildUtil.part(parent, {
+			Name = "AndonCap",
+			Size = Vector3.new(1.8, 0.3, 1.8),
+			CFrame = at(x, top + 4.25, lz),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		}))
+	end
+end
+
+-- Dec 11 (GPT 6.2: the gate view had no destination): an open shrine hall over the Resonator. Red
+-- posts, tie beams, a shallow tiled gable with gold ridge ends and a sacred
+-- rope across the front, and a violet screen on the back wall behind the monument. The front
+-- posts stand on the floor before the terrace and the roof only starts behind the monument: the
+-- top Resonator tier has a 16.5-stud crystal and a sky beam that must stay open to the sky.
+local HALL_X = 11
+local HALL_FRONT, HALL_BACK = 24, 46.2
+local HALL_POST_H = 14.6 -- above the terrace top
+local HALL_ROOF_FRONT = 32.8 -- the roof's front eave, clear of the crystal (radius 4.5 at z 28)
+local function buildResonatorHall(parent: Instance, at: (number, number, number) -> CFrame)
+	local model = Instance.new("Model")
+	model.Name = "ResonatorHall"
+	local base = FLOOR_TOP + TERRACE_H
+	for _, z in { HALL_FRONT, HALL_BACK } do
+		-- Front posts stand on the floor in front of the terrace, back ones on the terrace.
+		local foot = if z == HALL_FRONT then FLOOR_TOP else base
+		local height = base + HALL_POST_H - foot
+		for _, side in { -1, 1 } do
+			BuildUtil.part(model, {
+				Name = "HallPost",
+				Size = Vector3.new(1.1, height, 1.1),
+				CFrame = at(side * HALL_X, foot + height / 2, z),
+				Material = Enum.Material.Wood,
+				Color = GATE_RED,
+			})
+		end
+		-- The front beam sits on the posts' gate side: the top tier's torii lintel reaches z 24.52.
+		local beamZ = if z == HALL_FRONT then z - 0.2 else z
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallBeam",
+			Size = Vector3.new(HALL_X * 2 + 2, 0.9, if z == HALL_FRONT then 0.8 else 1),
+			CFrame = at(0, base + HALL_POST_H - 0.2, beamZ),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		}))
+	end
+	for _, side in { -1, 1 } do
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallBeam",
+			Size = Vector3.new(1, 0.9, HALL_BACK - HALL_FRONT - 1),
+			CFrame = at(side * HALL_X, base + HALL_POST_H - 0.2, (HALL_FRONT + HALL_BACK) / 2),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		}))
+	end
+	-- Gable roof behind the monument, ridge across the plot (X): a short slope toward the gate and
+	-- a longer one out over the back wall.
+	local eave = base + HALL_POST_H + 0.6
+	local rise = 2.6
+	local ridgeZ = 39.6
+	local backEave = Config.Plots.Size / 2 - 0.4
+	for _, run in { ridgeZ - HALL_ROOF_FRONT, -(backEave - ridgeZ) } do
+		local slope = math.atan2(rise, math.abs(run))
+		local length = math.sqrt(run * run + rise * rise)
+		local dir = if run > 0 then -1 else 1
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallRoof",
+			Size = Vector3.new(HALL_X * 2 + 5.5, 0.7, length),
+			CFrame = at(0, eave + rise / 2, ridgeZ - run / 2) * CFrame.Angles(dir * slope, 0, 0),
+			Material = Enum.Material.Slate,
+			Color = ROOF_TILE,
+		}))
+	end
+	local ridge = BuildUtil.decor(BuildUtil.part(model, {
+		Name = "HallRidge",
+		Size = Vector3.new(HALL_X * 2 + 5.5, 0.6, 1.1),
+		CFrame = at(0, eave + rise + 0.3, ridgeZ),
+		Material = Enum.Material.Slate,
+		Color = WALL_PILLAR,
+	}))
+	-- A soft violet light under the roof so the monument and screen read from the gate. It hangs
+	-- from an attachment on the ridge (no extra part) and MapLightLOD switches it off far away.
+	local glowAt = Instance.new("Attachment")
+	glowAt.Name = "HallGlow"
+	glowAt.CFrame = ridge.CFrame:ToObjectSpace(at(0, base + 9, 37))
+	glowAt.Parent = ridge
+	CollectionService:AddTag(BuildUtil.light(glowAt :: any, Color3.fromRGB(196, 176, 255), 16, 1.3), "MapLight")
+	-- King posts from the side beams up to the ridge, so the gable sits on the frame.
+	for _, side in { -1, 1 } do
+		local from = base + HALL_POST_H + 0.25
+		local to = eave + rise - 0.2
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallStrut",
+			Size = Vector3.new(0.7, to - from, 0.7),
+			CFrame = at(side * HALL_X, (from + to) / 2, ridgeZ),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		}))
+	end
+	for _, side in { -1, 1 } do
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallRidgeEnd",
+			Size = Vector3.new(0.9, 1.3, 1.3),
+			CFrame = at(side * (HALL_X + 2.75), eave + rise + 0.55, ridgeZ),
+			Material = Enum.Material.Metal,
+			Color = GOLD,
+		}))
+	end
+	-- Sacred rope with paper streamers across the open front.
+	local ropeY = base + HALL_POST_H - 1.1
+	BuildUtil.decor(BuildUtil.cylinder(model, at(0, ropeY, HALL_FRONT - 0.7) * CFrame.Angles(0, 0, math.rad(90)), HALL_X * 2 - 1, 0.8, {
+		Name = "HallRope",
+		Material = Enum.Material.Fabric,
+		Color = ROPE,
+	}))
+	for i = -1, 1 do
+		local streamer = if i == 0 then 1.5 else 1.1
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallShide",
+			Size = Vector3.new(0.5, streamer, 0.05),
+			CFrame = at(i * 6, ropeY - 0.35 - streamer / 2, HALL_FRONT - 0.7),
+			Material = Enum.Material.Fabric,
+			Color = PAPER,
+		}))
+	end
+	-- The screen on the back wall, framed top and bottom in gold.
+	local wallFace = Config.Plots.Size / 2 - 1
+	local screenH = 6.5
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "HallScreen",
+		Size = Vector3.new(HALL_SCREEN_W, screenH, 0.25),
+		CFrame = at(0, base + 0.4 + screenH / 2, wallFace - 0.15),
+		Material = Enum.Material.Fabric,
+		Color = SCREEN_VIOLET,
+	}))
+	for _, y in { base + 0.4, base + 0.4 + screenH } do
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "HallScreenTrim",
+			Size = Vector3.new(HALL_SCREEN_W + 0.4, 0.25, 0.35),
+			CFrame = at(0, y, wallFace - 0.2),
+			Material = Enum.Material.Metal,
+			Color = GOLD,
+		}))
+	end
+	model.Parent = parent
+end
+
+-- Dec 11: a tiled roof along the tops of the back and side walls (an inner slope and a
+-- ridge), so the enclosure reads as shrine walls instead of flat slabs.
+local function buildWallRoofs(parent: Instance, at: (number, number, number) -> CFrame)
+	local size = Config.Plots.Size
+	local half = size / 2
+	local top = FLOOR_TOP + WALL_H + 0.32
+	local tilt = math.rad(22)
+	local runs = {
+		-- {center x, center z, length, along X?}
+		{ 0, half - 0.5, size, true },
+		-- Side runs stop where the back run starts, so the corners do not overlap.
+		{ -half + 0.5, -0.725 / 2, size - 0.725, false },
+		{ half - 0.5, -0.725 / 2, size - 0.725, false },
+	}
+	for _, run in runs do
+		local cx, cz, length, alongX = run[1], run[2], run[3], run[4]
+		-- Inner slope only (part budget): the yard side is the one players look at.
+		local inward = if alongX then -1 elseif cx < 0 then 1 else -1
+		for _, dir in { inward } do
+			local offset = dir * 0.62
+			local cframe = if alongX
+				then at(cx, top + 0.18, cz + offset) * CFrame.Angles(dir * tilt, 0, 0)
+				else at(cx + offset, top + 0.18, cz) * CFrame.Angles(0, 0, -dir * tilt)
+			BuildUtil.decor(BuildUtil.part(parent, {
+				Name = "WallTile",
+				-- Side tiles stop at the back tiles' inner edge.
+				Size = if alongX then Vector3.new(length, 0.22, 1.4) else Vector3.new(1.4, 0.22, length - 1.2),
+				CFrame = if alongX then cframe else cframe * CFrame.new(0, 0, -0.6),
+				Material = Enum.Material.Slate,
+				Color = ROOF_TILE,
+			}))
+		end
+		BuildUtil.decor(BuildUtil.part(parent, {
+			Name = "WallRidge",
+			Size = if alongX then Vector3.new(length, 0.3, 0.45) else Vector3.new(0.45, 0.3, length),
+			CFrame = at(cx, top + 0.46, cz),
+			Material = Enum.Material.Slate,
+			Color = WALL_PILLAR,
+		}))
+	end
+end
+
+-- Dec 11: each corner gets its own footprint so the features read as places, not props dropped
+-- on the tiles: a stone-edged bed (gravel, moss or pale stone) under the Seal Shrine, the garden
+-- and the Great Altar, a pale collar and a crest at the Showcase, and small rock and lily clusters.
+local function bed(parent: Instance, at: (number, number, number) -> CFrame, name: string, cx: number, cz: number, sx: number, sz: number, material: Enum.Material, color: Color3)
+	BuildUtil.part(parent, {
+		Name = name,
+		Size = Vector3.new(sx, 0.1, sz),
+		CFrame = at(cx, FLOOR_TOP + 0.1, cz),
+		Material = material,
+		Color = color,
+	})
+	local curb = 0.45
+	for _, edge in {
+		{ sx + curb * 2, curb, 0, sz / 2 + curb / 2 },
+		{ sx + curb * 2, curb, 0, -(sz / 2 + curb / 2) },
+		{ curb, sz, sx / 2 + curb / 2, 0 },
+		{ curb, sz, -(sx / 2 + curb / 2), 0 },
+	} do
+		BuildUtil.part(parent, {
+			Name = name .. "Curb",
+			Size = Vector3.new(edge[1], 0.32, edge[2]),
+			CFrame = at(cx + edge[3], FLOOR_TOP + 0.16, cz + edge[4]),
+			Material = Enum.Material.Slate,
+			Color = PALE_STONE,
+		})
+	end
+end
+
+local function prop(parent: Instance, at: (number, number, number) -> CFrame, id: string, x: number, z: number, scale: number, turn: number)
+	if MapProps.has(id) then
+		MapProps.build(parent, id, at(x, FLOOR_TOP + 0.15, z) * CFrame.Angles(0, math.rad(turn), 0), scale)
+	end
+end
+
+local function buildCornerDressing(parent: Instance, at: (number, number, number) -> CFrame)
+	local plots = Config.Plots
+	local model = Instance.new("Model")
+	model.Name = "CornerDressing"
+	-- Seal Shrine: a gravel bed, a mossy rock behind one corner and lilies by the other.
+	local shrine = plots.SealShrineOffset
+	bed(model, at, "ShrineBed", shrine[1], shrine[2] - 0.2, 15, 12.2, Enum.Material.Pebble, Color3.fromRGB(104, 98, 118))
+	prop(model, at, "MossRock2", shrine[1] - 6, shrine[2] + 4.6, 0.7, 20)
+	prop(model, at, "SpiderLilyPatch", shrine[1] + 5.6, shrine[2] + 4.6, 0.8, 0)
+	-- Garden: a moss bed with a stone edge, so even an empty garden looks kept.
+	local garden = plots.GardenOffset
+	bed(model, at, "GardenBed", garden[1], garden[2], 18, 18, Enum.Material.Grass, Color3.fromRGB(58, 74, 52))
+	-- Great Altar: a pale stone bed under the plinth and its steps.
+	local altar = plots.AltarOffset
+	bed(model, at, "AltarBed", altar[1] - 1.5, altar[2], 20, 17, Enum.Material.Slate, Color3.fromRGB(96, 92, 108))
+	-- Showcase: rocks either side of its crest.
+	local showcase = plots.ShowcaseOffset
+	prop(model, at, "MossRock1", showcase[1] + 10.8, showcase[2] + 4.6, 0.55, 40)
+	prop(model, at, "MossRock3", showcase[1] + 10.8, showcase[2] - 4.6, 0.5, -30)
+	model.Parent = parent
 end
 
 local function buildLantern(parent: Instance, at: (number, number, number) -> CFrame, x: number, z: number)
@@ -934,6 +1288,42 @@ local function buildAltar(parent: Instance, at: (number, number, number) -> CFra
 		Material = Enum.Material.Slate,
 		Color = STONE_DARK,
 	})
+	-- Dec 11: a stepped backboard on the wall side with red posts either side, framing the relic.
+	local backX = x + 7.4
+	for tier, spec in { { 7.5, 11 }, { 1.4, 8 }, { 1, 4.6 } } do
+		local below = if tier == 1 then 0 elseif tier == 2 then 7.5 else 8.9
+		BuildUtil.part(model, {
+			Name = "Backboard",
+			Size = Vector3.new(0.6, spec[1], spec[2]),
+			CFrame = at(backX, FLOOR_TOP + below + spec[1] / 2, z),
+			Material = Enum.Material.Wood,
+			Color = LACQUER,
+		})
+	end
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "BackboardGem",
+		Size = Vector3.new(0.1, 1.1, 1.1),
+		CFrame = at(backX - 0.35, FLOOR_TOP + 8.2, z) * CFrame.Angles(math.rad(45), 0, 0),
+		Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(255, 205, 110),
+		Transparency = 0.3,
+	}))
+	for _, side in { -1, 1 } do
+		BuildUtil.part(model, {
+			Name = "AltarPost",
+			Size = Vector3.new(0.9, 9, 0.9),
+			CFrame = at(backX - 0.2, FLOOR_TOP + 4.5, z + side * 7.3),
+			Material = Enum.Material.Wood,
+			Color = GATE_RED,
+		})
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "AltarPostCap",
+			Size = Vector3.new(1.2, 0.4, 1.2),
+			CFrame = at(backX - 0.2, FLOOR_TOP + 9.2, z + side * 7.3),
+			Material = Enum.Material.Metal,
+			Color = GOLD,
+		}))
+	end
 	-- Only up close: from afar all 8 altars' signs piled over the pedestal labels (Dec 5 audit).
 	local altarLabel = BuildUtil.billboard(anchor, "Huge & Titanic finds rest here", 12, 1.4, 6, Color3.fromRGB(255, 215, 150))
 	local altarGui = altarLabel.Parent :: BillboardGui
@@ -970,6 +1360,9 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 	buildEntranceRope(model, at)
 	buildGate(model, at)
 	buildResonatorTerrace(model, at)
+	buildResonatorHall(model, at)
+	buildWallRoofs(model, at)
+	buildCornerDressing(model, at)
 	buildResonator(model, at, FLOOR_TOP + TERRACE_H)
 	buildShowcasePodium(model, at)
 	buildCornerLanterns(model, at)

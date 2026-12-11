@@ -37,6 +37,8 @@ function MapLightLOD.Start()
 			local on = false
 			if holder and holder:IsA("BasePart") then
 				on = (holder.Position - focus).Magnitude <= range
+			elseif holder and holder:IsA("Attachment") then
+				on = (holder.WorldPosition - focus).Magnitude <= range
 			end
 			if light.Enabled ~= on then
 				light.Enabled = on
