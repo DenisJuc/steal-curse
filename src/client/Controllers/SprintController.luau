@@ -16,6 +16,7 @@ local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local UIKit = require(script.Parent.Parent.UI.UIKit)
+local SpiritPads = require(script.Parent.Parent.Effects.SpiritPads)
 
 local LANE_COLOR = Color3.fromRGB(190, 160, 240)
 
@@ -151,6 +152,11 @@ function SprintController.Start(screen: ScreenGui, anchor: GuiObject?)
 			local speed = Stamina.speed(walk, running, cfg.Multiplier, cfg.MaxSpeed)
 			if onLane then
 				speed = math.min(speed * Config.Plots.Street.Lane.Multiplier, cfg.MaxSpeed)
+			end
+			-- A spirit speed pad's burst goes past the usual cap by its own factor.
+			local boost = SpiritPads.multiplier()
+			if boost > 1 then
+				speed = math.min(speed * boost, cfg.MaxSpeed * boost)
 			end
 			if humanoid.WalkSpeed ~= speed then
 				humanoid.WalkSpeed = speed

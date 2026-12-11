@@ -121,6 +121,8 @@ Config.Sounds = {
 	Hover = { Id = "rbxassetid://139800881181209", Volume = 0.07, Gap = 0.06 },
 	-- Town: wind chimes now and then near you (Config.Ambience.Town.Distant).
 	WindChimes = { Id = "rbxassetid://9120749869", Volume = 0.18 },
+	-- Running through a spirit speed pad on Shrine Street (SpiritPads; Pro Sound Effects, 0.72 s).
+	PadWhoosh = { Id = "rbxassetid://9125648149", Volume = 0.22, Gap = 0.25 },
 	Click = { Id = "rbxassetid://6895079853", Volume = 0.10, Gap = 0.08 },
 	MenuOpen = { Id = "rbxassetid://74947743572579", Volume = 0.10 },
 	MenuClose = { Id = "rbxassetid://88861317075079", Volume = 0.10 },
@@ -1308,6 +1310,10 @@ Config.Plots = {
 		LanternLight = { Range = 26, Brightness = 2.4 },
 		-- Spirit Lane: on the paved street you walk Multiplier x faster and sprint costs no stamina.
 		Lane = { Multiplier = 3.5 },
+		-- Spirit speed pads down the middle of the street (Dec 10, Denis): run through one for a
+		-- short burst of speed (Boost x your lane speed, allowed past Sprint.MaxSpeed by the same
+		-- factor) with a small camera kick. Radius: the glowing ring you run through.
+		Pads = { Spacing = 56, Radius = 3.4, Boost = 1.35, Seconds = 1.6, FovKick = 8 },
 		-- Town paths from the hub plaza to the other wild areas: optional bends, as
 		-- {along, across} street coordinates (across is positive on the odd-plot side).
 		Bends = { AncientRuins = { { -200, -190 } } },

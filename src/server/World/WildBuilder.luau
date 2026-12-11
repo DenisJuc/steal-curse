@@ -537,8 +537,9 @@ end
 -- behind a curb lantern pair and a rope sagging across, hung with paper lanterns. Neon only, no
 -- PointLights (the curb lanterns already light the street; many overlapping lights go blocky).
 local STRING_TOP = 15
--- Crossbars down the middle of the street (buildTown).
-local STREET_BAR_SPACING = 34
+-- Spirit speed pads down the middle of the street (buildTown; tuning in Config.Plots.Street.Pads).
+local PAD_RING_DASHES = 14
+local PAD_LIGHT = Color3.fromRGB(175, 140, 255)
 local STRING_SAG = 2.6
 local STRING_SEGMENTS = 6
 -- Amber, red and shrine violet (pale paper bloomed to plain white).
@@ -638,9 +639,9 @@ local function buildTown(folder: Instance)
 	local gate = Vector3.new(gx, PAVE_TOP, gz)
 	MapProps.build(folder, "ShrineGate", CFrame.lookAt(gate, gate + along))
 
-	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 (GPT 6.2, Denis picked it over
-	-- the round seal stones): flush basalt crossbars down the middle, each a split bronze inlay with a
-	-- hairline violet seam. StreetPulse (client) runs a soft pulse along the seam as you cross one.
+	-- Spirit Lane (the whole paved street is faster to walk). Dec 10 (Denis: the crossbars were
+	-- underwhelming, make them speed pads): spirit speed pads down the middle, a dashed ring of
+	-- light with three wisps over it. SpiritPads (client) runs the boost and its effects.
 	local entrances: { number } = {}
 	for index = 1, plots.Count do
 		table.insert(entrances, (WorldLayout.plotStreet(plots, index)))
@@ -654,39 +655,58 @@ local function buildTown(folder: Instance)
 		return false
 	end
 	local flat = CFrame.Angles(0, 0, math.rad(90))
-	for distance = startAt + 20, world.WildInner - 16, STREET_BAR_SPACING do
+	local pads = street.Pads
+	for distance = startAt + 24, world.WildInner - 20, pads.Spacing do
 		local x, z = WorldLayout.fromStreet(street, distance, 0)
-		-- Local X runs across the street, Z along it. Sunk so its top is almost flush with the cobbles.
-		local center = Vector3.new(x, PAVE_TOP - 0.08, z)
-		local frame = CFrame.lookAt(center, center + along)
+		local center = Vector3.new(x, PAVE_TOP, z)
 		local model = Instance.new("Model")
-		model.Name = "StreetBar"
+		model.Name = "SpiritPad"
 		model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
-		local bar = BuildUtil.decor(BuildUtil.part(model, {
-			Name = "Bar",
-			Size = Vector3.new(6.4, 0.24, 1.9),
-			CFrame = frame,
-			Material = Enum.Material.Slate,
-			Color = Color3.fromRGB(38, 34, 44),
+		-- The anchor SpiritPads (client) reads: centre, facing along the street.
+		local core = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "Core",
+			Size = Vector3.new(1, 1, 1),
+			CFrame = CFrame.lookAt(center + Vector3.new(0, 0.5, 0), center + Vector3.new(0, 0.5, 0) + along),
+			Transparency = 1,
 		}))
-		CollectionService:AddTag(bar, "StreetBar")
-		for _, sign in { -1, 1 } do
+		CollectionService:AddTag(core, "SpiritPad")
+		-- A dashed ring of spirit light on the cobbles.
+		for index = 1, PAD_RING_DASHES do
+			local angle = (index - 0.5) / PAD_RING_DASHES * math.pi * 2
 			BuildUtil.decor(BuildUtil.part(model, {
-				Name = "Inlay",
-				Size = Vector3.new(2.85, 0.06, 0.7),
-				CFrame = frame * CFrame.new(sign * 1.55, 0.13, 0),
-				Material = Enum.Material.Metal,
-				Color = Color3.fromRGB(138, 104, 62),
+				Name = "Ring",
+				Size = Vector3.new(2 * math.pi * pads.Radius / PAD_RING_DASHES * 0.6, 0.06, 0.3),
+				CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * pads.Radius, 0.05, math.sin(angle) * pads.Radius))
+					* CFrame.Angles(0, -angle + math.pi / 2, 0),
+				Material = Enum.Material.Neon,
+				Color = PAD_LIGHT,
+				Transparency = 0.3,
 			}))
 		end
-		BuildUtil.decor(BuildUtil.part(model, {
-			Name = "Seam",
-			Size = Vector3.new(5.9, 0.05, 0.12),
-			CFrame = frame * CFrame.new(0, 0.14, 0),
-			Material = Enum.Material.Neon,
-			Color = Color3.fromRGB(150, 112, 235),
-			Transparency = 0.55,
-		}))
+		-- Three hitodama wisps hovering over it (the client turns them in a slow circle).
+		for index = 1, 3 do
+			local angle = index / 3 * math.pi * 2
+			local wisp = BuildUtil.decor(BuildUtil.part(model, {
+				Name = "Wisp",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(0.5, 0.5, 0.5),
+				CFrame = CFrame.new(center + Vector3.new(math.cos(angle) * 1.7, 2.6, math.sin(angle) * 1.7)),
+				Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(160, 120, 255),
+			}))
+			local tail = Instance.new("ParticleEmitter")
+			tail.Texture = "rbxasset://textures/particles/fire_main.dds"
+			tail.Color = ColorSequence.new(Color3.fromRGB(200, 170, 255), Color3.fromRGB(110, 120, 255))
+			tail.LightEmission = 1
+			tail.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+			tail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+			tail.Lifetime = NumberRange.new(0.35, 0.55)
+			tail.Speed = NumberRange.new(0.3, 0.8)
+			tail.Acceleration = Vector3.new(0, 3, 0)
+			tail.Rate = 12
+			tail.Enabled = false -- SpiritPads turns tails on only for pads near you
+			tail.Parent = wisp
+		end
 		model.Parent = folder
 	end
 
