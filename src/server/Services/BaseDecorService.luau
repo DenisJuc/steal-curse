@@ -55,11 +55,21 @@ local function setPlaque(plot: Model, name: string, rank: string, color: Color3)
 	end
 end
 
+-- Paints the garden bed (PlotBuilder's "GardenBed") with a theme's ground.
+local function paintGardenBed(plot: Model, ground: BaseDecor.Ground)
+	local bed = plot:FindFirstChild("GardenBed", true)
+	if bed and bed:IsA("BasePart") then
+		bed.Material = (Enum.Material :: any)[ground.Material]
+		bed.Color = Color3.fromRGB(table.unpack(ground.Color))
+	end
+end
+
 local function clearGarden(plot: Model)
 	local old = plot:FindFirstChild("Garden")
 	if old then
 		old:Destroy()
 	end
+	paintGardenBed(plot, BaseDecor.BareGround)
 	plot:SetAttribute("GardenId", nil)
 	plot:SetAttribute("GardenStage", nil)
 end
@@ -83,6 +93,7 @@ local function buildGarden(plot: Model, garden: BaseDecor.Garden, stage: number)
 		MapProps.build(folder, piece.Prop, base, piece.Scale)
 	end
 	folder.Parent = plot
+	paintGardenBed(plot, garden.Ground)
 	plot:SetAttribute("GardenId", garden.Id)
 	plot:SetAttribute("GardenStage", stage)
 end

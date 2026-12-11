@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BaseDecor = require(ReplicatedStorage.Shared.BaseDecor)
 local Config = require(ReplicatedStorage.Shared.Config)
 local MapPropConfig = require(ReplicatedStorage.Shared.MapPropConfig)
 local BuildUtil = require(script.Parent.BuildUtil)
@@ -44,6 +45,10 @@ local LACQUER = Color3.fromRGB(40, 30, 34)
 local GOLD = Color3.fromRGB(214, 168, 86)
 local SCREEN_VIOLET = Color3.fromRGB(78, 58, 124)
 local PAPER_GLOW = Color3.fromRGB(255, 170, 90)
+local GARDEN_BARE = {
+	Material = (Enum.Material :: any)[BaseDecor.BareGround.Material] :: Enum.Material,
+	Color = Color3.fromRGB(table.unpack(BaseDecor.BareGround.Color)),
+}
 
 local FLOOR_TOP = 1.2
 -- Width of the paved path from the gate to the front cross lane.
@@ -468,6 +473,45 @@ local function buildGate(parent: Instance, at: (number, number, number) -> CFram
 	model.Parent = parent
 end
 
+-- Pond between the lanes. Dec 11 (Denis: "the pond looks fake"): the flat plum slab with its
+-- glow and glint streaks is gone. The pond is now real terrain water sunk just below the floor
+-- (PlotBuilder.FillPond, after the wild terrain is built), seen through a hole in the floor and
+-- Base, with a low natural stone edge, a pebble bed you can wade on, lily pads and reeds.
+local POND_SURFACE = 0.9 -- world-relative to the plot frame; the floor top is FLOOR_TOP + 0.06
+local POND_EDGE = 0.9
+local POND_BED = 0.15 -- top of the wading bed: the water is knee-deep, nobody swims
+local function pondRect(): (number, number, number, number)
+	local plots = Config.Plots
+	-- The pond stops short of the Golden Pedestal at its head.
+	local z0 = plots.LaneFrontZ + plots.LaneWidth / 2 + 1.5
+	local z1 = math.min(plots.LaneBackZ - plots.LaneWidth / 2 - 1.5, plots.GoldenOffset[2] - 4.5)
+	return plots.PoolHalfWidth, z0, z1, POND_EDGE
+end
+
+-- The open water inside the edge stones: half width and the z range.
+local function pondHole(): (number, number, number)
+	local half, z0, z1, edge = pondRect()
+	return half - edge, z0 + edge, z1 - edge
+end
+
+-- Slab parts covering a `half`-wide square except the pond hole: four pieces around it.
+local function slabAroundPond(parent: Instance, at: (number, number, number) -> CFrame, half: number, y: number, props: { [string]: any })
+	-- 0.1 wider than the open water, so the cut faces sit inside the edge stones (no shared faces).
+	local hx, h0, h1 = pondHole()
+	hx, h0, h1 = hx + 0.1, h0 - 0.1, h1 + 0.1
+	for _, r in {
+		{ -half, -hx, -half, half },
+		{ hx, half, -half, half },
+		{ -hx, hx, -half, h0 },
+		{ -hx, hx, h1, half },
+	} do
+		local piece = table.clone(props)
+		piece.Size = Vector3.new(r[2] - r[1], props.Size.Y, r[4] - r[3])
+		piece.CFrame = at((r[1] + r[2]) / 2, y, (r[3] + r[4]) / 2)
+		BuildUtil.part(parent, piece)
+	end
+end
+
 local function buildCourtyardFloor(parent: Instance, at: (number, number, number) -> CFrame)
 	local size = Config.Plots.Size
 	local half = size / 2
@@ -489,10 +533,10 @@ local function buildCourtyardFloor(parent: Instance, at: (number, number, number
 	end
 
 	-- Inner limestone courtyard (Base is the thick slate pad underneath).
-	BuildUtil.part(parent, {
+	-- (In four pieces round the pond, which is water seen through a hole.)
+	slabAroundPond(parent, at, (size - 4) / 2, FLOOR_TOP - 0.05, {
 		Name = "Floor",
-		Size = Vector3.new(size - 4, 0.22, size - 4),
-		CFrame = at(0, FLOOR_TOP - 0.05, 0),
+		Size = Vector3.new(0, 0.22, 0),
 		Material = Enum.Material.Limestone,
 		Color = FLOOR_CHARCOAL,
 	})
@@ -544,80 +588,84 @@ local function buildCourtyardFloor(parent: Instance, at: (number, number, number
 	path("Path", PATH_W, front - laneW / 2 - gateZ, 0, (gateZ + front - laneW / 2) / 2)
 end
 
--- Reflecting pool between the lanes: a basalt kerb around dark violet water with a few floating
--- paper lanterns (neon, no lights: many overlapping lights drop in blocky patches).
--- Deep blue-violet: the old (28, 18, 52) read as a black hole in the floor at night.
--- Dec 11: still a black hole at eye level (the glass mirrored the night sky). Now a plum surface
--- lit from a faint glow underneath, a pale coping on the kerb and broken lavender reflection
--- streaks across it, so the water reads as a surface from the gate.
-local POOL_WATER = Color3.fromRGB(96, 78, 156)
 local function buildPool(parent: Instance, at: (number, number, number) -> CFrame)
-	local plots = Config.Plots
-	local w = plots.PoolHalfWidth * 2
-	-- The pool stops short of the Golden Pedestal at its head.
-	local z0 = plots.LaneFrontZ + plots.LaneWidth / 2 + 1.5
-	local z1 = math.min(plots.LaneBackZ - plots.LaneWidth / 2 - 1.5, plots.GoldenOffset[2] - 4.5)
+	local half, z0, z1, edge = pondRect()
+	local w = half * 2
 	local depth = z1 - z0
 	local cz = (z0 + z1) / 2
-	local kerbH, kerbT = 0.9, 0.9
+	local hx, h0, h1 = pondHole()
 	local model = Instance.new("Model")
 	model.Name = "Pool"
-	BuildUtil.part(model, {
-		Name = "Water",
-		Size = Vector3.new(w - kerbT * 2, 0.2, depth - kerbT * 2),
-		CFrame = at(0, FLOOR_TOP + 0.45, cz),
-		Material = Enum.Material.Glass,
-		Color = POOL_WATER,
-		Transparency = 0.1,
-		Reflectance = 0.12,
-	})
-	BuildUtil.decor(BuildUtil.part(model, {
-		Name = "UnderGlow",
-		Size = Vector3.new(w - kerbT * 2, 0.05, depth - kerbT * 2),
-		CFrame = at(0, FLOOR_TOP + 0.3, cz),
-		Material = Enum.Material.Neon,
-		Color = Color3.fromRGB(120, 96, 200),
-		Transparency = 0.82,
-	}))
-	local inner = w - kerbT * 2
-	-- Two short streaks, staggered off the centre line so they read as reflections, not lane marks.
-	for _, streak in { { -0.24, 0.28, -0.22 }, { 0.22, 0.22, 0.24 } } do
-		local z = cz + streak[1] * depth
-		local long = inner * streak[2]
-		BuildUtil.decor(BuildUtil.part(model, {
-			Name = "Glint",
-			Size = Vector3.new(long, 0.04, 0.18),
-			CFrame = at(streak[3] * inner, FLOOR_TOP + 0.57, z),
-			Material = Enum.Material.Neon,
-			Color = Color3.fromRGB(150, 170, 240),
-			Transparency = 0.86,
-		}))
-	end
+	-- Edge stones from below the water up to just over the floor; they also hide the cut edges of
+	-- the floor and Base.
+	local top, bottom = FLOOR_TOP + 0.3, POND_BED - 1
 	for _, spec in {
-		{ w, depth / 2 - kerbT / 2, 0 },
-		{ w, -(depth / 2 - kerbT / 2), 0 },
-		{ kerbT, 0, w / 2 - kerbT / 2 },
-		{ kerbT, 0, -(w / 2 - kerbT / 2) },
+		{ w, depth / 2 - edge / 2, 0 },
+		{ w, -(depth / 2 - edge / 2), 0 },
+		{ edge, 0, half - edge / 2 },
+		{ edge, 0, -(half - edge / 2) },
 	} do
-		local long = spec[1] == kerbT
+		local long = spec[1] == edge
 		BuildUtil.part(model, {
 			Name = "Kerb",
 			-- Long sides stop at the short ones (no doubled corner tops).
-			Size = if long then Vector3.new(kerbT, kerbH, depth - kerbT * 2) else Vector3.new(w, kerbH, kerbT),
-			CFrame = at(spec[3], FLOOR_TOP + kerbH / 2, cz + spec[2]),
-			Material = Enum.Material.Basalt,
-			Color = WALL_PILLAR,
-		})
-		BuildUtil.part(model, {
-			Name = "Coping",
-			Size = if long then Vector3.new(kerbT, 0.12, depth - kerbT * 2) else Vector3.new(w, 0.12, kerbT),
-			CFrame = at(spec[3], FLOOR_TOP + kerbH + 0.06, cz + spec[2]),
+			Size = if long then Vector3.new(edge, top - bottom, depth - edge * 2) else Vector3.new(w, top - bottom, edge),
+			CFrame = at(spec[3], (top + bottom) / 2, cz + spec[2]),
 			Material = Enum.Material.Slate,
-			Color = PALE_STONE,
+			Color = Color3.fromRGB(76, 78, 84),
 		})
 	end
-	-- (The four floating lanterns were removed on 2026-11-09: from above they read as stray red
-	-- squares.)
+	BuildUtil.part(model, {
+		Name = "PondBed",
+		Size = Vector3.new(hx * 2, 0.4, h1 - h0),
+		CFrame = at(0, POND_BED - 0.2, (h0 + h1) / 2),
+		Material = Enum.Material.Pebble,
+		Color = Color3.fromRGB(58, 62, 60),
+	})
+	-- Lily pads ({x, z from the front, diameter, lotus?}), floating just on the surface.
+	for _, pad in { { -2.9, 5, 2.4, true }, { 2.7, 8.5, 1.7, false }, { -1.8, 17, 2, false }, { 3, 22, 2.6, true }, { -3.1, 28, 1.6, false } } do
+		local x, z = pad[1], h0 + pad[2]
+		BuildUtil.decor(BuildUtil.cylinder(model, at(x, POND_SURFACE + 0.06, z), 0.06, pad[3], {
+			Name = "LilyPad",
+			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(58, 98, 62),
+		}))
+		if pad[4] then
+			-- A lotus: two crossed pairs of tilted petals round a small gold heart.
+			local heart = at(x + 0.3, POND_SURFACE + 0.12, z - 0.2)
+			for i = 0, 3 do
+				BuildUtil.decor(BuildUtil.part(model, {
+					Name = "LotusPetal",
+					Size = Vector3.new(0.22, 0.5, 0.08),
+					CFrame = heart * CFrame.Angles(0, math.rad(i * 90 + 20), 0) * CFrame.new(0, 0.2, 0.16) * CFrame.Angles(math.rad(28), 0, 0),
+					Material = Enum.Material.SmoothPlastic,
+					Color = Color3.fromRGB(236, 150, 186),
+				}))
+			end
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "LotusHeart",
+				Size = Vector3.new(0.16, 0.16, 0.16),
+				CFrame = heart * CFrame.new(0, 0.12, 0),
+				Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(255, 214, 120),
+			}))
+		end
+	end
+	-- Reeds in the two back corners.
+	for _, corner in { { -1, 1 }, { 1, 1 } } do
+		local cx, czr = corner[1] * (hx - 0.6), h1 - 0.8
+		for i, reed in { { 0, 0, 3.4, 6 }, { 0.5, -0.4, 2.7, -8 }, { -0.4, -0.6, 2.2, 12 }, { 0.2, 0.5, 3, -4 } } do
+			local height = reed[3]
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "Reed",
+				Size = Vector3.new(0.14, height, 0.14),
+				CFrame = at(cx + reed[1] * corner[1], POND_BED + height / 2, czr + reed[2])
+					* CFrame.Angles(math.rad(reed[4]), 0, math.rad(reed[4] * corner[1] * (if i % 2 == 0 then -1 else 1))),
+				Material = Enum.Material.SmoothPlastic,
+				Color = Color3.fromRGB(78, 104, 64),
+			}))
+		end
+	end
 	model.Parent = parent
 end
 
@@ -793,11 +841,9 @@ local function buildSealCircle(parent: Instance, at: (number, number, number) ->
 	-- read as a placeholder next to the relic models.
 	-- Dec 11 (part budget): the faint violet inner ring (40 segments at 86% transparency, barely
 	-- visible) is gone, and the bronze ring and gravel band use fewer, longer segments.
+	-- Dec 11 (Denis: the circle was crowded, "stone, circle, runes, gravel"): one bronze ring only;
+	-- the rune marks and the gravel band are gone.
 	ring("SealRing", 31, 32, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = CIRCLE_BRONZE })
-	ring("SealRune", 30.2, 16, 0.6, 10.3, 0.78, 0.28)
-	-- Dec 10 map review (GPT 6.2: the circle should stand out from the dark tile): a pale gravel
-	-- band just outside the gold ring.
-	ring("GravelBand", 33.2, 24, 2.4, 0, 0, 0.11, { Material = Enum.Material.Pebble, Color = Color3.fromRGB(122, 116, 136) })
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)
@@ -1060,7 +1106,7 @@ end
 -- Dec 11: each corner gets its own footprint so the features read as places, not props dropped
 -- on the tiles: a stone-edged bed (gravel, moss or pale stone) under the Seal Shrine, the garden
 -- and the Great Altar, a pale collar and a crest at the Showcase, and small rock and lily clusters.
-local function bed(parent: Instance, at: (number, number, number) -> CFrame, name: string, cx: number, cz: number, sx: number, sz: number, material: Enum.Material, color: Color3)
+local function bed(parent: Instance, at: (number, number, number) -> CFrame, name: string, cx: number, cz: number, sx: number, sz: number, material: Enum.Material, color: Color3, curbColor: Color3?)
 	BuildUtil.part(parent, {
 		Name = name,
 		Size = Vector3.new(sx, 0.1, sz),
@@ -1080,7 +1126,7 @@ local function bed(parent: Instance, at: (number, number, number) -> CFrame, nam
 			Size = Vector3.new(edge[1], 0.32, edge[2]),
 			CFrame = at(cx + edge[3], FLOOR_TOP + 0.16, cz + edge[4]),
 			Material = Enum.Material.Slate,
-			Color = PALE_STONE,
+			Color = curbColor or PALE_STONE,
 		})
 	end
 end
@@ -1100,9 +1146,10 @@ local function buildCornerDressing(parent: Instance, at: (number, number, number
 	bed(model, at, "ShrineBed", shrine[1], shrine[2] - 0.2, 15, 12.2, Enum.Material.Pebble, Color3.fromRGB(104, 98, 118))
 	prop(model, at, "MossRock2", shrine[1] - 6, shrine[2] + 4.6, 0.7, 20)
 	prop(model, at, "SpiderLilyPatch", shrine[1] + 5.6, shrine[2] + 4.6, 0.8, 0)
-	-- Garden: a moss bed with a stone edge, so even an empty garden looks kept.
+	-- Garden: a stone-edged bed, plain gravel until an owner's garden theme gives it its own ground
+	-- (BaseDecorService recolours it).
 	local garden = plots.GardenOffset
-	bed(model, at, "GardenBed", garden[1], garden[2], 18, 18, Enum.Material.Grass, Color3.fromRGB(58, 74, 52))
+	bed(model, at, "GardenBed", garden[1], garden[2], 18, 18, GARDEN_BARE.Material, GARDEN_BARE.Color, Color3.fromRGB(70, 66, 78))
 	-- Great Altar: a pale stone bed under the plinth and its steps.
 	local altar = plots.AltarOffset
 	bed(model, at, "AltarBed", altar[1] - 1.5, altar[2], 20, 17, Enum.Material.Slate, Color3.fromRGB(96, 92, 108))
@@ -1344,10 +1391,16 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 	model.Name = "Plot" .. index
 	model:SetAttribute("PlotIndex", index)
 
-	local base = BuildUtil.part(model, {
+	-- The plot's pivot part: invisible, so the pond can show through the slab pieces below.
+	local base = BuildUtil.decor(BuildUtil.part(model, {
 		Name = "Base",
 		Size = Vector3.new(size, 1, size),
 		CFrame = at(0, 0.5, 0),
+		Transparency = 1,
+	}))
+	slabAroundPond(model, at, size / 2, 0.5, {
+		Name = "BaseSlab",
+		Size = Vector3.new(0, 1, 0),
 		Material = Enum.Material.Slate,
 		Color = STONE_DARK,
 	})
@@ -1397,6 +1450,21 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 	model.PrimaryPart = base
 	model.Parent = parent
 	return model
+end
+
+-- Fills the pond of the plot built at `cframe` with terrain water. Run after the wild terrain:
+-- WildBuilder clears the terrain above every plot. The water runs a few studs under the floor
+-- round the hole, so the 4-stud voxels never leave a dry rim at the edge stones.
+function PlotBuilder.FillPond(cframe: CFrame)
+	local hx, h0, h1 = pondHole()
+	local center = cframe * CFrame.new(0, 0, (h0 + h1) / 2)
+	local bottom = -4
+	local margin = 6
+	workspace.Terrain:FillBlock(
+		CFrame.new(center.X, (POND_SURFACE + bottom) / 2, center.Z) * center.Rotation,
+		Vector3.new(hx * 2 + margin * 2, POND_SURFACE - bottom, h1 - h0 + margin * 2),
+		Enum.Material.Water
+	)
 end
 
 return PlotBuilder

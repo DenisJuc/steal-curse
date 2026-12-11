@@ -12,7 +12,13 @@ local BaseDecor = {}
 export type Item = { Uid: number?, Id: string, Size: string?, Mutation: string? }
 -- Offset {x, z} from the garden anchor (plot space), Stage = first growth stage that shows it.
 export type Piece = { Prop: string, At: { number }, Scale: number?, Turn: number?, Stage: number }
-export type Garden = { Id: string, Name: string, Pieces: { Piece } }
+-- Ground: the bed under the garden (a Material name and an RGB colour), so each theme reads as
+-- its own place before any prop grows (Dec 11, Denis: the corner looked the same for everyone).
+export type Ground = { Material: string, Color: { number } }
+export type Garden = { Id: string, Name: string, Ground: Ground, Pieces: { Piece } }
+
+-- The bed of an unclaimed shrine's garden: plain gravel.
+BaseDecor.BareGround = { Material = "Pebble", Color = { 92, 88, 100 } } :: Ground
 
 local SIZE_RANK = { Huge = 1, Titanic = 2 }
 
@@ -35,39 +41,39 @@ end
 
 -- stylua: ignore
 BaseDecor.Gardens = {
-	{ Id = "Sakura", Name = "Sakura Garden", Pieces = {
+	{ Id = "Sakura", Name = "Sakura Garden", Ground = { Material = "Grass", Color = { 70, 84, 58 } }, Pieces = {
 		{ Prop = "HomeBlossomTree", At = { 0, 0 }, Stage = 1 },
-		{ Prop = "SpiderLilyPatch", At = { 6, -6 }, Stage = 2 },
-		{ Prop = "StoneLantern", At = { -7, -5 }, Stage = 2 },
-		{ Prop = "SpiderLilyPatch", At = { -5, 6 }, Scale = 0.8, Stage = 3 },
+		{ Prop = "SpiderLilyPatch", At = { 6, -6 }, Stage = 1 },
+		{ Prop = "StoneLantern", At = { -7, -5 }, Stage = 1 },
+		{ Prop = "SpiderLilyPatch", At = { -5, 6 }, Scale = 0.8, Stage = 2 },
 		{ Prop = "MossRock1", At = { 7, 5 }, Scale = 0.7, Stage = 3 },
 	} },
-	{ Id = "Bamboo", Name = "Bamboo Grove", Pieces = {
+	{ Id = "Bamboo", Name = "Bamboo Grove", Ground = { Material = "LeafyGrass", Color = { 46, 66, 44 } }, Pieces = {
 		{ Prop = "BambooGrove", At = { 0, 2 }, Stage = 1 },
-		{ Prop = "FernBush", At = { 6, -5 }, Stage = 2 },
-		{ Prop = "BambooGrove2", At = { -7, 3 }, Scale = 0.85, Turn = 90, Stage = 2 },
-		{ Prop = "StoneLantern", At = { 5, 7 }, Stage = 3 },
+		{ Prop = "FernBush", At = { 6, -5 }, Stage = 1 },
+		{ Prop = "BambooGrove2", At = { -7, 3 }, Scale = 0.85, Turn = 90, Stage = 1 },
+		{ Prop = "StoneLantern", At = { 5, 7 }, Stage = 2 },
 		{ Prop = "FernBush", At = { -5, -6 }, Scale = 0.8, Stage = 3 },
 	} },
-	{ Id = "Withered", Name = "Withered Grove", Pieces = {
+	{ Id = "Withered", Name = "Withered Grove", Ground = { Material = "Ground", Color = { 62, 50, 46 } }, Pieces = {
 		{ Prop = "DeadTree2", At = { 0, 0 }, Stage = 1 },
-		{ Prop = "GlowMushrooms", At = { 5, -5 }, Stage = 2 },
-		{ Prop = "JizoStatue", At = { -6, -5 }, Stage = 2 },
-		{ Prop = "GlowMushrooms", At = { -5, 5 }, Scale = 0.8, Stage = 3 },
+		{ Prop = "GlowMushrooms", At = { 5, -5 }, Stage = 1 },
+		{ Prop = "JizoStatue", At = { -6, -5 }, Stage = 1 },
+		{ Prop = "GlowMushrooms", At = { -5, 5 }, Scale = 0.8, Stage = 2 },
 		{ Prop = "FallenLog", At = { 6, 5 }, Scale = 0.6, Turn = 60, Stage = 3 },
 	} },
-	{ Id = "Stone", Name = "Stone Garden", Pieces = {
+	{ Id = "Stone", Name = "Stone Garden", Ground = { Material = "Sand", Color = { 132, 128, 122 } }, Pieces = {
 		{ Prop = "MossRock3", At = { 0, 0 }, Stage = 1 },
-		{ Prop = "JizoStatue", At = { -5, -5 }, Stage = 2 },
-		{ Prop = "MossSlab", At = { -1, -6 }, Turn = 15, Stage = 2 },
-		{ Prop = "MossLantern", At = { 6, -5 }, Stage = 3 },
+		{ Prop = "JizoStatue", At = { -5, -5 }, Stage = 1 },
+		{ Prop = "MossSlab", At = { -1, -6 }, Turn = 15, Stage = 1 },
+		{ Prop = "MossLantern", At = { 6, -5 }, Stage = 2 },
 		{ Prop = "MossRock2", At = { 5, 6 }, Turn = 120, Stage = 3 },
 	} },
-	{ Id = "Rune", Name = "Rune Garden", Pieces = {
+	{ Id = "Rune", Name = "Rune Garden", Ground = { Material = "Slate", Color = { 56, 48, 74 } }, Pieces = {
 		{ Prop = "RuneObelisk", At = { 0, 0 }, Stage = 1 },
-		{ Prop = "BrokenPillar2", At = { -6, -4 }, Stage = 2 },
-		{ Prop = "BrokenPillar1", At = { 6, 4 }, Stage = 2 },
-		{ Prop = "RuneObelisk", At = { 6, -6 }, Scale = 0.6, Stage = 3 },
+		{ Prop = "BrokenPillar2", At = { -6, -4 }, Stage = 1 },
+		{ Prop = "BrokenPillar1", At = { 6, 4 }, Stage = 1 },
+		{ Prop = "RuneObelisk", At = { 6, -6 }, Scale = 0.6, Stage = 2 },
 		{ Prop = "FernBush", At = { -5, 6 }, Stage = 3 },
 	} },
 } :: { Garden }

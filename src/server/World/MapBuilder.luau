@@ -132,6 +132,7 @@ function MapBuilder.Build(): Map
 	plotFolder.Parent = folder
 
 	local plots = {}
+	local plotFrames = {}
 	for index = 1, Config.Plots.Count do
 		local x, z = WorldLayout.plotPosition(Config.Plots, index)
 		local fx, fz = WorldLayout.plotFacing(Config.Plots, index)
@@ -139,6 +140,7 @@ function MapBuilder.Build(): Map
 		-- Local -Z (the entrance) faces the street.
 		local cframe = CFrame.lookAt(position, position + Vector3.new(fx, 0, fz))
 		plots[index] = PlotBuilder.Build(index, cframe, plotFolder)
+		plotFrames[index] = cframe
 	end
 
 	-- Generated shrine materials on the courtyards, walls, paths, plaza, kiosks and Seal Shrines.
@@ -147,6 +149,10 @@ function MapBuilder.Build(): Map
 
 	local started = os.clock()
 	local wild = WildBuilder.Build(folder)
+	-- The plot ponds are terrain water, filled after the wild terrain cleared the ground under them.
+	for _, cframe in plotFrames do
+		PlotBuilder.FillPond(cframe)
+	end
 	if Config.Intro.Enabled then
 		IntroBuilder.Build(folder)
 	end
