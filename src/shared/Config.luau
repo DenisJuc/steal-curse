@@ -286,11 +286,12 @@ Config.Debug = {
 -- on leave/shutdown; rare finds additionally request the next allowed save slot.
 Config.Save = {
 	-- Changing this name starts everyone with fresh data (v2: the per-second economy and Rebirth;
-	-- v3: the Dec 7 economy rebalance launch, wiping the tester saves). Bump LeaderboardVersion with
+	-- v3: the Dec 7 economy rebalance launch, wiping the tester saves; v4: Dec 11, a clean start for
+	-- the 2nd playtest). Bump LeaderboardVersion with
 	-- it so the hub boards start empty too. Game passes are checked with Roblox on every join, so
 	-- they survive a wipe; unused potions bought with Robux do not.
-	StoreName = "PlayerData_v3",
-	LeaderboardVersion = 2,
+	StoreName = "PlayerData_v4",
+	LeaderboardVersion = 3,
 	MinSecondsBetweenSaves = 7,
 	-- A find at or above this tier requests an immediate (throttled) save.
 	PriorityTier = "Mythic",
