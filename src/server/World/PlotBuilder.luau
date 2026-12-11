@@ -29,8 +29,6 @@ local WALL_PILLAR = Color3.fromRGB(30, 27, 36)
 local PAPER = Color3.fromRGB(228, 216, 184)
 local SEAL_INK = Color3.fromRGB(170, 24, 30)
 local ROPE = Color3.fromRGB(176, 146, 98)
-local SEAL_GLOW = Color3.fromRGB(170, 130, 245)
-local CIRCLE_CENTER = { 0, -10 }
 
 -- Dec 11 base rework (Denis + GPT 6.2: the floor read as one dark parking lot): warm pale stone
 -- on the two collection lanes, cooler charcoal around them, a quieter bronze circle so the gold
@@ -38,7 +36,6 @@ local CIRCLE_CENTER = { 0, -10 }
 local LANE_STONE = Color3.fromRGB(124, 106, 94)
 local FLOOR_CHARCOAL = Color3.fromRGB(54, 56, 66)
 local BORDER_DARK = Color3.fromRGB(40, 40, 48)
-local CIRCLE_BRONZE = Color3.fromRGB(122, 94, 62)
 local PALE_STONE = Color3.fromRGB(150, 144, 166)
 local ROOF_TILE = Color3.fromRGB(46, 40, 58)
 local LACQUER = Color3.fromRGB(40, 30, 34)
@@ -150,8 +147,8 @@ local function buildCollectPad(
 		local to = pedestalZ - (if pedestalZ > z then 2.75 else -2.75)
 		BuildUtil.decor(BuildUtil.part(model, {
 			Name = "CollectLink",
-			Size = Vector3.new(0.5, 0.06, math.abs(to - from)),
-			CFrame = at(x, FLOOR_TOP + 0.08, (from + to) / 2),
+			Size = Vector3.new(0.5, 0.1, math.abs(to - from)),
+			CFrame = at(x, FLOOR_TOP + 0.15, (from + to) / 2),
 			Material = Enum.Material.Metal,
 			Color = PAD_GOLD,
 		}))
@@ -160,9 +157,10 @@ local function buildCollectPad(
 		local to = pedestalX - (if pedestalX > x then 2.75 else -2.75)
 		BuildUtil.decor(BuildUtil.part(model, {
 			Name = "CollectLink",
-			-- Between the floor top (+0.06) and the lane top (+0.15), touching neither.
-			Size = Vector3.new(math.abs(to - from), 0.06, 0.5),
-			CFrame = at((from + to) / 2, FLOOR_TOP + 0.08, z),
+			-- Mirror Court: just above the lane (+0.15) and the display platform (+0.16), so the gold
+			-- line runs visibly from the pad to the pedestal's socket.
+			Size = Vector3.new(math.abs(to - from), 0.1, 0.5),
+			CFrame = at((from + to) / 2, FLOOR_TOP + 0.15, z),
 			Material = Enum.Material.Metal,
 			Color = PAD_GOLD,
 		}))
@@ -843,44 +841,52 @@ local function buildEntranceRope(parent: Instance, at: (number, number, number) 
 	end
 end
 
--- The binding circle around the pedestals: two glowing rings laid from short tangent segments
--- (they sit on the floor and path, inside the pedestal daises) with rune marks between them.
-local function buildSealCircle(parent: Instance, at: (number, number, number) -> CFrame)
-	local cx, cz = CIRCLE_CENTER[1], CIRCLE_CENTER[2]
-	local function ring(
-		name: string,
-		radius: number,
-		count: number,
-		width: number,
-		gap: number,
-		transparency: number,
-		lift: number,
-		look: { Material: Enum.Material, Color: Color3 }?
-	)
-		local length = 2 * math.pi * radius / count - gap
-		for i = 1, count do
-			local angle = (i - 0.5) / count * math.pi * 2
-			BuildUtil.decor(BuildUtil.part(parent, {
-				Name = name,
-				Size = Vector3.new(length, 0.1, width),
-				-- Neighbouring segments overlap at their corners: stagger them (and each ring) a
-				-- little in height so no two glowing tops share a plane.
-				CFrame = at(cx + math.cos(angle) * radius, FLOOR_TOP + lift + (i % 2) * 0.03, cz + math.sin(angle) * radius)
-					* CFrame.Angles(0, -angle + math.pi / 2, 0),
-				Material = if look then look.Material else Enum.Material.Neon,
-				Color = if look then look.Color else SEAL_GLOW,
-				Transparency = transparency,
-			}))
+-- Mirror Court (Dec 11, Denis picked it over a bridge and an entry court; with GPT 6.2): the bronze
+-- binding circle is gone ("random circle, nothing too satisfying"). Each pedestal row stands on a
+-- long display platform level with the lanes, edged in pale stone on the outside and the ends, so
+-- the relics read as a displayed set instead of columns scattered on a dark floor. Raked pale
+-- gravel with a few rocks fills the dead floor between the rows and the walls, and a low stone
+-- ledge with two small lanterns closes the head of the pond in front of the Golden Pedestal.
+local ROW_Z0, ROW_Z1 = -32, 12 -- the platform runs past the first and last pedestal's socket
+local ROW_X0, ROW_X1 = 15, 23 -- from the lane's outer edge to past the pedestal sockets
+local ROW_STONE = Color3.fromRGB(96, 92, 108)
+local ROW_EDGE = Color3.fromRGB(167, 151, 134)
+local GRAVEL = Color3.fromRGB(110, 105, 109)
+local GRAVEL_RAKE = Color3.fromRGB(86, 82, 90)
+
+local function buildDisplayRows(parent: Instance, at: (number, number, number) -> CFrame)
+	local model = Instance.new("Model")
+	model.Name = "DisplayRows"
+	local length = ROW_Z1 - ROW_Z0
+	local width = ROW_X1 - ROW_X0
+	local midZ = (ROW_Z0 + ROW_Z1) / 2
+	local curb = 0.5
+	for _, side in { -1, 1 } do
+		local midX = side * (ROW_X0 + ROW_X1) / 2
+		-- Top at FLOOR_TOP + 0.16, level with the lanes and just under the pedestal sockets (+0.2).
+		BuildUtil.part(model, {
+			Name = "RowSlab",
+			Size = Vector3.new(width, 0.2, length),
+			CFrame = at(midX, FLOOR_TOP + 0.06, midZ),
+			Material = Enum.Material.Slate,
+			Color = ROW_STONE,
+		})
+		-- Pale edge on the outer side and both ends (the lane is the inner edge).
+		for _, edge in {
+			{ curb, length + curb * 2, side * (ROW_X1 + curb / 2), midZ },
+			{ width, curb, midX, ROW_Z0 - curb / 2 },
+			{ width, curb, midX, ROW_Z1 + curb / 2 },
+		} do
+			BuildUtil.part(model, {
+				Name = "RowEdge",
+				Size = Vector3.new(edge[1], 0.34, edge[2]),
+				CFrame = at(edge[3], FLOOR_TOP + 0.17, edge[4]),
+				Material = Enum.Material.Slate,
+				Color = ROW_EDGE,
+			})
 		end
 	end
-	-- Clear of the pedestal daises (inside) and the Showcase podium (outside). Dec 4 (review S6):
-	-- the outer ring is a gold inlay, not neon, and the violet glow is fainter; all-neon magenta
-	-- read as a placeholder next to the relic models.
-	-- Dec 11 (part budget): the faint violet inner ring (40 segments at 86% transparency, barely
-	-- visible) is gone, and the bronze ring and gravel band use fewer, longer segments.
-	-- Dec 11 (Denis: the circle was crowded, "stone, circle, runes, gravel"): one bronze ring only;
-	-- the rune marks and the gravel band are gone.
-	ring("SealRing", 31, 32, 0.5, 0.05, 0, 0.2, { Material = Enum.Material.Metal, Color = CIRCLE_BRONZE })
+	model.Parent = parent
 end
 
 local function buildResonatorTerrace(parent: Instance, at: (number, number, number) -> CFrame)
@@ -1248,6 +1254,23 @@ local function buildCornerDressing(parent: Instance, at: (number, number, number
 	local showcase = plots.ShowcaseOffset
 	prop(model, at, "MossRock1", showcase[1] + 10.8, showcase[2] + 4.6, 0.55, 40)
 	prop(model, at, "MossRock3", showcase[1] + 10.8, showcase[2] - 4.6, 0.5, -30)
+	-- Mirror Court: raked pale gravel between each display row and the side wall, from behind the
+	-- Showcase and the Seal Shrine to before the garden and the Altar, with two rocks in each.
+	-- Four raked lines along each bed keep the big pale area from reading as an empty slab.
+	for _, side in { -1, 1 } do
+		bed(model, at, "CourtGravel", side * 35, -5, 15, 38, Enum.Material.Pebble, GRAVEL, ROW_EDGE)
+		for _, lineX in { 29.5, 33, 37, 40.5 } do
+			BuildUtil.decor(BuildUtil.part(model, {
+				Name = "CourtRake",
+				Size = Vector3.new(0.22, 0.04, 37),
+				CFrame = at(side * lineX, FLOOR_TOP + 0.17, -5),
+				Material = Enum.Material.Pebble,
+				Color = GRAVEL_RAKE,
+			}))
+		end
+		prop(model, at, "MossRock3", side * 36.5, -14, 1, side * 25)
+		prop(model, at, "MossRock2", side * 32, 7, 0.95, side * -40)
+	end
 	model.Parent = parent
 end
 
@@ -1272,6 +1295,57 @@ local function buildLantern(parent: Instance, at: (number, number, number) -> CF
 		Transparency = 0.15,
 	}))
 	BuildUtil.light(lamp, Color3.fromRGB(255, 200, 120), 18, 1.1)
+end
+
+-- Mirror Court: a low stone ledge closing the head of the pond, in front of the Golden Pedestal,
+-- with a small amber lantern at each end, so the water ends at something instead of just stopping.
+local function buildPoolHead(parent: Instance, at: (number, number, number) -> CFrame)
+	local half, _, z1 = pondRect()
+	local model = Instance.new("Model")
+	model.Name = "PoolHead"
+	local width = half * 2 + 0.6
+	BuildUtil.part(model, {
+		Name = "Ledge",
+		Size = Vector3.new(width, 0.5, 1.6),
+		CFrame = at(0, FLOOR_TOP + 0.3, z1 - 0.6),
+		Material = Enum.Material.Slate,
+		Color = ROW_STONE,
+	})
+	BuildUtil.decor(BuildUtil.part(model, {
+		Name = "LedgeCap",
+		Size = Vector3.new(width + 0.2, 0.14, 1.8),
+		CFrame = at(0, FLOOR_TOP + 0.62, z1 - 0.6),
+		Material = Enum.Material.Slate,
+		Color = ROW_EDGE,
+	}))
+	for _, side in { -1, 1 } do
+		local x = side * (half - 0.4)
+		local base = FLOOR_TOP + 0.69
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "LampFoot",
+			Size = Vector3.new(0.9, 0.5, 0.9),
+			CFrame = at(x, base + 0.25, z1 - 0.6),
+			Material = Enum.Material.Slate,
+			Color = STONE_DARK,
+		}))
+		local window = BuildUtil.decor(BuildUtil.part(model, {
+			Name = "LampWindow",
+			Size = Vector3.new(0.75, 0.75, 0.75),
+			CFrame = at(x, base + 0.88, z1 - 0.6),
+			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(255, 168, 82),
+			Transparency = 0.25,
+		}))
+		BuildUtil.light(window, Color3.fromRGB(255, 200, 130), 10, 0.8)
+		BuildUtil.decor(BuildUtil.part(model, {
+			Name = "LampCap",
+			Size = Vector3.new(1.25, 0.25, 1.25),
+			CFrame = at(x, base + 1.38, z1 - 0.6),
+			Material = Enum.Material.Slate,
+			Color = STONE_DARK,
+		}))
+	end
+	model.Parent = parent
 end
 
 local function buildCornerLanterns(parent: Instance, at: (number, number, number) -> CFrame)
@@ -1498,7 +1572,7 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 
 	buildCourtyardFloor(model, at)
 	buildPool(model, at)
-	buildSealCircle(model, at)
+	buildDisplayRows(model, at)
 	buildWalls(model, at)
 	buildWallSeals(model, at)
 	buildEntranceRope(model, at)
@@ -1510,6 +1584,7 @@ function PlotBuilder.Build(index: number, cframe: CFrame, parent: Instance): Mod
 	buildResonator(model, at, FLOOR_TOP + TERRACE_H)
 	buildShowcasePodium(model, at)
 	buildCornerLanterns(model, at)
+	buildPoolHead(model, at)
 	buildSealShrine(model, at)
 	buildAltar(model, at)
 	-- The owner's garden goes here (BaseDecorService); unclaimed shrines keep the corner bare.
