@@ -617,6 +617,23 @@ function GiftPanel.Start(
 
 	-- A claim answers { Text, Reward, Rolled } (PlaytimeService), or a reason string. Plays the
 	-- sound and the gift chest with what came out; a Fortune Slip closes the menu so its roll shows.
+	-- One claim at a time: on a slow connection a second tap used to send another request while the
+	-- first was on its way, and its "Already claimed" popped up beside the reward (Dec 11 review).
+	local claiming = false
+	local refreshAll: () -> ()
+	-- After a claim that went through, taps wait a moment more: the claimed state may still be on
+	-- its way, and until it lands the tile would still read Ready.
+	local function unlockClaims(granted: boolean)
+		if not granted then
+			claiming = false
+			return
+		end
+		task.delay(1, function()
+			claiming = false
+			refreshAll()
+		end)
+	end
+
 	local function afterClaim(ok: boolean, answer: any, card: Frame?): boolean
 		if not ok or type(answer) ~= "table" then
 			Toasts.Show(if ok and type(answer) == "string" then answer else "Try again in a moment.")
@@ -637,7 +654,6 @@ function GiftPanel.Start(
 
 	local pages: { [string]: ScrollingFrame } = {}
 	local currentTab = "Daily"
-	local refreshAll: () -> ()
 	local _, tabButtons, selectTab = UIKit.tabBar(content, {
 		{ Id = "Daily", Text = "Daily Login" },
 		{ Id = "Playtime", Text = "Playtime" },
@@ -876,7 +892,13 @@ function GiftPanel.Start(
 		Size = UDim2.fromOffset(330, 46),
 		Parent = footer,
 	}, function()
-		afterClaim(pcall(ClaimLoginDay.InvokeServer, ClaimLoginDay))
+		if claiming then
+			return
+		end
+		claiming = true
+		local ok, answer = pcall(ClaimLoginDay.InvokeServer, ClaimLoginDay)
+		unlockClaims(afterClaim(ok, answer))
+		refreshAll()
 	end)
 	UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 30), Parent = claimDay })
 	local claimIcon = Icons.image(claimDay, "Clock", 30)
@@ -949,8 +971,18 @@ function GiftPanel.Start(
 			ZIndex = 3,
 			Parent = card,
 		}, function()
+			if claiming then
+				return
+			end
+			-- A gift still counting down or already claimed sends nothing (its button is disabled, so
+			-- a press shakes "no").
+			if card:GetAttribute("Ready") ~= true then
+				return
+			end
+			claiming = true
 			local ok, answer = pcall(ClaimPlaytimeGift.InvokeServer, ClaimPlaytimeGift, index)
-			afterClaim(ok, answer, card)
+			unlockClaims(afterClaim(ok, answer, card))
+			refreshAll()
 		end)
 		table.insert(rows, { Button = button, Index = index, Card = card, Stroke = stroke, Icons = {}, Shown = "" })
 	end
@@ -1008,6 +1040,7 @@ function GiftPanel.Start(
 			if state ~= "Claimed" then
 				drawPlaytimeArt(row)
 			end
+			Motion.setDisabled(row.Button, state ~= "Ready")
 			if state == "Claimed" then
 				row.Button.Text = "\u{2713} Claimed"
 				skin(row.Button, "Dark")

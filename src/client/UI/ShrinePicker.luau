@@ -94,7 +94,8 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		UIKit.create("UIGradient", { Rotation = 90, Color = ColorSequence.new(UIKit.Bright.Body, UIKit.Bright.BodyLow) }),
 	})
 	UIKit.ink(strip, 4, true)
-	UIKit.scaler(strip)
+	-- Capped to the screen's width: six crests at the Big interface size overran a small phone.
+	UIKit.scaler(strip, nil, width)
 	UIKit.inkLabel({
 		Name = "Title",
 		Text = spec.Title,

@@ -1035,8 +1035,12 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				table.insert(road.Tiles, view)
 				table.insert(tileList, view)
 			end
-			-- The price under the current tile: tap it to buy, too.
-			local price = UIKit.button({
+			-- The price under the current tile: tap it to buy, too. The pill is wider than the hexagon's
+			-- lower half, so its corners lie over the neighbouring tiles: like a tile press, a press
+			-- goes to the hexagon really under it (Dec 11 review: a tap on Mutation I's edge bought
+			-- Luck I).
+			local price: GuiButton
+			price = UIKit.button({
 				Name = `{node.Id}_Price`,
 				Text = "",
 				AnchorPoint = Vector2.new(0.5, 0),
@@ -1045,7 +1049,9 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				Visible = false,
 				Parent = canvas,
 			}, function()
-				local view = currentTile(road)
+				local press = pressed
+				pressed = nil
+				local view = if press and press.Button == price then press.Target else currentTile(road)
 				if view then
 					onTileTapped(view)
 				end
@@ -1087,7 +1093,11 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			}, 2)
 			price.InputBegan:Connect(function(input)
 				beginDrag(input)
-				local view = currentTile(road)
+				if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+					return
+				end
+				local view = tileAt(Vector2.new(input.Position.X, input.Position.Y)) or currentTile(road)
+				pressed = { Button = price, Target = view }
 				if view then
 					onTilePressed(view, input)
 				end

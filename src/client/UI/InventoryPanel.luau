@@ -117,6 +117,22 @@ local function groupKey(group: any): string
 	return `{group.Id}|{group.Mutation or ""}|{size}`
 end
 
+-- Seconds a pedestal pick waits for the server before the picker takes taps again.
+local PLACE_WAIT = 3
+
+-- Copies of a group on the pedestals in a ShrineState snapshot (mains and their stacks).
+local function copiesShown(snapshot: any, key: string): number
+	local count = 0
+	if type(snapshot) == "table" and type(snapshot.Slots) == "table" then
+		for _, slot in snapshot.Slots do
+			if slot.Owned and slot.Id and groupKey(slot) == key then
+				count += tonumber(slot.Stack) or 1
+			end
+		end
+	end
+	return count
+end
+
 -- Tiles and the detail name always take the relic's RARITY colour.
 local function relicColor(relicId: string): Color3
 	local relic = RelicConfig.ById[relicId]
@@ -185,6 +201,11 @@ function InventoryPanel.Start(
 	-- The tile just tapped gets a bounce when the shelf is rebuilt.
 	local justSelected: string? = nil
 	local pickSlot: number? = nil
+	-- A pick sent to the server and not yet confirmed: the group, how many copies of it the
+	-- pedestals held before, and when it was sent. The picker closes once a pedestal snapshot shows
+	-- the extra copy; refused (the server says why), it stays open (Dec 11 review: it used to close
+	-- at once, leaving the player back on the Shrine with an empty pedestal).
+	local placing: { Key: string, Before: number, At: number, Slot: number }? = nil
 	-- The last pedestal snapshot (ShrineState): picking a relic for a pedestal previews the change.
 	local shrine: any = nil
 	local renders = RelicViewport.cache(MAX_LIVE_RENDERS)
@@ -236,6 +257,7 @@ function InventoryPanel.Start(
 
 	local send: (string, ...any) -> ()
 	local render: (State) -> ()
+	local load: () -> ()
 
 	-- ------------------------------------------------------------------ left: toolbar, shelf, bar
 	local shelfArea = UIKit.create("Frame", {
@@ -1016,6 +1038,48 @@ function InventoryPanel.Start(
 		styleToggle(sellAllButton, false, group.Sellable > 1)
 	end
 
+	-- Each tile's body by "<group key>|<section>" (the tiles on the shelf now).
+	local bodies: { [string]: Frame } = {}
+
+	-- The gold glow behind a selected tile.
+	local function addSelectGlow(body: GuiObject)
+		local glow = UIKit.create("ImageLabel", {
+			Name = "SelectGlow",
+			Image = UIKit.Images.HexGlow,
+			ImageColor3 = bright.Gold,
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(TILE / 2, TILE_H / 2),
+			Size = UDim2.fromOffset(TILE * 1.42, TILE_H * 1.5),
+			Parent = body,
+		})
+		return glow
+	end
+
+	-- A tap moves the glow to the tapped tile and redraws the detail pane, without rebuilding the
+	-- shelf (Dec 11 review: every tap rebuilt every tile of a big collection).
+	local function moveSelection()
+		for slideKey, body in bodies do
+			if not body.Parent then
+				continue
+			end
+			local key, section = string.match(slideKey, "^(.*)|([^|]+)$")
+			local selected = pickSlot == nil and key == selectedKey and (selectedSection == nil or selectedSection == section)
+			local glow = body:FindFirstChild("SelectGlow")
+			if selected and not glow then
+				addSelectGlow(body)
+				local tile = body:FindFirstChild("Hex")
+				if tile and tile:IsA("GuiObject") and key == justSelected then
+					Motion.punch(tile, 2)
+				end
+			elseif glow and not selected then
+				glow:Destroy()
+			end
+		end
+		justSelected = nil
+		refreshDetail()
+	end
+
 	local function onTileClicked(group: any, sectionName: string)
 		local slot = pickSlot
 		if slot then
@@ -1023,8 +1087,24 @@ function InventoryPanel.Start(
 			if sectionName ~= "Backpack" or group.Count <= 0 then
 				return
 			end
+			-- One pick at a time while the server answers.
+			if placing and os.clock() - placing.At < PLACE_WAIT then
+				return
+			end
+			local key = groupKey(group)
+			local pick = { Key = key, Before = copiesShown(shrine, key), At = os.clock(), Slot = slot }
+			placing = pick
 			ShrineAction:FireServer("DisplayGroup", slot, group.Id, group.Mutation, group.Size)
-			endPick()
+			task.delay(PLACE_WAIT, function()
+				-- No confirmation: refused (the server says why). Stop waiting for it, and show the
+				-- picker's backpack as it is now.
+				if placing == pick then
+					placing = nil
+					if pickSlot == slot and panel.Visible then
+						load()
+					end
+				end
+			end)
 			return
 		end
 		selectedKey = groupKey(group)
@@ -1032,7 +1112,7 @@ function InventoryPanel.Start(
 		justSelected = selectedKey
 		statusText = ""
 		if state then
-			render(state)
+			moveSelection()
 		end
 	end
 
@@ -1117,7 +1197,6 @@ function InventoryPanel.Start(
 	-- Sorting (or new finds) moves tiles: each new tile starts where its relic was drawn before and
 	-- glides to its new place (Dec 9, Denis: "move the objects around physically"). The grid places
 	-- cells itself a frame later, so the new spot is worked out from the grid's own maths.
-	local bodies: { [string]: Frame } = {}
 	type Slide = { Previous: { [string]: Vector2 }, Frames: { [string]: { Position: Vector2, Width: number } }, Unit: number, Top: number, Bottom: number }
 	local slide: Slide? = nil
 	local SLIDE = TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -1178,16 +1257,7 @@ function InventoryPanel.Start(
 		bodies[slideKey] = body
 		slideIn(body, slideKey, sectionName, index)
 		if selected then
-			UIKit.create("ImageLabel", {
-				Name = "SelectGlow",
-				Image = UIKit.Images.HexGlow,
-				ImageColor3 = bright.Gold,
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(TILE / 2, TILE_H / 2),
-				Size = UDim2.fromOffset(TILE * 1.42, TILE_H * 1.5),
-				Parent = body,
-			})
+			addSelectGlow(body)
 		end
 		local tile = UIKit.hexTile({
 			Name = "Hex",
@@ -1453,7 +1523,7 @@ function InventoryPanel.Start(
 		end
 	end
 
-	local function load()
+	function load()
 		requestSerial += 1
 		local serial = requestSerial
 		task.spawn(function()
@@ -1468,6 +1538,7 @@ function InventoryPanel.Start(
 
 	local function setMode(slot: number?)
 		pickSlot = slot
+		placing = nil
 		confirmUntil = 0
 		sortBar.Visible = slot == nil
 		if slot then
@@ -1519,6 +1590,12 @@ function InventoryPanel.Start(
 	player:GetAttributeChangedSignal("InventoryCount"):Connect(queueRefresh)
 	ShrineState.OnClientEvent:Connect(function(snapshot)
 		shrine = snapshot
+		local pick = placing
+		if pick and pickSlot == pick.Slot and copiesShown(snapshot, pick.Key) > pick.Before then
+			placing = nil
+			endPick()
+			return
+		end
 		if panel.Visible then
 			load()
 		end
@@ -1543,6 +1620,7 @@ function InventoryPanel.Start(
 			if not visible then
 				panel.Visible = false
 				pickSlot = nil
+				placing = nil
 				confirmUntil = 0
 			end
 		end,

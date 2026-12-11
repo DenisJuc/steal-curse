@@ -92,22 +92,47 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 	local pulsers: { { Scale: UIScale, Phase: number } } = {}
 	local renders: { ViewportFrame } = {}
 	local clock = 0
+	-- Only what can be seen moves: a card scrolled out of the list's view, or hidden (the Starter
+	-- Pack once it is owned), is skipped (Dec 11 review: every card animated every frame).
+	local viewTop, viewBottom = 0, 0
+	local function seen(gui: GuiObject): boolean
+		local at: Instance? = gui
+		while at and at ~= list do
+			if at:IsA("GuiObject") and not at.Visible then
+				return false
+			end
+			at = at.Parent
+		end
+		local y = gui.AbsolutePosition.Y
+		return y + gui.AbsoluteSize.Y >= viewTop and y <= viewBottom
+	end
 	RunService.Heartbeat:Connect(function(dt)
 		if not panel.Visible then
 			return
 		end
 		clock += dt
+		viewTop = list.AbsolutePosition.Y
+		viewBottom = viewTop + list.AbsoluteSize.Y
 		for _, gui in spinners do
-			gui.Rotation = (gui.Rotation + dt * 14) % 360
+			if seen(gui) then
+				gui.Rotation = (gui.Rotation + dt * 14) % 360
+			end
 		end
 		for _, each in wobblers do
-			each.Gui.Rotation = math.sin(clock * 1.8 + each.Phase) * 6
+			if seen(each.Gui) then
+				each.Gui.Rotation = math.sin(clock * 1.8 + each.Phase) * 6
+			end
 		end
 		for _, each in pulsers do
-			each.Scale.Scale = 1 + 0.07 * math.sin(clock * 4 + each.Phase)
+			local holder = each.Scale.Parent
+			if holder and holder:IsA("GuiObject") and seen(holder) then
+				each.Scale.Scale = 1 + 0.07 * math.sin(clock * 4 + each.Phase)
+			end
 		end
 		for _, render in renders do
-			RelicViewport.spin(render, dt * 0.8)
+			if seen(render) then
+				RelicViewport.spin(render, dt * 0.8)
+			end
 		end
 	end)
 

@@ -696,15 +696,36 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Band.Visible = banded
 	-- The band says the rarity in big letters; the card keeps the model, name and note.
 	ui.TierLabel.Visible = not banded
+	local function place(position: UDim2)
+		ui.Card.Position = position
+		ui.Glow.Position = position
+		ui.Band.Position = position
+	end
+	place(UDim2.fromScale(0.5, 0.45))
 	if banded then
 		local cardScale = ui.Card:FindFirstChildOfClass("UIScale")
 		local scale = if cardScale then cardScale.Scale else 1
-		local height = CARD_SIZE.Y * scale + 2 * (BAND_MARGIN + step * BAND_STEP_HEIGHT / 2)
+		local cardHeight = CARD_SIZE.Y * scale
+		-- Short screens (landscape phones, about 320 px under the top bar): the band's margins and
+		-- the rarity name shrink so the band fits the screen, and the reveal moves down just enough
+		-- for its top to stay on screen. The band used to come out 420-550 px tall there, with the
+		-- rarity name above the top edge (Dec 11 review).
+		local screenHeight = (ui.Band.Parent :: GuiBase2d).AbsoluteSize.Y
+		local margin = BAND_MARGIN + step * BAND_STEP_HEIGHT / 2
+		local shrink = math.min(1, math.max(30, (screenHeight - cardHeight) / 2) / margin)
+		margin *= shrink
+		local height = cardHeight + 2 * margin
+		place(UDim2.new(0.5, 0, 0, math.max(screenHeight * 0.45, height / 2)))
+		local hint = ui.Band:FindFirstChild("SkipHint") :: TextLabel?
+		if hint then
+			hint.Position = UDim2.new(0, 0, 1, -margin / 2)
+		end
 		local tierName = string.upper(if tier then tier.Name else relic.Tier)
 		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
 		-- The rarity name a little softened toward the theme's light text: bold, not blinding.
 		ui.BandTitle.TextColor3 = accent:Lerp(UIKit.Bright.Text, 0.3)
-		ui.BandTitle.TextSize = 60 + step * 8
+		ui.BandTitle.TextSize = math.max(24, math.floor((60 + step * 8) * shrink))
+		ui.BandTitle.Size = UDim2.new(1, 0, 0, ui.BandTitle.TextSize + 6)
 		-- A deep night band, nearly solid (Dec 9: at 0.55 and see-through, the lit world showed
 		-- through and it read as a pale wash; Dec 10: a band in the rarity colour itself flooded a
 		-- phone screen in orange). The rarity only glows in its middle, behind the card, and in

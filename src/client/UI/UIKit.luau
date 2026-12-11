@@ -996,13 +996,19 @@ local SCALE_FLOOR = 0.8
 
 -- Keeps a panel readable on phones and not oversized on big monitors. Scales around the panel's
 -- AnchorPoint. `floor` overrides the phone minimum (the reveal card keeps 0.65 so it fits its band).
-function UIKit.scaler(panel: GuiObject, floor: number?): UIScale
+-- `fitWidth` (the panel's unscaled width) also keeps it inside the screen's width, floor or not:
+-- a wide strip on a small phone at a big interface size used to run off both edges (Dec 11 review).
+function UIKit.scaler(panel: GuiObject, floor: number?, fitWidth: number?): UIScale
 	local scale = UIKit.create("UIScale", { Parent = panel })
 	local camera = getCamera()
 	local low = floor or SCALE_FLOOR
 	local function update()
 		local viewport = camera.ViewportSize
-		scale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), low, 1.3) * userScale
+		local value = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), low, 1.3) * userScale
+		if fitWidth and fitWidth > 0 then
+			value = math.min(value, (viewport.X - 24) / fitWidth)
+		end
+		scale.Scale = value
 	end
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
 	table.insert(scaleUpdaters, update)
@@ -1511,6 +1517,12 @@ function UIKit.window(
 		if juice and window.Visible then
 			juice.Scale = UIKit.menuScale()
 		end
+		-- Desktop windows take a share of the screen, capped by their UISizeConstraint, and are then
+		-- scaled by the Juice UIScale. When the share is what limits them (a mid-size screen, or the
+		-- "Big" interface size), it is divided by the scale so the scaled window still fits: at Big a
+		-- 0.94-wide Backpack used to end up 1.08 screens wide with its X off-screen (Dec 11 review).
+		-- Below 1 (Small) the share is kept, as before.
+		local deskScale = math.max(UIKit.menuScale(), 1)
 		if window:GetAttribute("SidePanel") == true then
 			-- A menu down the right side (the Spirit Wardrobe), leaving the left of the screen for the
 			-- world. Its owner sets Position (right edge) before MenuMotion starts.
@@ -1519,7 +1531,7 @@ function UIKit.window(
 				window.Size = UDim2.fromScale(0.5 / scale, COMPACT_WINDOW.Y / scale)
 				window.AnchorPoint = Vector2.new(1, (0.53 - (1 - COMPACT_WINDOW.Y) / 2) / COMPACT_WINDOW.Y)
 			else
-				window.Size = UDim2.fromScale(0.46, 0.84)
+				window.Size = UDim2.fromScale(0.46 / deskScale, 0.84 / deskScale)
 				window.AnchorPoint = Vector2.new(1, 0.5)
 			end
 		elseif compact or window:GetAttribute("FullScreen") == true then
@@ -1530,7 +1542,7 @@ function UIKit.window(
 			-- scaled window's top edge at 2% of the screen and its bottom at 98%.
 			window.AnchorPoint = Vector2.new(0.5, (0.53 - (1 - share.Y) / 2) / share.Y)
 		else
-			window.Size = UDim2.fromScale(0.94, 0.84)
+			window.Size = UDim2.fromScale(0.94 / deskScale, 0.84 / deskScale)
 			window.AnchorPoint = Vector2.new(0.5, 0.5)
 		end
 		local top = if compact then COMPACT_TOP else BRIGHT_TOP
@@ -1587,8 +1599,11 @@ function UIKit.window(
 		end
 	end
 	table.insert(scaleUpdaters, fit)
+	-- The desktop scale follows the screen size, so a resize refits the window too.
+	local resizeConnection = getCamera():GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	window.Destroying:Connect(function()
 		ceConnection:Disconnect()
+		resizeConnection:Disconnect()
 		local index = table.find(scaleUpdaters, fit)
 		if index then
 			table.remove(scaleUpdaters, index)
