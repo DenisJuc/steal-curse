@@ -8,6 +8,9 @@
 -- names what is loading, with real counts. Amber motes drift up. Skip (after a moment) closes it
 -- at once while preloading carries on behind.
 -- When it closes it sets the LocalPlayer attribute "LoadingDone" (Music and the intro hunt wait for it).
+-- Skip, the last step or the time cap only ask it to close: it stays up until the server has said
+-- whether this is a brand-new player (the "IntroPending" attribute, set once the save loads), so a
+-- new player never sees their base before the intro's black screen takes over (Dec 11 review).
 
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -25,6 +28,9 @@ local LOADING_TRACK = "rbxassetid://100971756298760" -- same as Config.Music.Loa
 local BACKDROP = "rbxassetid://81699880567595" -- the hub at night (work/loading/ShrineNight.png)
 local SKIP_AFTER = 2
 local MAX_SECONDS = 30
+-- After a close is asked, wait at most this long for the server's IntroPending verdict. A save
+-- that fails to load kicks the player, so this only guards against something unexpected.
+local VERDICT_MAX = 60
 local BATCH = 40
 
 local INK = Color3.fromRGB(12, 9, 16)
@@ -334,8 +340,10 @@ local TIPS = {
 	"Spirit Sight reveals what hides in the wild.",
 }
 
+-- closed: faded out (LoadingDone sent). leaving: Skip, the last step or the cap asked to close.
 local closed = false
-local function close()
+local leaving = false
+local function fadeOut()
 	if closed then
 		return
 	end
@@ -360,9 +368,26 @@ local function close()
 		gui:Destroy()
 	end)
 end
+local function close()
+	if leaving then
+		return
+	end
+	leaving = true
+	skip.Visible = false
+	task.spawn(function()
+		local waited = 0
+		while player:GetAttribute("IntroPending") == nil and waited < VERDICT_MAX do
+			if waited >= 0.3 then
+				stepLabel.Text = "Entering the shrine..."
+			end
+			waited += task.wait(0.1)
+		end
+		fadeOut()
+	end)
+end
 skip.Activated:Connect(close)
 task.delay(SKIP_AFTER, function()
-	skip.Visible = not closed
+	skip.Visible = not leaving
 end)
 task.delay(MAX_SECONDS, close)
 
@@ -422,6 +447,8 @@ local function collect(roots: { Instance }): { any }
 					add(item, item.MeshId, item.TextureID)
 				elseif item:IsA("SpecialMesh") then
 					add(item, item.MeshId, item.TextureId)
+				elseif item:IsA("Sound") then
+					add(item, item.SoundId)
 				elseif item:IsA("SurfaceAppearance") or item:IsA("MaterialVariant") then
 					table.insert(list, item)
 				end
@@ -460,6 +487,31 @@ local function children(parent: Instance?, names: { string }): { Instance }
 	end
 	return found
 end
+-- The game's sounds and music (Config.Sounds, Config.Music) only exist as ids until first played,
+-- so each gets a throwaway Sound here: the first reveal or chime then plays on time.
+local soundFolder = Instance.new("Folder")
+pcall(function()
+	local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")) :: any
+	local ids: { [string]: boolean } = {}
+	local function scan(value: any)
+		if type(value) == "string" then
+			if string.sub(value, 1, 13) == "rbxassetid://" or string.sub(value, 1, 11) == "rbxasset://" then
+				ids[value] = true
+			end
+		elseif type(value) == "table" then
+			for _, inner in value do
+				scan(inner)
+			end
+		end
+	end
+	scan(Config.Sounds)
+	scan(Config.Music)
+	for id in ids do
+		local sound = Instance.new("Sound")
+		sound.SoundId = id
+		sound.Parent = soundFolder
+	end
+end)
 local relicFolder = ReplicatedStorage:FindFirstChild("RelicModels")
 local relicCount = if relicFolder then #relicFolder:GetChildren() else 0
 
@@ -480,14 +532,14 @@ table.insert(forestRoots, game:GetService("Lighting"))
 table.insert(forestRoots, game:GetService("MaterialService"))
 local steps = {
 	{ Text = "Waking the forest...", Roots = forestRoots },
-	{ Text = "Painting the menus...", Roots = { playerGui } },
+	{ Text = "Painting the menus...", Roots = { playerGui, soundFolder } },
 	{ Text = if relicCount > 0 then `Gathering {relicCount} relics...` else "Gathering relics...", Roots = if relicFolder then { relicFolder } else {} },
 	{ Text = "Lighting Shrine Street...", Roots = streetRoots },
 	{ Text = "Stirring the wild...", Roots = wildRoots },
 }
 
 for index, step in steps do
-	if not closed then
+	if not leaving then
 		stepLabel.Text = step.Text
 	end
 	local list = collect(step.Roots)
@@ -497,17 +549,17 @@ for index, step in steps do
 		pcall(function()
 			ContentProvider:PreloadAsync(batch)
 		end)
-		if not closed then
+		if not leaving then
 			local progress = math.min(1, (start + BATCH - 1) / #list)
 			TweenService:Create(ink, TweenInfo.new(0.2), { Size = UDim2.new(0, 6, progress, -12) }):Play()
 		end
 	end
-	if not closed then
+	if not leaving then
 		stamp(index)
 		task.wait(0.15)
 	end
 end
-if not closed then
+if not leaving then
 	stepLabel.Text = "The shrine is ready."
 	task.wait(0.5)
 end

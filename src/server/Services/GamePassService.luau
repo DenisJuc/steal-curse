@@ -16,9 +16,19 @@ local GameEvents = require(script.Parent.GameEvents)
 local GamePassService = {}
 
 local owned: { [Player]: { [string]: boolean } } = {}
+-- Passes whose ownership is settled for this player (the lookup answered, or gave up).
+local known: { [Player]: { [string]: boolean } } = {}
 
 function GamePassService.Owns(player: Player, name: string): boolean
 	local passes = owned[player]
+	return passes ~= nil and passes[name] == true
+end
+
+-- Whether `name`'s ownership is settled for this player: false while Roblox's lookup is still
+-- running or retrying (Owns says false then too). PedestalService keeps the Golden Pedestal's
+-- relic safe from selling until this is true (Dec 11 review).
+function GamePassService.Known(player: Player, name: string): boolean
+	local passes = known[player]
 	return passes ~= nil and passes[name] == true
 end
 
@@ -34,10 +44,16 @@ function GamePassService.SetOwned(player: Player, name: string, on: boolean, pur
 	passes[name] = on
 	player:SetAttribute(`Pass{name}`, on)
 	GameEvents.Fire("GamePassChanged", player, name, on, purchased == true)
+	-- After the listeners ran (PedestalService rebuilds the board with the Golden Pedestal in it).
+	if known[player] then
+		known[player][name] = true
+	end
 end
 
 local function check(player: Player)
 	owned[player] = {}
+	known[player] = {}
+	local settled = known[player]
 	for name, id in Config.GamePasses do
 		player:SetAttribute(`Pass{name}`, false)
 		if id > 0 then
@@ -54,11 +70,15 @@ local function check(player: Player)
 						if result == true then
 							GamePassService.SetOwned(player, name, true)
 						end
+						settled[name] = true
 						return
 					end
 					warn(`[GamePassService] Could not check pass {name} for {player.Name} (try {attempt + 1}): {result}`)
 				end
+				settled[name] = true
 			end)
+		else
+			settled[name] = true
 		end
 	end
 end
@@ -70,6 +90,7 @@ function GamePassService.Init()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		owned[player] = nil
+		known[player] = nil
 	end)
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
 		if not purchased then

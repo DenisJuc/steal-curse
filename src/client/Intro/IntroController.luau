@@ -95,12 +95,14 @@ end
 
 function IntroController.Start(screen: ScreenGui)
 	task.spawn(function()
-		-- Wait for the loading screen and the server's verdict.
+		-- Wait for the loading screen and the server's verdict. The loading screen itself waits for
+		-- the verdict (up to a minute), so giving up early here would strand a new player whose save
+		-- loaded slowly with no intro and no first relic (Dec 11 review: this was 15 s).
 		while player:GetAttribute("LoadingDone") ~= true do
 			task.wait(0.2)
 		end
 		local waited = 0
-		while player:GetAttribute("IntroPending") == nil and waited < 15 do
+		while player:GetAttribute("IntroPending") == nil and waited < 60 do
 			waited += task.wait(0.2)
 		end
 		if player:GetAttribute("IntroPending") ~= true then

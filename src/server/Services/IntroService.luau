@@ -19,6 +19,9 @@ local IntroEvent = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Intro
 
 local IntroService = {}
 
+-- Players whose Finish/Skip is being granted right now (a second request waits its turn out).
+local finishing: { [Player]: boolean } = {}
+
 local function pending(player: Player): boolean
 	return player:GetAttribute("IntroPending") == true
 end
@@ -31,24 +34,32 @@ local function toGlade(player: Player)
 end
 
 local function finish(player: Player, sealed: boolean)
-	if not pending(player) then
+	if not pending(player) or finishing[player] then
 		return
 	end
 	local data = DataService.Get(player)
 	if not data then
 		return
 	end
-	data.IntroDone = true
-	-- HudUnlocks opens Spirit Sight on this, so the hunt carries on straight after the intro.
-	player:SetAttribute("IntroDone", true)
+	-- The sealed spirit becomes the first relic (skipping still gives it, so both paths match).
+	-- Granted before IntroDone is saved (Dec 11 review): if the grant fails, the save still says
+	-- "intro not done", so the next join plays it again instead of losing the first relic.
+	finishing[player] = true
+	local ok, granted = pcall(DiscoveryPipeline.Grant, player, { Config.Intro.FirstSeal }, if sealed then "Capture" else "Bonus")
+	finishing[player] = nil
+	if ok and #granted > 0 then
+		data.IntroDone = true
+		-- HudUnlocks opens Spirit Sight on this, so the hunt carries on straight after the intro.
+		player:SetAttribute("IntroDone", true)
+	else
+		warn(`[IntroService] first relic for {player.Name} failed: {if ok then "nothing granted" else granted}`)
+	end
 	player:SetAttribute("IntroPending", false)
 	player:SetAttribute("InIntro", false)
 	local home = PlotService.HomeCFrame(player)
 	if home and player.Character then
 		player.Character:PivotTo(home)
 	end
-	-- The sealed spirit becomes the first relic (skipping still gives it, so both paths match).
-	DiscoveryPipeline.Grant(player, { Config.Intro.FirstSeal }, if sealed then "Capture" else "Bonus")
 	DataService.RequestSave(player)
 end
 
@@ -73,10 +84,13 @@ function IntroService.Init()
 			data.IntroDone = true
 		end
 		player:SetAttribute("IntroDone", data ~= nil and data.IntroDone == true)
-		player.CharacterAdded:Connect(function()
+		player.CharacterAdded:Connect(function(character)
 			if player:GetAttribute("InIntro") == true then
 				task.wait(0.2)
-				toGlade(player)
+				-- Checked again after the wait: a Skip in between already sent this character home.
+				if player:GetAttribute("InIntro") == true and player.Character == character then
+					toGlade(player)
+				end
 			end
 		end)
 	end)

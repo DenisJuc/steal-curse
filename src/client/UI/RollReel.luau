@@ -295,7 +295,51 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 		style = build.new(holder)
 	end)
 
-	DiscoveryResult.OnClientEvent:Connect(onResults)
+	-- Finds that arrive while the loading screen is up or the intro runs (a pass reward granted on
+	-- join, Auto Roll ticking during loading) wait until the player can see them, then play in order
+	-- (Dec 11 review: the Starter Pack reveal used to play behind the loading screen). Hunt batches
+	-- (captures) are never held: the hunt that sent them is waiting to roll them.
+	local player = Players.LocalPlayer
+	local held: { any } = {}
+	-- Until the server's verdict is "no intro" (IntroPending false: none due, or it finished), an
+	-- intro may still start: IntroController waits up to a minute after the loading screen for it.
+	-- Past that it never starts, so finds show even if the verdict is still missing or stuck.
+	local loadedAt: number? = nil
+	local function noteLoaded()
+		if not loadedAt and player:GetAttribute("LoadingDone") == true then
+			loadedAt = os.clock()
+		end
+	end
+	noteLoaded()
+	player:GetAttributeChangedSignal("LoadingDone"):Connect(noteLoaded)
+	local function canShow(): boolean
+		if not loadedAt or player:GetAttribute("InIntro") == true then
+			return false
+		end
+		return player:GetAttribute("IntroPending") == false or os.clock() - loadedAt > 62
+	end
+	DiscoveryResult.OnClientEvent:Connect(function(results: any)
+		if type(results) == "table" and isHunt(results) then
+			onResults(results)
+			return
+		end
+		if #held == 0 and canShow() then
+			onResults(results)
+			return
+		end
+		table.insert(held, results)
+		if #held > 1 then
+			return
+		end
+		task.spawn(function()
+			while not canShow() do
+				task.wait(0.2)
+			end
+			while #held > 0 do
+				onResults(table.remove(held, 1))
+			end
+		end)
+	end)
 end
 
 return RollReel

@@ -362,6 +362,8 @@ local function onPickGarden(player: Player, id: any)
 	end
 	local wait = PICK_SECONDS - (os.clock() - (lastPick[player] or -math.huge))
 	if wait <= 0 then
+		-- Drops an older queued pick, so its timer can't land later over this newer one.
+		pendingPick[player] = nil
 		applyPick(player, id)
 		return
 	end
@@ -393,6 +395,8 @@ function BaseDecorService.Init()
 				if current then
 					refreshResonator(current, player)
 					refreshCrest(player, current)
+					-- Gardens unlock with Rebirths too.
+					refreshRank(player, current)
 				end
 			end),
 			player:GetAttributeChangedSignal("LastingLuck"):Connect(function()
@@ -406,11 +410,13 @@ function BaseDecorService.Init()
 			end),
 		}
 	end)
-	-- The save may finish loading after the plot was assigned.
+	-- The save may finish loading after the plot was assigned (it usually does: plots are given out
+	-- on join). The garden and plaque need the saved choice and rank too (Dec 11 review).
 	DataService.OnPlayerLoaded(function(player: Player)
 		queueAltar(player)
 		local plot = PlotService.GetPlot(player)
 		if plot then
+			refreshRank(player, plot)
 			refreshCrest(player, plot)
 		end
 	end)

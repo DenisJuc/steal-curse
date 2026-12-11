@@ -112,18 +112,19 @@ local function claimStarter(player: Player)
 	if data.ItemRewards[starter.Name] ~= nil or not GamePassService.Owns(player, starter.Name) then
 		return
 	end
+	-- Marked first so a second trigger (load, pass check, reset) can't claim it twice. The relic is
+	-- granted before anything else: if it fails, the claim is given back with nothing handed out
+	-- yet, so the next join retries without doubling the lantern and potions (Dec 11 review).
 	data.ItemRewards[starter.Name] = os.time()
-	if data.TitleChoice == "Auto" then
-		data.TitleChoice = starter.RewardTitle
-	end
 	-- Favourited first, so auto-sell and Sell All never take the one copy there will ever be.
 	local relic = starter.Relic
 	data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
-	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
-	ItemService.Grant(player, starter.Potions, "Starter Pack", false, true)
-	TitleService.Refresh(player)
-	-- Last: the relic reveal plays on the client and the pipeline saves and refreshes pedestals.
-	local granted = DiscoveryPipeline.GrantBatch(player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
+	local ok, granted = pcall(DiscoveryPipeline.GrantBatch, player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
+	if not ok or #granted == 0 then
+		data.ItemRewards[starter.Name] = nil
+		warn(`[ShopService] Starter Pack relic for {player.Name} failed, will retry next join: {if ok then "nothing granted" else granted}`)
+		return
+	end
 	for _, result in granted do
 		for _, item in data.Inventory do
 			if item.Uid == result.Uid then
@@ -131,6 +132,12 @@ local function claimStarter(player: Player)
 			end
 		end
 	end
+	if data.TitleChoice == "Auto" then
+		data.TitleChoice = starter.RewardTitle
+	end
+	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
+	ItemService.Grant(player, starter.Potions, "Starter Pack", false, true)
+	TitleService.Refresh(player)
 	DataService.RequestSave(player)
 end
 
@@ -152,14 +159,25 @@ local RECEIPT_DEPS: Receipts.Deps = {
 	end,
 }
 
+-- Seconds a receipt waits for the buyer's save to load. Roblox re-sends an unconfirmed receipt
+-- right as the player joins, often before the profile is open; answering NotProcessedYet then
+-- pushed the product to their next join (Dec 11 review).
+local RECEIPT_PROFILE_WAIT = 60
+
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	if not player then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local profile = DataService.GetProfile(player)
+	local deadline = os.clock() + RECEIPT_PROFILE_WAIT
+	while not profile and player.Parent and os.clock() < deadline do
+		task.wait(0.5)
+		profile = DataService.GetProfile(player)
+	end
 	local name = productName(receipt.ProductId)
 	local grant = name and grants[name]
-	local decision = Receipts.process(DataService.GetProfile(player), receipt.PurchaseId, if grant
+	local decision = Receipts.process(profile, receipt.PurchaseId, if grant
 		then function()
 			grant(player)
 		end

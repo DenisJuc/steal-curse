@@ -153,15 +153,27 @@ local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 end
 
 -- Grants the Fortune Slips (one batch per slip so each plays its own roll), saves and answers.
+-- Relics are granted before the save is asked for; the one-time week-one relic gives its claim
+-- back if its grant fails, so the next day-7 claim retries it (Dec 11 review).
 local function finish(player: Player, paid: Paid): { [string]: any }
-	DataService.RequestSave(player)
-	mirror(player)
 	for _, entry in paid.Slips do
-		DiscoveryPipeline.GrantBatch(player, { entry })
+		local ok, err = pcall(DiscoveryPipeline.GrantBatch, player, { entry })
+		if not ok then
+			warn(`[PlaytimeService] Fortune Slip for {player.Name} failed: {err}`)
+		end
 	end
 	for _, entry in paid.Relics do
-		DiscoveryPipeline.GrantBatch(player, { entry })
+		local ok, granted = pcall(DiscoveryPipeline.GrantBatch, player, { entry })
+		if (not ok or #granted == 0) and entry.Source == "Login Gift" then
+			local data = DataService.Get(player)
+			if data then
+				data.ItemRewards.LoginRelic = nil
+			end
+			warn(`[PlaytimeService] week-one relic for {player.Name} failed, kept for the next day 7: {if ok then "nothing granted" else granted}`)
+		end
 	end
+	DataService.RequestSave(player)
+	mirror(player)
 	return {
 		Text = `Gift: {table.concat(paid.Parts, " + ")}!`,
 		Reward = paid.Reward,

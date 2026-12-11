@@ -61,14 +61,16 @@ export type SlotState = {
 
 -- Stack rings: radius and height above the stand's top face, one per extra copy.
 local STACK_RINGS = { { Radius = 2.9, Lift = 0.45 }, { Radius = 2.4, Lift = 1.05 } }
-local STACK_SEGMENTS = 48
+-- Dec 11 review: segments are replicated parts on every plot (was 48 per ring, 40 per rim: a full
+-- server of stacked, mutated pedestals could add several thousand parts). 20 / 16 still read round.
+local STACK_SEGMENTS = 20
 -- Stacked copies: this much of the main relic's size, circling this far from its center, floating
 -- this far over the stand's face.
 local STACK_COPY_SCALE = 0.5
 local STACK_COPY_RADIUS = 1.9
 local STACK_COPY_HOVER = 0.35
 -- Variant rim: a thin neon ring tracing the stand's top edge (segments, like the stack rings).
-local RING_SEGMENTS = 40
+local RING_SEGMENTS = 16
 local RING_OUTSET = 0.06
 local RING_WIDTH = 0.14
 local RING_THICKNESS = 0.08

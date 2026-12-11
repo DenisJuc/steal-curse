@@ -235,6 +235,21 @@ function PedestalService.IsDisplayed(player: Player, uid: number): boolean
 			end
 		end
 	end
+	-- Until Roblox has answered whether the player owns the Golden Pedestal, the relics saved on it
+	-- count as placed: otherwise they look like backpack copies for the first moments of a join and
+	-- Sell weak, Sell all or auto-sell could take them (Dec 11 review).
+	if not GamePassService.Known(player, "GoldenPedestal") then
+		local data = DataService.Get(player)
+		local golden = data and data.GoldenPedestal
+		if type(golden) == "table" then
+			if golden.Uid == uid then
+				return true
+			end
+			if type(golden.Stack) == "table" and table.find(golden.Stack, uid) then
+				return true
+			end
+		end
+	end
 	return false
 end
 
