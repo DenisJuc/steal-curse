@@ -489,6 +489,28 @@ function ShrinePicker.Crest(screen: ScreenGui, onOpen: () -> ()): Picker
 					BackgroundColor3 = Color3.fromRGB(40, 30, 34),
 					Parent = decor,
 				}, { UIKit.corner(999), UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2 }) })
+				-- A bright arc running round the disc like a comet (the crests are alive in the
+				-- world too: CrestFX), so the tiles aren't flat badges. Paper white: the hex behind
+				-- is already the crest's colour.
+				local halo = UIKit.create("Frame", {
+					Name = "Halo",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromScale(1.14, 1.14),
+					BackgroundTransparency = 1,
+					Parent = disc,
+				}, { UIKit.corner(999) })
+				local stroke = UIKit.create("UIStroke", { Color = Color3.fromRGB(255, 244, 220), Thickness = 3.5, Parent = halo })
+				local spin = UIKit.create("UIGradient", {
+					Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0),
+						NumberSequenceKeypoint.new(0.3, 0.1),
+						NumberSequenceKeypoint.new(0.5, 1),
+						NumberSequenceKeypoint.new(1, 1),
+					}),
+					Parent = stroke,
+				})
+				TweenService:Create(spin, TweenInfo.new(2.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), { Rotation = 360 }):Play()
 				UIKit.create("TextLabel", {
 					Name = "Glyph",
 					BackgroundTransparency = 1,
