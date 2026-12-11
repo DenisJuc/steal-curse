@@ -198,8 +198,9 @@ function ShopService.DebugReceipt(player: Player, name: string, purchaseId: stri
 	return decision.Name
 end
 
--- Studio /buy command: runs a product's grant without Roblox (no receipt).
-function ShopService.DebugGrant(player: Player, name: string): boolean
+-- Runs a product's grant without Roblox (no receipt, nothing paid): the Studio /buy command and
+-- the testers' product codes (CodeService, Config.TesterGrants). Errors when the grant fails.
+function ShopService.GrantFree(player: Player, name: string): boolean
 	local grant = grants[name]
 	if not grant then
 		return false
@@ -207,6 +208,8 @@ function ShopService.DebugGrant(player: Player, name: string): boolean
 	grant(player)
 	return true
 end
+
+ShopService.DebugGrant = ShopService.GrantFree
 
 function ShopService.Init()
 	MultiplierService.Register("Luck", "Pass", function(player)

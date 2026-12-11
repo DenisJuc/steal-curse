@@ -998,7 +998,25 @@ function Onboarding.Start(screen: ScreenGui)
 	HudUnlocks.Unlocked:Connect(function(gateId: string, announced: boolean)
 		-- Spirit Sight's own unlock stops everything for the hunt tutorial (even with Hints off).
 		if gateId == "Hunt" and announced then
-			task.delay(2.5, startHunt)
+			-- Not over an open menu: the last home step opens Upgrades to tap the Luck tile, and
+			-- finishing that step is what opens Spirit Sight, so the menu would shut 2.5 s after it
+			-- opened (Dec 11 walkthrough). Wait until the player closes it.
+			task.delay(2.5, function()
+				while mode ~= "hunt" do
+					local open = false
+					for _, child in screen:GetChildren() do
+						if child:IsA("GuiObject") and child.Visible and child:GetAttribute("Modal") then
+							open = true
+							break
+						end
+					end
+					if not open then
+						break
+					end
+					task.wait(0.5)
+				end
+				startHunt()
+			end)
 			return
 		end
 		-- Join-time and "everything unlocked" opens are silent: veterans get no tips.

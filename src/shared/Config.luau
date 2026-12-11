@@ -569,6 +569,18 @@ Config.Codes = {
 	-- The testers' code is server-only: src/server/Data/SecretCodes.luau.
 }
 
+-- Tester grant codes (Dec 11, Denis: "codes to give gamepasses just for testing for my friends, and
+-- all the purchasables"). Server-only codes in src/server/Data/SecretCodes.luau give game passes
+-- (saved, once per player) and developer products (free, can be used again). Turn OFF before the
+-- public launch: the codes then answer "Unknown code" and passes saved from them stop counting.
+-- Launch also needs a fresh save store (Config.Save.StoreName), or potions, Starter Pack gifts and
+-- relics the codes gave carry into the public game.
+Config.TesterGrants = {
+	Enabled = true,
+	-- Seconds between two product codes from one player.
+	ProductCooldown = 3,
+}
+
 -- One-time reward for being in the Roblox group (GroupId 0 = off). Cursed Shrine Studios:
 -- roblox.com/communities/699486731.
 Config.Group = {
