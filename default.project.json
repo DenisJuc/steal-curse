@@ -154,6 +154,9 @@
         "PickGarden": {
           "$className": "RemoteEvent"
         },
+        "PickCrest": {
+          "$className": "RemoteEvent"
+        },
         "ShrineAction": {
           "$className": "RemoteEvent"
         },

@@ -11,12 +11,34 @@ local PlotService = {}
 local plots: { Model } = {}
 local owners: { [number]: Player } = {}
 
-local function setSignText(plot: Model, text: string)
+local signTexts: { [Model]: string } = {}
+
+local function escape(text: string): string
+	return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- The sign shows `text`, after the owner's crest symbol in its metal colour (Batch 3: the plot's
+-- CrestGlyph and CrestColor attributes, set by BaseDecorService; none on an unclaimed shrine).
+local function renderSign(plot: Model)
 	local sign = plot:FindFirstChild("OwnerSign", true)
 	local label = sign and sign:FindFirstChild("Label", true)
-	if label and label:IsA("TextLabel") then
+	if not (label and label:IsA("TextLabel")) then
+		return
+	end
+	local text = escape(signTexts[plot] or "")
+	local glyph = plot:GetAttribute("CrestGlyph")
+	local color = plot:GetAttribute("CrestColor")
+	label.RichText = true
+	if type(glyph) == "string" and typeof(color) == "Color3" then
+		label.Text = `<font color="#{color:ToHex()}">{escape(glyph)}</font>  {text}`
+	else
 		label.Text = text
 	end
+end
+
+local function setSignText(plot: Model, text: string)
+	signTexts[plot] = text
+	renderSign(plot)
 end
 
 local function spawnAtPlot(player: Player, character: Model)
@@ -82,6 +104,13 @@ end
 
 function PlotService.Init(builtPlots: { Model })
 	plots = builtPlots
+	for _, plot in plots do
+		for _, name in { "CrestGlyph", "CrestColor" } do
+			plot:GetAttributeChangedSignal(name):Connect(function()
+				renderSign(plot)
+			end)
+		end
+	end
 	Players.PlayerAdded:Connect(assign)
 	Players.PlayerRemoving:Connect(release)
 	for _, player in Players:GetPlayers() do

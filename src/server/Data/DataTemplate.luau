@@ -141,6 +141,8 @@ export type Data = {
 	TitleChoice: string,
 	-- Garden theme picked at the shrine's garden (BaseDecor.Gardens id; "" = not chosen yet).
 	GardenChoice: string,
+	-- Crest picked at the Showcase's crest tablet (BaseDecor.Crests id; "" = not chosen yet).
+	CrestChoice: string,
 	-- Spirit lantern colours (Config.Lanterns): owned ids and the one shown ("" = default).
 	Lanterns: {
 		Owned: { [string]: number },
@@ -294,6 +296,7 @@ DataTemplate.Template = {
 	OfferingPity = 0,
 	TitleChoice = "Auto",
 	GardenChoice = "",
+	CrestChoice = "",
 	Lanterns = {
 		Owned = {},
 		Active = "",

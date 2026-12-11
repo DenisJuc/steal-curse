@@ -45,6 +45,8 @@ local LACQUER = Color3.fromRGB(40, 30, 34)
 local GOLD = Color3.fromRGB(214, 168, 86)
 local SCREEN_VIOLET = Color3.fromRGB(78, 58, 124)
 local PAPER_GLOW = Color3.fromRGB(255, 170, 90)
+-- Crest symbols: a heavy weight, so the kanji (drawn by the CJK fallback font) read from the gate.
+local CREST_FONT = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
 local GARDEN_BARE = {
 	Material = (Enum.Material :: any)[BaseDecor.BareGround.Material] :: Enum.Material,
 	Color = Color3.fromRGB(table.unpack(BaseDecor.BareGround.Color)),
@@ -314,6 +316,45 @@ local function buildResonator(parent: Instance, at: (number, number, number) -> 
 	ResonatorMonument.Build(parent, at(offset[1], floorY, offset[2]), 1, false)
 end
 
+-- A round crest emblem on one face of `part` (a face `width` x `height` studs): a metal ring
+-- round a dark disc and the symbol. BaseDecorService paints it (PlotBuilder.paintEmblem).
+function PlotBuilder.crestEmblem(part: BasePart, face: Enum.NormalId, width: number, height: number)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "CrestEmblem"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0.4
+	local size = math.min(width, height) * 0.8 * 40
+	local ring = Instance.new("Frame")
+	ring.Name = "Ring"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = UDim2.new(0.5, 0, 0, height * 40 * 0.36)
+	ring.Size = UDim2.fromOffset(size, size)
+	ring.BackgroundColor3 = LACQUER
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = ring
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "Metal"
+	stroke.Thickness = size * 0.08
+	stroke.Color = WOOD
+	stroke.Parent = ring
+	local glyph = Instance.new("TextLabel")
+	glyph.Name = "Glyph"
+	glyph.BackgroundTransparency = 1
+	glyph.AnchorPoint = Vector2.new(0.5, 0.5)
+	glyph.Position = UDim2.fromScale(0.5, 0.5)
+	glyph.Size = UDim2.fromScale(0.8, 0.8)
+	glyph.FontFace = CREST_FONT
+	glyph.TextScaled = true
+	glyph.Text = BaseDecor.SealGlyph
+	glyph.TextColor3 = PAPER
+	glyph.Parent = ring
+	ring.Parent = gui
+	gui.Parent = part
+end
+
 local function buildShowcasePodium(parent: Instance, at: (number, number, number) -> CFrame)
 	local offset = Config.Plots.ShowcaseOffset
 	local x, z = offset[1], offset[2]
@@ -359,14 +400,10 @@ local function buildShowcasePodium(parent: Instance, at: (number, number, number
 		Material = Enum.Material.Slate,
 		Color = WALL_PILLAR,
 	})
-	BuildUtil.decor(BuildUtil.part(model, {
-		Name = "CrestGem",
-		Size = Vector3.new(0.1, 1.5, 1.5),
-		CFrame = at(crestX - 0.45, FLOOR_TOP + 4.4, z) * CFrame.Angles(math.rad(45), 0, 0),
-		Material = Enum.Material.Neon,
-		Color = SEAL_GLOW,
-		Transparency = 0.25,
-	}))
+	-- Batch 3: the owner's crest on the tablet (BaseDecorService paints it; a plain seal when
+	-- unclaimed). It replaced a violet neon diamond.
+	local tablet = model:FindFirstChild("Crest") :: BasePart
+	PlotBuilder.crestEmblem(tablet, Enum.NormalId.Left, 4.4, 6)
 	-- Only up close (Dec 5 audit: all 8 plots' podium labels showed from 400 studs at home).
 	local podiumLabel = BuildUtil.billboard(dais, "Showcase", 8, 1.6, 3, Color3.fromRGB(255, 210, 140))
 	local podiumGui = podiumLabel.Parent :: BillboardGui
@@ -933,6 +970,9 @@ local HALL_X = 11
 local HALL_FRONT, HALL_BACK = 24, 46.2
 local HALL_POST_H = 14.6 -- above the terrace top
 local HALL_ROOF_FRONT = 32.8 -- the roof's front eave, clear of the crystal (radius 4.5 at z 28)
+-- The owner's crest on the hall's front beam (diameter) and the seal banners beside it.
+local HALL_CREST_D = 4.6
+local BANNER_RED = Color3.fromRGB(150, 30, 42)
 local function buildResonatorHall(parent: Instance, at: (number, number, number) -> CFrame)
 	local model = Instance.new("Model")
 	model.Name = "ResonatorHall"
@@ -969,6 +1009,57 @@ local function buildResonatorHall(parent: Instance, at: (number, number, number)
 			Color = LACQUER,
 		}))
 	end
+	-- Batch 3: the owner's crest standing on the front beam (a metal ring round a lacquer disc with
+	-- their symbol; BaseDecorService paints it, metal by Rebirths) and two seal banners hanging
+	-- under the beam behind the rope, shown from Rebirth 3.
+	local crest = Instance.new("Model")
+	crest.Name = "HallCrest"
+	local beamTop = base + HALL_POST_H + 0.25
+	local crestAt = at(0, beamTop + HALL_CREST_D / 2, HALL_FRONT - 0.2) * CFrame.Angles(math.rad(90), 0, 0)
+	BuildUtil.decor(BuildUtil.cylinder(crest, crestAt, 0.45, HALL_CREST_D, {
+		Name = "CrestRim",
+		Material = Enum.Material.Wood,
+		Color = WOOD,
+	}))
+	BuildUtil.decor(BuildUtil.cylinder(crest, crestAt, 0.55, HALL_CREST_D - 0.7, {
+		Name = "CrestFace",
+		Material = Enum.Material.Wood,
+		Color = LACQUER,
+	}))
+	-- The symbol is on an invisible flat plate just in front of the disc: a SurfaceGui on a
+	-- cylinder's round face shows mirrored (Studio check, Dec 11).
+	local plate = BuildUtil.decor(BuildUtil.part(crest, {
+		Name = "CrestPlate",
+		Size = Vector3.new(HALL_CREST_D - 0.7, HALL_CREST_D - 0.7, 0.05),
+		CFrame = at(0, beamTop + HALL_CREST_D / 2, HALL_FRONT - 0.52),
+		Transparency = 1,
+	}))
+	local glyph = BuildUtil.surfaceText(plate, Enum.NormalId.Front, BaseDecor.SealGlyph, PAPER)
+	glyph.Name = "Glyph"
+	glyph.FontFace = CREST_FONT
+	glyph.Size = UDim2.fromScale(0.8, 0.8)
+	glyph.AnchorPoint = Vector2.new(0.5, 0.5)
+	glyph.Position = UDim2.fromScale(0.5, 0.5)
+	local bannerH = 5.4
+	for _, side in { -1, 1 } do
+		local banner = BuildUtil.decor(BuildUtil.part(crest, {
+			Name = "CrestBanner",
+			Size = Vector3.new(1.5, bannerH, 0.08),
+			CFrame = at(side * 8.6, base + HALL_POST_H - 0.65 - bannerH / 2, HALL_FRONT - 0.2),
+			Material = Enum.Material.Fabric,
+			Color = BANNER_RED,
+			Transparency = 1,
+		}))
+		local mark = BuildUtil.surfaceText(banner, Enum.NormalId.Front, BaseDecor.SealGlyph, GOLD)
+		mark.Name = "Glyph"
+		mark.FontFace = CREST_FONT
+		mark.Size = UDim2.fromScale(0.9, 0.3)
+		mark.Position = UDim2.fromScale(0.05, 0.12)
+		local markGui = mark.Parent :: SurfaceGui
+		markGui.Enabled = false
+	end
+	crest.Parent = model
+
 	-- Gable roof behind the monument, ridge across the plot (X): a short slope toward the gate and
 	-- a longer one out over the back wall.
 	local eave = base + HALL_POST_H + 0.6

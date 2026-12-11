@@ -79,6 +79,22 @@ return {
 			for _, garden in BaseDecor.Gardens do
 				expect.truthy(#garden.Accent == 3 and #garden.Ground.Color == 3, `{garden.Id} has a tile colour and a ground`)
 			end
+			-- Crests (batch 3): the pick wins, else one from the UserId; metal by Rebirths.
+			expect.equal(BaseDecor.chooseCrest("Fox", 7).Id, "Fox", "the crest pick wins")
+			expect.equal(BaseDecor.chooseCrest("", 7).Id, BaseDecor.chooseCrest(nil, 7).Id, "no pick: from the UserId")
+			expect.equal(BaseDecor.chooseCrest("Nope", 7).Id, BaseDecor.Crests[7 % #BaseDecor.Crests + 1].Id, "an unknown pick falls back")
+			local glyphs = {}
+			for _, crest in BaseDecor.Crests do
+				expect.truthy(#crest.Glyph > 0 and #crest.Accent == 3 and not glyphs[crest.Glyph], `{crest.Id} has its own symbol and a colour`)
+				glyphs[crest.Glyph] = true
+			end
+			expect.equal(BaseDecor.crestTierFor(0).Name, "Wood", "R0 wood")
+			expect.equal(BaseDecor.crestTierFor(2).Name, "Bronze", "R1-2 bronze")
+			expect.truthy(BaseDecor.crestTierFor(3).Banners and not BaseDecor.crestTierFor(2).Banners, "banners from R3")
+			expect.truthy(BaseDecor.crestTierFor(99).Glow, "the top tier glows")
+			for i, tier in BaseDecor.CrestTiers do
+				expect.equal(tier.Rebirths, BaseDecor.ResonatorTiers[i].Rebirths, `crest tier {i} follows the Resonator's milestone`)
+			end
 			expect.equal(BaseDecor.stageFor(1), 1, "Paper Charm: stage 1")
 			expect.equal(BaseDecor.stageFor(5), 2, "Bronze: stage 2")
 			expect.equal(BaseDecor.stageFor(12), 3, "Eternal: stage 3")

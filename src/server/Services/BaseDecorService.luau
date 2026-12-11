@@ -4,6 +4,9 @@
 -- Great Altar showing their best Huge or Titanic relic, and the Spirit Resonator monument, which
 -- grows with their Rebirths (ResonatorMonument). Unclaimed shrines are bare: no garden,
 -- "Unclaimed" plaque, sealed stone on the altar.
+-- Batch 3 (Dec 11): the owner's crest (BaseDecor.Crests, picked at the Showcase's crest tablet with
+-- PickCrest) on the hall's front beam, the Showcase tablet and the gate sign (the plot's CrestGlyph
+-- and CrestColor attributes, read by PlotService), its metal by Rebirths; unclaimed: a wood seal.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -24,6 +27,7 @@ local PlotService = require(script.Parent.PlotService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local PickGarden = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickGarden") :: RemoteEvent
+local PickCrest = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickCrest") :: RemoteEvent
 
 local BaseDecorService = {}
 
@@ -188,6 +192,90 @@ local function resetAltar(plot: Model)
 	end
 end
 
+local function rgb(values: { number }): Color3
+	return Color3.fromRGB(values[1], values[2], values[3])
+end
+
+-- Paints the crest everywhere it shows: `crest` nil = an unclaimed shrine's plain wood seal.
+local function paintCrest(plot: Model, crest: BaseDecor.Crest?, tier: BaseDecor.CrestTier)
+	local glyph = if crest then crest.Glyph else BaseDecor.SealGlyph
+	local metal = rgb(tier.Metal)
+	local paper = Color3.fromRGB(228, 216, 184)
+	local symbol = if tier.Glow then Color3.fromRGB(255, 240, 200) elseif tier.Name == "Wood" then paper else metal
+	plot:SetAttribute("CrestId", if crest then crest.Id else nil)
+	plot:SetAttribute("CrestTier", tier.Name)
+	plot:SetAttribute("CrestGlyph", if crest then glyph else nil)
+	plot:SetAttribute("CrestColor", if crest then (if tier.Name == "Wood" then paper else metal) else nil)
+	local hall = plot:FindFirstChild("HallCrest", true)
+	if hall then
+		for _, part in hall:GetChildren() do
+			if not part:IsA("BasePart") then
+				continue
+			end
+			if part.Name == "CrestRim" then
+				part.Color = metal
+				part.Material = if tier.Name == "Wood" then Enum.Material.Wood else Enum.Material.Metal
+			elseif part.Name == "CrestBanner" then
+				part.Transparency = if tier.Banners then 0 else 1
+			end
+			local gui = part:FindFirstChildOfClass("SurfaceGui")
+			local label = gui and gui:FindFirstChild("Glyph")
+			if gui and label and label:IsA("TextLabel") then
+				label.Text = glyph
+				label.TextColor3 = if part.Name == "CrestBanner" then metal else symbol
+				-- The radiant crest's symbol shines (unlit); below that it takes the hall's light.
+				gui.LightInfluence = if tier.Glow then 0 else 0.6
+				if part.Name == "CrestBanner" then
+					gui.Enabled = tier.Banners
+				end
+			end
+		end
+	end
+	local podium = plot:FindFirstChild("ShowcasePodium", true)
+	local tablet = podium and podium:FindFirstChild("Crest")
+	local emblem = tablet and tablet:FindFirstChild("CrestEmblem")
+	local ring = emblem and emblem:FindFirstChild("Ring")
+	if emblem and emblem:IsA("SurfaceGui") and ring then
+		emblem.LightInfluence = if tier.Glow then 0 else 0.4
+		local stroke = ring:FindFirstChild("Metal")
+		local label = ring:FindFirstChild("Glyph")
+		if stroke and stroke:IsA("UIStroke") then
+			stroke.Color = metal
+		end
+		if label and label:IsA("TextLabel") then
+			label.Text = glyph
+			label.TextColor3 = symbol
+		end
+	end
+end
+
+-- The owner's crest: their pick (else from the UserId), metal by their Rebirths.
+-- Waits for the save (OnPlayerLoaded paints it then), so the picker only opens once a pick can be
+-- saved, and the crest never flashes the UserId default before the saved one.
+local function refreshCrest(player: Player, plot: Model)
+	local data = DataService.Get(player)
+	if not data then
+		return
+	end
+	paintCrest(plot, BaseDecor.chooseCrest(data.CrestChoice, player.UserId), BaseDecor.crestTierFor(data.Rebirths or 0))
+end
+
+-- Crest picker (PickCrest remote): saves the crest and repaints it (no rebuild, so no cooldown
+-- beyond the remote's Settings limit).
+local function onPickCrest(player: Player, id: any)
+	local crest = BaseDecor.crestById(id)
+	local data = DataService.Get(player)
+	local plot = PlotService.GetPlot(player)
+	if not crest or not data or not plot then
+		return
+	end
+	if data.CrestChoice ~= crest.Id then
+		data.CrestChoice = crest.Id
+		DataService.RequestSave(player)
+	end
+	refreshCrest(player, plot)
+end
+
 -- Plaque and garden from the owner's seal rank (runs on claim and whenever Lasting Luck changes).
 local function refreshRank(player: Player, plot: Model)
 	local index, tier = sealTier(player)
@@ -292,8 +380,10 @@ end
 
 function BaseDecorService.Init()
 	RemoteGuard.Event(PickGarden, onPickGarden, "Settings")
+	RemoteGuard.Event(PickCrest, onPickCrest, "Settings")
 	GameEvents.On("PlotAssigned", function(player: Player, plot: Model)
 		refreshRank(player, plot)
+		refreshCrest(player, plot)
 		refreshAltar(player, plot)
 		refreshResonator(plot, player)
 		unwatch(player)
@@ -302,6 +392,7 @@ function BaseDecorService.Init()
 				local current = PlotService.GetPlot(player)
 				if current then
 					refreshResonator(current, player)
+					refreshCrest(player, current)
 				end
 			end),
 			player:GetAttributeChangedSignal("LastingLuck"):Connect(function()
@@ -318,6 +409,10 @@ function BaseDecorService.Init()
 	-- The save may finish loading after the plot was assigned.
 	DataService.OnPlayerLoaded(function(player: Player)
 		queueAltar(player)
+		local plot = PlotService.GetPlot(player)
+		if plot then
+			refreshCrest(player, plot)
+		end
 	end)
 	GameEvents.On("PlotReleased", function(player: Player, plot: Model)
 		unwatch(player)
@@ -326,6 +421,7 @@ function BaseDecorService.Init()
 		clearGarden(plot)
 		resetAltar(plot)
 		refreshResonator(plot, nil)
+		paintCrest(plot, nil, BaseDecor.CrestTiers[1])
 		setPlaque(plot, "Unclaimed", "", PLAQUE_TEXT)
 	end)
 	GameEvents.On("CollectionChanged", function(player: Player)

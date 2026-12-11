@@ -7,6 +7,10 @@
 --     the same player keeps the same garden) and moved to a free theme when a neighbour in the same
 --     server already has it. It grows with the owner's Seal ladder rank: more pieces at higher
 --     ranks, so a base at hour five looks different from hour one. Unclaimed shrines stay bare.
+--   * Crest (Dec 11, batch 3): the owner's symbol, picked at the Showcase's crest tablet (else
+--     from the UserId), shown on the hall above the Resonator, the Showcase tablet and the gate
+--     sign. Its metal follows the owner's Rebirths (wood, bronze, silver, gold, radiant), and from
+--     Rebirth 3 two seal banners hang beside it on the hall.
 
 local BaseDecor = {}
 
@@ -161,6 +165,59 @@ function BaseDecor.chooseGarden(choice: string?, current: string?, userId: numbe
 		return shown
 	end
 	return BaseDecor.gardenFor(userId, taken)
+end
+
+-- Crests: a kanji in a round metal frame. All free; the Rebirths set the metal (CrestTiers).
+-- Simple kanji on purpose (花 not 桜, 竜 not 龍): they have to read on the hall from the gate.
+export type Crest = { Id: string, Name: string, Glyph: string, Accent: { number } }
+-- stylua: ignore
+BaseDecor.Crests = {
+	{ Id = "Moon", Name = "Moon", Glyph = "月", Accent = { 140, 170, 255 } },
+	{ Id = "Flame", Name = "Flame", Glyph = "炎", Accent = { 255, 128, 72 } },
+	{ Id = "Blossom", Name = "Blossom", Glyph = "花", Accent = { 255, 150, 190 } },
+	{ Id = "Fox", Name = "Fox", Glyph = "狐", Accent = { 240, 168, 80 } },
+	{ Id = "Dragon", Name = "Dragon", Glyph = "竜", Accent = { 80, 200, 168 } },
+	{ Id = "Thunder", Name = "Thunder", Glyph = "雷", Accent = { 236, 214, 88 } },
+} :: { Crest }
+-- The crest of an unclaimed shrine: the plain seal.
+BaseDecor.SealGlyph = "封"
+
+-- Crest metal from this many Rebirths (the Resonator's milestones). Banners: the two seal banners
+-- on the hall. Glow: the symbol itself shines.
+export type CrestTier = { Name: string, Rebirths: number, Metal: { number }, Banners: boolean, Glow: boolean }
+-- stylua: ignore
+BaseDecor.CrestTiers = {
+	{ Name = "Wood", Rebirths = 0, Metal = { 120, 86, 62 }, Banners = false, Glow = false },
+	{ Name = "Bronze", Rebirths = 1, Metal = { 184, 120, 68 }, Banners = false, Glow = false },
+	{ Name = "Silver", Rebirths = 3, Metal = { 204, 208, 222 }, Banners = true, Glow = false },
+	{ Name = "Gold", Rebirths = 5, Metal = { 236, 184, 78 }, Banners = true, Glow = false },
+	{ Name = "Radiant", Rebirths = 8, Metal = { 255, 214, 120 }, Banners = true, Glow = true },
+} :: { CrestTier }
+
+-- The crest with this id, or nil.
+function BaseDecor.crestById(id: any): Crest?
+	for _, crest in BaseDecor.Crests do
+		if crest.Id == id then
+			return crest
+		end
+	end
+	return nil
+end
+
+-- The owner's crest: their pick when it is a known crest, else one from their UserId.
+function BaseDecor.chooseCrest(choice: string?, userId: number): Crest
+	return BaseDecor.crestById(choice) or BaseDecor.Crests[math.abs(userId) % #BaseDecor.Crests + 1]
+end
+
+-- The crest metal tier at this many Rebirths.
+function BaseDecor.crestTierFor(rebirths: number): CrestTier
+	local found = BaseDecor.CrestTiers[1]
+	for _, tier in BaseDecor.CrestTiers do
+		if rebirths >= tier.Rebirths then
+			found = tier
+		end
+	end
+	return found
 end
 
 -- The pieces shown at `stage`.
