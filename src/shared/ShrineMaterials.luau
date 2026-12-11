@@ -26,6 +26,8 @@ ShrineMaterials.Base = {
 ShrineMaterials.ByPartName = {
 	Floor = "ShrineSlateTile",
 	Plaza = "ShrineSlateTile",
+	-- The hub temple's stone footing (Dec 11 Shrine Court).
+	TempleFooting = "ShrineSlateTile",
 	Wall = "ShrineMossWall",
 	Path = "ShrineFlagstone",
 } :: { [string]: string }

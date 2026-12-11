@@ -23,8 +23,27 @@ local KIOSK_COLORS = {
 	Bounties = Color3.fromRGB(255, 150, 90),
 	Wardrobe = Color3.fromRGB(255, 170, 210),
 }
--- Beside the hub spawn, clear of the temple's front steps.
-local SIGNPOST_AT = Vector3.new(11, 0, -24)
+-- Beside the hub spawn, out of the view from the street to the temple (Dec 11).
+local SIGNPOST_AT = Vector3.new(26, 0, -25)
+-- Shrine Court (Dec 11, Denis picked it; GPT 6.2 + Claude): the plaza was one dark slab with a
+-- glowing disc under the temple and kiosks at the far edges. The slab stays the walking surface
+-- (the street and the side paths join it at the same height); the front half is the arrival
+-- court and the walks to the side paths, the back half a garden: raked gravel either side of the
+-- temple, moss lawn behind, and paved bays for three kiosks. The temple stands on a stone footing.
+local FOOTING = { X = 17, Front = -20, Back = 17, H = 0.6 }
+local MOSS = Color3.fromRGB(50, 64, 46)
+local GRAVEL = Color3.fromRGB(110, 105, 109)
+local STONE_EDGE = Color3.fromRGB(167, 151, 134)
+-- The back garden pieces, {x0, x1, z0, z1} in hub space (each side mirrored): gravel either side
+-- of the temple, moss behind the kiosk bays, behind the temple and in the front corners.
+local GRAVEL_BEDS = { { 21, 55, 2, 36 } }
+local MOSS_BEDS = { { 55, 95, 26, 42 }, { 74, 95, -42, -20 } }
+
+local function prop(parent: Instance, id: string, x: number, z: number, scale: number, turn: number)
+	if MapProps.has(id) then
+		MapProps.build(parent, id, CFrame.new(x, 1.2, z) * CFrame.Angles(0, math.rad(turn), 0), scale)
+	end
+end
 
 local function buildCenter(hub: Model)
 	local size = Config.Hub.PlazaSize
@@ -46,17 +65,69 @@ local function buildCenter(hub: Model)
 			Color = Color3.fromRGB(44, 40, 54),
 		})
 	end
-	BuildUtil.decor(BuildUtil.cylinder(hub, CFrame.new(0, 1.05, 0), 0.1, 30, {
-		Name = "SigilRing",
-		Material = Enum.Material.Neon,
-		Color = SPIRIT,
-		Transparency = 0.35,
-	}))
+	-- The temple's footing (it replaced a 30-stud glowing violet disc).
+	local footTop = 1 + FOOTING.H
+	local footing = BuildUtil.part(hub, {
+		Name = "TempleFooting",
+		Size = Vector3.new(FOOTING.X * 2, FOOTING.H, FOOTING.Back - FOOTING.Front),
+		CFrame = CFrame.new(0, 1 + FOOTING.H / 2, (FOOTING.Front + FOOTING.Back) / 2),
+		Material = Enum.Material.Slate,
+		Color = Color3.fromRGB(75, 67, 87),
+	})
+	-- A pale stone lip on its front edge and a warm lamp at the steps (GPT 6.2: the doorway sank
+	-- into the dark paving), so the way in reads from the street.
+	BuildUtil.part(hub, {
+		Name = "FootingLip",
+		Size = Vector3.new(FOOTING.X * 2 + 0.4, FOOTING.H + 0.1, 1.2),
+		CFrame = CFrame.new(0, 1 + (FOOTING.H + 0.1) / 2, FOOTING.Front + 0.4),
+		Material = Enum.Material.Slate,
+		Color = STONE_EDGE,
+	})
+	local doorway = Instance.new("Attachment")
+	doorway.Name = "DoorwayLamp"
+	doorway.Position = Vector3.new(0, 4, FOOTING.Front - (FOOTING.Front + FOOTING.Back) / 2 + 3)
+	doorway.Parent = footing
+	local doorLight = Instance.new("PointLight")
+	doorLight.Color = Color3.fromRGB(255, 176, 104)
+	doorLight.Range = 14
+	doorLight.Brightness = 1.4
+	doorLight.Shadows = false
+	doorLight.Parent = doorway
+	-- The back garden: raised a little above the paving, so the walks read as walks.
+	local function bed(name: string, x0: number, x1: number, z0: number, z1: number, height: number, material: Enum.Material, color: Color3)
+		BuildUtil.part(hub, {
+			Name = name,
+			Size = Vector3.new(x1 - x0, height, z1 - z0),
+			CFrame = CFrame.new((x0 + x1) / 2, 1 + height / 2, (z0 + z1) / 2),
+			Material = material,
+			Color = color,
+		})
+	end
+	for _, side in { -1, 1 } do
+		for _, b in GRAVEL_BEDS do
+			local x0, x1 = side * b[1], side * b[2]
+			bed("CourtGravel", math.min(x0, x1), math.max(x0, x1), b[3], b[4], 0.2, Enum.Material.Pebble, GRAVEL)
+			-- A big rock and a small one, placed differently on each side (GPT 6.2: one mirrored
+			-- rock and a rake line read as a seam in a sparse box).
+			local big = if side < 0 then { 0.6, 0.65 } else { 0.4, 0.45 }
+			local small = if side < 0 then { 0.3, 0.25 } else { 0.72, 0.8 }
+			prop(hub, "MossRock3", side * (b[1] + (b[2] - b[1]) * big[1]), b[3] + (b[4] - b[3]) * big[2], 1.1, side * 30)
+			prop(hub, "MossRock2", side * (b[1] + (b[2] - b[1]) * small[1]), b[3] + (b[4] - b[3]) * small[2], 0.8, side * -50)
+		end
+		for _, b in MOSS_BEDS do
+			local x0, x1 = side * b[1], side * b[2]
+			bed("CourtMoss", math.min(x0, x1), math.max(x0, x1), b[3], b[4], 0.25, Enum.Material.Grass, MOSS)
+		end
+	end
+	-- Behind the temple and the gravel beds: one strip, and the temple's back yard.
+	bed("CourtMoss", -55, 55, 36, 42, 0.25, Enum.Material.Grass, MOSS)
+	bed("CourtMoss", -FOOTING.X, FOOTING.X, FOOTING.Back, 36, 0.25, Enum.Material.Grass, MOSS)
+
 	local crystalHeight = 30
 	if MapProps.has("HubTemple") then
-		MapProps.build(hub, "HubTemple", CFrame.new(0, 1, 0))
+		MapProps.build(hub, "HubTemple", CFrame.new(0, footTop, 0))
 		local _, templeHeight = MapPropConfig.size("HubTemple")
-		crystalHeight = templeHeight + 6
+		crystalHeight = templeHeight + footTop + 5
 	else
 		BuildUtil.part(hub, {
 			Name = "ObeliskBase",
@@ -82,12 +153,11 @@ local function buildCenter(hub: Model)
 	})
 	if MapProps.has("HubTemple") then
 		-- Over the pagoda the neon block read as a plain white cube floating off the spire (Dec 5
-		-- audit): only its glow, sparkles and the name stay, at the spire tip.
+		-- audit): only its glow and the name stay, at the spire tip (the sparkles went Dec 11).
 		crystal.Transparency = 1
 	end
 	BuildUtil.decor(crystal)
 	BuildUtil.light(crystal, SPIRIT, 40, 3)
-	BuildUtil.sparkles(crystal, SPIRIT, 10)
 	BuildUtil.billboard(crystal, Config.GameName, 40, 5, 9, Color3.fromRGB(235, 215, 255))
 
 	-- Lanterns around the edge: both sides, the back, and the front except the street mouth.
@@ -107,6 +177,22 @@ local function buildCenter(hub: Model)
 		local z = -halfD + inset + i * (size[2] - inset * 2) / countZ
 		table.insert(spots, Vector3.new(-halfW + inset, 1, z))
 		table.insert(spots, Vector3.new(halfW - inset, 1, z))
+	end
+	-- None near where a town path leaves the plaza (measured from the path's centre line where it
+	-- crosses the plaza edge; the paths are 12 wide).
+	local frame = HubBuilder.CFrame()
+	local exits = {}
+	for _, path in WorldLayout.townPaths(Config.Plots, Config.World, Config.Areas, size) do
+		table.insert(exits, frame:PointToObjectSpace(Vector3.new(path[1][1], frame.Y, path[1][2])))
+	end
+	for index = #spots, 1, -1 do
+		for _, exit in exits do
+			local d = Vector3.new(spots[index].X - exit.X, 0, spots[index].Z - exit.Z).Magnitude
+			if d < 9 then
+				table.remove(spots, index)
+				break
+			end
+		end
 	end
 	local glow = Config.Plots.Street.LanternLight
 	for _, position in spots do
@@ -132,10 +218,11 @@ local function buildCenter(hub: Model)
 	spawn.Parent = hub
 end
 
-local function buildKiosk(parent: Instance, kiosk: { Menu: string, Label: string, At: { number }, Prop: string? })
+local function buildKiosk(parent: Instance, kiosk: { Menu: string, Label: string, At: { number }, Face: { number }?, Prop: string? })
 	local position = Vector3.new(kiosk.At[1], 0, kiosk.At[2])
-	-- Front (-Z) faces the plaza's middle line, where players walk.
-	local base = CFrame.lookAt(position + Vector3.new(0, 1, 0), Vector3.new(0, 1, kiosk.At[2]))
+	-- Front (-Z) faces the plaza's middle line, where players walk, or the kiosk's Face point.
+	local face = kiosk.Face or { 0, kiosk.At[2] }
+	local base = CFrame.lookAt(position + Vector3.new(0, 1, 0), Vector3.new(face[1], 1, face[2]))
 	local color = KIOSK_COLORS[kiosk.Menu] or SPIRIT
 
 	local model = Instance.new("Model")
@@ -178,16 +265,10 @@ local function buildKiosk(parent: Instance, kiosk: { Menu: string, Label: string
 		Color = Color3.fromRGB(40, 32, 30),
 	})
 	BuildUtil.surfaceText(sign, Enum.NormalId.Front, kiosk.Label, color)
-	-- Each kiosk glows in its own colour under the roof, so the plaza reads as a lit market.
+	-- Each kiosk glows in its own colour under the roof, so the plaza reads as a lit market. Dec 11
+	-- (Shrine Court, GPT 6.2): the floating neon cube on each counter is gone (five identical cubes
+	-- outshone the signs and props); the sign light stays.
 	BuildUtil.light(sign, color, 16, 1.5).Shadows = false
-	local emblem = BuildUtil.decor(BuildUtil.part(model, {
-		Name = "Emblem",
-		Size = Vector3.new(1.4, 1.4, 1.4),
-		CFrame = base * CFrame.new(0, 5.4, -1.4) * CFrame.Angles(math.rad(45), math.rad(45), 0),
-		Material = Enum.Material.Neon,
-		Color = color,
-	}))
-	BuildUtil.light(emblem, color, 12, 1.2)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "KioskPrompt"

@@ -1365,16 +1365,20 @@ Config.Hub = {
 	-- Width (X) and depth (Z) of the paved plaza.
 	PlazaSize = { 190, 84 },
 	-- Stone lanterns around the plaza edge, about this far apart.
-	LanternSpacing = 22,
+	-- Dec 11 Shrine Court: 26 (was 22), and none in a side path's mouth; the court's new beds
+	-- needed the parts.
+	LanternSpacing = 26,
 	-- Hub kiosks open a menu through a proximity prompt. At = {x, z} in hub space; each counter
-	-- faces the plaza's middle line. Prop: optional map prop beside the counter (MapPropConfig).
+	-- faces the plaza's middle line, or the point Face = {x, z}. Prop: optional map prop beside the
+	-- counter (MapPropConfig).
+	-- Dec 11 Shrine Court (Denis picked it, with GPT 6.2): two kiosks face the arrival court by the
+	-- street mouth, the other three stand in paved bays in the back garden, facing the side walks.
 	Kiosks = {
-		-- 2026-11-09: spread evenly (they crowded each other with the props beside them).
-		{ Menu = "Codex", Label = "Codex Archive", At = { -64, -32 }, Prop = "CodexLectern" },
-		{ Menu = "Skills", Label = "Rune Monolith", At = { -64, 0 }, Prop = "RuneMonolith" },
-		{ Menu = "Wardrobe", Label = "Spirit Wardrobe", At = { -64, 32 } },
-		{ Menu = "Relics", Label = "Relic Keeper", At = { 64, -16 } },
-		{ Menu = "Bounties", Label = "Bounty Board", At = { 64, 16 } },
+		{ Menu = "Wardrobe", Label = "Spirit Wardrobe", At = { -66, -30 } },
+		{ Menu = "Relics", Label = "Relic Keeper", At = { 66, -30 } },
+		{ Menu = "Codex", Label = "Codex Archive", At = { -84, 10 }, Face = { -84, -20 }, Prop = "CodexLectern" },
+		{ Menu = "Skills", Label = "Rune Monolith", At = { -66, 10 }, Face = { -66, -20 }, Prop = "RuneMonolith" },
+		{ Menu = "Bounties", Label = "Bounty Board", At = { 75, 10 }, Face = { 75, -20 } },
 	},
 	-- Leaderboard tablets beside the street mouth, facing down the street (hub space {x, z}).
 	Leaderboards = { Seals = { -40, -34 }, Rarest = { 40, -34 } },
