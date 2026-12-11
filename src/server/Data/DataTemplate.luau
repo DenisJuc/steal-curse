@@ -68,6 +68,9 @@ export type Data = {
 	Discovered: { [string]: number },
 	-- Mutations seen per base relic id (item-detail flags, prestige titles): [id][mutation] = time.
 	CodexMutations: { [string]: { [string]: number } },
+	-- Exclusive variants found (Moonlit, Sunlit): relic id -> variant -> time. Kept apart from
+	-- CodexMutations so they never count toward the mutated milestones everyone else rolls for.
+	CodexExclusive: { [string]: { [string]: number } },
 	-- SoftCap Studio size stamps: [relicId]["Huge"|"Titanic"] = unix time first seen.
 	CodexSizes: { [string]: { [string]: number } },
 	-- Milestones reached but not yet claimed (kept even if a bigger roster raises the threshold).
@@ -214,6 +217,7 @@ DataTemplate.Template = {
 	PeakLastingLuck = 0,
 	Discovered = {},
 	CodexMutations = {},
+	CodexExclusive = {},
 	CodexSizes = {},
 	CodexReady = {},
 	CodexMilestones = {},

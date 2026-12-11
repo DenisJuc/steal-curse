@@ -620,6 +620,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	RollReel.SetCovered(true)
 	setModel(relic.Id, sizeId)
 	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
+	if result.Source == "Fortune Slip" then
+		ui.TierLabel.Text = `FORTUNE SLIP · {ui.TierLabel.Text}`
+	end
 	-- The tier line and odds lifted toward white: on the rarity-tinted dark card the pure rarity
 	-- colour (an Epic purple on purple) was hard to read.
 	ui.TierLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.35)
@@ -690,9 +693,12 @@ local function play(entry: Presentation.Entry, dropped: number)
 	-- Legendary and up: the full-width band, bigger and bolder per tier, and the dim.
 	local index = tierIndex(relic.Id)
 	local banded = index >= BAND_INDEX
+	-- A Fortune Slip's find also stays until it is tapped away (Dec 11: it used to be rolled over).
+	local slip = result.Source == "Fortune Slip"
+	local waitForClick = banded or slip
 	local step = index - BAND_INDEX
 	ui.SkipButton.Visible = not banded
-	closeAllowedAt = if banded then os.clock() + BAND_CLOSE_GUARD else 0
+	closeAllowedAt = if waitForClick then os.clock() + BAND_CLOSE_GUARD else 0
 	ui.Band.Visible = banded
 	-- The band says the rarity in big letters; the card keeps the model, name and note.
 	ui.TierLabel.Visible = not banded
@@ -817,8 +823,8 @@ local function play(entry: Presentation.Entry, dropped: number)
 	if zoom and camera and baseFov then
 		UIKit.tween(camera, 0.5, { FieldOfView = baseFov })
 	end
-	-- Legendary and up stay on screen until the player clicks or taps anywhere.
-	while banded and not skipRequested do
+	-- Legendary and up (and a Fortune Slip's find) stay on screen until the player clicks or taps.
+	while waitForClick and not skipRequested do
 		task.wait(0.03)
 	end
 	showingLarge = false
@@ -826,7 +832,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Dim.Active = false
 	ui.SkipButton.Visible = false
 	-- A skipped reveal vanishes at once; a finished or clicked-away banded one fades out.
-	if not skipRequested or banded then
+	if not skipRequested or waitForClick then
 		UIKit.tween(ui.Card, 0.18, { BackgroundTransparency = 1, Size = UDim2.fromOffset(CARD_SIZE.X * 0.9, CARD_SIZE.Y * 0.9) })
 		if ui.Dim.Visible then
 			UIKit.tween(ui.Dim, 0.25, { BackgroundTransparency = 1 })
@@ -842,6 +848,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.Dim.Visible = false
 	ui.Flash.Visible = false
 	RollReel.SetCovered(false)
+	if slip then
+		RollReel.ReleaseSlip()
+	end
 end
 
 local function runQueue()
@@ -868,6 +877,9 @@ local function runQueue()
 				ui.Dim.Visible = false
 				ui.Dim.Active = false
 				RollReel.SetCovered(false)
+				if entry.Result and entry.Result.Source == "Fortune Slip" then
+					RollReel.ReleaseSlip()
+				end
 			end
 		end
 		running = false
@@ -892,7 +904,9 @@ local function onResults(results: { any }, hunt: boolean)
 		-- what you have"): the centre card is only for a relic never found before or a find that now
 		-- heads a pedestal (result.Upgrade, from the server). New mutations, new sizes and repeats
 		-- get their line in the top feed (DiscoveryFeed) and nothing in the middle of the screen.
-		local big = result.First == true or result.Upgrade == true
+		-- A Fortune Slip always gets its card: it is a gift the player chose to open.
+		local slip = result.Source == "Fortune Slip"
+		local big = result.First == true or result.Upgrade == true or slip
 		local category: Presentation.Category = "Small"
 		if big then
 			category = Presentation.category(index, MEDIUM_INDEX, LARGE_INDEX, true)
@@ -907,9 +921,11 @@ local function onResults(results: { any }, hunt: boolean)
 			-- The hunt papers already showed every find.
 			continue
 		end
-		category = Presentation.applyMode(category, mode)
+		if not slip then
+			category = Presentation.applyMode(category, mode)
+		end
 		-- Reveal animation Off: only Legendary+ keep a card; the rest are in the feed already.
-		if instant and index < BAND_INDEX and category ~= "Small" then
+		if instant and index < BAND_INDEX and category ~= "Small" and not slip then
 			continue
 		end
 		if hunt and category == "Small" then

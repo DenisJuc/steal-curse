@@ -228,6 +228,12 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 		local rolled = SizeConfig.roll(relic.Tier, nextNumber, hugeMult, titanicMult)
 		local size = SizeConfig.gate(rolled, relic.Tier, relic.Id, discovered, ids, hugeInTier(relic.Tier))
 		local isNew = discovered[relic.Id] == nil
+		-- A relic's first find is always plain: a mutated one only once you have found it
+		-- (Dec 11, Denis: "can we unlock a mutation object without finding the original object?
+		-- this should not be a thing in the game").
+		if isNew then
+			mutation = nil
+		end
 		discovered[relic.Id] = true
 		-- That find completed the set: drop its count from the save (GPT 6.2 review).
 		if isNew and pity and pity[relic.Tier] ~= nil and #CodexFill.missing(ids, discovered) == 0 then
@@ -260,6 +266,11 @@ function RollService.RollSlip(player: Player, floorTier: string): RollResult?
 		return nil
 	end
 	local relic, mutation = RollMath.rollAtLeast(ctx, floorTier, numberSource(rngFor(player)))
+	-- Plain the first time, as in RollMany.
+	local data = DataService.Get(player)
+	if not (data and data.Discovered[relic.Id]) then
+		mutation = nil
+	end
 	return { Id = relic.Id, Mutation = mutation }
 end
 

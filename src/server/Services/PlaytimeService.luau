@@ -147,7 +147,9 @@ local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 		local result = RollService.RollSlip(player, gift.Slip)
 		if result then
 			table.insert(paid.Slips, { Id = result.Id, Mutation = result.Mutation, Source = "Fortune Slip" })
-			table.insert(paid.Parts, `a {tierName(gift.Slip)}+ Fortune Slip`)
+			local name = tierName(gift.Slip)
+			local article = if string.find(name, "^[AEIOUaeiou]") then "an" else "a"
+			table.insert(paid.Parts, `{article} {name}+ Fortune Slip`)
 		end
 	end
 end

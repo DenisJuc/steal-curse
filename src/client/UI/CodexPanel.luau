@@ -134,6 +134,15 @@ local function eventMutationFactor(): (number, string?)
 	return factor, name
 end
 
+-- Exclusive variant -> the relics that come in it (the Starter Pack's and the login calendar's).
+local EXCLUSIVE_RELICS: { [string]: { [string]: boolean } } = {}
+for _, gift in { Config.Shop.Starter.Relic, Config.LoginRelic } do
+	if gift and gift.Mutation then
+		EXCLUSIVE_RELICS[gift.Mutation] = EXCLUSIVE_RELICS[gift.Mutation] or {}
+		EXCLUSIVE_RELICS[gift.Mutation][gift.Id] = true
+	end
+end
+
 -- Every mutation the Codex lists: the rolled ones, then the exclusive ones.
 local function allMutations(): { any }
 	local list = table.clone(MutationConfig.Mutations)
@@ -214,6 +223,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local familyFilter: string? = nil
 	local lastState: Codex.State = { Discovered = {}, Mutations = {} }
 	local lastSizes: { [string]: { [string]: number } } = {}
+	local lastExclusive: { [string]: { [string]: number } } = {}
 	local lastClaimed: { [string]: any } = {}
 	local selectedRelic: string? = nil
 
@@ -569,7 +579,10 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local detailRender: ViewportFrame? = nil
 
 	local function known(relicId: string): boolean
-		if filterKind == "Mutation" then
+		if filterKind == "Mutation" and MutationConfig.isExclusive(filterId) then
+			local seen = lastExclusive[relicId]
+			return seen ~= nil and seen[filterId] ~= nil
+		elseif filterKind == "Mutation" then
 			local seen = lastState.Mutations[relicId]
 			return seen ~= nil and seen[filterId] ~= nil
 		elseif filterId == "Normal" then
@@ -580,6 +593,14 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	local function inFamily(relicId: string): boolean
+		-- An exclusive variant's page lists only the relics that come in it (Dec 11, Denis: "why
+		-- do we have moonlit and sunlit if we can only get one item from it").
+		if filterKind == "Mutation" and MutationConfig.isExclusive(filterId) then
+			local relics = EXCLUSIVE_RELICS[filterId]
+			if not (relics and relics[relicId]) then
+				return false
+			end
+		end
 		if familyFilter == nil then
 			return true
 		end
@@ -847,6 +868,9 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	local function relicTile(parent: Frame, relicId: string, index: number)
+		local exclusive = if filterKind == "Mutation" and MutationConfig.isExclusive(filterId)
+			then MutationConfig.ById[filterId]
+			else nil
 		local relic = RelicConfig.ById[relicId]
 		local isKnown = known(relicId)
 		local mutation = if filterKind == "Mutation" then MutationConfig.ById[filterId] else nil
@@ -924,7 +948,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 		UIKit.inkLabel({
 			Name = "Odds",
-			Text = Format.odds(tileOdds(relicId)),
+			-- An exclusive variant's page: where it comes from instead of roll odds.
+			Text = if exclusive then exclusive.Exclusive else Format.odds(tileOdds(relicId)),
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(0.5, 1),
@@ -1314,6 +1339,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		local state: Codex.State = { Discovered = snapshot.Discovered or {}, Mutations = snapshot.Mutations or {} }
 		lastState = state
 		lastSizes = snapshot.Sizes or {}
+		lastExclusive = snapshot.Exclusive or {}
 		lastClaimed = snapshot.Claimed or {}
 		refreshRail()
 		renderGrid()

@@ -63,6 +63,14 @@ local enabled = true
 local manualAt = -math.huge
 local reelFrame: Frame? = nil
 local pendingHunt: { any }? = nil
+-- A Fortune Slip has the stage (Dec 11, Denis: "it went over what I was rolling so it was
+-- skipped"): from its roll until its reveal card is closed (RollReel.ReleaseSlip), other batches
+-- wait here instead of rolling over it. SLIP_MAX_HOLD is the safety net.
+local slipFocus = 0
+local slipWaiting: { any } = {}
+local SLIP_MAX_HOLD = 60
+local SLIP_EXTRA_SECONDS = 1.2
+local onResults: (results: any) -> ()
 
 local function nextNumber(): number
 	return rng:NextNumber()
@@ -153,7 +161,19 @@ local function rollTarget(results: { any }): any?
 	return best
 end
 
-local function onResults(results: any)
+local function releaseSlip(ticket: number)
+	if slipFocus ~= ticket then
+		return
+	end
+	slipFocus = 0
+	local waiting = slipWaiting
+	slipWaiting = {}
+	for _, results in waiting do
+		onResults(results)
+	end
+end
+
+function onResults(results: any)
 	if type(results) ~= "table" then
 		return
 	end
@@ -171,9 +191,32 @@ local function onResults(results: any)
 		return
 	end
 	local target = rollTarget(results)
-	-- A Fortune Slip that lands while another roll plays waits for it, then gets its own roll.
-	if target and target.Source == "Fortune Slip" and spinning and style then
-		task.delay(math.max(0.05, landAt - os.clock() + 0.05), onResults, results)
+	local slip = target ~= nil and target.Source == "Fortune Slip"
+	-- While a slip has the stage, everything else waits its turn, other slips too (one at a time,
+	-- so a card's close always releases its own slip).
+	if slipFocus ~= 0 then
+		table.insert(slipWaiting, results)
+		return
+	end
+	if slip and target and style then
+		-- The stage is taken now, so Auto Roll can't keep pushing the slip back. It waits for a
+		-- roll already playing to land, then gets its own longer roll (even with the roll turned
+		-- off), then its card (RevealController, which calls ReleaseSlip when it closes).
+		local ticket = os.clock()
+		slipFocus = ticket
+		local function go()
+			if slipFocus ~= ticket then
+				return
+			end
+			local seconds = spin(target, math.max(rollSeconds(), Config.Roll.ReelMaxSeconds) + SLIP_EXTRA_SECONDS)
+			task.delay(seconds, dispatch, results)
+		end
+		if spinning then
+			task.delay(math.max(0.05, landAt - os.clock() + 0.05), go)
+		else
+			go()
+		end
+		task.delay(SLIP_MAX_HOLD, releaseSlip, ticket)
 		return
 	end
 	local allowed = enabled or os.clock() - manualAt < MANUAL_WINDOW
@@ -188,6 +231,11 @@ local function onResults(results: any)
 		return
 	end
 	task.delay(spin(target, seconds), dispatch, results)
+end
+
+-- The Fortune Slip's card was closed (RevealController): batches that waited play now.
+function RollReel.ReleaseSlip()
+	releaseSlip(slipFocus)
 end
 
 -- Spirit Sight turns the roll off (its bind bar uses the same screen space); results then show

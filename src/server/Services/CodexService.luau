@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 local MultiplierService = require(script.Parent.MultiplierService)
@@ -108,6 +109,7 @@ local function snapshot(player: Player)
 	return {
 		Discovered = data.Discovered,
 		Mutations = data.CodexMutations,
+		Exclusive = data.CodexExclusive,
 		Ready = data.CodexReady,
 		Claimed = data.CodexMilestones,
 		Sizes = data.CodexSizes,
@@ -148,7 +150,23 @@ function CodexService.Init()
 	RemoteGuard.Function(GetCodex, snapshot, "Inventory")
 	RemoteGuard.Function(ClaimCodex, claim, "Inventory")
 
-	DataService.OnPlayerLoaded(CodexService.Evaluate)
+	DataService.OnPlayerLoaded(function(player: Player)
+		-- Exclusive relics owned before their finds were recorded (Dec 11) get their Codex mark.
+		local data = DataService.Get(player)
+		if data and type(data.Inventory) == "table" then
+			if type(data.CodexExclusive) ~= "table" then
+				data.CodexExclusive = {}
+			end
+			for _, item in data.Inventory do
+				if item.Mutation and MutationConfig.isExclusive(item.Mutation) then
+					local seen = data.CodexExclusive[item.Id] or {}
+					data.CodexExclusive[item.Id] = seen
+					seen[item.Mutation] = seen[item.Mutation] or item.At or os.time()
+				end
+			end
+		end
+		CodexService.Evaluate(player)
+	end)
 	GameEvents.On("DataReset", function(player: Player)
 		CodexService.Evaluate(player)
 	end)

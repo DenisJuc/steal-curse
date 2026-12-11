@@ -59,6 +59,21 @@ local function tierIndex(relicId: string): number
 	return if relic then RarityConfig.IndexById[relic.Tier] or 1 else 1
 end
 
+-- Records an exclusive variant find (Moonlit, Sunlit) for its Codex page.
+function DiscoveryPipeline.MarkExclusive(data: any, relicId: string, mutationId: string, now: number)
+	if type(data.CodexExclusive) ~= "table" then
+		data.CodexExclusive = {}
+	end
+	local seen = data.CodexExclusive[relicId]
+	if not seen then
+		seen = {}
+		data.CodexExclusive[relicId] = seen
+	end
+	if seen[mutationId] == nil then
+		seen[mutationId] = now
+	end
+end
+
 -- Applies one entry. Returns item, first base discovery, priority save, new mutation stamp, new size stamp.
 function DiscoveryPipeline.ApplyEntry(
 	data: any,
@@ -85,7 +100,10 @@ function DiscoveryPipeline.ApplyEntry(
 	-- Exclusive variants (Starter Pack, events) are not Codex variants: they would count toward
 	-- mutated milestones that everyone else has to roll for.
 	local newVariant = false
-	if entry.Mutation and not MutationConfig.isExclusive(entry.Mutation) then
+	if entry.Mutation and MutationConfig.isExclusive(entry.Mutation) then
+		-- Their own Codex page instead (CodexPanel's Moonlit / Sunlit filters), Dec 11.
+		DiscoveryPipeline.MarkExclusive(data, entry.Id, entry.Mutation, now)
+	elseif entry.Mutation then
 		local seen = data.CodexMutations[entry.Id]
 		if not seen then
 			seen = {}

@@ -844,6 +844,19 @@ function ShrinePanel.Start(
 		upgradeButtons = {}
 		updaters = {}
 		rowsBySlot = {}
+		-- A rebuild (a pedestal hit its level cap, Auto Equip swapped a relic) keeps the scroll
+		-- where it was (Dec 11, Denis: upgrading the 4th pedestal jumped the list to the first).
+		-- Set again a frame later: the automatic canvas size may only have grown back by then.
+		local scrolledTo = slotsFrame.CanvasPosition
+		task.defer(function()
+			slotsFrame.CanvasPosition = scrolledTo
+		end)
+		task.delay(0, function()
+			-- Only if it was clamped back to the top, so a scroll the player just made stays.
+			if slotsFrame.CanvasPosition.Y < 1 and scrolledTo.Y >= 1 then
+				slotsFrame.CanvasPosition = scrolledTo
+			end
+		end)
 		for _, child in slotsFrame:GetChildren() do
 			if child:IsA("Frame") then
 				child:Destroy()
