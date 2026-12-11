@@ -1386,6 +1386,8 @@ Config.Hub = {
 	-- the rarest relic ever found floats over one, the top Seals player's statue stands on the
 	-- other (ChampionMonuments). Same sides as their tablets.
 	Monuments = { Rarest = { 38, 19 }, Seals = { -38, 19 } },
+	-- The Most Seals statue's pose (ChampionMonuments.Poses: Hero, Seal, Challenge, Crossed, Cool).
+	StatuePose = "Hero",
 }
 
 -- Lasting Luck: the luck multiplier from permanent sources only (MultiplierService source names).

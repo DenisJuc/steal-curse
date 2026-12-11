@@ -5,6 +5,9 @@
 --   /wipedata          reset your data to a fresh profile
 --   /hunt [area]       teleport to the middle of the nearest wild area, or forest / village / ruins
 --   /mapstats          part count vs the budget, props per area, signal spots
+--   /statuepose [name|next]   switch the hub's Most Seals statue pose live (Hero, Seal, Challenge,
+--                      Crossed, Cool); no name lists them. Studio only: the shipped pose is
+--                      Config.Hub.StatuePose
 --   /modelcheck [all|clear]   gallery of imported relic models with warnings (all = include missing ones);
 --                      also lists which map props are imported, still primitives, or wrongly named
 --   /modelreview [all|later|clear] relic models that need a redo (ModelReview.Redo) on spinning stands in
@@ -82,6 +85,7 @@ local Stats = require(ReplicatedStorage.Shared.Stats)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local AfkService = require(script.Parent.Services.AfkService)
+local ChampionMonuments = require(script.Parent.World.ChampionMonuments)
 local BindService = require(script.Parent.Services.BindService)
 local CodexService = require(script.Parent.Services.CodexService)
 local DataService = require(script.Parent.Services.DataService)
@@ -612,6 +616,28 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				return
 			end
 			reply(player, `Pedestal {slot} is now level {math.clamp(math.floor(level), 1, Config.Economy.PedestalMaxLevel)}.`)
+		end,
+
+		statuepose = function(player, args)
+			local order = ChampionMonuments.PoseOrder
+			local wanted = string.lower(args[1] or "")
+			local name: string? = nil
+			if wanted == "next" then
+				local at = table.find(order, ChampionMonuments.CurrentPose()) or 0
+				name = order[at % #order + 1]
+			else
+				for _, pose in order do
+					if string.lower(pose) == wanted then
+						name = pose
+					end
+				end
+			end
+			if not name then
+				reply(player, `Statue pose: {ChampionMonuments.CurrentPose()}. Use /statuepose <{table.concat(order, "|")}|next>`)
+				return
+			end
+			ChampionMonuments.SetPose(name)
+			reply(player, `Statue pose: {name} (set Config.Hub.StatuePose = "{name}" to keep it).`)
 		end,
 
 		rebirths = function(player, args)

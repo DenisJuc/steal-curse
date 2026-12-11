@@ -48,6 +48,11 @@ local relicShown: string? = nil
 local statue: Model? = nil
 local statueUserId: number? = nil
 local statueWanted: number? = nil
+-- Bumped by every statue build request; a build that finishes under an older number is stale.
+local statueBuild = 0
+-- The pose statues are built in (Config.Hub.StatuePose; /statuepose changes it in Studio).
+local currentPose: string = Config.Hub.StatuePose or "Hero"
+local lastSeals: SealsInfo? = nil
 
 -- Top of a plinth, hub-rotated, in world space.
 local function topOf(key: string): CFrame
@@ -165,33 +170,121 @@ local function turn(parts: { BasePart }, pivot: Vector3, rotation: CFrame, basis
 	end
 end
 
+-- R15 joints a pose can bend: the parts each moves, and the part + rig attachment it turns about.
+type Joint = { Parts: { string }, Pivot: { string } }
+local JOINTS: { [string]: Joint } = {
+	Waist = {
+		Parts = { "UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand" },
+		Pivot = { "UpperTorso", "WaistRigAttachment" },
+	},
+	Neck = { Parts = { "Head" }, Pivot = { "Head", "NeckRigAttachment" } },
+	RightShoulder = { Parts = { "RightUpperArm", "RightLowerArm", "RightHand" }, Pivot = { "RightUpperArm", "RightShoulderRigAttachment" } },
+	RightElbow = { Parts = { "RightLowerArm", "RightHand" }, Pivot = { "RightLowerArm", "RightElbowRigAttachment" } },
+	LeftShoulder = { Parts = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }, Pivot = { "LeftUpperArm", "LeftShoulderRigAttachment" } },
+	LeftElbow = { Parts = { "LeftLowerArm", "LeftHand" }, Pivot = { "LeftLowerArm", "LeftElbowRigAttachment" } },
+	RightHip = { Parts = { "RightUpperLeg", "RightLowerLeg", "RightFoot" }, Pivot = { "RightUpperLeg", "RightHipRigAttachment" } },
+	RightKnee = { Parts = { "RightLowerLeg", "RightFoot" }, Pivot = { "RightLowerLeg", "RightKneeRigAttachment" } },
+	RightAnkle = { Parts = { "RightFoot" }, Pivot = { "RightFoot", "RightAnkleRigAttachment" } },
+	LeftHip = { Parts = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }, Pivot = { "LeftUpperLeg", "LeftHipRigAttachment" } },
+	LeftKnee = { Parts = { "LeftLowerLeg", "LeftFoot" }, Pivot = { "LeftLowerLeg", "LeftKneeRigAttachment" } },
+	LeftAnkle = { Parts = { "LeftFoot" }, Pivot = { "LeftFoot", "LeftAnkleRigAttachment" } },
+}
+-- R6 stand-ins: one-piece limbs turning about the torso's corners ({x, y} in torso sizes).
+-- Elbows, knees, ankles and the waist have no R6 joint and are skipped.
+local R6_JOINTS: { [string]: { Part: string, Corner: { number } } } = {
+	Neck = { Part = "Head", Corner = { 0, 0.5 } },
+	RightShoulder = { Part = "Right Arm", Corner = { 0.5, 0.25 } },
+	LeftShoulder = { Part = "Left Arm", Corner = { -0.5, 0.25 } },
+	RightHip = { Part = "Right Leg", Corner = { 0.25, -0.5 } },
+	LeftHip = { Part = "Left Leg", Corner = { -0.25, -0.5 } },
+}
+
+-- Statue poses (Config.Hub.StatuePose): bends applied in order, { joint, x, y, z } in degrees in
+-- the statue's own axes (X right, Y up, -Z the way it faces; each bend turns Z, then Y, then X).
+-- For a limb hanging down: +X swings it forward, +Z swings a right limb out to the side (a left
+-- limb uses -Z), Y twists. The same joint may bend twice (e.g. forearm forward, then across).
+type Bend = { any }
+ChampionMonuments.Poses = {
+	-- Chest up, right fist to the sky, left hand on the hip, feet wide (the first pose, Dec 11).
+	Hero = {
+		{ "Waist", 5, 0, 0 },
+		{ "Neck", 10, 0, 0 },
+		{ "RightShoulder", -12, 0, 160 },
+		{ "RightElbow", 0, 0, 14 },
+		{ "LeftShoulder", 10, 0, -42 },
+		{ "LeftElbow", 0, 0, 105 },
+		{ "RightHip", 0, 0, 10 },
+		{ "RightAnkle", 0, 0, -10 },
+		{ "LeftHip", 0, 0, -10 },
+		{ "LeftAnkle", 0, 0, 10 },
+	},
+	-- Both hands brought together before the face, forearms up: a shrine sealer's hand sign.
+	Seal = {
+		{ "Neck", -6, 0, 0 },
+		{ "RightShoulder", 50, 0, -38 },
+		{ "RightElbow", 70, 0, 0 },
+		{ "LeftShoulder", 50, 0, 38 },
+		{ "LeftElbow", 70, 0, 0 },
+		{ "RightHip", 0, 0, 8 },
+		{ "RightAnkle", 0, 0, -8 },
+		{ "LeftHip", 0, 0, -8 },
+		{ "LeftAnkle", 0, 0, 8 },
+	},
+	-- Right arm thrust straight at the street, left hand on the hip, shoulder leading.
+	Challenge = {
+		{ "Waist", 0, 12, 0 },
+		{ "Neck", 3, -10, 0 },
+		{ "RightShoulder", 88, 0, -4 },
+		{ "LeftShoulder", 10, 0, -42 },
+		{ "LeftElbow", 0, 0, 105 },
+		{ "RightHip", 0, 0, 9 },
+		{ "RightAnkle", 0, 0, -9 },
+		{ "LeftHip", 0, 0, -9 },
+		{ "LeftAnkle", 0, 0, 9 },
+	},
+	-- Arms folded across the chest, chin up.
+	Crossed = {
+		{ "Neck", 8, 0, 0 },
+		{ "RightShoulder", 22, 0, 10 },
+		{ "RightElbow", 88, 0, 0 },
+		{ "RightElbow", 0, 78, 0 },
+		{ "LeftShoulder", 18, 0, -10 },
+		{ "LeftElbow", 84, 0, 0 },
+		{ "LeftElbow", 0, -78, 0 },
+		{ "RightHip", 0, 0, 7 },
+		{ "RightAnkle", 0, 0, -7 },
+		{ "LeftHip", 0, 0, -7 },
+		{ "LeftAnkle", 0, 0, 7 },
+	},
+	-- Relaxed: right hand behind the head, weight on one leg, head turned to the side.
+	Cool = {
+		{ "Waist", -4, 10, 0 },
+		{ "Neck", 4, -18, 0 },
+		{ "RightShoulder", -8, 0, 165 },
+		{ "RightElbow", 0, 0, 120 },
+		{ "LeftShoulder", 0, 0, -6 },
+		{ "RightHip", 0, 0, 7 },
+		{ "RightAnkle", 0, 0, -7 },
+		{ "LeftHip", 6, 0, -3 },
+		{ "LeftKnee", -10, 0, 0 },
+		{ "LeftAnkle", 4, 0, 3 },
+	},
+} :: { [string]: { Bend } }
+
 local function rad(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
 end
 
--- The same hero pose for an R6 avatar (one-piece limbs, pivots at the torso's corners).
-local function poseR6(model: Model, basis: CFrame, group: ({ string }) -> { BasePart })
-	local torso = model:FindFirstChild("Torso")
-	if not (torso and torso:IsA("BasePart")) then
-		return
-	end
-	local function corner(x: number, y: number): Vector3
-		return torso.CFrame:PointToWorldSpace(Vector3.new(torso.Size.X * x, torso.Size.Y * y, 0))
-	end
-	turn(group({ "Right Arm" }), corner(0.5, 0.25), rad(-12, 0, 160), basis)
-	turn(group({ "Left Arm" }), corner(-0.5, 0.25), rad(10, 0, -30), basis)
-	turn(group({ "Right Leg" }), corner(0.25, -0.5), rad(0, 0, 9), basis)
-	turn(group({ "Left Leg" }), corner(-0.25, -0.5), rad(0, 0, -9), basis)
-end
-
--- A hero pose: chest up, right fist raised to the sky, left hand on the hip, feet planted wide.
--- Moves the parts only (the joints are gone by now).
-local function pose(model: Model, carriedBy: { [BasePart]: BasePart })
+-- Poses the statue: moves the parts only (the joints are gone by now).
+local function pose(model: Model, carriedBy: { [BasePart]: BasePart }, poseName: string)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local r6Bends = if model:FindFirstChild("UpperTorso") then nil else ChampionMonuments.PosesR6[poseName]
+	local bends = r6Bends or ChampionMonuments.Poses[poseName] or ChampionMonuments.Poses.Hero
 	if not root then
 		return
 	end
 	local basis = root.CFrame
+	-- Named body parts plus the accessories hanging on them.
 	local function group(names: { string }): { BasePart }
 		local set = {}
 		for _, name in names do
@@ -211,44 +304,27 @@ local function pose(model: Model, carriedBy: { [BasePart]: BasePart })
 		end
 		return list
 	end
-	if not model:FindFirstChild("UpperTorso") then
-		poseR6(model, basis, group)
-		return
-	end
-	local function at(partName: string, attachmentName: string): Vector3?
-		local part = model:FindFirstChild(partName)
-		local attachment = part and part:FindFirstChild(attachmentName)
-		return if attachment and attachment:IsA("Attachment") then attachment.WorldPosition else nil
-	end
-	local function bend(names: { string }, partName: string, attachmentName: string, rotation: CFrame)
-		local pivot = at(partName, attachmentName)
-		if pivot then
-			turn(group(names), pivot, rotation, basis)
+	local r15 = model:FindFirstChild("UpperTorso") ~= nil
+	local torso = model:FindFirstChild("Torso")
+	for _, bend in bends do
+		local rotation = rad(bend[2], bend[3], bend[4])
+		if r15 then
+			local joint = JOINTS[bend[1]]
+			local part = joint and model:FindFirstChild(joint.Pivot[1])
+			local attachment = part and part:FindFirstChild(joint.Pivot[2])
+			if joint and attachment and attachment:IsA("Attachment") then
+				turn(group(joint.Parts), attachment.WorldPosition, rotation, basis)
+			end
+		elseif torso and torso:IsA("BasePart") then
+			local joint = R6_JOINTS[bend[1]]
+			if joint then
+				local corner = torso.CFrame:PointToWorldSpace(
+					Vector3.new(torso.Size.X * joint.Corner[1], torso.Size.Y * joint.Corner[2], 0)
+				)
+				turn(group({ joint.Part }), corner, rotation, basis)
+			end
 		end
 	end
-	local rightArm = { "RightUpperArm", "RightLowerArm", "RightHand" }
-	local leftArm = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
-	local upper = { "UpperTorso", "Head" }
-	for _, name in rightArm do
-		table.insert(upper, name)
-	end
-	for _, name in leftArm do
-		table.insert(upper, name)
-	end
-	-- Chest out, chin up.
-	bend(upper, "UpperTorso", "WaistRigAttachment", rad(5, 0, 0))
-	bend({ "Head" }, "Head", "NeckRigAttachment", rad(10, 0, 0))
-	-- Right fist to the sky, a little forward, the elbow nearly straight.
-	bend(rightArm, "RightUpperArm", "RightShoulderRigAttachment", rad(-12, 0, 160))
-	bend({ "RightLowerArm", "RightHand" }, "RightLowerArm", "RightElbowRigAttachment", rad(0, 0, 14))
-	-- Left elbow out, forearm back in to the hip.
-	bend(leftArm, "LeftUpperArm", "LeftShoulderRigAttachment", rad(10, 0, -42))
-	bend({ "LeftLowerArm", "LeftHand" }, "LeftLowerArm", "LeftElbowRigAttachment", rad(0, 0, 105))
-	-- Feet planted wide, soles flat.
-	bend({ "RightUpperLeg", "RightLowerLeg", "RightFoot" }, "RightUpperLeg", "RightHipRigAttachment", rad(0, 0, 10))
-	bend({ "RightFoot" }, "RightFoot", "RightAnkleRigAttachment", rad(0, 0, -10))
-	bend({ "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }, "LeftUpperLeg", "LeftHipRigAttachment", rad(0, 0, -10))
-	bend({ "LeftFoot" }, "LeftFoot", "LeftAnkleRigAttachment", rad(0, 0, 10))
 end
 
 -- Lays the avatar's parts out from its joints, from the root outward. A model straight from
@@ -305,7 +381,7 @@ local function assemble(avatar: Model, root: BasePart)
 end
 
 -- The player's avatar as a still statue on the Seals plinth, or nil if Roblox can't build it.
-local function buildStatue(userId: number): Model?
+local function buildStatue(userId: number, poseName: string, at: CFrame): Model?
 	local ok, model = pcall(Players.CreateHumanoidModelFromUserId, Players, userId)
 	if not ok or not model then
 		warn(`[ChampionMonuments] statue for {userId} failed: {model}`)
@@ -356,7 +432,7 @@ local function buildStatue(userId: number): Model?
 			animator:Destroy()
 		end
 	end
-	pose(avatar, carriedBy)
+	pose(avatar, carriedBy, poseName)
 	-- Stand it on the plinth: the lowest point of the posed body on the plinth top.
 	local root = avatar:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local bottom = math.huge
@@ -376,9 +452,7 @@ local function buildStatue(userId: number): Model?
 	end
 	-- Moved part by part (an avatar's pivot follows its PrimaryPart, not a WorldPivot we set).
 	local feet = CFrame.new(root.Position.X, bottom, root.Position.Z) * root.CFrame.Rotation
-	local spot = Config.Hub.Monuments.Seals
-	local inward = if spot[1] < 0 then -1 else 1
-	local move = topOf("Seals") * CFrame.Angles(0, math.rad(STATUE_TURN * inward), 0) * feet:Inverse()
+	local move = at * feet:Inverse()
 	for _, item in avatar:GetDescendants() do
 		if item:IsA("BasePart") then
 			item.CFrame = move * item.CFrame
@@ -474,6 +548,7 @@ function ChampionMonuments.SetSeals(info: SealsInfo?)
 	if not plate then
 		return
 	end
+	lastSeals = info
 	if not info then
 		plate.Main.Text = "Unclaimed"
 		plate.Sub.Text = "Seal curses to claim this plinth"
@@ -482,11 +557,10 @@ function ChampionMonuments.SetSeals(info: SealsInfo?)
 		plate.Sub.Text = `{Format.number(info.Seals)} Seals`
 	end
 	local userId = if info and info.UserId > 0 then info.UserId else nil
-	if userId == statueWanted then
-		return
-	end
-	statueWanted = userId
 	if not userId then
+		-- Always clear, even when a failed build left statueWanted nil over an old statue.
+		statueBuild += 1
+		statueWanted = nil
 		if statue then
 			statue:Destroy()
 			statue = nil
@@ -494,9 +568,19 @@ function ChampionMonuments.SetSeals(info: SealsInfo?)
 		statueUserId = nil
 		return
 	end
+	if userId == statueWanted then
+		return
+	end
+	statueWanted = userId
+	statueBuild += 1
+	local build = statueBuild
 	task.spawn(function()
-		local built = buildStatue(userId)
-		if statueWanted ~= userId then
+		local spot = Config.Hub.Monuments.Seals
+		local inward = if spot[1] < 0 then -1 else 1
+		local at = topOf("Seals") * CFrame.Angles(0, math.rad(STATUE_TURN * inward), 0)
+		local built = buildStatue(userId, currentPose, at)
+		if build ~= statueBuild then
+			-- A newer champion or pose was asked for while this one built.
 			if built then
 				built:Destroy()
 			end
@@ -514,6 +598,41 @@ function ChampionMonuments.SetSeals(info: SealsInfo?)
 		statueUserId = userId
 		built.Parent = folder
 	end)
+end
+
+-- Rebuilds the statue in another pose (Studio: /statuepose). Returns false for an unknown pose.
+function ChampionMonuments.SetPose(poseName: string): boolean
+	if not ChampionMonuments.Poses[poseName] then
+		return false
+	end
+	currentPose = poseName
+	statueWanted = nil
+	ChampionMonuments.SetSeals(lastSeals)
+	return true
+end
+
+function ChampionMonuments.CurrentPose(): string
+	return currentPose
+end
+
+-- R6 avatars have one-piece arms, so poses that fold forearms get a straight-arm version here.
+ChampionMonuments.PosesR6 = {
+	-- Both arms reach forward and meet in front of the chest.
+	Seal = {
+		{ "Neck", -6, 0, 0 },
+		{ "RightShoulder", 88, 0, -14 },
+		{ "LeftShoulder", 88, 0, 14 },
+		{ "RightHip", 0, 0, 8 },
+		{ "LeftHip", 0, 0, -8 },
+	},
+} :: { [string]: { Bend } }
+
+-- Pose names in a fixed order, for cycling.
+ChampionMonuments.PoseOrder = { "Hero", "Seal", "Challenge", "Crossed", "Cool" }
+
+-- A loose statue of `userId` in `poseName`, standing at `at` (Studio pose previews), or nil.
+function ChampionMonuments.PreviewStatue(userId: number, poseName: string, at: CFrame): Model?
+	return buildStatue(userId, poseName, at)
 end
 
 -- For DebugCommands / tests: who the statue shows.
