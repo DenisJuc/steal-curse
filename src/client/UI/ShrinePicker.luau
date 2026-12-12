@@ -52,7 +52,16 @@ type Spec = {
 	-- Camera eye and focus while open.
 	View: (plot: Model, anchor: BasePart) -> (Vector3, Vector3),
 }
-export type Picker = { Frame: Frame, Open: () -> (), SetVisible: (boolean) -> () }
+-- Celebrate (Dec 12, the Rebirth 1 ceremony): opens with its own title from wherever the player
+-- stands, tags `highlight`'s tile NEW, and calls onClosed once when it closes (also at once if it
+-- could not open). onClosed gets `finished`: true when the player closed it themselves (X, Escape
+-- or B), false when it was interrupted (another menu, walking off, dying, no shrine).
+export type Picker = {
+	Frame: Frame,
+	Open: () -> (),
+	SetVisible: (boolean) -> (),
+	Celebrate: (title: string, highlight: string?, onClosed: ((finished: boolean) -> ())?) -> (),
+}
 
 local function plotsFolder(): Instance?
 	local map = workspace:FindFirstChild("Map")
@@ -96,7 +105,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	UIKit.ink(strip, 4, true)
 	-- Capped to the screen's width: six crests at the Big interface size overran a small phone.
 	UIKit.scaler(strip, nil, width)
-	UIKit.inkLabel({
+	local titleLabel = UIKit.inkLabel({
 		Name = "Title",
 		Text = spec.Title,
 		TextSize = 24,
@@ -116,6 +125,10 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	local cameraTween: Tween? = nil
 	local tookCamera: Camera? = nil
 	local tapToken = 0
+	-- A ceremony in progress: how far the player may stand, the NEW tag, what to call on close.
+	local ceremonyRange: number? = nil
+	local newTag: GuiObject? = nil
+	local onClosedOnce: ((finished: boolean) -> ())? = nil
 
 	local function rebirths(): number
 		local n = player:GetAttribute("Rebirths")
@@ -136,7 +149,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		end
 	end
 
-	local close: () -> ()
+	local close: (finished: boolean?) -> ()
 
 	local function shake(tile: GuiObject)
 		if tile:GetAttribute("Shaking") then
@@ -268,14 +281,14 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		Size = UDim2.fromOffset(38, 38),
 		Parent = strip,
 	}, "Red", function()
-		close()
+		close(true)
 	end)
 
 	local function anchorPart(): BasePart?
 		return if plot then spec.Anchor(plot) else nil
 	end
 
-	close = function()
+	close = function(finished: boolean?)
 		if not open then
 			return
 		end
@@ -300,6 +313,17 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		end
 		if prompt then
 			prompt.Enabled = currentId() ~= nil
+		end
+		titleLabel.Text = spec.Title
+		ceremonyRange = nil
+		if newTag then
+			newTag:Destroy()
+			newTag = nil
+		end
+		local after = onClosedOnce
+		onClosedOnce = nil
+		if after then
+			task.defer(after, finished == true)
 		end
 	end
 
@@ -329,7 +353,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-			if not root or not humanoid or humanoid.Health <= 0 or (root.Position - anchor.Position).Magnitude > LEAVE_RANGE then
+			if not root or not humanoid or humanoid.Health <= 0 or (root.Position - anchor.Position).Magnitude > (ceremonyRange or LEAVE_RANGE) then
 				close()
 			end
 		end)
@@ -403,10 +427,12 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	-- Escape / B close it even when the GUI used the key (B also leaves controller selection).
 	UserInputService.InputBegan:Connect(function(input)
 		if open and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then
-			close()
+			close(true)
 		end
 	end)
-	GuiService.MenuOpened:Connect(close)
+	GuiService.MenuOpened:Connect(function()
+		close()
+	end)
 	player:GetAttributeChangedSignal("PlotIndex"):Connect(findPlot)
 	task.spawn(function()
 		while true do
@@ -415,9 +441,48 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		end
 	end)
 
+	local function celebrate(title: string, highlight: string?, onClosed: ((finished: boolean) -> ())?)
+		if open then
+			close()
+		end
+		local anchor = anchorPart()
+		local character = player.Character
+		local rootPart = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if anchor and rootPart then
+			-- From wherever the player stands now; walking further off still closes it.
+			ceremonyRange = math.max(LEAVE_RANGE, (rootPart.Position - anchor.Position).Magnitude + 12)
+		end
+		titleLabel.Text = title
+		local tile = highlight and tiles[highlight]
+		if tile then
+			local tag = UIKit.inkLabel({
+				Name = "New",
+				Text = "NEW!",
+				TextSize = 16,
+				TextColor3 = UIKit.Bright.Gold,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.05),
+				Size = UDim2.fromOffset(60, 20),
+				ZIndex = tile.Hex.ZIndex + 4,
+				Parent = tile.Hex,
+			}, 2.5)
+			TweenService:Create(tag, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 8 }):Play()
+			newTag = tag
+		end
+		onClosedOnce = onClosed
+		openPicker()
+		if not open then
+			-- Could not open (no shrine yet): run close's clean-up (title, tag, onClosed) anyway.
+			open = true
+			close()
+		end
+	end
+
 	return {
 		Frame = strip,
 		Open = openPicker,
+		Celebrate = celebrate,
 		SetVisible = function(visible: boolean)
 			if visible then
 				openPicker()

@@ -59,6 +59,7 @@ local EquipFlourish = require(script.Parent.Effects.EquipFlourish)
 local MonumentSpin = require(script.Parent.Effects.MonumentSpin)
 local PedestalFloat = require(script.Parent.Effects.PedestalFloat)
 local CrestFX = require(script.Parent.Effects.CrestFX)
+local RebirthCeremony = require(script.Parent.Effects.RebirthCeremony)
 local MapLightLOD = require(script.Parent.Effects.MapLightLOD)
 local SpiritPads = require(script.Parent.Effects.SpiritPads)
 local DecorLOD = require(script.Parent.Effects.DecorLOD)
@@ -252,6 +253,13 @@ EquipFlourish.Start()
 MonumentSpin.Start()
 PedestalFloat.Start()
 CrestFX.Start()
+RebirthCeremony.Start({
+	Crest = crestPicker,
+	Garden = gardenPicker,
+	CloseMenus = function()
+		closeAllExcept(nil)
+	end,
+})
 Toasts.Start(screen)
 RewardPop.Start(screen)
 Banner.Start(screen)
