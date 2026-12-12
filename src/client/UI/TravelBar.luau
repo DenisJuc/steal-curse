@@ -52,6 +52,9 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 		}),
 	})
 	UIKit.scaler(bar)
+	UIKit.watchRightReach(function(reach: number)
+		bar.Position = UDim2.new(1, -12 + reach, 0, 12)
+	end)
 
 	local function readyIn(): number
 		local readyAt = player:GetAttribute("TravelReadyAt")

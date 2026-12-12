@@ -123,8 +123,9 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 			local fromBottom = screen.AbsoluteSize.Y - (top - screen.AbsolutePosition.Y)
 			bottom = math.max(BASE_BOTTOM, math.ceil(fromBottom + 10))
 		end
-		if buttons.Position.Y.Offset ~= -bottom then
-			buttons.Position = UDim2.new(1, -16, 1, -bottom)
+		local right = -16 + UIKit.rightReach()
+		if buttons.Position.Y.Offset ~= -bottom or buttons.Position.X.Offset ~= right then
+			buttons.Position = UDim2.new(1, right, 1, -bottom)
 		end
 	end)
 

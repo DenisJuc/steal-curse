@@ -34,7 +34,7 @@ local ROW_GAP = 16
 -- Settings: a small pill under the CE counter instead of big tiles (HUD declutter,
 -- 2026-11-08), so the big tiles are only the four everyday buttons.
 local PILL_SIZE = Vector2.new(132, 40)
-local PILL_COMPACT_HEIGHT = 66 -- 44 px on screen at the 0.66 phone scale (Dec 12)
+local PILL_COMPACT_HEIGHT = 74 -- 44 px on screen at the 0.6 phone scale (Dec 12)
 local CE_HEIGHT = 52
 -- A CE gain bigger than this many seconds of passive income counts as a windfall.
 local WINDFALL_SECONDS = 5

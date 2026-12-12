@@ -29,11 +29,14 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 		Parent = screen,
 	})
 	UIKit.scaler(holder)
-	UIKit.watchCompact(function(compact: boolean)
-		holder.Position = if compact
-			then UDim2.new(1, -24 - (slot - 1) * COMPACT_STEP, 0, COMPACT_TOP)
-			else UDim2.new(1, -40, 0, DESKTOP_TOP + (slot - 1) * DESKTOP_STEP)
-	end)
+	local function place()
+		local reach = UIKit.rightReach()
+		holder.Position = if UIKit.isCompact()
+			then UDim2.new(1, -24 - (slot - 1) * COMPACT_STEP + reach, 0, COMPACT_TOP)
+			else UDim2.new(1, -40 + reach, 0, DESKTOP_TOP + (slot - 1) * DESKTOP_STEP)
+	end
+	UIKit.watchCompact(place)
+	UIKit.watchRightReach(place)
 	local button = UIKit.create("TextButton", {
 		Name = "Tile",
 		Text = "",

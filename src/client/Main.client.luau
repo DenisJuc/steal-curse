@@ -98,7 +98,10 @@ local screen = Instance.new("ScreenGui")
 screen.Name = "RelicCollectorUI"
 screen.ResetOnSpawn = false
 screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+-- The right column reaches past the safe area toward the corner (UIKit.trackRightReach).
+screen.ClipToDeviceSafeArea = false
 screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+UIKit.trackRightReach(screen)
 -- Light text everywhere on screen gets an ink outline (Dec 9 cohesion pass, see UIKit.autoInk).
 UIKit.autoInkScreens(screen.Parent)
 

@@ -41,7 +41,7 @@ local SIDE_SIZE = 76
 -- The Auto Roll switch under the box; taller on phones (Dec 10 phone pass: 26 read as a 17-21 px
 -- strip, too thin for a thumb; 54 is about 43 px under the HUD's 0.8 scale).
 local AUTO_HEIGHT = 26
-local AUTO_COMPACT_HEIGHT = 66 -- 44 px on screen at the 0.66 phone scale (Dec 12)
+local AUTO_COMPACT_HEIGHT = 74 -- 44 px on screen at the 0.6 phone scale (Dec 12)
 
 local function sideButton(parent: Instance, name: string, caption: string, order: number): (TextButton, Frame)
 	local slot = UIKit.slot(parent, name .. "Slot", UDim2.fromOffset(SIDE_SIZE, SIDE_SIZE), order)

@@ -312,7 +312,9 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 		Parent = screen,
 	})
 	reelFrame = holder
-	UIKit.scaler(holder)
+	-- A lower floor than the HUD: the result strip sits mid-screen, so on a phone it shrinks to about
+	-- 0.51 and the world stays visible while rolling (Dec 12, Denis).
+	UIKit.scaler(holder, 0.68)
 	RollKit.Start(screen)
 	if anchor then
 		RunService.RenderStepped:Connect(function()

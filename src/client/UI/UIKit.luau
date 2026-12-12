@@ -995,7 +995,7 @@ local scaleUpdaters: { () -> () } = {}
 local SCALE_FLOOR = 0.8
 -- Compact layout for small screens (phones in landscape are about 390 px tall).
 local COMPACT_HEIGHT = 520
-local PHONE_SHRINK = 0.83
+local PHONE_SHRINK = 0.75
 
 -- Keeps a panel readable on phones and not oversized on big monitors. Scales around the panel's
 -- AnchorPoint. `floor` overrides the phone minimum (the reveal card keeps 0.65 so it fits its band).
@@ -1007,8 +1007,9 @@ function UIKit.scaler(panel: GuiObject, floor: number?, fitWidth: number?): UISc
 	local function update()
 		local viewport = camera.ViewportSize
 		-- Phones (Dec 12, Denis: "the ui takes too much, I can't see when rolling"): the floor
-		-- drops by PHONE_SHRINK on a compact screen, so the HUD shrinks to about 0.66 and the
-		-- reveal card to about 0.54. Buttons stay over 44 px to tap.
+		-- drops by PHONE_SHRINK on a compact screen, so the HUD shrinks to 0.6 and the reveal card
+		-- to about 0.49 (second pass the same day: 0.66 still covered too much). Buttons stay
+		-- about 44 px to tap.
 		local low = (floor or SCALE_FLOOR) * (if viewport.Y < COMPACT_HEIGHT then PHONE_SHRINK else 1)
 		local value = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), low, 1.3) * userScale
 		if fitWidth and fitWidth > 0 then
@@ -1024,6 +1025,53 @@ end
 
 function UIKit.isCompact(): boolean
 	return getCamera().ViewportSize.Y < COMPACT_HEIGHT
+end
+
+-- Right-edge reach (Dec 12, Denis's phone: "the icons on the right aren't even on the corner").
+-- Roblox's safe area on a phone takes the same margin off both sides, though the camera cutout
+-- is on one side only; the HUD's right column then floats far from the corner while the jump
+-- button sits in it. Pieces on the right edge move this many pixels further out: RIGHT_REACH of
+-- that margin, which still leaves room for rounded corners and a punch-hole camera. The HUD
+-- screen must not clip to the safe area (Main turns ClipToDeviceSafeArea off).
+local RIGHT_REACH = 0.6
+local rightReach = 0
+local reachWatchers: { (number) -> () } = {}
+
+-- Measures the safe area of `screen` (DeviceSafeInsets) against a probe with no insets.
+function UIKit.trackRightReach(screen: ScreenGui)
+	local probe = Instance.new("ScreenGui")
+	probe.Name = "SafeAreaProbe"
+	probe.ResetOnSpawn = false
+	-- Only the horizontal edges are measured. ScreenInsets goes last: IgnoreGuiInset is a legacy
+	-- switch that rewrites ScreenInsets when set (Dec 12 review).
+	probe.IgnoreGuiInset = true
+	probe.ScreenInsets = Enum.ScreenInsets.None
+	probe.Parent = screen.Parent
+	local function measure()
+		local fullRight = probe.AbsolutePosition.X + probe.AbsoluteSize.X
+		local safeRight = screen.AbsolutePosition.X + screen.AbsoluteSize.X
+		local reach = math.floor(math.max(0, fullRight - safeRight) * RIGHT_REACH)
+		if reach ~= rightReach then
+			rightReach = reach
+			for _, callback in reachWatchers do
+				task.spawn(callback, reach)
+			end
+		end
+	end
+	probe:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+	screen:GetPropertyChangedSignal("AbsolutePosition"):Connect(measure)
+	measure()
+end
+
+-- Runs now and whenever the right-edge reach changes (pixels to add past the safe area).
+function UIKit.watchRightReach(callback: (number) -> ())
+	table.insert(reachWatchers, callback)
+	callback(rightReach)
+end
+
+function UIKit.rightReach(): number
+	return rightReach
 end
 
 -- Menu windows on phones (Dec 10 phone pass): a little under full size, so a window that fills the
