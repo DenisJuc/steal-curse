@@ -227,7 +227,8 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 		-- One row of chips; two rows on phones (Dec 10 phone pass: eight across, "Legendary" shrank
 		-- to about 8 px).
 		local rows = if UIKit.isCompact() then 2 else 1
-		local perRow = math.ceil(count / rows)
+		-- A "None" chip first (sell no rarity), then Common..Celestial.
+		local perRow = math.ceil((count + 1) / rows)
 		local ladder = UIKit.create("Frame", {
 			Name = "KeepFrom",
 			LayoutOrder = nextOrder(),
@@ -252,15 +253,15 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 		})
 		-- The last rarity that can be sold (0 = none): the one just before KeepFrom.
 		local sellTop = (table.find(TIER_IDS, rules.KeepFrom) or #TIER_IDS) - 1
-		for index = 1, count do
+		for index = 0, count do
 			local tier = RarityConfig.Tiers[index]
-			local lit = index <= sellTop
+			local lit = index >= 1 and index <= sellTop
 			local chosen = index == sellTop
-			local tint = UIKit.tierColor(tier.Id)
+			local tint = if tier then UIKit.tierColor(tier.Id) else colors.SubText
 			local chip = UIKit.button({
-				Name = tier.Id,
+				Name = if tier then tier.Id else "None",
 				LayoutOrder = index,
-				Text = tier.Name,
+				Text = if tier then tier.Name else "None",
 				TextSize = 15,
 				TextScaled = true,
 				Parent = ladder,
@@ -293,14 +294,15 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				stroke.Thickness = if chosen then 3 else 2
 			end
 		end
-		local fromTier = RarityConfig.Get(rules.KeepFrom)
-		local fromName = if fromTier then fromTier.Name else rules.KeepFrom
+		-- From the same index as the chips, so an unknown saved value can't disagree with them.
+		local fromTier = RarityConfig.Tiers[sellTop + 1]
+		local fromName = if fromTier then fromTier.Name else ""
 		local firstName = RarityConfig.Tiers[1].Name
 		local topTier = RarityConfig.Tiers[sellTop]
 		local range = if sellTop <= 1 then firstName elseif topTier then `{firstName} to {topTier.Name}` else firstName
 		line(
 			if sellTop <= 0
-				then "No rarity is sold. Pick the rarest you're happy to sell."
+				then "No rarity is sold: pick the rarest you're happy to sell."
 				else `Sells weak {range} finds. {fromName} and rarer are always kept.`,
 			if sellTop <= 0 then colors.SubText else KEEP_COLOR,
 			17
