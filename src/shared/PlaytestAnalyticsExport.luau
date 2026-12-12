@@ -231,7 +231,7 @@ function PlaytestAnalyticsExport.summaryMarkdown(session: Session): string
 	w("## Activity breakdown (observed seconds)")
 	w("")
 	local act = session.Activity or {}
-	local order = { "Scan", "Hunt", "Travel", "UpgradeUI", "CollectionUI", "Pedestal", "Idle", "Other" }
+	local order = { "Scan", "Hunt", "Travel", "UpgradeUI", "CollectionUI", "Pedestal", "Idle", "Afk", "Other" }
 	w("| Category | Seconds | Share |")
 	w("|----------|---------|-------|")
 	local totalAct = 0

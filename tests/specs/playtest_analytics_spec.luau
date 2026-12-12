@@ -2,6 +2,7 @@
 
 local PlaytestAnalyticsExport = require("../../src/shared/PlaytestAnalyticsExport")
 local BalanceTrials = require("../../src/shared/BalanceTrials")
+local Config = require("../../src/shared/Config")
 local expect = require("../lib/expect")
 
 local function sampleSession(): PlaytestAnalyticsExport.Session
@@ -124,6 +125,18 @@ local function sampleSession(): PlaytestAnalyticsExport.Session
 end
 
 return {
+	{
+		Name = "playtest log: a session fits one data store entry and saves often",
+		Run = function()
+			local log = Config.PlaytestLog
+			expect.truthy(log ~= nil, "Config.PlaytestLog exists")
+			expect.equal(type(log.Enabled), "boolean", "on/off switch")
+			expect.truthy(log.MaxSaveChars < 4_000_000, "under the 4 MB entry limit")
+			expect.truthy(log.SaveEverySeconds >= 60 and log.SaveEverySeconds <= 600, "saves every 1-10 min")
+			expect.truthy(#log.StoreName > 0, "store name")
+			expect.truthy(log.MaxEvents >= 1000 and log.MaxEvents <= 20000, "live event cap")
+		end,
+	},
 	{
 		Name = "tracking stays off in Lune/production path",
 		Run = function()

@@ -21,6 +21,7 @@ local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local GameEvents = require(script.Parent.GameEvents)
 local ItemService = require(script.Parent.ItemService)
 local LanternService = require(script.Parent.LanternService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
@@ -165,7 +166,7 @@ end
 -- Grants the Fortune Slips (one batch per slip so each plays its own roll), saves and answers.
 -- Relics are granted before the save is asked for; the one-time week-one relic gives its claim
 -- back if its grant fails, so the next day-7 claim retries it (Dec 11 review).
-local function finish(player: Player, paid: Paid): { [string]: any }
+local function finish(player: Player, paid: Paid, kind: string): { [string]: any }
 	for _, entry in paid.Slips do
 		local ok, err = pcall(DiscoveryPipeline.GrantBatch, player, { entry })
 		if not ok then
@@ -184,6 +185,8 @@ local function finish(player: Player, paid: Paid): { [string]: any }
 	end
 	DataService.RequestSave(player)
 	mirror(player)
+	-- The playtest log (PlaytestAnalyticsService) records which gifts get claimed and when.
+	GameEvents.Fire("GiftClaimed", player, kind, table.concat(paid.Parts, " + "))
 	return {
 		Text = `Gift: {table.concat(paid.Parts, " + ")}!`,
 		Reward = paid.Reward,
@@ -224,7 +227,7 @@ local function claim(player: Player, index: unknown): any
 	playtime.Claimed[key] = true
 	local paid = newPaid()
 	pay(player, gift, paid)
-	return finish(player, paid)
+	return finish(player, paid, `Playtime {index}`)
 end
 
 local function claimLogin(player: Player): any
@@ -242,7 +245,7 @@ local function claimLogin(player: Player): any
 	if day == #Config.LoginCalendar then
 		giveLoginRelic(data, paid)
 	end
-	return finish(player, paid)
+	return finish(player, paid, `Login day {day}`)
 end
 
 function PlaytimeService.Init()

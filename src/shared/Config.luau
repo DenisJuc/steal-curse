@@ -265,6 +265,23 @@ Config.Feedback = {
 	Categories = { "Bug", "Confusing", "Idea", "Fun" },
 }
 
+-- Playtest log (Dec 12, Denis: "i want to track how they play ... 3-4 different ppl's playstyles"):
+-- in the published game every session is recorded as Studio playtests are (PlaytestAnalyticsService:
+-- finds, purchases, minute snapshots, AFK, gifts, Rebirths) and saved to this data store every
+-- SaveEverySeconds and on leave, one entry per session keyed "<userId>_<session>".
+-- tools/fetch_playtests.py downloads them and compares the testers. Nothing is shown to players.
+-- Turn it OFF before the public launch, with the Notes button.
+Config.PlaytestLog = {
+	Enabled = true,
+	StoreName = "PlaytestSessions_v1",
+	SaveEverySeconds = 300,
+	-- A data store entry holds 4 MB (4194304 bytes, measured as stored); past this the saved copy
+	-- drops the event list (snapshots and the summary stay).
+	MaxSaveChars = 3500000,
+	-- Events kept per live session (about 30 a minute, so 5+ hours).
+	MaxEvents = 10000,
+}
+
 -- Inventory (GDD 9.2, 9.3). The capacity is the backpack: relics on pedestals don't count.
 -- When full, a new find that the rules would keep is sold instead, unless it is protected
 -- below; protected finds go over the limit ("protected overflow") and are never discarded.

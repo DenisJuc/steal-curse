@@ -180,6 +180,8 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local decision = Receipts.process(profile, receipt.PurchaseId, if grant
 		then function()
 			grant(player)
+			-- Inside the grant: a replayed receipt (already granted) is not logged twice.
+			GameEvents.Fire("ProductGranted", player, name, false)
 		end
 		else nil, RECEIPT_DEPS)
 	return if decision == "Granted"
@@ -206,6 +208,7 @@ function ShopService.GrantFree(player: Player, name: string): boolean
 		return false
 	end
 	grant(player)
+	GameEvents.Fire("ProductGranted", player, name, true)
 	return true
 end
 
