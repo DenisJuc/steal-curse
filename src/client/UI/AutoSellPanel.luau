@@ -5,6 +5,10 @@
 -- finds" (already in your Codex and Equip Best wouldn't put them on your board), then "Always
 -- keep": a rarity ladder (that rarity and rarer are never sold, lit in their colours) and two
 -- switches (mutations, Huge & Titanic). One line on your likely next find closes it.
+-- Dec 12 (Denis: "we're in auto-sell not auto-keep, makes it confusing"): every choice now reads
+-- as what gets SOLD: "Sell up to" a rarity (lit chips are the ones that can go), "Sell mutations",
+-- "Sell Huge & Titanic". The saved rules are unchanged (KeepFrom = the rarity after the last one
+-- sold; the switches are the inverse of KeepMutated / ProtectSized). Cosmic is never sold.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -217,9 +221,9 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 			Position = UDim2.new(1, -14, 0.5, 0),
 		})
 
-		-- Always keep: the chosen rarity and everything rarer light up in their colours.
-		heading("Always keep")
-		local count = #RarityConfig.Tiers
+		-- Sell up to: the chosen rarity and everything more common light up in their colours.
+		heading("Sell up to")
+		local count = #RarityConfig.Tiers - 1
 		-- One row of chips; two rows on phones (Dec 10 phone pass: eight across, "Legendary" shrank
 		-- to about 8 px).
 		local rows = if UIKit.isCompact() then 2 else 1
@@ -246,10 +250,12 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 		})
-		local fromIndex = table.find(TIER_IDS, rules.KeepFrom) or count
-		for index, tier in RarityConfig.Tiers do
-			local lit = index >= fromIndex
-			local chosen = index == fromIndex
+		-- The last rarity that can be sold (0 = none): the one just before KeepFrom.
+		local sellTop = (table.find(TIER_IDS, rules.KeepFrom) or #TIER_IDS) - 1
+		for index = 1, count do
+			local tier = RarityConfig.Tiers[index]
+			local lit = index <= sellTop
+			local chosen = index == sellTop
 			local tint = UIKit.tierColor(tier.Id)
 			local chip = UIKit.button({
 				Name = tier.Id,
@@ -260,7 +266,7 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				Parent = ladder,
 			}, function()
 				save(function(draft)
-					draft.KeepFrom = tier.Id
+					draft.KeepFrom = TIER_IDS[index + 1]
 				end)
 			end)
 			UIKit.create("UITextSizeConstraint", { MaxTextSize = 15, Parent = chip })
@@ -271,8 +277,8 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				PaddingBottom = UDim.new(0, 10),
 				Parent = chip,
 			})
-			-- Kept rarities are lit in their own colour with white inked text; the ones that can be
-			-- sold are quiet dark chips whose names keep a light hint of their colour (Dec 10: tinted
+			-- Rarities that can be sold are lit in their own colour with white inked text; the kept
+			-- ones are quiet dark chips whose names keep a light hint of their colour (Dec 10: tinted
 			-- names on the old chips were unreadable).
 			if lit then
 				UIKit.skinChunky(chip, tint:Lerp(Color3.new(0, 0, 0), 0.08))
@@ -289,7 +295,16 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 		end
 		local fromTier = RarityConfig.Get(rules.KeepFrom)
 		local fromName = if fromTier then fromTier.Name else rules.KeepFrom
-		line(if fromIndex <= 1 then "Every rarity is kept." else `{fromName} and rarer are never sold.`, KEEP_COLOR, 17)
+		local firstName = RarityConfig.Tiers[1].Name
+		local topTier = RarityConfig.Tiers[sellTop]
+		local range = if sellTop <= 1 then firstName elseif topTier then `{firstName} to {topTier.Name}` else firstName
+		line(
+			if sellTop <= 0
+				then "No rarity is sold. Pick the rarest you're happy to sell."
+				else `Sells weak {range} finds. {fromName} and rarer are always kept.`,
+			if sellTop <= 0 then colors.SubText else KEEP_COLOR,
+			17
+		)
 
 		local protect = UIKit.create("Frame", {
 			Name = "Protect",
@@ -304,17 +319,17 @@ function AutoSellPanel.Start(screen: ScreenGui): { Open: () -> (), SetVisible: (
 				Padding = UDim.new(0, 8),
 			}),
 		})
-		switchCard(protect, 1, "All mutations", rules.KeepMutated, function(on)
+		switchCard(protect, 1, "Sell mutations", not rules.KeepMutated, function(on)
 			save(function(draft)
-				draft.KeepMutated = on
+				draft.KeepMutated = not on
 			end)
 		end)
-		switchCard(protect, 2, "Huge & Titanic", rules.ProtectSized, function(on)
+		switchCard(protect, 2, "Sell Huge & Titanic", not rules.ProtectSized, function(on)
 			save(function(draft)
-				draft.ProtectSized = on
+				draft.ProtectSized = not on
 			end)
 		end)
-		line("New discoveries, new variants, favorites, locked and placed relics are always safe.", colors.SubText, 15)
+		line("Never sold: new discoveries, new variants, favorites, locked and placed relics.", colors.SubText, 15)
 
 		local text, color = nextFindLine()
 		if text ~= "" then
