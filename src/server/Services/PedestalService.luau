@@ -486,7 +486,7 @@ local function planBoard(player: Player, data: any)
 	local cache = displayed[player] or {}
 	local views, lockedUids, lockedGroups, topUps = {}, {}, {}, {}
 	for slot, pedestal in boardOf(player, data) do
-		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal) }
+		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal), Prefer = slot == GOLDEN }
 		local main = cache[slot]
 		if pedestal.Locked and main then
 			lockedUids[main.Uid] = true
@@ -649,6 +649,10 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 		local ma, mb = multiplier(board[a]), multiplier(board[b])
 		if ma ~= mb then
 			return ma > mb
+		end
+		-- The Golden Pedestal wins ties: the best relic goes on the showpiece.
+		if (a == GOLDEN) ~= (b == GOLDEN) then
+			return a == GOLDEN
 		end
 		return a < b
 	end)

@@ -228,7 +228,9 @@ function Economy.bestDisplaySlot(slots: { SlotView }, newIncome: number): (numbe
 	return bestSlot, bestGain
 end
 
-export type EquipSlot = { Locked: boolean, Multiplier: number }
+-- Prefer: wins ties with an equal Multiplier (the Golden Pedestal, a showpiece at the best level,
+-- takes the best relic: Dec 12, Denis).
+export type EquipSlot = { Locked: boolean, Multiplier: number, Prefer: boolean? }
 -- Key identifies the relic (its Uid); Shown = currently on a pedestal (kept first on ties).
 -- Group = the relic + mutation it is a copy of (copies stack, see StackRule); nil = its own group.
 export type EquipCandidate = { Key: number, Income: number, Shown: boolean?, Group: string? }
@@ -275,6 +277,9 @@ function Economy.equipBest(
 	table.sort(open, function(a, b)
 		if slots[a].Multiplier ~= slots[b].Multiplier then
 			return slots[a].Multiplier > slots[b].Multiplier
+		end
+		if (slots[a].Prefer == true) ~= (slots[b].Prefer == true) then
+			return slots[a].Prefer == true
 		end
 		return a < b
 	end)

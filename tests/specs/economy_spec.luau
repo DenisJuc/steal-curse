@@ -219,6 +219,15 @@ return {
 				{ Key = 2, Income = 10, Shown = true },
 			})
 			expect.equal(tie[1], 2, "on equal income the already-equipped copy stays")
+
+			-- The Golden Pedestal (Prefer) wins a tie with a bought pedestal at the same level.
+			local golden = Economy.equipBest({
+				{ Locked = false, Multiplier = 3.45 },
+				{ Locked = false, Multiplier = 2.9 },
+				{ Locked = false, Multiplier = 3.45, Prefer = true },
+			}, { { Key = 1, Income = 10 }, { Key = 2, Income = 300 }, { Key = 3, Income = 50 } })
+			expect.equal(golden[3], 2, "best relic on the Golden Pedestal")
+			expect.equal(golden[1], 3, "second best on the tied bought pedestal")
 		end,
 	},
 	{
