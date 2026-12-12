@@ -130,9 +130,28 @@ local function addLight(model: Model, base: CFrame, size: Vector3, light: MapPro
 	CollectionService:AddTag(point, "MapLight")
 end
 
+-- An import drawn in one flat colour: its textures dropped (Dec 12: the bamboo's old palette
+-- texture read as pixelated up close in the garden; flat, it reads as clean cartoon).
+local function flatten(model: Model, color: Color3)
+	for _, item in model:GetDescendants() do
+		if item:IsA("SurfaceAppearance") or item:IsA("Texture") or item:IsA("Decal") then
+			item:Destroy()
+		elseif item:IsA("MeshPart") then
+			item.TextureID = ""
+			item.Material = Enum.Material.SmoothPlastic
+			item.Color = color
+		elseif item:IsA("SpecialMesh") then
+			item.TextureId = ""
+		elseif item:IsA("BasePart") then
+			item.Material = Enum.Material.SmoothPlastic
+			item.Color = color
+		end
+	end
+end
+
 -- A new prop model standing on `base` (its bottom center), `scale` times the configured size.
--- Parented to `parent`. Unknown ids return nil.
-function MapProps.build(parent: Instance, propId: string, base: CFrame, scale: number?, rng: Random?): Model?
+-- Parented to `parent`. Unknown ids return nil. `flat`: draw an imported model in that one colour.
+function MapProps.build(parent: Instance, propId: string, base: CFrame, scale: number?, rng: Random?, flat: Color3?): Model?
 	local config = MapPropConfig.Props[propId]
 	if not config then
 		return nil
@@ -149,6 +168,9 @@ function MapProps.build(parent: Instance, propId: string, base: CFrame, scale: n
 	local asset = MapProps.asset(propId)
 	if asset and MapProps.has(propId) then
 		fromAsset(model, asset, base, size, config)
+		if flat then
+			flatten(model, flat)
+		end
 	else
 		PropFallbacks.build(config.Fallback, model, base, size, rng or Random.new())
 		model:SetAttribute("ModelNeeded", propId)

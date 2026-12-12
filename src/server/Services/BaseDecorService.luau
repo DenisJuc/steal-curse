@@ -19,6 +19,7 @@ local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
 local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
 local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local BuildUtil = require(script.Parent.Parent.World.BuildUtil)
+local GardenKit = require(script.Parent.Parent.World.GardenKit)
 local MapProps = require(script.Parent.Parent.World.MapProps)
 local ResonatorMonument = require(script.Parent.Parent.World.ResonatorMonument)
 local DataService = require(script.Parent.DataService)
@@ -98,8 +99,10 @@ local function buildGarden(plot: Model, garden: BaseDecor.Garden, stage: number)
 	folder.Name = "Garden"
 	for _, piece in BaseDecor.piecesAt(garden, stage) do
 		local base = anchor.CFrame * CFrame.new(piece.At[1], 0, piece.At[2]) * CFrame.Angles(0, math.rad(piece.Turn or 0), 0)
-		MapProps.build(folder, piece.Prop, base, piece.Scale)
+		local flat = piece.Flat and Color3.fromRGB(piece.Flat[1], piece.Flat[2], piece.Flat[3])
+		MapProps.build(folder, piece.Prop, base, piece.Scale, nil, flat)
 	end
+	GardenKit.dress(folder, anchor.CFrame, garden.Id, stage)
 	folder.Parent = plot
 	paintGardenBed(plot, garden.Ground)
 	plot:SetAttribute("GardenId", garden.Id)
