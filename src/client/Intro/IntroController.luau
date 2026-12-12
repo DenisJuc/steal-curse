@@ -152,6 +152,8 @@ function IntroController.Run(screen: ScreenGui)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "IntroUI"
 	gui.IgnoreGuiInset = true
+	-- Buttons and text keep the phone's safe area, but the black layers may draw past it (BLEED).
+	gui.ClipToDeviceSafeArea = false
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 60
 	gui.Parent = player:WaitForChild("PlayerGui")
@@ -178,16 +180,40 @@ function IntroController.Run(screen: ScreenGui)
 		return item
 	end
 
-	local black = frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 5 })
-	local lidTop = frame({ Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 4 })
-	local lidBottom = frame({
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.fromScale(1, 0.5),
+	-- The full-screen layers reach BLEED px past every edge (Dec 12, Denis on a phone: the sky showed
+	-- at the sides). The ScreenGui keeps Roblox's safe area, so on a phone with a notch or rounded
+	-- corners its "full screen" stops short of the sides; with ClipToDeviceSafeArea off, a frame
+	-- that overhangs covers that strip while the buttons and text stay inside the safe area.
+	local BLEED = 240
+	local function fullScreen(scaleY: number, offsetY: number): UDim2
+		return UDim2.new(1, BLEED * 2, scaleY, offsetY)
+	end
+	local black = frame({
+		Position = UDim2.fromOffset(-BLEED, -BLEED),
+		Size = fullScreen(1, BLEED * 2),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		ZIndex = 5,
+	})
+	local lidTop = frame({
+		Position = UDim2.fromOffset(-BLEED, -BLEED),
+		Size = fullScreen(0.5, BLEED),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		ZIndex = 4,
 	})
-	local flash = frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, ZIndex = 6 })
+	local lidBottom = frame({
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, -BLEED, 1, BLEED),
+		Size = fullScreen(0.5, BLEED),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		ZIndex = 4,
+	})
+	local flash = frame({
+		Position = UDim2.fromOffset(-BLEED, -BLEED),
+		Size = fullScreen(1, BLEED * 2),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 6,
+	})
 	local subtitle = text({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.fromScale(0.5, 0.86),
@@ -299,18 +325,22 @@ function IntroController.Run(screen: ScreenGui)
 	end
 
 	-- Cinematic touches: letterbox bars and an impact frame.
-	local barTop = frame({ Size = UDim2.fromScale(1, 0), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 3 })
+	-- Letterbox bars overhang the sides and their outer edge the same way (BLEED above).
+	-- The bleed part never moves: only the scale animates, so the bars grow into view from the first
+	-- frame and the lids open exactly as far as before (Dec 12 review).
+	local barTop = frame({ Position = UDim2.fromOffset(-BLEED, -BLEED), Size = fullScreen(0, BLEED), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 3 })
 	local barBottom = frame({
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.fromScale(1, 0),
+		Position = UDim2.new(0, -BLEED, 1, BLEED),
+		Size = fullScreen(0, BLEED),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		ZIndex = 3,
 	})
 	local function bars(on: boolean)
 		local h = if on then 0.11 else 0
-		tween(barTop, 0.45, { Size = UDim2.fromScale(1, h) }, Enum.EasingStyle.Quart)
-		tween(barBottom, 0.45, { Size = UDim2.fromScale(1, h) }, Enum.EasingStyle.Quart)
+		local size = fullScreen(h, BLEED)
+		tween(barTop, 0.45, { Size = size }, Enum.EasingStyle.Quart)
+		tween(barBottom, 0.45, { Size = size }, Enum.EasingStyle.Quart)
 	end
 	local function impactFrame()
 		-- One black-and-white, high-contrast frame: the classic anime hit.
@@ -636,8 +666,9 @@ function IntroController.Run(screen: ScreenGui)
 	Sounds.Play("DistantWhisper")
 	-- Two heavy blinks, then the eyes stay open.
 	local function lids(open: number, seconds: number)
-		tween(lidTop, seconds, { Size = UDim2.fromScale(1, 0.5 * (1 - open)) }, Enum.EasingStyle.Sine)
-		tween(lidBottom, seconds, { Size = UDim2.fromScale(1, 0.5 * (1 - open)) }, Enum.EasingStyle.Sine)
+		local lid = fullScreen(0.5 * (1 - open), BLEED)
+		tween(lidTop, seconds, { Size = lid }, Enum.EasingStyle.Sine)
+		tween(lidBottom, seconds, { Size = lid }, Enum.EasingStyle.Sine)
 		task.wait(seconds)
 	end
 	lids(0.25, 0.9)

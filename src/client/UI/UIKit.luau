@@ -993,6 +993,9 @@ local scaleUpdaters: { () -> () } = {}
 -- bar) got 8-10 px captions and 26-36 px buttons; at 0.8 captions read and the tiles reach ~44 px,
 -- and the HUD still fits the smallest phone in the Device Simulator (iPhone 7, 666 x 316).
 local SCALE_FLOOR = 0.8
+-- Compact layout for small screens (phones in landscape are about 390 px tall).
+local COMPACT_HEIGHT = 520
+local PHONE_SHRINK = 0.83
 
 -- Keeps a panel readable on phones and not oversized on big monitors. Scales around the panel's
 -- AnchorPoint. `floor` overrides the phone minimum (the reveal card keeps 0.65 so it fits its band).
@@ -1001,9 +1004,12 @@ local SCALE_FLOOR = 0.8
 function UIKit.scaler(panel: GuiObject, floor: number?, fitWidth: number?): UIScale
 	local scale = UIKit.create("UIScale", { Parent = panel })
 	local camera = getCamera()
-	local low = floor or SCALE_FLOOR
 	local function update()
 		local viewport = camera.ViewportSize
+		-- Phones (Dec 12, Denis: "the ui takes too much, I can't see when rolling"): the floor
+		-- drops by PHONE_SHRINK on a compact screen, so the HUD shrinks to about 0.66 and the
+		-- reveal card to about 0.54. Buttons stay over 44 px to tap.
+		local low = (floor or SCALE_FLOOR) * (if viewport.Y < COMPACT_HEIGHT then PHONE_SHRINK else 1)
 		local value = math.clamp(math.min(viewport.X / 1280, viewport.Y / 720), low, 1.3) * userScale
 		if fitWidth and fitWidth > 0 then
 			value = math.min(value, (viewport.X - 24) / fitWidth)
@@ -1015,9 +1021,6 @@ function UIKit.scaler(panel: GuiObject, floor: number?, fitWidth: number?): UISc
 	update()
 	return scale
 end
-
--- Compact layout for small screens (phones in landscape are about 390 px tall).
-local COMPACT_HEIGHT = 520
 
 function UIKit.isCompact(): boolean
 	return getCamera().ViewportSize.Y < COMPACT_HEIGHT
