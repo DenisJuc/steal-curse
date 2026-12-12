@@ -39,6 +39,7 @@ local HELP = {
 	"/mapstats - part count vs the budget, props per area, signal spots",
 	"/modelcheck [all|clear] - gallery of imported relic models; map prop import status in Output",
 	"/modelreview [all|later|clear] - relic models flagged for a redo on spinning stands (all = every relic, later = kept for the final sweep)",
+	"/relicfx [relicIds...|clear] - relics on stands in front of you wearing their pedestal aura (no ids: the 7 whose aura changed Dec 12)",
 	"/vfxreview [other|clear] - purchased-pack VFX candidates on stands over one relic (other = one-shot effects)",
 	"/vfxassign [export|clear] - pick relic VFX: E on an effect takes it, E on a relic puts it on; export prints the picks",
 	"/spawnsignal - spawn one of your signals in front of you",

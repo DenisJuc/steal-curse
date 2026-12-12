@@ -126,6 +126,17 @@ type Map = {
 }
 
 local GALLERY_NAME = "ModelGallery"
+local RELIC_FX_NAME = "RelicFxShowcase"
+-- Relics whose aura lost a moderated pack image on Dec 12 (the swap in assets/VFX-candidates).
+local RELIC_FX_CHANGED = {
+	"VivraCard",
+	"ExplodingTag",
+	"DemonSlashingKatana",
+	"SukanasFinger",
+	"DeathPaintWomb",
+	"BeetleStendArrow",
+	"OpiOpiFruit",
+}
 local GALLERY_COLUMNS = 8
 local GALLERY_SPACING = 9
 local REVIEW_NAME = "ModelReview"
@@ -959,6 +970,89 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				.. ` | {#map.Wild.SpawnPoints} signal spots | StreamingEnabled {workspace.StreamingEnabled}`
 			reply(player, text)
 			print(`[MapStats] {text}`)
+		end,
+
+		-- Relics on stands in front of you, wearing the aura they show on a pedestal (the client's
+		-- PedestalAuras dresses any "RelicDisplay" part by its RelicId).
+		relicfx = function(player, args)
+			local function clearOld()
+				local old = workspace:FindFirstChild(RELIC_FX_NAME)
+				if old then
+					old:Destroy()
+				end
+			end
+			local first = string.lower(args[1] or "")
+			if first == "clear" then
+				clearOld()
+				reply(player, "Relic aura showcase removed.")
+				return
+			end
+			local root = rootOf(player)
+			if not root then
+				return
+			end
+			local ids = {}
+			if first == "" then
+				ids = table.clone(RELIC_FX_CHANGED)
+			else
+				for _, word in args do
+					local id = findRelic(word)
+					if id then
+						table.insert(ids, id)
+					else
+						reply(player, `No relic matches "{word}".`)
+					end
+				end
+			end
+			if #ids == 0 then
+				return
+			end
+			-- PedestalAuras dresses at most 12 displays at once.
+			if #ids > 12 then
+				reply(player, `Showing the first 12 of {#ids} relics.`)
+				ids = table.move(ids, 1, 12, 1, {})
+			end
+			clearOld()
+			local folder = Instance.new("Folder")
+			folder.Name = RELIC_FX_NAME
+			local forward = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+			forward = if forward.Magnitude > 0.01 then forward.Unit else Vector3.zAxis
+			local origin = CFrame.lookAt(root.Position, root.Position + forward)
+			local spacing = 10
+			for index, id in ids do
+				local relic = RelicConfig.ById[id]
+				local x = (index - 1 - (#ids - 1) / 2) * spacing
+				local spot = origin * CFrame.new(x, -2.5, -16)
+				local stand = Instance.new("Part")
+				stand.Name = "Stand"
+				stand.Anchored = true
+				stand.Size = Vector3.new(4, 1, 4)
+				stand.CFrame = spot
+				stand.Color = Color3.fromRGB(40, 40, 52)
+				stand.Parent = folder
+				local part = RelicModels.build(id, spot * CFrame.new(0, 3.4, 0) * CFrame.Angles(0, math.pi, 0))
+				if part then
+					part.Name = "RelicDisplay"
+					part:SetAttribute("RelicId", id)
+					part.Parent = folder
+				end
+				local billboard = Instance.new("BillboardGui")
+				billboard.Size = UDim2.fromOffset(200, 50)
+				billboard.StudsOffset = Vector3.new(0, 7, 0)
+				billboard.MaxDistance = 80
+				billboard.Parent = stand
+				local label = Instance.new("TextLabel")
+				label.Size = UDim2.fromScale(1, 1)
+				label.BackgroundTransparency = 1
+				label.TextScaled = true
+				label.Font = Enum.Font.GothamBold
+				label.TextColor3 = Color3.new(1, 1, 1)
+				label.TextStrokeTransparency = 0.3
+				label.Text = `{relic and relic.Name or id}\n{RelicVfxPicks.effectFor(id) or "tier aura"}`
+				label.Parent = billboard
+			end
+			folder.Parent = workspace
+			reply(player, `{#ids} relics on stands in front of you; /relicfx clear removes them.`)
 		end,
 
 		modelcheck = function(player, args)
