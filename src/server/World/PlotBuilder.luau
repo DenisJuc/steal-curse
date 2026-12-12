@@ -1203,8 +1203,8 @@ end
 -- Dec 11: each corner gets its own footprint so the features read as places, not props dropped
 -- on the tiles: a stone-edged bed (gravel, moss or pale stone) under the Seal Shrine, the garden
 -- and the Great Altar, a pale collar and a crest at the Showcase, and small rock and lily clusters.
-local function bed(parent: Instance, at: (number, number, number) -> CFrame, name: string, cx: number, cz: number, sx: number, sz: number, material: Enum.Material, color: Color3, curbColor: Color3?)
-	BuildUtil.part(parent, {
+local function bed(parent: Instance, at: (number, number, number) -> CFrame, name: string, cx: number, cz: number, sx: number, sz: number, material: Enum.Material, color: Color3, curbColor: Color3?): BasePart
+	local ground = BuildUtil.part(parent, {
 		Name = name,
 		Size = Vector3.new(sx, 0.1, sz),
 		CFrame = at(cx, FLOOR_TOP + 0.1, cz),
@@ -1226,6 +1226,24 @@ local function bed(parent: Instance, at: (number, number, number) -> CFrame, nam
 			Color = curbColor or PALE_STONE,
 		})
 	end
+	return ground
+end
+
+-- Dec 12 (Denis: the gravel beds and gardens were too dark to see, only the Sakura tree had a
+-- light): a dim, shadowless moonlight hanging over a bed, offset (dx, dz) from its centre.
+-- An Attachment on the bed itself, so no extra parts.
+local BED_LIGHT = Color3.fromRGB(176, 184, 232)
+local function bedLight(ground: BasePart, dx: number, dz: number, height: number, range: number, brightness: number)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "BedLight"
+	attachment.Position = Vector3.new(dx, height, dz)
+	local light = Instance.new("PointLight")
+	light.Color = BED_LIGHT
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = attachment
+	attachment.Parent = ground
 end
 
 local function prop(parent: Instance, at: (number, number, number) -> CFrame, id: string, x: number, z: number, scale: number, turn: number)
@@ -1246,7 +1264,8 @@ local function buildCornerDressing(parent: Instance, at: (number, number, number
 	-- Garden: a stone-edged bed, plain gravel until an owner's garden theme gives it its own ground
 	-- (BaseDecorService recolours it).
 	local garden = plots.GardenOffset
-	bed(model, at, "GardenBed", garden[1], garden[2], 18, 18, GARDEN_BARE.Material, GARDEN_BARE.Color, Color3.fromRGB(70, 66, 78))
+	local gardenBed = bed(model, at, "GardenBed", garden[1], garden[2], 18, 18, GARDEN_BARE.Material, GARDEN_BARE.Color, Color3.fromRGB(70, 66, 78))
+	bedLight(gardenBed, 0, 0, 9, 19, 1.8)
 	-- Great Altar: a pale stone bed under the plinth and its steps.
 	local altar = plots.AltarOffset
 	bed(model, at, "AltarBed", altar[1] - 1.5, altar[2], 20, 17, Enum.Material.Slate, Color3.fromRGB(96, 92, 108))
@@ -1258,7 +1277,10 @@ local function buildCornerDressing(parent: Instance, at: (number, number, number
 	-- Showcase and the Seal Shrine to before the garden and the Altar, with two rocks in each.
 	-- Four raked lines along each bed keep the big pale area from reading as an empty slab.
 	for _, side in { -1, 1 } do
-		bed(model, at, "CourtGravel", side * 35, -5, 15, 38, Enum.Material.Pebble, GRAVEL, ROW_EDGE)
+		local gravel = bed(model, at, "CourtGravel", side * 35, -5, 15, 38, Enum.Material.Pebble, GRAVEL, ROW_EDGE)
+		-- Two lights along the bed, over its two rocks.
+		bedLight(gravel, 0, -9, 6, 17, 1.8)
+		bedLight(gravel, 0, 11, 6, 17, 1.8)
 		for _, lineX in { 29.5, 33, 37, 40.5 } do
 			BuildUtil.decor(BuildUtil.part(model, {
 				Name = "CourtRake",
