@@ -13,7 +13,7 @@ to pull their play data afterwards.
 | Thicker Wild haze, street banners hang outward, Golden Guardian aura halved | 45ee8e6 |
 | Common / Uncommon / Rare Huges about equally rare (were backwards) | 603b8cc |
 | Codex: size + variant filter (Huge + Corrupted), real odds for the pair | 603b8cc, e691455 |
-| Playtest log: every tester session recorded in the published game | this commit |
+| Playtest log: every tester session recorded in the published game | 4fd1300 |
 
 ## Self-check in Studio (about 10 minutes)
 
