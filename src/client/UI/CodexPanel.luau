@@ -629,10 +629,19 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				return false
 			end
 		end
+		local relic = RelicConfig.ById[relicId]
+		-- A size its tier never rolls (Commons are never Titanic) is left off that size's page
+		-- instead of a row of "never" tiles (Dec 12, Denis).
+		local sizeId = pickedSize()
+		if sizeId and relic and SizeConfig.enabled() then
+			local row = SizeConfig.ChanceByTier[relic.Tier]
+			if not (row and ((row :: any)[sizeId] or 0) > 0) then
+				return false
+			end
+		end
 		if familyFilter == nil then
 			return true
 		end
-		local relic = RelicConfig.ById[relicId]
 		return relic ~= nil and relic.Family == familyFilter
 	end
 
@@ -1074,6 +1083,21 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			if #ids == 0 then
 				continue
 			end
+			-- Most likely first, rarest last (Dec 12, Denis: "the 1 in more should be at the end").
+			-- The order ignores a running hunt so tiles don't jump around while hunting.
+			local ctx = Odds.current()
+			ctx.HuntQuarryId = nil
+			local chance, catalogue = {}, {}
+			for index, relicId in ids do
+				chance[relicId] = RollMath.itemProbability(ctx, relicId)
+				catalogue[relicId] = index
+			end
+			table.sort(ids, function(a, b)
+				if chance[a] ~= chance[b] then
+					return chance[a] > chance[b]
+				end
+				return catalogue[a] < catalogue[b]
+			end)
 			local found = 0
 			for _, relicId in ids do
 				if known(relicId) then
