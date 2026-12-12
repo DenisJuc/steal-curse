@@ -140,7 +140,7 @@
             <bool name="FlipbookBlendFrames">true</bool>
             <NumberRange name="FlipbookFramerate">1 1 </NumberRange>
             <string name="FlipbookIncompatible">Particle texture must be 1024 by 1024 to use flipbooks.</string>
-            <token name="FlipbookLayout">2</token>
+            <token name="FlipbookLayout">0</token>
             <token name="FlipbookMode">1</token>
             <int name="FlipbookSizeX">1</int>
             <int name="FlipbookSizeY">1</int>
@@ -168,7 +168,7 @@
             <NumberSequence name="Squash">0 0 0 1 0 0 </NumberSequence>
             <BinaryString name="Tags" />
             <Content name="TextureContent">
-              <uri>rbxassetid://12026515010</uri>
+              <uri>rbxassetid://6921540370</uri>
             </Content>
             <float name="TimeScale">1</float>
             <NumberSequence name="Transparency">0 1 0 0.50252104 0 0 1 1 0 </NumberSequence>
@@ -318,7 +318,7 @@
             <bool name="FlipbookBlendFrames">true</bool>
             <NumberRange name="FlipbookFramerate">1 1 </NumberRange>
             <string name="FlipbookIncompatible">Particle texture must be 1024 by 1024 to use flipbooks.</string>
-            <token name="FlipbookLayout">2</token>
+            <token name="FlipbookLayout">0</token>
             <token name="FlipbookMode">1</token>
             <int name="FlipbookSizeX">1</int>
             <int name="FlipbookSizeY">1</int>
@@ -346,7 +346,7 @@
             <NumberSequence name="Squash">0 0 0 1 0 0 </NumberSequence>
             <BinaryString name="Tags" />
             <Content name="TextureContent">
-              <uri>rbxassetid://12026515010</uri>
+              <uri>rbxassetid://6921540370</uri>
             </Content>
             <float name="TimeScale">1</float>
             <NumberSequence name="Transparency">0 1 0 0.50252104 0 0 1 1 0 </NumberSequence>
@@ -496,7 +496,7 @@
             <bool name="FlipbookBlendFrames">true</bool>
             <NumberRange name="FlipbookFramerate">1 1 </NumberRange>
             <string name="FlipbookIncompatible">Particle texture must be 1024 by 1024 to use flipbooks.</string>
-            <token name="FlipbookLayout">2</token>
+            <token name="FlipbookLayout">0</token>
             <token name="FlipbookMode">1</token>
             <int name="FlipbookSizeX">1</int>
             <int name="FlipbookSizeY">1</int>
@@ -524,7 +524,7 @@
             <NumberSequence name="Squash">0 0 0 1 0 0 </NumberSequence>
             <BinaryString name="Tags" />
             <Content name="TextureContent">
-              <uri>rbxassetid://12026515010</uri>
+              <uri>rbxassetid://6921540370</uri>
             </Content>
             <float name="TimeScale">1</float>
             <NumberSequence name="Transparency">0 1 0 0.50252104 0 0 1 1 0 </NumberSequence>
@@ -674,7 +674,7 @@
             <bool name="FlipbookBlendFrames">true</bool>
             <NumberRange name="FlipbookFramerate">1 1 </NumberRange>
             <string name="FlipbookIncompatible">Particle texture must be 1024 by 1024 to use flipbooks.</string>
-            <token name="FlipbookLayout">2</token>
+            <token name="FlipbookLayout">0</token>
             <token name="FlipbookMode">1</token>
             <int name="FlipbookSizeX">1</int>
             <int name="FlipbookSizeY">1</int>
@@ -702,7 +702,7 @@
             <NumberSequence name="Squash">0 0 0 1 0 0 </NumberSequence>
             <BinaryString name="Tags" />
             <Content name="TextureContent">
-              <uri>rbxassetid://12026515010</uri>
+              <uri>rbxassetid://6921540370</uri>
             </Content>
             <float name="TimeScale">1</float>
             <NumberSequence name="Transparency">0 1 0 0.50252104 0 0 1 1 0 </NumberSequence>
@@ -852,7 +852,7 @@
             <bool name="FlipbookBlendFrames">true</bool>
             <NumberRange name="FlipbookFramerate">1 1 </NumberRange>
             <string name="FlipbookIncompatible">Particle texture must be 1024 by 1024 to use flipbooks.</string>
-            <token name="FlipbookLayout">2</token>
+            <token name="FlipbookLayout">0</token>
             <token name="FlipbookMode">1</token>
             <int name="FlipbookSizeX">1</int>
             <int name="FlipbookSizeY">1</int>
@@ -880,7 +880,7 @@
             <NumberSequence name="Squash">0 0 0 1 0 0 </NumberSequence>
             <BinaryString name="Tags" />
             <Content name="TextureContent">
-              <uri>rbxassetid://12026515010</uri>
+              <uri>rbxassetid://6921540370</uri>
             </Content>
             <float name="TimeScale">1</float>
             <NumberSequence name="Transparency">0 1 0 0.50252104 0 0 1 1 0 </NumberSequence>
