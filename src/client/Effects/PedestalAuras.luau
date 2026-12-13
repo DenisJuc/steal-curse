@@ -15,6 +15,7 @@ local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
 local RelicVfx = require(ReplicatedStorage.Shared.RelicVfx)
 local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
+local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local Settings = require(script.Parent.Parent.Settings)
 local RelicAura = require(script.Parent.RelicAura)
 
@@ -209,6 +210,12 @@ local function activate(part: BasePart)
 	-- AuraBoost: an extra size factor (the hub's giant champion relic tones its aura down with it).
 	local auraBoost = part:GetAttribute("AuraBoost")
 	local extra = if type(auraBoost) == "number" and auraBoost > 0 then auraBoost else 1
+	-- A Huge / Titanic model is already SizeConfig.Scale bigger, and every aura path grows with
+	-- the model (size-derived scale, or Scale x DisplayScale) and THEN takes the size boost on top:
+	-- x2 for a Huge and x3.3 for a Titanic (x4 on the Great Altar). The wide burst effects then
+	-- filled the whole base with white (Dec 13). Undo the model growth here so a sized aura is the
+	-- normal one times its size boost only (x1.25 / x1.5).
+	extra /= SizeConfig.scaleOf(part:GetAttribute("Size") :: any)
 	for _, item in templatesFor(part) do
 		table.insert(
 			handles,
