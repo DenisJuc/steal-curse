@@ -6,19 +6,26 @@
 --   /sealpose      play the bind's seal pose for 5 s, then the post-capture finale; reports joint types
 --   /rollstyle     switch the roll animation style (Flicker, Flame, Omikuji)
 --   /rolldemo      play a roll for a tier or relic without granting anything
+--   /photo         clean screenshots for the store page: every UI and name tag hidden (F7 brings it
+--                  back); /photo odds prints the rarest relics' "1 in N"
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
+local UserInputService = game:GetService("UserInputService")
 
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
+local Format = require(ReplicatedStorage.Shared.Format)
+local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
 local RelicAura = require(script.Parent.Effects.RelicAura)
 local SealPose = require(script.Parent.Effects.SealPose)
 local HuntController = require(script.Parent.Hunt.HuntController)
 local Settings = require(script.Parent.Settings)
+local Odds = require(script.Parent.UI.Odds)
 local RollReel = require(script.Parent.UI.RollReel)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -72,6 +79,8 @@ local HELP = {
 	"/hints - replay the beginner hints",
 	"/rollstyle [omikuji|flicker|flame] - switch the roll animation (no name: next style)",
 	"/rolldemo [tier|relicId] - play a roll without granting anything, e.g. /rolldemo cosmic",
+	"/photo - photo mode for store-page shots: all UI and name tags hidden; Shift+P flies the camera (Freecam); Ctrl+Shift+G hides Roblox's top bar; F7 to leave",
+	"/photo odds - the rarest relics and their \"1 in N\" at base luck, for thumbnail numbers",
 }
 
 local function say(text: string)
@@ -231,6 +240,137 @@ local function watchVfxReview()
 	end
 end
 
+-- Photo mode (Dec 13, store page prep): hides our screens, Roblox's own buttons and chat, and every
+-- name tag and price tag, and keeps them hidden (screens and tags that appear later too) until it
+-- is turned off, which restores exactly what it hid. Roblox's Freecam (Shift+P) is left alone, so
+-- the camera can fly to frame a shot.
+-- `Before` keeps the chat, core GUI and HideInterface settings so leaving puts them back as they were.
+local photo: {
+	Screens: { ScreenGui },
+	Boards: { BillboardGui },
+	Loop: RBXScriptConnection,
+	Before: { Core: { [Enum.CoreGuiType]: boolean }, Window: boolean, Input: boolean, Bubbles: boolean, Hide: any },
+}? = nil
+local photoPending = false
+
+local function photoOff()
+	local state = photo
+	if not state then
+		return
+	end
+	photo = nil
+	state.Loop:Disconnect()
+	for _, screen in state.Screens do
+		if screen.Parent then
+			screen.Enabled = true
+		end
+	end
+	for _, board in state.Boards do
+		if board.Parent then
+			board.Enabled = true
+		end
+	end
+	local before = state.Before
+	for coreType, enabled in before.Core do
+		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, coreType, enabled)
+	end
+	TextChatService.ChatWindowConfiguration.Enabled = before.Window
+	TextChatService.ChatInputBarConfiguration.Enabled = before.Input
+	TextChatService.BubbleChatConfiguration.Enabled = before.Bubbles
+	Players.LocalPlayer:SetAttribute("HideInterface", before.Hide)
+end
+
+local function photoOn()
+	if photo then
+		return
+	end
+	local player = Players.LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui")
+	local screens: { ScreenGui } = {}
+	local boards: { BillboardGui } = {}
+	local function sweep()
+		for _, child in playerGui:GetChildren() do
+			if child:IsA("ScreenGui") and child.Enabled and child.Name ~= "Freecam" then
+				child.Enabled = false
+				table.insert(screens, child)
+			end
+		end
+		for _, root in { workspace, playerGui } do
+			for _, item in root:GetDescendants() do
+				if item:IsA("BillboardGui") and item.Enabled then
+					item.Enabled = false
+					table.insert(boards, item)
+				end
+			end
+		end
+	end
+	sweep()
+	-- Anything the game turns back on (a reveal, a hint, a new spirit's tag) goes off again.
+	local elapsed = 0
+	local loop = RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if elapsed >= 0.25 then
+			elapsed = 0
+			sweep()
+		end
+	end)
+	local core = {}
+	for _, coreType in Enum.CoreGuiType:GetEnumItems() do
+		if coreType ~= Enum.CoreGuiType.All then
+			local ok, enabled = pcall(StarterGui.GetCoreGuiEnabled, StarterGui, coreType)
+			if ok then
+				core[coreType] = enabled
+			end
+		end
+	end
+	photo = {
+		Screens = screens,
+		Boards = boards,
+		Loop = loop,
+		Before = {
+			Core = core,
+			Window = TextChatService.ChatWindowConfiguration.Enabled,
+			Input = TextChatService.ChatInputBarConfiguration.Enabled,
+			Bubbles = TextChatService.BubbleChatConfiguration.Enabled,
+			Hide = player:GetAttribute("HideInterface"),
+		},
+	}
+	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.All, false)
+	TextChatService.ChatWindowConfiguration.Enabled = false
+	TextChatService.ChatInputBarConfiguration.Enabled = false
+	-- Chat bubbles over heads (the /photo command itself showed in the first test shot).
+	TextChatService.BubbleChatConfiguration.Enabled = false
+	player:SetAttribute("HideInterface", true)
+	print(
+		"[photo] On: UI and name tags hidden. Shift+P = Freecam (WASD/QE, right mouse to look; leave it before F7). "
+			.. "Ctrl+Shift+G hides Roblox's top bar. F7 = leave photo mode."
+	)
+end
+
+-- The rarest relics at base luck, rarest first: the numbers for "1 in N" thumbnails.
+local function printOdds()
+	local list = {}
+	for _, relic in RelicConfig.Relics do
+		local p = Odds.baseItem(relic.Id)
+		if p > 0 then
+			table.insert(list, { Relic = relic, OneIn = 1 / p })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.OneIn > b.OneIn
+	end)
+	local lines = { "[photo] Rarest relics at base luck:" }
+	for index = 1, math.min(12, #list) do
+		local entry = list[index]
+		local tier = RarityConfig.Get(entry.Relic.Tier)
+		local exact = string.format("%.0f", entry.OneIn):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		table.insert(lines, `{entry.Relic.Name} ({tier and tier.Name or entry.Relic.Tier}): {Format.odds(1 / entry.OneIn)} = 1 in {exact}`)
+	end
+	local text = table.concat(lines, "\n")
+	print(text)
+	say(text)
+end
+
 function StudioCommands.Start(hooks: { SkipToHopWarning: () -> () })
 	task.spawn(watchVfxReview)
 	register("/help", function()
@@ -265,6 +405,30 @@ function StudioCommands.Start(hooks: { SkipToHopWarning: () -> () })
 		end
 		RollReel.Demo(relicId)
 		say(`[rolldemo] Rolling {relicId} ({Settings.Get("RollStyle")} style, nothing granted)`)
+	end)
+	register("/photo", function(words)
+		if words[1] == "odds" then
+			printOdds()
+		elseif photo or words[1] == "off" then
+			photoOff()
+		elseif not photoPending then
+			-- The chat closes in photo mode (so F7 is the way out): the message goes first.
+			say("[photo] Photo mode: Shift+P flies the camera, Ctrl+Shift+G hides the top bar, F7 leaves.")
+			photoPending = true
+			task.delay(0.3, function()
+				photoPending = false
+				photoOn()
+			end)
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if input.KeyCode == Enum.KeyCode.F7 and not processed then
+			if photo then
+				photoOff()
+			else
+				photoOn()
+			end
+		end
 	end)
 end
 
