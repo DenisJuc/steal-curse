@@ -47,12 +47,12 @@ function MenuMotion.Start(screen: ScreenGui)
 	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
 	backdrop.BackgroundTransparency = 1
 	backdrop.BorderSizePixel = 0
-	backdrop.Position = UDim2.fromOffset(0, -80)
-	backdrop.Size = UDim2.new(1, 0, 1, 80)
 	backdrop.ZIndex = 0
 	backdrop.Selectable = false
 	backdrop.Visible = false
 	backdrop.Parent = screen
+	-- Edge to edge, top bar and the phone's side strips included.
+	UIKit.coverWindow(backdrop)
 
 	local blur = Instance.new("BlurEffect")
 	blur.Name = "MenuBlur"

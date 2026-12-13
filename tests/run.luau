@@ -58,6 +58,7 @@ local suites = {
 	{ Name = "receipts", Tests = require("./specs/receipts_spec") },
 	{ Name = "zone_gates", Tests = require("./specs/zone_gates_spec") },
 	{ Name = "badges", Tests = require("./specs/badges_spec") },
+	{ Name = "ui_coverage", Tests = require("./specs/ui_coverage_spec") },
 }
 
 local passed, failed = 0, 0

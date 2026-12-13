@@ -12,6 +12,7 @@
 
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -1040,6 +1041,15 @@ local reachWatchers: { (number) -> () } = {}
 -- Top-bar row (Dec 12, Denis: "can we not move the fast travel buttons higher"): the middle of
 -- the free part of Roblox's top bar (GuiService.TopbarInset), in the tracked screen's offsets
 -- (negative: the HUD screen starts under the bar). nil when there is no top bar to share.
+-- Full-window layers (Dec 13, Denis: "the spirit sight doesn't cover the full screen on mobile,
+-- the same issue as the intro, make sure these bugs don't happen again"). A ScreenGui covers only
+-- Roblox's safe area unless its ScreenInsets is None, and the safe area on a phone leaves a strip
+-- on both sides. So anything meant to cover the screen (dims, flashes, washes, veils, cuts) goes
+-- through UIKit.overlayGui (a ScreenGui of its own) or UIKit.coverWindow (a layer on a HUD
+-- screen). tests/specs/ui_coverage_spec.luau keeps raw ScreenGuis out of the client, and in Studio
+-- a watchdog warns about any painted full-screen layer that stops short of the window's edges.
+local windowProbe: ScreenGui? = nil
+local covers: { [GuiObject]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local topRowY: number? = nil
 local topRowWidth = 0
 local topRowWatchers: { (number?) -> () } = {}
@@ -1054,6 +1064,15 @@ function UIKit.trackRightReach(screen: ScreenGui)
 	probe.IgnoreGuiInset = true
 	probe.ScreenInsets = Enum.ScreenInsets.None
 	probe.Parent = screen.Parent
+	windowProbe = probe
+	local function fitAll()
+		for frame in covers do
+			UIKit.fitWindow(frame)
+		end
+	end
+	probe:GetPropertyChangedSignal("AbsolutePosition"):Connect(fitAll)
+	probe:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitAll)
+	screen:GetPropertyChangedSignal("AbsolutePosition"):Connect(fitAll)
 	local function measure()
 		local fullRight = probe.AbsolutePosition.X + probe.AbsoluteSize.X
 		local safeRight = screen.AbsolutePosition.X + screen.AbsoluteSize.X
@@ -1090,6 +1109,132 @@ function UIKit.trackRightReach(screen: ScreenGui)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(measureTop)
 	measure()
 	measureTop()
+	fitAll()
+	if RunService:IsStudio() then
+		task.spawn(UIKit.watchCoverage, probe)
+	end
+end
+
+-- A ScreenGui for a layer that must cover the whole window, edge to edge on every phone: no
+-- insets and no safe-area clipping. Put only effects in it (dims, flashes, washes, veils); buttons
+-- and text belong on the HUD screen, inside the safe area. The caller sets Parent.
+function UIKit.overlayGui(name: string, displayOrder: number): ScreenGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = name
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = displayOrder
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	-- ScreenInsets goes last: IgnoreGuiInset is a legacy switch that rewrites ScreenInsets.
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.ClipToDeviceSafeArea = false
+	return gui
+end
+
+-- Sizes `frame`, a layer on a HUD screen (which stops at the safe area), to the whole window, and
+-- keeps it there. Its parent must be a ScreenGui or an unscaled, unmoving full-screen frame.
+function UIKit.fitWindow(frame: GuiObject)
+	local probe = windowProbe
+	local parent = frame.Parent
+	if not probe or not parent or not parent:IsA("GuiBase2d") then
+		return
+	end
+	local origin = (parent :: GuiBase2d).AbsolutePosition
+	frame.AnchorPoint = Vector2.zero
+	frame.Position = UDim2.fromOffset(probe.AbsolutePosition.X - origin.X, probe.AbsolutePosition.Y - origin.Y)
+	frame.Size = UDim2.fromOffset(probe.AbsoluteSize.X, probe.AbsoluteSize.Y)
+end
+
+function UIKit.coverWindow(frame: GuiObject): GuiObject
+	frame.Size = UDim2.fromScale(1, 1)
+	covers[frame] = true
+	frame:GetPropertyChangedSignal("Parent"):Connect(function()
+		UIKit.fitWindow(frame)
+	end)
+	UIKit.fitWindow(frame)
+	return frame
+end
+
+-- Studio only: every couple of seconds, warns once about any painted layer that fills its
+-- ScreenGui but not the window (the bug the intro and Spirit Sight had on phones). Run the game
+-- in the Device Simulator on a phone to exercise it.
+local function painted(object: GuiObject): boolean
+	if object.BackgroundTransparency < 0.99 then
+		return true
+	end
+	if object:IsA("ImageLabel") and object.ImageTransparency < 0.99 and object.Image ~= "" then
+		return true
+	end
+	return false
+end
+
+local function holdsControls(object: Instance): boolean
+	for _, child in object:GetDescendants() do
+		if child:IsA("TextLabel") or child:IsA("TextButton") or child:IsA("ImageButton") or child:IsA("TextBox") then
+			return true
+		end
+	end
+	return false
+end
+
+-- True when `object` and every GuiObject above it up to its ScreenGui are visible.
+local function shownOn(object: GuiObject, gui: ScreenGui): boolean
+	local current: Instance? = object
+	while current and current ~= gui do
+		if current:IsA("GuiObject") and not current.Visible then
+			return false
+		end
+		current = current.Parent
+	end
+	return true
+end
+
+function UIKit.watchCoverage(probe: ScreenGui)
+	local warned: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local playerGui = probe.Parent
+	while probe.Parent do
+		task.wait(2)
+		local window = probe.AbsoluteSize
+		local origin = probe.AbsolutePosition
+		if not playerGui then
+			break
+		end
+		for _, gui in playerGui:GetChildren() do
+			if not gui:IsA("ScreenGui") or gui == probe or not gui.Enabled then
+				continue
+			end
+			local frame = gui.AbsoluteSize
+			local corner = gui.AbsolutePosition
+			-- Only screens smaller than the window can leave a strip.
+			if frame.X >= window.X - 2 and frame.Y >= window.Y - 2 then
+				continue
+			end
+			for _, object in gui:GetDescendants() do
+				if warned[object] or not object:IsA("GuiObject") or not shownOn(object, gui) then
+					continue
+				end
+				-- A layer that covers its whole screen must cover the whole window too. (Pieces
+				-- that cover only part, like the intro's lids mid-blink, are left alone.)
+				local size = object.AbsoluteSize
+				local position = object.AbsolutePosition
+				local function spans(from: number, length: number, start: number, extent: number): boolean
+					return from <= start + 1 and from + length >= start + extent - 1
+				end
+				if not (spans(position.X, size.X, corner.X, frame.X) and spans(position.Y, size.Y, corner.Y, frame.Y)) then
+					continue
+				end
+				local reaches = spans(position.X, size.X, origin.X, window.X) and spans(position.Y, size.Y, origin.Y, window.Y)
+				if reaches or not painted(object) or holdsControls(object) then
+					continue
+				end
+				warned[object] = true
+				warn(
+					`[UI coverage] {object:GetFullName()} fills its screen but not the window `
+						.. `({size.X}x{size.Y} of {window.X}x{window.Y}): use UIKit.overlayGui or UIKit.coverWindow.`
+				)
+			end
+		end
+	end
 end
 
 -- Runs now and whenever the top-bar row moves (its middle in the HUD screen's offsets, or nil).

@@ -61,11 +61,16 @@ end
 
 local gui = make("ScreenGui", {
 	Name = "LoadingScreen",
-	IgnoreGuiInset = true,
 	DisplayOrder = 1000,
 	ResetOnSpawn = false,
-	Parent = playerGui,
 })
+-- The whole window, edge to edge on phones too (Dec 13: it stopped at the safe area and left a
+-- strip on both sides). Same settings as UIKit.overlayGui, which ReplicatedFirst can't load yet.
+-- ScreenInsets goes after IgnoreGuiInset, a legacy switch that rewrites it.
+gui.IgnoreGuiInset = true
+gui.ScreenInsets = Enum.ScreenInsets.None
+gui.ClipToDeviceSafeArea = false
+gui.Parent = playerGui
 -- A plain Frame, not a CanvasGroup: a full-screen CanvasGroup can render blank on low-memory
 -- devices. close() fades each piece instead.
 local root = make("Frame", {
@@ -323,6 +328,19 @@ local skip = make("TextButton", {
 	Visible = false,
 	Parent = root,
 }, { corner(8), make("UIStroke", { Color = WOOD_DARK, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+-- The screen covers the whole window, but Skip stays inside the phone's safe area (clear of a
+-- notch or rounded corner): an empty default ScreenGui marks where that area ends.
+local safeArea = make("ScreenGui", { Name = "LoadingSafeArea", ResetOnSpawn = false, Parent = playerGui })
+local function keepSkipSafe()
+	local right = (gui.AbsolutePosition.X + gui.AbsoluteSize.X) - (safeArea.AbsolutePosition.X + safeArea.AbsoluteSize.X)
+	local bottom = (gui.AbsolutePosition.Y + gui.AbsoluteSize.Y) - (safeArea.AbsolutePosition.Y + safeArea.AbsoluteSize.Y)
+	skip.Position = UDim2.new(1, -24 - math.max(0, math.floor(right)), 1, -24 - math.max(0, math.floor(bottom)))
+end
+safeArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(keepSkipSafe)
+safeArea:GetPropertyChangedSignal("AbsolutePosition"):Connect(keepSkipSafe)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(keepSkipSafe)
+gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(keepSkipSafe)
+keepSkipSafe()
 
 local music = make("Sound", {
 	Name = "LoadingMusic",
@@ -366,6 +384,7 @@ local function fadeOut()
 	task.delay(2.6, function()
 		music:Destroy()
 		gui:Destroy()
+		safeArea:Destroy()
 	end)
 end
 local function close()

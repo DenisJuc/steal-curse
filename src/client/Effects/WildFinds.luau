@@ -27,6 +27,7 @@ local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
 local RewardPop = require(script.Parent.Parent.UI.RewardPop)
 local Toasts = require(script.Parent.Parent.UI.Toasts)
+local UIKit = require(script.Parent.Parent.UI.UIKit)
 local HuntModels = require(script.Parent.HuntModels)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -771,11 +772,7 @@ local function blackout(): Frame
 	if existing then
 		return existing
 	end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "FalseWatcherCut"
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 100
-	gui.ResetOnSpawn = false
+	local gui = UIKit.overlayGui("FalseWatcherCut", 100)
 	local frame = Instance.new("Frame")
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundColor3 = Color3.new(0, 0, 0)

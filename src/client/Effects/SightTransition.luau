@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Settings = require(script.Parent.Parent.Settings)
+local UIKit = require(script.Parent.Parent.UI.UIKit)
 
 local SightTransition = {}
 
@@ -88,12 +89,9 @@ end
 
 local function build(): ScreenGui
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
-	local screen = Instance.new("ScreenGui")
-	screen.Name = "SpiritSightTransition"
-	screen.IgnoreGuiInset = true
-	screen.ResetOnSpawn = false
+	-- Edge to edge on phones too (UIKit.overlayGui; Dec 13: the wash stopped at the safe area).
 	-- Above the HUD so the dim covers everything, below nothing the player must click.
-	screen.DisplayOrder = 90
+	local screen = UIKit.overlayGui("SpiritSightTransition", 90)
 	screen.Enabled = false
 	screen.Parent = playerGui
 
@@ -147,11 +145,7 @@ local function build(): ScreenGui
 	})
 	seamFade.Parent = seam
 
-	veilGui = Instance.new("ScreenGui")
-	veilGui.Name = "SpiritSightVeil"
-	veilGui.IgnoreGuiInset = true
-	veilGui.ResetOnSpawn = false
-	veilGui.DisplayOrder = -1
+	veilGui = UIKit.overlayGui("SpiritSightVeil", -1)
 	veilGui.Parent = playerGui
 	-- Gradient rotation points from transparent (0) to solid (1): toward each screen edge.
 	veilEdges = {

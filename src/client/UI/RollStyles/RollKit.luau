@@ -206,23 +206,22 @@ local flashFrame: Frame? = nil
 
 -- Full-screen layers for the big landings: a dim behind every other UI and a flash above it.
 function RollKit.Start(screen: ScreenGui)
-	dimFrame = UIKit.create("Frame", {
+	-- Both reach the window's edges, past the phone's safe area (UIKit.coverWindow).
+	dimFrame = UIKit.coverWindow(UIKit.create("Frame", {
 		Name = "RollDim",
-		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = BLACK,
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = -1,
 		Parent = screen,
-	})
-	flashFrame = UIKit.create("Frame", {
+	})) :: Frame
+	flashFrame = UIKit.coverWindow(UIKit.create("Frame", {
 		Name = "RollFlash",
-		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 60,
 		Parent = screen,
-	})
+	})) :: Frame
 end
 
 function RollKit.suspense(info: Info): number

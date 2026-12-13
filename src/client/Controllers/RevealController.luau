@@ -126,9 +126,9 @@ end
 
 local function build(screen: ScreenGui): Ui
 	local colors = UIKit.Colors
+	-- The dim and flash reach the window's edges, past the phone's safe area (UIKit.coverWindow).
 	local dim = UIKit.create("Frame", {
 		Name = "RevealDim",
-		Size = UDim2.fromScale(1, 1),
 		-- Deep ink, not black (Dec 9): the world goes dark around the find, the card stays bright.
 		BackgroundColor3 = Color3.fromRGB(16, 12, 28),
 		BackgroundTransparency = 1,
@@ -138,12 +138,13 @@ local function build(screen: ScreenGui): Ui
 	})
 	local flash = UIKit.create("Frame", {
 		Name = "RevealFlash",
-		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 31,
 		Parent = screen,
 	})
+	UIKit.coverWindow(dim)
+	UIKit.coverWindow(flash)
 	-- Full-width band behind the card for Legendary and up: rarity name above, odds below.
 	local band = UIKit.create("Frame", {
 		Name = "RevealBand",

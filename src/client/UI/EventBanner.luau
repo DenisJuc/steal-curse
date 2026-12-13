@@ -59,11 +59,12 @@ function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 
 	local root = UIKit.create("Frame", {
 		Name = "EventBanner",
-		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 40,
 		Parent = screen,
 	})
+	-- The edge flood starts at the window's edges, not the phone's safe area.
+	UIKit.coverWindow(root)
 	-- Edge flood: four soft gradients in the event colour.
 	local edges = {}
 	if not low then
