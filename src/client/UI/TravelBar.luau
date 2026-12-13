@@ -4,7 +4,9 @@
 -- a greyed button shakes it and says when travel is ready.
 -- Phones (UIKit.isCompact): bigger square buttons, an icon and a short caption each, like the
 -- other phone tiles (Dec 6 playtest: "mobile no tp buttons"; the desktop pills shrank to 22 px with
--- 10 px text and read as nothing). The tile row below sits under them (HudTile COMPACT_TOP).
+-- 10 px text and read as nothing). The squares sit in Roblox's top bar row, level with its menu
+-- buttons (Dec 12, Denis: "can we not move the fast travel buttons higher"), and the 2x2 tile
+-- grid sits under them (HudTile).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -51,10 +53,21 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 			Padding = UDim.new(0, 6),
 		}),
 	})
-	UIKit.scaler(bar)
-	UIKit.watchRightReach(function(reach: number)
-		bar.Position = UDim2.new(1, -12 + reach, 0, 12)
-	end)
+	local barScale = UIKit.scaler(bar)
+	local function place()
+		local reach = UIKit.rightReach()
+		local compact = UIKit.isCompact()
+		-- Only when the squares fit in the free part of the top bar; under it otherwise.
+		local squares = (SQUARE * #DESTINATIONS + SQUARE + SQUARE_GAP * #DESTINATIONS) * barScale.Scale
+		local row = UIKit.topRow(squares)
+		bar.Position = if compact and row
+			then UDim2.new(1, -12 + reach, 0, row - math.floor(SQUARE * barScale.Scale / 2))
+			else UDim2.new(1, -12 + reach, 0, 12)
+	end
+	UIKit.watchRightReach(place)
+	UIKit.watchTopRow(place)
+	UIKit.watchCompact(place)
+	barScale:GetPropertyChangedSignal("Scale"):Connect(place)
 
 	local function readyIn(): number
 		local readyAt = player:GetAttribute("TravelReadyAt")

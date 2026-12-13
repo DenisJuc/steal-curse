@@ -1,7 +1,9 @@
 -- Square icon tile for the right side of the HUD (Shop, Gifts, Bounties), in the same style as the
 -- left column: the icon fills it, the name straddles the bottom edge, a red dot when something is
 -- ready and a small chip (top-left) for a timer. Replaced the text buttons ("GIFT READY!") on
--- 2026-11-08. Stacked down the right edge on desktop, one row under the travel bar on phones.
+-- 2026-11-08. Stacked down the right edge on desktop. On phones a 2x2 grid in the top-right corner
+-- under the travel bar (Dec 12, Denis: the row of four spread across the middle of the screen with
+-- "too much space"): Shop and Gifts on top, Bounties and Wardrobe under them.
 
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
@@ -12,14 +14,21 @@ local HudTile = {}
 local SIZE = 72
 local DESKTOP_TOP = 116
 local DESKTOP_STEP = 118
--- Under the travel bar's phone squares and their captions (TravelBar), with room for a tile's
--- timer chip poking above its top edge.
+-- Phone grid, in unscaled pixels (times the tile's UIScale): columns SIZE + COMPACT_GAP_X apart,
+-- rows SIZE + COMPACT_GAP_Y apart (room for the caption under a tile and the timer chip above the
+-- next). The grid starts under the travel bar's squares and their captions (TravelBar), or at
+-- COMPACT_TOP when the travel bar is not in the top-bar row.
 local COMPACT_TOP = 62
-local COMPACT_STEP = 84
+local COMPACT_GAP_X = 14
+local COMPACT_GAP_Y = 30
+local TRAVEL_SQUARE = 56
+local TRAVEL_CAPTION = 16
+local TRAVEL_GAP = 8
 
 export type Tile = { Holder: Frame, Button: TextButton, Dot: Frame, Chip: TextLabel, Caption: TextLabel }
 
--- `slot` is the tile's place in the stack (1 = top on desktop, rightmost on phones).
+-- `slot` is the tile's place in the stack (1 = top on desktop; on phones 1-2 the top row from the
+-- right, 3-4 the row under it).
 function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: string, iconKey: string, onActivated: () -> ()): Tile
 	local holder = UIKit.create("Frame", {
 		Name = name,
@@ -28,15 +37,33 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 		BackgroundTransparency = 1,
 		Parent = screen,
 	})
-	UIKit.scaler(holder)
+	local holderScale = UIKit.scaler(holder)
 	local function place()
 		local reach = UIKit.rightReach()
-		holder.Position = if UIKit.isCompact()
-			then UDim2.new(1, -24 - (slot - 1) * COMPACT_STEP + reach, 0, COMPACT_TOP)
-			else UDim2.new(1, -40 + reach, 0, DESKTOP_TOP + (slot - 1) * DESKTOP_STEP)
+		if not UIKit.isCompact() then
+			holder.Position = UDim2.new(1, -40 + reach, 0, DESKTOP_TOP + (slot - 1) * DESKTOP_STEP)
+			return
+		end
+		local s = holderScale.Scale
+		local column = (slot - 1) % 2
+		local row = (slot - 1) // 2
+		-- Same fit test as TravelBar: four squares and their gaps.
+		local barRow = UIKit.topRow((TRAVEL_SQUARE * 4 + TRAVEL_GAP * 3) * s)
+		-- The travel squares are centred on the top-bar row (TravelBar), same UIScale as the tiles.
+		local top = if barRow
+			then math.floor(barRow + (TRAVEL_SQUARE / 2 + TRAVEL_CAPTION) * s + COMPACT_GAP_Y * s / 2)
+			else COMPACT_TOP
+		holder.Position = UDim2.new(
+			1,
+			-24 - math.floor(column * (SIZE + COMPACT_GAP_X) * s) + reach,
+			0,
+			top + math.floor(row * (SIZE + COMPACT_GAP_Y) * s)
+		)
 	end
 	UIKit.watchCompact(place)
 	UIKit.watchRightReach(place)
+	UIKit.watchTopRow(place)
+	holderScale:GetPropertyChangedSignal("Scale"):Connect(place)
 	local button = UIKit.create("TextButton", {
 		Name = "Tile",
 		Text = "",

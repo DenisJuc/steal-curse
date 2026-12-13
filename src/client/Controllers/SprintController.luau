@@ -117,6 +117,19 @@ function SprintController.Start(screen: ScreenGui, anchor: GuiObject?)
 	end, true, Enum.ContextActionPriority.High.Value, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
 	ContextActionService:SetTitle(ACTION, "Run")
 	ContextActionService:SetPosition(ACTION, UDim2.new(1, -170, 1, -150))
+	-- The touch Run button lives in Roblox's ContextActionGui, above every menu: it steps aside
+	-- while one is open (Dec 12, Denis: "the run button is on top even when opening UI").
+	-- GetButton can yield, so the lookup runs on its own thread and applies the latest state.
+	local menuOpen = false
+	UIKit.watchMenus(screen, function(open: boolean)
+		menuOpen = open
+		task.spawn(function()
+			local button = ContextActionService:GetButton(ACTION)
+			if button then
+				button.Visible = not menuOpen
+			end
+		end)
+	end)
 
 	RunService.RenderStepped:Connect(function(dt)
 		local character = player.Character

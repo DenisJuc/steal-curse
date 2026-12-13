@@ -10,6 +10,7 @@
 --   * Headings use TitleFont; numbers and body text use Font.
 --   * Every button is juiced by Motion (hover, press, sounds); never animate with raw Size changes.
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -1036,6 +1037,12 @@ end
 local RIGHT_REACH = 0.6
 local rightReach = 0
 local reachWatchers: { (number) -> () } = {}
+-- Top-bar row (Dec 12, Denis: "can we not move the fast travel buttons higher"): the middle of
+-- the free part of Roblox's top bar (GuiService.TopbarInset), in the tracked screen's offsets
+-- (negative: the HUD screen starts under the bar). nil when there is no top bar to share.
+local topRowY: number? = nil
+local topRowWidth = 0
+local topRowWatchers: { (number?) -> () } = {}
 
 -- Measures the safe area of `screen` (DeviceSafeInsets) against a probe with no insets.
 function UIKit.trackRightReach(screen: ScreenGui)
@@ -1058,10 +1065,45 @@ function UIKit.trackRightReach(screen: ScreenGui)
 			end
 		end
 	end
+	-- The probe has no insets, so its top is the window's top: TopbarInset is measured from there.
+	local function measureTop()
+		local inset = GuiService.TopbarInset
+		local height = inset.Max.Y - inset.Min.Y
+		local y: number? = nil
+		local width = math.max(0, inset.Max.X - inset.Min.X)
+		if height >= 24 and width > 0 then
+			y = math.floor(probe.AbsolutePosition.Y + inset.Min.Y + height / 2 - screen.AbsolutePosition.Y)
+		end
+		if y ~= topRowY or width ~= topRowWidth then
+			topRowY = y
+			topRowWidth = width
+			for _, callback in topRowWatchers do
+				task.spawn(callback, y)
+			end
+		end
+	end
 	probe:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
 	screen:GetPropertyChangedSignal("AbsolutePosition"):Connect(measure)
+	probe:GetPropertyChangedSignal("AbsolutePosition"):Connect(measureTop)
+	screen:GetPropertyChangedSignal("AbsolutePosition"):Connect(measureTop)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(measureTop)
 	measure()
+	measureTop()
+end
+
+-- Runs now and whenever the top-bar row moves (its middle in the HUD screen's offsets, or nil).
+function UIKit.watchTopRow(callback: (number?) -> ())
+	table.insert(topRowWatchers, callback)
+	callback(topRowY)
+end
+
+-- `width`: the pixels a piece may take in the top-bar row; nil when it does not fit there.
+function UIKit.topRow(width: number?): number?
+	if width and width + 12 > topRowWidth then
+		return nil
+	end
+	return topRowY
 end
 
 -- Runs now and whenever the right-edge reach changes (pixels to add past the safe area).
