@@ -32,6 +32,27 @@ local TILE_HEIGHT = 58
 local PREVIEW_HEIGHT = 270
 local PIP = 34
 local SPIN_SPEED = 0.35
+-- The strength rail left of the list (dim at the top, gold at the bottom).
+local RAIL = 18
+local STRENGTH_GOLD = Color3.fromRGB(255, 205, 90)
+local STRENGTH_DIM = Color3.fromRGB(90, 80, 120)
+
+-- Each distinct Power is a strength rank (1 = weakest), shown as rising bars on the tiles.
+local POWER_RANKS: { number } = {}
+do
+	local seen = {}
+	for _, showcase in ShowcaseConfig.Showcases do
+		local power = showcase.Power or 1
+		if not seen[power] then
+			seen[power] = true
+			table.insert(POWER_RANKS, power)
+		end
+	end
+	table.sort(POWER_RANKS)
+end
+local function powerRank(power: number?): number
+	return table.find(POWER_RANKS, power or 1) or 1
+end
 
 local STYLE_COLORS = {
 	Stance = Color3.fromRGB(150, 210, 255),
@@ -116,10 +137,65 @@ function ShowcasePanel.Start(
 	}, onBack)
 	UIKit.skinButton(back, "Dark")
 
-	-- Left: the Showcases.
+	-- Left: the Showcases, weakest at the top (ShowcaseConfig order). Dec 14 (Denis: "make sure
+	-- it's clear in the UI that as it goes lower it's stronger"): a rail beside the list fades from
+	-- dim to gold with WEAK at the top and STRONG at the bottom, and every tile has strength bars.
 	local list = UIKit.scrollList(content, 6)
-	list.Position = UDim2.fromOffset(0, TOP)
-	list.Size = UDim2.new(0, LIST_WIDTH, 1, -TOP)
+	list.Position = UDim2.fromOffset(RAIL + 6, TOP)
+	list.Size = UDim2.new(0, LIST_WIDTH - RAIL - 6, 1, -TOP)
+	local rail = UIKit.create("Frame", {
+		Name = "StrengthRail",
+		Position = UDim2.fromOffset(5, TOP + 20),
+		Size = UDim2.fromOffset(8, 100),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = content,
+	}, {
+		UIKit.corner(999),
+		UIKit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(STRENGTH_DIM, STRENGTH_GOLD),
+		}),
+	})
+	-- An arrow head under the rail, pointing down.
+	for i = 1, 3 do
+		UIKit.create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 1, (i - 1) * 3),
+			Size = UDim2.fromOffset(16 - (i - 1) * 6, 3),
+			BackgroundColor3 = STRENGTH_GOLD,
+			BorderSizePixel = 0,
+			Parent = rail,
+		})
+	end
+	for _, spec in { { Text = "WEAK", Top = true }, { Text = "STRONG", Top = false } } do
+		UIKit.label({
+			Name = spec.Text,
+			Text = spec.Text,
+			TextSize = 12,
+			FontFace = UIKit.TitleFont,
+			TextColor3 = if spec.Top then STRENGTH_DIM:Lerp(Color3.new(1, 1, 1), 0.45) else STRENGTH_GOLD,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			-- Clear of the tiles: WEAK in the header's gap above the list, STRONG under the last tile.
+			Position = if spec.Top then UDim2.fromOffset(-5, -32) else UDim2.new(0, -5, 1, 30),
+			Size = UDim2.fromOffset(60, 14),
+			ZIndex = 3,
+			Parent = rail,
+		})
+	end
+	-- The rail runs as long as the tiles do (the list scrolls when they don't fit).
+	local function fitRail()
+		-- Absolute sizes are on screen (the menu has a UIScale); the list's width gives the scale.
+		local scale = list.AbsoluteSize.X / (LIST_WIDTH - RAIL - 6)
+		if scale <= 0 then
+			return
+		end
+		local tiles = #ShowcaseConfig.Showcases * (TILE_HEIGHT + 6) - 1
+		local tall = math.min(tiles, list.AbsoluteSize.Y / scale) - 20 - 26
+		rail.Size = UDim2.fromOffset(8, math.max(40, math.floor(tall)))
+	end
+	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
+	fitRail()
 
 	-- Right: preview + detail.
 	local side = UIKit.create("Frame", {
@@ -389,9 +465,33 @@ function ShowcasePanel.Start(
 				TextSize = 14,
 				TextColor3 = colors.SubText,
 				Position = UDim2.fromOffset(left, 30),
-				Size = UDim2.new(1, -left - 6, 0, 18),
+				Size = UDim2.new(1, -left - 40, 0, 18),
 				Parent = tile,
 			})
+			-- Strength: rising bars, lit up to this Showcase's rank (like a signal meter).
+			local rank = powerRank(showcase.Power)
+			local bars = UIKit.create("Frame", {
+				Name = "Strength",
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(1, 1),
+				Position = UDim2.new(1, -8, 1, -8),
+				Size = UDim2.fromOffset(#POWER_RANKS * 6, 16),
+				ZIndex = 4,
+				Parent = tile,
+			})
+			for i = 1, #POWER_RANKS do
+				local height = math.floor(16 * i / #POWER_RANKS + 0.5)
+				UIKit.create("Frame", {
+					AnchorPoint = Vector2.new(0, 1),
+					Position = UDim2.new(0, (i - 1) * 6, 1, 0),
+					Size = UDim2.fromOffset(4, height),
+					BackgroundColor3 = if i <= rank then STRENGTH_GOLD else Color3.fromRGB(40, 34, 56),
+					BackgroundTransparency = if i <= rank then 0 else 0.3,
+					BorderSizePixel = 0,
+					ZIndex = 4,
+					Parent = bars,
+				}, { UIKit.corner(2) })
+			end
 			tilesById[showcase.Id] = tile
 		end
 	end

@@ -47,6 +47,9 @@ ShowcaseConfig.Levels = {
 
 ShowcaseConfig.MaxLevel = #ShowcaseConfig.Levels
 
+-- Listed weakest to strongest (Dec 14, Denis: "top one should be the easy one ... the more you go
+-- down the stronger they get"): by Power, then by how hard the unlock is. ShowcasePanel shows them
+-- in this order.
 ShowcaseConfig.Showcases = {
 	{
 		Id = "SimpleStance",
@@ -60,15 +63,13 @@ ShowcaseConfig.Showcases = {
 		},
 	},
 	{
-		Id = "CrimsonThrone",
-		Power = 2,
-		Name = "Crimson Throne",
-		Style = "Throne",
-		Description = "A throne of red bone and iron for whoever holds the cursed king's finger.",
-		Unlock = { Kind = "Relic", RelicId = "SukanasFinger" },
-		Accessories = {
-			{ Id = "AshenBanners", Name = "Exploding Tag Banners", RelicId = "ExplodingTag" },
-		},
+		Id = "ForestGrove",
+		Power = 1.25,
+		Name = "Forest Grove",
+		Style = "Grove",
+		Description = "The forest's spirits gather around the one who knows its every path.",
+		Unlock = { Kind = "Mastery", Area = "HauntedForest", Level = 10 },
+		Accessories = {},
 	},
 	{
 		Id = "GoldenGuardian",
@@ -82,15 +83,6 @@ ShowcaseConfig.Showcases = {
 		},
 	},
 	{
-		Id = "ForestGrove",
-		Power = 1.25,
-		Name = "Forest Grove",
-		Style = "Grove",
-		Description = "The forest's spirits gather around the one who knows its every path.",
-		Unlock = { Kind = "Mastery", Area = "HauntedForest", Level = 10 },
-		Accessories = {},
-	},
-	{
 		Id = "BellWatch",
 		Power = 1.5,
 		Name = "Bell Watch",
@@ -98,6 +90,17 @@ ShowcaseConfig.Showcases = {
 		Description = "The old village seat, kept for the one who walked every lane after dark.",
 		Unlock = { Kind = "Mastery", Area = "AbandonedVillage", Level = 10 },
 		Accessories = {},
+	},
+	{
+		Id = "CrimsonThrone",
+		Power = 2,
+		Name = "Crimson Throne",
+		Style = "Throne",
+		Description = "A throne of red bone and iron for whoever holds the cursed king's finger.",
+		Unlock = { Kind = "Relic", RelicId = "SukanasFinger" },
+		Accessories = {
+			{ Id = "AshenBanners", Name = "Exploding Tag Banners", RelicId = "ExplodingTag" },
+		},
 	},
 	{
 		Id = "StarCircle",

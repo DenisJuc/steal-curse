@@ -51,7 +51,80 @@ type Spec = {
 	Anchor: (plot: Model) -> BasePart?,
 	-- Camera eye and focus while open.
 	View: (plot: Model, anchor: BasePart) -> (Vector3, Vector3),
+	-- What stands between the camera and the thing (hidden for this player while open).
+	Clear: ((plot: Model) -> { Instance })?,
 }
+
+-- Hides what `find()` returns on this client only (parts and decals see-through, effects cleared
+-- and off, lights and labels off) until the returned function is called, which brings back exactly
+-- what it hid. Pieces added later (a Showcase rebuilt at a new level, an accessory that finishes
+-- loading) are hidden as they arrive, and `find()` is asked again every half second.
+local function hideLocally(find: () -> { Instance }): () -> ()
+	local undo: { () -> () } = {}
+	local done: { [Instance]: boolean } = {}
+	local watching: { [Instance]: RBXScriptConnection } = {}
+	local active = true
+	local function hide(item: Instance)
+		if done[item] then
+			return
+		end
+		done[item] = true
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			local before = item.LocalTransparencyModifier
+			item.LocalTransparencyModifier = 1
+			table.insert(undo, function()
+				item.LocalTransparencyModifier = before
+			end)
+		elseif item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light") or item:IsA("BillboardGui") then
+			if (item :: any).Enabled then
+				(item :: any).Enabled = false
+				table.insert(undo, function()
+					(item :: any).Enabled = true
+				end)
+			end
+			-- Particles and trail segments already out would linger in front of the view.
+			if item:IsA("ParticleEmitter") or item:IsA("Trail") then
+				item:Clear()
+			end
+		end
+	end
+	local function cover(root: Instance)
+		if watching[root] then
+			return
+		end
+		hide(root)
+		for _, item in root:GetDescendants() do
+			hide(item)
+		end
+		watching[root] = root.DescendantAdded:Connect(function(item)
+			if active then
+				hide(item)
+			end
+		end)
+	end
+	for _, root in find() do
+		cover(root)
+	end
+	task.spawn(function()
+		while active do
+			task.wait(0.5)
+			if active then
+				for _, root in find() do
+					cover(root)
+				end
+			end
+		end
+	end)
+	return function()
+		active = false
+		for _, connection in watching do
+			connection:Disconnect()
+		end
+		for _, each in undo do
+			each()
+		end
+	end
+end
 -- Celebrate (Dec 12, the Rebirth 1 ceremony): opens with its own title from wherever the player
 -- stands, tags `highlight`'s tile NEW, and calls onClosed once when it closes (also at once if it
 -- could not open). onClosed gets `finished`: true when the player closed it themselves (X, Escape
@@ -150,6 +223,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	end
 
 	local close: (finished: boolean?) -> ()
+	local unhide: (() -> ())? = nil
 
 	local function shake(tile: GuiObject)
 		if tile:GetAttribute("Shaking") then
@@ -294,6 +368,10 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		end
 		open = false
 		strip.Visible = false
+		if unhide then
+			unhide()
+			unhide = nil
+		end
 		if leaveWatch then
 			leaveWatch:Disconnect()
 			leaveWatch = nil
@@ -339,6 +417,12 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 			prompt.Enabled = false
 		end
 		local eye, focus = spec.View(plot, anchor)
+		if spec.Clear then
+			local clear, shown = spec.Clear, plot
+			unhide = hideLocally(function()
+				return clear(shown)
+			end)
+		end
 		local camera = workspace.CurrentCamera
 		camera.CameraType = Enum.CameraType.Scriptable
 		tookCamera = camera
@@ -605,6 +689,22 @@ function ShrinePicker.Crest(screen: ScreenGui, onOpen: () -> ()): Picker
 			return if tablet and tablet:IsA("BasePart") then tablet else nil
 		end,
 		-- Face the tablet from the podium side, a little above, so it sits below the strip.
+		-- Dec 14 (Denis: "some crests are kinda hidden according to the showcase and it's
+		-- upgrade"): the Showcase on the podium stands between, and grows with its level, so it
+		-- and your own character are hidden (for you only) while you choose.
+		Clear = function(plot)
+			local hidden: { Instance } = {}
+			local podium = plot:FindFirstChild("ShowcasePodium", true)
+			local display = podium and podium:FindFirstChild("Display")
+			if display then
+				table.insert(hidden, display)
+			end
+			local character = Players.LocalPlayer.Character
+			if character then
+				table.insert(hidden, character)
+			end
+			return hidden
+		end,
 		View = function(plot, anchor)
 			local center = plot:GetPivot().Position
 			local toward = Vector3.new(center.X - anchor.Position.X, 0, center.Z - anchor.Position.Z).Unit

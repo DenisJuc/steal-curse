@@ -8,6 +8,7 @@ local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local HUD = require(script.Parent.UI.HUD)
 local AutoSellPanel = require(script.Parent.UI.AutoSellPanel)
+local SealPanel = require(script.Parent.UI.SealPanel)
 local EventBanner = require(script.Parent.UI.EventBanner)
 local Banner = require(script.Parent.UI.Banner)
 local ZoneUnlockBanner = require(script.Parent.UI.ZoneUnlockBanner)
@@ -178,6 +179,7 @@ end, function()
 	bountyPanel.Toggle()
 end)
 local rebirthPanel = RebirthPanel.Start(screen)
+local sealPanel = SealPanel.Start(screen)
 local welcomeBack = WelcomeBack.Start(screen)
 local feedbackPanel = if Config.Feedback.Enabled then FeedbackPanel.Start(screen) else nil
 menus = {
@@ -196,6 +198,7 @@ menus = {
 	shopPanel,
 	giftPanel,
 	welcomeBack,
+	sealPanel,
 }
 if feedbackPanel then
 	table.insert(menus, feedbackPanel)
@@ -229,6 +232,7 @@ local hud = HUD.Start(screen, {
 	OnRebirth = openers.Rebirth,
 	OnCodex = openers.Codex,
 	OnSettings = openers.Settings,
+	OnSeals = toggleOnly(sealPanel),
 })
 local rollBar = RollBar.Start(screen, {
 	OnBackpack = openers.Relics,

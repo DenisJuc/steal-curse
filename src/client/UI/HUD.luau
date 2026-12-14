@@ -13,6 +13,7 @@ local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
 local Config = require(ReplicatedStorage.Shared.Config)
 local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
+local SealPanel = require(script.Parent.SealPanel)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local Icons = require(script.Parent.Icons)
@@ -27,6 +28,8 @@ export type Callbacks = {
 	OnRebirth: () -> (),
 	OnCodex: () -> (),
 	OnSettings: () -> (),
+	-- Tapping the luck pill: the seal ladder (SealPanel).
+	OnSeals: (() -> ())?,
 }
 
 local ICON_BUTTON_SIZE = 72
@@ -338,9 +341,41 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		Size = UDim2.new(1, -44, 0, 13),
 		Parent = luckPill,
 	})
+	-- Dec 14 (Denis: "seal progress should be viewed somewhere"): a thin bar to the next seal under
+	-- the pill, and tapping the pill opens the whole ladder (SealPanel).
+	local sealTrack = UIKit.create("Frame", {
+		Name = "SealProgress",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 16, 1, -1),
+		Size = UDim2.new(1, -32, 0, 3),
+		BackgroundColor3 = Color3.fromRGB(30, 24, 44),
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+		Parent = luckPill,
+	}, { UIKit.corner(999) })
+	local sealFill = UIKit.create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.fromRGB(255, 214, 120),
+		BorderSizePixel = 0,
+		Parent = sealTrack,
+	}, { UIKit.corner(999) })
+	local sealButton = UIKit.create("TextButton", {
+		Name = "SealButton",
+		Text = "",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 5,
+		Parent = luckPill,
+	})
+	if callbacks.OnSeals then
+		sealButton.Activated:Connect(callbacks.OnSeals)
+	end
 	local function refreshSeal()
 		local lasting = player:GetAttribute("LastingLuck")
-		local _, tier = SealLadder.tierFor(Config.SealLadder, if type(lasting) == "number" and lasting == lasting then lasting else 1)
+		local luck = if type(lasting) == "number" and lasting == lasting then lasting else 1
+		sealFill.Size = UDim2.fromScale((SealPanel.progress(Config.SealLadder, luck)), 1)
+		local _, tier = SealLadder.tierFor(Config.SealLadder, luck)
 		local color = Color3.fromRGB(tier.Color[1], tier.Color[2], tier.Color[3])
 		-- Dark seals (Ink) would vanish on the dark pill: lifted toward white.
 		if 0.299 * color.R + 0.587 * color.G + 0.114 * color.B < 0.3 then

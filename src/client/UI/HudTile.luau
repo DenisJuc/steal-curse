@@ -24,6 +24,10 @@ local COMPACT_GAP_Y = 30
 local TRAVEL_SQUARE = 56
 local TRAVEL_CAPTION = 16
 local TRAVEL_GAP = 8
+-- Tiles in the desktop stack (Shop, Gifts, Bounties, Wardrobe) and room for a caption under one.
+local STACK_COUNT = 4
+local CAPTION_ROOM = 16
+local JUMP_GAP = 10
 
 export type Tile = { Holder: Frame, Button: TextButton, Dot: Frame, Chip: TextLabel, Caption: TextLabel }
 
@@ -38,13 +42,32 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 		Parent = screen,
 	})
 	local holderScale = UIKit.scaler(holder)
+	-- The jump button's top edge when the tile was last placed (nil: none).
+	local placedJumpTop: number? = nil
 	local function place()
 		local reach = UIKit.rightReach()
+		local seen = UIKit.jumpRect(screen, true)
+		placedJumpTop = if seen then seen.Min.Y else nil
+		local s = holderScale.Scale
 		if not UIKit.isCompact() then
+			-- Dec 14 (Denis: the Wardrobe tile was behind the mobile controls): on a touch tablet the
+			-- stack of four reaches down onto the jump button, so the tiles go two by two instead.
+			local jump = if UIKit.touchLayout() then UIKit.jumpRect(screen, true) else nil
+			local stackFoot = DESKTOP_TOP + (STACK_COUNT - 1) * DESKTOP_STEP + (SIZE + CAPTION_ROOM) * s
+			if jump and stackFoot + JUMP_GAP > jump.Min.Y then
+				local column = (slot - 1) % 2
+				local row = (slot - 1) // 2
+				holder.Position = UDim2.new(
+					1,
+					-40 + reach - math.floor(column * (SIZE + 24) * s),
+					0,
+					DESKTOP_TOP + row * DESKTOP_STEP
+				)
+				return
+			end
 			holder.Position = UDim2.new(1, -40 + reach, 0, DESKTOP_TOP + (slot - 1) * DESKTOP_STEP)
 			return
 		end
-		local s = holderScale.Scale
 		local column = (slot - 1) % 2
 		local row = (slot - 1) // 2
 		-- Same fit test as TravelBar: four squares and their gaps.
@@ -64,6 +87,17 @@ function HudTile.make(screen: ScreenGui, name: string, slot: number, caption: st
 	UIKit.watchRightReach(place)
 	UIKit.watchTopRow(place)
 	holderScale:GetPropertyChangedSignal("Scale"):Connect(place)
+	-- Roblox's touch controls come and go (a keyboard plugged in, the jump button made later):
+	-- placed again when the jump button's top edge differs from the one it was placed for.
+	task.spawn(function()
+		while holder.Parent do
+			task.wait(1)
+			local jump = UIKit.jumpRect(screen, true)
+			if (if jump then jump.Min.Y else nil) ~= placedJumpTop then
+				place()
+			end
+		end
+	end)
 	local button = UIKit.create("TextButton", {
 		Name = "Tile",
 		Text = "",

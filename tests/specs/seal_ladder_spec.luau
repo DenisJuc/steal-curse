@@ -41,4 +41,21 @@ return {
 			end
 		end,
 	},
+	{
+		Name = "progress to the next seal: 0 on a seal, 1 at the top, log scale between",
+		Run = function()
+			local ladder = Config.SealLadder
+			local jade = ladder[6]
+			local silver = ladder[7]
+			local at, nextTier = SealLadder.progress(ladder, jade.Luck)
+			expect.near(at, 0, 1e-9, "on Jade")
+			expect.equal((nextTier :: any).Name, silver.Name)
+			local mid = math.sqrt(jade.Luck * silver.Luck)
+			expect.near((SealLadder.progress(ladder, mid)), 0.5, 1e-6, "halfway on a log scale")
+			local top, none = SealLadder.progress(ladder, ladder[#ladder].Luck * 10)
+			expect.equal(top, 1)
+			expect.equal(none, nil)
+			expect.near((SealLadder.progress(ladder, 0.5)), 0, 1e-9, "below the first seal")
+		end,
+	},
 }
