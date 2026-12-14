@@ -487,10 +487,16 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		)
 	end
 	UIKit.watchCompact(layoutButtons)
+	-- Every Codex page found (sizes and mutations too, CodexService), the base relics until known.
 	local function refreshCodex()
-		codexChip.Text = `{player:GetAttribute("DiscoveredCount") or 0}/{#CodexBook.AllIds}`
+		local found, total = player:GetAttribute("CodexPagesFound"), player:GetAttribute("CodexPagesTotal")
+		codexChip.Text = if type(found) == "number" and type(total) == "number"
+			then `{found}/{total}`
+			else `{player:GetAttribute("DiscoveredCount") or 0}/{#CodexBook.AllIds}`
 	end
 	player:GetAttributeChangedSignal("DiscoveredCount"):Connect(refreshCodex)
+	player:GetAttributeChangedSignal("CodexPagesFound"):Connect(refreshCodex)
+	player:GetAttributeChangedSignal("CodexPagesTotal"):Connect(refreshCodex)
 	refreshCodex()
 
 	-- Badge while Codex milestones are waiting to be claimed or new relics wait to be seen; it

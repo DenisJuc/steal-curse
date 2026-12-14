@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
+local CodexConfig = require(ReplicatedStorage.Shared.CodexConfig)
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Curse = require(ReplicatedStorage.Shared.Curse)
@@ -120,12 +121,21 @@ local function catalogOf(data: any): { Titles.Entry }
 		end
 	end
 	local state = { Discovered = data.Discovered, Mutations = data.CodexMutations }
+	-- Several milestones can give one title (any family's set gives "Archivist"): the one that is
+	-- claimed, else the closest, stands for it.
+	local codexAt: { [string]: number } = {}
+	local function better(a: Titles.Entry, b: Titles.Entry): boolean
+		if a.Earned ~= b.Earned then
+			return a.Earned
+		end
+		return a.Have / math.max(a.Need, 1) > b.Have / math.max(b.Need, 1)
+	end
 	for _, milestone in CodexBook.Milestones do
 		if milestone.Title then
 			local claimed = data.CodexMilestones[milestone.Id] ~= nil
 			local have = Codex.progress(milestone, state)
 			local ready = not claimed and have >= milestone.Need
-			table.insert(codex, {
+			local entry: Titles.Entry = {
 				Title = milestone.Title,
 				Source = if ready
 					then "Ready: claim it in the Codex"
@@ -134,7 +144,14 @@ local function catalogOf(data: any): { Titles.Entry }
 				Need = milestone.Need,
 				Unit = "relics",
 				Earned = claimed,
-			})
+			}
+			local at = codexAt[milestone.Title]
+			if not at then
+				table.insert(codex, entry)
+				codexAt[milestone.Title] = #codex
+			elseif better(entry, codex[at]) then
+				codex[at] = entry
+			end
 		end
 	end
 	local stats = Feats.stats(data)
@@ -360,6 +377,10 @@ function TitleService.Refresh(player: Player)
 		return
 	end
 	local earned = earnedOf(data)
+	-- The four "<Family> Archivist" titles became one "Archivist" (Dec 14): keep a saved one worn.
+	if type(data.TitleChoice) == "string" and string.find(data.TitleChoice, " Archivist$") then
+		data.TitleChoice = CodexConfig.Themes.CompletionTitle
+	end
 	local choice = if Titles.valid(data.TitleChoice, earned) then data.TitleChoice else Titles.Auto
 	player:SetAttribute("TitlesEarned", table.concat(earned, "\n"))
 	player:SetAttribute("TitleChoice", choice)

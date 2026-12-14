@@ -14,7 +14,7 @@ export type Unlock = {
 	Area: string?,
 	Level: number?,
 }
-export type Showcase = { Id: string, Unlock: Unlock, Accessories: { Accessory } }
+export type Showcase = { Id: string, Unlock: Unlock, Accessories: { Accessory }, Power: number? }
 
 export type State = {
 	Active: string,
@@ -30,14 +30,21 @@ export type Progress = {
 	Mastery: { [string]: number }?,
 }
 
--- (income bonus, luck bonus) of the active Showcase; (0, 0) when none is active.
-function Showcases.bonus(state: State, levels: { Level }): (number, number)
-	local level = state.Owned[state.Active]
+-- (income bonus, luck bonus) of a Showcase at a level: the level's stats x its Power (harder
+-- unlocks give more, Dec 14). (0, 0) for no level.
+function Showcases.stats(showcase: Showcase?, levels: { Level }, level: number?): (number, number)
 	local stats = level and levels[level]
 	if not stats then
 		return 0, 0
 	end
-	return stats.Income, stats.Luck
+	local power = if showcase and showcase.Power then showcase.Power else 1
+	return stats.Income * power, stats.Luck * power
+end
+
+-- (income bonus, luck bonus) of the active Showcase; (0, 0) when none is active.
+function Showcases.bonus(state: State, levels: { Level }, byId: { [string]: Showcase }?): (number, number)
+	local level = state.Owned[state.Active]
+	return Showcases.stats(if byId then byId[state.Active] else nil, levels, level)
 end
 
 -- CE to go from `level` to `level + 1`; nil at max level.

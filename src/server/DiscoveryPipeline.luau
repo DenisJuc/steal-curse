@@ -178,7 +178,7 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 			newCombos += 1
 		end
 		needsSave = needsSave or priority
-		codexChanged = codexChanged or first or newVariant or newSize
+		codexChanged = codexChanged or first or newVariant or newSize or newCombo
 		firsts[item.Uid] = first
 		if newVariant or MutationConfig.isExclusive(item.Mutation) then
 			variants[item.Uid] = true

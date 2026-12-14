@@ -49,7 +49,7 @@ local function bonus(player: Player): (number, number)
 	if not data then
 		return 0, 0
 	end
-	return Showcases.bonus(data.Showcases, LEVELS)
+	return Showcases.bonus(data.Showcases, LEVELS, ShowcaseConfig.ById :: any)
 end
 
 local function mirror(player: Player, data: any)

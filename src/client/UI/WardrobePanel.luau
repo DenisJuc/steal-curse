@@ -25,6 +25,7 @@ local Sounds = require(script.Parent.Parent.Sounds)
 local HudTile = require(script.Parent.HudTile)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
+local TitleLook = require(script.Parent.TitleLook)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -46,7 +47,6 @@ local DETAIL_HEIGHT_COMPACT = 78
 local OPENED = "_opened"
 local PAPER = Color3.fromRGB(246, 236, 214)
 local STAMP = Color3.fromRGB(200, 40, 50)
-local GOLD_TEXT = ColorSequence.new(Color3.fromRGB(255, 238, 186), Color3.fromRGB(240, 182, 78))
 
 export type Item = {
 	Kind: "Title" | "Lantern" | "Look",
@@ -291,12 +291,6 @@ local function previewValue(item: Item): any
 		end
 	end
 	return item.Value
-end
-
--- Gold gradient text like the title over a head.
-local function goldText(label: TextLabel)
-	label.TextColor3 = Color3.new(1, 1, 1)
-	UIKit.create("UIGradient", { Rotation = 90, Color = GOLD_TEXT, Parent = label })
 end
 
 -- A glowing lantern orb, `size` px, dimmed when locked.
@@ -698,8 +692,8 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 				TextTransparency = if item.Owned then 0 else 0.35,
 				Parent = card,
 			})
-			if item.Owned and not item.Default then
-				goldText(name)
+			if not item.Default then
+				TitleLook.apply(name, item.Name)
 			end
 			if not item.Owned then
 				local lock = Icons.padlock(card, 14, colors.SubText)
@@ -1089,7 +1083,7 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			Parent = card,
 		})
 		if item.Kind == "Title" then
-			goldText(name)
+			TitleLook.apply(name, item.Name)
 		end
 		Motion.pop(card, 0, 0.3)
 		Sounds.Play("Shine")

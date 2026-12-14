@@ -136,7 +136,7 @@ function Codex.build(config: any, relics: { Relic }, tiers: { Tier }, families: 
 				Kind = "SetComplete",
 				Pool = attainable,
 				Need = #attainable,
-				Title = `{family} {config.Themes.CompletionTitleSuffix}`,
+				Title = config.Themes.CompletionTitle,
 				Family = family,
 			})
 		end

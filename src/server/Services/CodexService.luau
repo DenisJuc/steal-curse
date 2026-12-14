@@ -7,7 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
+local CodexPages = require(ReplicatedStorage.Shared.CodexPages)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 local MultiplierService = require(script.Parent.MultiplierService)
@@ -54,6 +57,24 @@ local function mirror(player: Player, data: any)
 	end
 	player:SetAttribute("CodexEssential", essential)
 	player:SetAttribute("CodexClaimable", claimableCount(data))
+	-- Every Codex page (HUD chip): sizes and mutations too, not just the 100 base relics.
+	local rolling = {}
+	for _, mutation in MutationConfig.Mutations do
+		table.insert(rolling, mutation.Id)
+	end
+	local found, total = CodexPages.count(
+		{ Discovered = data.Discovered, Sizes = data.CodexSizes, Variants = data.CodexVariants },
+		CodexBook.AllIds,
+		function(id)
+			local relic = RelicConfig.ById[id]
+			return relic and relic.Tier
+		end,
+		if SizeConfig.enabled() then SizeConfig.ChanceByTier :: any else nil,
+		{ "Huge", "Titanic" },
+		rolling
+	)
+	player:SetAttribute("CodexPagesFound", found)
+	player:SetAttribute("CodexPagesTotal", total)
 end
 
 -- Marks newly reached milestones as ready to claim. Call after anything that adds Codex entries.

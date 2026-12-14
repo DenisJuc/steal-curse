@@ -38,8 +38,9 @@ CodexConfig.MutatedTier = {
 CodexConfig.Themes = {
 	-- Share of a family's attainable relics needed to unlock its Signal Frequency.
 	FrequencyFraction = 0.5,
-	-- Title for discovering every attainable relic of a family: "<Family> Archivist".
-	CompletionTitleSuffix = "Archivist",
+	-- Title for discovering every attainable relic of any family (Dec 14: one "Archivist" for all
+	-- four families instead of four "<Family> Archivist" titles).
+	CompletionTitle = "Archivist",
 }
 
 -- Balance check (Lune test): expected time to finish every essential milestone at a mid-game

@@ -2,12 +2,14 @@
 -- rebirths above them") and their earned title (zone mastery, purified zones; the "Title"
 -- attribute set by MasteryService). Made on this client for every character.
 -- Dec 9 (Denis: "this rebirth indicator is ugly make it less bulky"): the solid gold pill became a
--- slim dark chip with a thin gold ring and gold-gradient text, and the title text matches it.
+-- slim dark chip with a thin gold ring and gold-gradient text.
+-- Dec 14 (Denis: "all titles are the same"): each title has its own look (TitleStyle, TitleLook).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local RebirthWisps = require(script.Parent.RebirthWisps)
+local TitleLook = require(script.Parent.Parent.UI.TitleLook)
 local WardrobePreview = require(script.Parent.WardrobePreview)
 
 local PlayerTitles = {}
@@ -82,7 +84,6 @@ local function make(head: BasePart): Entry
 	label.TextSize = 17
 	label.TextStrokeColor3 = INK
 	label.TextStrokeTransparency = 0.55
-	goldText(label)
 	label.Parent = gui
 	gui.Adornee = head
 	gui.Parent = head
@@ -137,9 +138,13 @@ function PlayerTitles.Start()
 				entry.PillText.Text = pillText
 			end
 			entry.Label.Visible = hasTitle
+			-- Each title in its own look (TitleStyle): plain, gold, shimmering or one of a kind.
 			local text = if hasTitle then title :: string else ""
-			if entry.Label.Text ~= text then
-				entry.Label.Text = text
+			if entry.Label:GetAttribute("Shown") ~= text then
+				entry.Label:SetAttribute("Shown", text)
+				if hasTitle then
+					TitleLook.apply(entry.Label, text)
+				end
 			end
 		end
 	end)

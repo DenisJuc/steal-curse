@@ -25,6 +25,9 @@ export type Accessory = {
 
 export type Showcase = {
 	Id: string,
+	-- Multiplies the level table's bonuses: harder unlocks give more (Dec 14, Denis: "showcases
+	-- should have better bonus (hard -> better)"). 1 when not set.
+	Power: number?,
 	Name: string,
 	Style: string,
 	Description: string,
@@ -32,7 +35,9 @@ export type Showcase = {
 	Accessories: { Accessory },
 }
 
--- Level n: Income and Luck bonus; Cost = CE to reach level n from n - 1 (level 1 comes from the unlock).
+-- Level n: Income and Luck bonus x the Showcase's Power; Cost = CE to reach level n from n - 1
+-- (level 1 comes from the unlock). Since Dec 14 harder Showcases multiply these (Power): the
+-- 500K CE one x1 up to the Mythic and Ruins ones x2 (max +30% income, +20% luck).
 ShowcaseConfig.Levels = {
 	{ Income = 0.02, Luck = 0.01 },
 	{ Income = 0.05, Luck = 0.03, Cost = 200000 },
@@ -45,6 +50,7 @@ ShowcaseConfig.MaxLevel = #ShowcaseConfig.Levels
 ShowcaseConfig.Showcases = {
 	{
 		Id = "SimpleStance",
+		Power = 1,
 		Name = "Simple Stance",
 		Style = "Stance",
 		Description = "A quiet spirit circle. You stand at its heart while wisps orbit.",
@@ -55,6 +61,7 @@ ShowcaseConfig.Showcases = {
 	},
 	{
 		Id = "CrimsonThrone",
+		Power = 2,
 		Name = "Crimson Throne",
 		Style = "Throne",
 		Description = "A throne of red bone and iron for whoever holds the cursed king's finger.",
@@ -65,6 +72,7 @@ ShowcaseConfig.Showcases = {
 	},
 	{
 		Id = "GoldenGuardian",
+		Power = 1.5,
 		Name = "Golden Guardian",
 		Style = "Guardian",
 		Description = "A golden guardian spirit stands watch behind you.",
@@ -75,6 +83,7 @@ ShowcaseConfig.Showcases = {
 	},
 	{
 		Id = "ForestGrove",
+		Power = 1.25,
 		Name = "Forest Grove",
 		Style = "Grove",
 		Description = "The forest's spirits gather around the one who knows its every path.",
@@ -83,6 +92,7 @@ ShowcaseConfig.Showcases = {
 	},
 	{
 		Id = "BellWatch",
+		Power = 1.5,
 		Name = "Bell Watch",
 		Style = "Bell",
 		Description = "The old village seat, kept for the one who walked every lane after dark.",
@@ -91,6 +101,7 @@ ShowcaseConfig.Showcases = {
 	},
 	{
 		Id = "StarCircle",
+		Power = 2,
 		Name = "Star Circle",
 		Style = "Star",
 		Description = "The ruins' star dial turns for the one who read their stones.",
@@ -100,10 +111,13 @@ ShowcaseConfig.Showcases = {
 } :: { Showcase }
 
 ShowcaseConfig.ById = {} :: { [string]: Showcase }
+-- The strongest Power (the "up to" line in the Pedestals menu).
+ShowcaseConfig.MaxPower = 1
 ShowcaseConfig.AccessoryById = {} :: { [string]: Accessory }
 ShowcaseConfig.AccessoryOwner = {} :: { [string]: string }
 for _, showcase in ShowcaseConfig.Showcases do
 	ShowcaseConfig.ById[showcase.Id] = showcase
+	ShowcaseConfig.MaxPower = math.max(ShowcaseConfig.MaxPower, showcase.Power or 1)
 	for _, accessory in showcase.Accessories do
 		ShowcaseConfig.AccessoryById[accessory.Id] = accessory
 		ShowcaseConfig.AccessoryOwner[accessory.Id] = showcase.Id

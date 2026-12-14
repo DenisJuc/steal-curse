@@ -54,9 +54,10 @@ local function percent(value: number): string
 	return `{Format.number(value * 100)}%`
 end
 
-local function bonusText(level: number): string
-	local stats = ShowcaseConfig.Levels[level]
-	return `+{percent(stats.Income)} income, +{percent(stats.Luck)} luck`
+-- A Showcase's bonus at a level (its Power included: harder ones give more).
+local function bonusText(id: string, level: number): string
+	local income, luck = Showcases.stats(ShowcaseConfig.ById[id] :: any, ShowcaseConfig.Levels, level)
+	return `+{percent(income)} income, +{percent(luck)} luck`
 end
 
 local function relicName(relicId: string?): string
@@ -405,7 +406,7 @@ function ShowcasePanel.Start(
 		local activeLevel = current.Owned[current.Active]
 		local active = ShowcaseConfig.ById[current.Active]
 		activeLabel.Text = if active and activeLevel
-			then `Active: {active.Name} Lv {activeLevel}  ({bonusText(activeLevel)})`
+			then `Active: {active.Name} Lv {activeLevel}  ({bonusText(current.Active, activeLevel)})`
 			else "No active Showcase yet"
 
 		-- Tiles.
@@ -456,9 +457,9 @@ function ShowcasePanel.Start(
 		nameLabel.Text = showcase.Name
 		nameLabel.TextColor3 = accent
 		descLabel.Text = showcase.Description
-		local stats = `Lv {shownLevel}: <font color="#AAE6FF">{bonusText(shownLevel)}</font>`
+		local stats = `Lv {shownLevel}: <font color="#AAE6FF">{bonusText(selectedId, shownLevel)}</font>`
 		if level and shownLevel == level and level < maxLevel then
-			stats ..= `   <font color="#B6AA9E">Next: {bonusText(level + 1)}</font>`
+			stats ..= `   <font color="#B6AA9E">Next: {bonusText(selectedId, level + 1)}</font>`
 		end
 		bonusLabel.Text = stats
 

@@ -21,6 +21,7 @@ local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local ShowcaseConfig = require(ReplicatedStorage.Shared.ShowcaseConfig)
+local Showcases = require(ReplicatedStorage.Shared.Showcases)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
@@ -343,15 +344,15 @@ function ShrinePanel.Start(
 		local ce = player:GetAttribute("CE") or 0
 		local ready: boolean
 		if showcase and lv >= 1 then
-			local now = ShowcaseConfig.Levels[math.min(lv, ShowcaseConfig.MaxLevel)]
+			local income, luck = Showcases.stats(showcase :: any, ShowcaseConfig.Levels, math.min(lv, ShowcaseConfig.MaxLevel))
 			local nextLevel = ShowcaseConfig.Levels[lv + 1]
-			bannerLine.Text = `{showcase.Name} <font color="#F0C268">Lv {lv}/{ShowcaseConfig.MaxLevel}</font>: +{percent(now.Income)} income, +{percent(now.Luck)} luck`
+			bannerLine.Text = `{showcase.Name} <font color="#F0C268">Lv {lv}/{ShowcaseConfig.MaxLevel}</font>: +{percent(income)} income, +{percent(luck)} luck`
 			ready = nextLevel ~= nil and nextLevel.Cost ~= nil and ce + 1e-9 >= nextLevel.Cost
 			bannerAction.Text = if nextLevel then "UPGRADE" else "OPEN"
 			refreshThumb(id, lv)
 		else
 			local first = ShowcaseConfig.Levels[1]
-			bannerLine.Text = `Pose on your podium for +{percent(first.Income)} income and +{percent(first.Luck)} luck, up to +{percent(ShowcaseConfig.Levels[ShowcaseConfig.MaxLevel].Income)}`
+			bannerLine.Text = `Pose on your podium for +{percent(first.Income)} income and +{percent(first.Luck)} luck, up to +{percent(ShowcaseConfig.Levels[ShowcaseConfig.MaxLevel].Income * ShowcaseConfig.MaxPower)}`
 			ready = ce + 1e-9 >= CHEAPEST_SHOWCASE
 			bannerAction.Text = "UNLOCK"
 			refreshThumb(ShowcaseConfig.Showcases[1].Id, 1)

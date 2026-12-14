@@ -30,21 +30,22 @@ return {
 				expect.equal(Showcases.upgradeCost(LEVELS, level - 1), costs[level], `cost to reach level {level}`)
 			end
 			expect.equal(Showcases.upgradeCost(LEVELS, 4), nil, "max level has no upgrade")
-			expect.equal(LEVELS[4].Luck, Config.Luck.ShowcaseMaxBonus, "Config.Luck.ShowcaseMaxBonus")
+			expect.near(LEVELS[4].Luck * ShowcaseConfig.MaxPower, Config.Luck.ShowcaseMaxBonus, 1e-9, "Config.Luck.ShowcaseMaxBonus")
 		end,
 	},
 	{
-		Name = "every Showcase gives equal stats at equal levels",
+		-- Dec 14: harder Showcases give more (Power x the shared level table).
+		Name = "a Showcase's stats are the level's stats x its Power; the CE one is x1",
 		Run = function()
 			expect.equal(#ShowcaseConfig.Showcases, 6, "three prototypes and three zone Showcases")
+			expect.equal(ShowcaseConfig.ById.SimpleStance.Power, 1, "the bought one is the baseline")
 			for level = 1, ShowcaseConfig.MaxLevel do
-				local firstIncome, firstLuck = nil, nil
 				for _, showcase in ShowcaseConfig.Showcases do
-					local income, luck = Showcases.bonus(state(showcase.Id, { [showcase.Id] = level }), LEVELS)
-					firstIncome = firstIncome or income
-					firstLuck = firstLuck or luck
-					expect.equal(income, firstIncome, `{showcase.Id} income at level {level}`)
-					expect.equal(luck, firstLuck, `{showcase.Id} luck at level {level}`)
+					local income, luck = Showcases.bonus(state(showcase.Id, { [showcase.Id] = level }), LEVELS, ShowcaseConfig.ById :: any)
+					local power = showcase.Power or 1
+					expect.truthy(power >= 1, `{showcase.Id} power`)
+					expect.near(income, LEVELS[level].Income * power, 1e-9, `{showcase.Id} income at level {level}`)
+					expect.near(luck, LEVELS[level].Luck * power, 1e-9, `{showcase.Id} luck at level {level}`)
 				end
 			end
 		end,

@@ -212,6 +212,17 @@ local function buildCenter(hub: Model)
 			end
 		end
 	end
+	-- None in front of the leaderboard tablets (Dec 14, Denis: "take decorations in front of
+	-- leaderboards out"): a lantern stood 6 studs before each one.
+	for index = #spots, 1, -1 do
+		for _, board in Config.Hub.Leaderboards do
+			local d = Vector3.new(spots[index].X - board[1], 0, spots[index].Z - board[2]).Magnitude
+			if d < 12 then
+				table.remove(spots, index)
+				break
+			end
+		end
+	end
 	local glow = Config.Plots.Street.LanternLight
 	for _, position in spots do
 		local lantern = MapProps.build(hub, "MossLantern", CFrame.lookAt(position, Vector3.new(0, 1, 0)))

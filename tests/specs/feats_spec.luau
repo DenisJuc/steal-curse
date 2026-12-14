@@ -76,22 +76,60 @@ return {
 		Name = "crossing a need earns the title and lantern; text fills in the number",
 		Run = function()
 			local data = profile()
-			data.TotalScans = 50000
+			data.TotalScans = 60000
 			data.CodexSizes = { X = { Titanic = 1 } }
 			local stats = Feats.stats(data)
 			local titles = Feats.titles(list, stats)
-			expect.truthy(table.find(titles, "Charm Weaver") ~= nil, "1K rolls")
 			expect.truthy(table.find(titles, "Endless Ofuda") ~= nil, "50K rolls")
 			expect.truthy(table.find(titles, "Titan Slayer") ~= nil, "Titanic")
-			expect.truthy(table.find(titles, "Giant Hunter") ~= nil, "a Titanic counts as Huge")
+			expect.equal(stats.Huge, 1, "a Titanic counts as Huge")
 			local lanterns = Feats.lanterns(list, stats)
 			expect.truthy(table.find(lanterns, "Ofuda") ~= nil, "Ofuda lantern")
 			expect.truthy(table.find(lanterns, "Colossus") ~= nil, "Colossus lantern")
 			for _, feat in list do
-				if feat.Id == "Scans10k" then
-					expect.equal(Feats.text(feat), "Roll 10K charms", "text")
-					expect.equal(Feats.have(feat, stats), 10000, "have capped at need")
+				if feat.Id == "Scans50k" then
+					expect.equal(Feats.text(feat), "Roll 50K charms", "text")
+					expect.equal(Feats.have(feat, stats), 50000, "have capped at need")
 				end
+			end
+		end,
+	},
+	{
+		-- Dec 14: every styled title exists somewhere, and every title has a known style.
+		Name = "title styles: every listed title is real",
+		Run = function()
+			local TitleStyle = require("../../src/shared/TitleStyle")
+			local Config = require("../../src/shared/Config")
+			local CodexConfig = require("../../src/shared/CodexConfig")
+			local real: { [string]: boolean } = {}
+			for _, feat in Config.Feats do
+				if feat.Title then
+					real[feat.Title] = true
+				end
+			end
+			for _, zone in Config.Mastery.Zones do
+				real[zone.Title] = true
+			end
+			for _, zone in Config.Curse.Zones do
+				real[zone.Title] = true
+			end
+			for _, entry in CodexConfig.Collection do
+				real[entry.Title] = true
+			end
+			for _, entry in CodexConfig.MutatedTier do
+				real[entry.Title] = true
+			end
+			real[CodexConfig.Themes.CompletionTitle] = true
+			real[Config.Shop.Starter.RewardTitle] = true
+			for _, reward in Config.Codes do
+				if reward.Title then
+					real[reward.Title] = true
+				end
+			end
+			real["Tester"] = true -- the secret testers' code
+			for title, style in TitleStyle.ByTitle do
+				expect.truthy(real[title], `{title} is a real title`)
+				expect.truthy(TitleStyle.Styles[style] ~= nil, `{style} is a style`)
 			end
 		end,
 	},

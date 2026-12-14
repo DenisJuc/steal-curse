@@ -525,6 +525,31 @@ Config.SlipFloors = {
 	{ Rebirths = 3, Tier = "Legendary" },
 }
 
+-- Low-key tips in the chat now and then (ChatTips; Dec 14, Denis: "put certain tips in chat from
+-- time to time, some that are more lowkey and not really explained"). A quiet line, no "TIP:", in a
+-- shuffled order with no repeats until all were said. First one FirstAfter seconds in, then every
+-- Every[1]..Every[2] seconds. Off with Beginner hints off. Every line must stay true.
+Config.ChatTips = {
+	FirstAfter = 240,
+	Every = { 420, 720 },
+	Lines = {
+		"The further from the hub, the angrier the spirits.",
+		"The Deep gives more than the Edge.",
+		"A purified zone is a little kinder.",
+		"Copies on one pedestal earn together.",
+		"Titanic relics are never Common.",
+		"The rarer the relic, the likelier it comes twisted.",
+		"After enough repeats, the next find is one you've never seen.",
+		"A cleansed shrine is never far away.",
+		"Lanterns follow those reborn five times.",
+		"Friends nearby bring a little luck.",
+		"A Blood Moon is a good night to roll.",
+		"A Spirit Storm doubles what a bound spirit gives.",
+		"Hold a price to keep buying.",
+		"Any family, finished, makes an Archivist.",
+	},
+}
+
 Config.PlaytimeGifts = {
 	{ Minutes = 0, Potions = { LuckPotion = 1 } },
 	{ Minutes = 10, Mystery = "Gift" },
@@ -726,7 +751,8 @@ Config.Rebirth = {
 Config.Luck = {
 	CoreLuckMaxRank = 100,
 	CodexMaxBonus = 0.5,
-	ShowcaseMaxBonus = 0.10,
+	-- The best Showcase at max level (Level 4 luck x the strongest Power, ShowcaseConfig).
+	ShowcaseMaxBonus = 0.20,
 	MaxConsumable = 2,
 	MaxEvent = 1.5,
 	FastestScanSeconds = 1,
@@ -1134,23 +1160,19 @@ Config.Lanterns = {
 --   Mutations  different mutations found (the five that roll)   Abyssal  relics found Abyssal
 -- Text is the "how to earn" line ({Need} becomes the number); each feat gives a Title and/or a
 -- Lantern. Order is the Wardrobe order.
+-- Dec 14 (Denis: "all titles are the same, maybe reduce quantity"): the easy title feats (1K and
+-- 10K rolls, 50 binds, Rebirth 1 and 5, a first Huge, 1B CE) were cut; what is left is a real chase
+-- and each title has its own look (TitleStyle).
 Config.Feats = {
-	{ Id = "Scans1k", Stat = "Scans", Need = 1000, Text = "Roll {Need} charms", Title = "Charm Weaver" },
-	{ Id = "Scans10k", Stat = "Scans", Need = 10000, Text = "Roll {Need} charms", Title = "Prayer Wheel" },
 	{ Id = "Scans50k", Stat = "Scans", Need = 50000, Text = "Roll {Need} charms", Title = "Endless Ofuda", Lantern = "Ofuda" },
-	{ Id = "Captures50", Stat = "Captures", Need = 50, Text = "Bind {Need} wild spirits", Title = "Spirit Binder" },
 	{ Id = "Captures250", Stat = "Captures", Need = 250, Text = "Bind {Need} wild spirits", Lantern = "Soulfire" },
 	{ Id = "Captures1k", Stat = "Captures", Need = 1000, Text = "Bind {Need} wild spirits", Title = "Exorcist" },
-	{ Id = "Rebirth1", Stat = "Rebirths", Need = 1, Text = "Rebirth once", Title = "Reborn" },
 	{ Id = "Rebirth3", Stat = "Rebirths", Need = 3, Text = "Reach Rebirth {Need}", Lantern = "Phoenix" },
-	{ Id = "Rebirth5", Stat = "Rebirths", Need = 5, Text = "Reach Rebirth {Need}", Title = "Fifth Life" },
 	{ Id = "Rebirth10", Stat = "Rebirths", Need = 10, Text = "Reach Rebirth {Need}", Title = "Eternal Pilgrim" },
-	{ Id = "Huge1", Stat = "Huge", Need = 1, Text = "Find a Huge relic", Title = "Giant Hunter" },
 	{ Id = "Huge10", Stat = "Huge", Need = 10, Text = "Find {Need} different relics Huge", Lantern = "GiantGold" },
 	{ Id = "Titanic1", Stat = "Titanic", Need = 1, Text = "Find a Titanic relic", Title = "Titan Slayer", Lantern = "Colossus" },
 	{ Id = "Abyssal1", Stat = "Abyssal", Need = 1, Text = "Find an Abyssal relic", Title = "Abyss Walker", Lantern = "Abyss" },
 	{ Id = "Mutations5", Stat = "Mutations", Need = 5, Text = "Find all {Need} mutations", Title = "Mutation Sage" },
-	{ Id = "CE1B", Stat = "LifetimeCE", Need = 1e9, Text = "Earn {Need} Cursed Energy", Title = "Cursed Tycoon" },
 	{ Id = "CE1T", Stat = "LifetimeCE", Need = 1e12, Text = "Earn {Need} Cursed Energy", Title = "Spirit Magnate" },
 }
 
