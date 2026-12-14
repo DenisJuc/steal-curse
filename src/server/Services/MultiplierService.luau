@@ -5,6 +5,7 @@
 --   "Additive" kinds (Income): total = 1 + sum of every source bonus (GDD 6.2: global income
 --   bonuses add together, then apply once, so they can't compound by accident).
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -99,6 +100,13 @@ function MultiplierService.Refresh(player: Player)
 	end
 	if modes.Luck then
 		player:SetAttribute("LastingLuck", MultiplierService.GetLasting(player))
+		-- Every Luck source's factor ({ {Name, Value} } as JSON) for Your Luck (SealPanel, Dec 14).
+		local list = {}
+		for _, entry in MultiplierService.Breakdown(player, "Luck") do
+			local value = entry.Value
+			table.insert(list, { Name = entry.Name, Value = if value == value and value < math.huge then value else 1 })
+		end
+		player:SetAttribute("LuckSources", HttpService:JSONEncode(list))
 	end
 	GameEvents.Fire("MultipliersChanged", player)
 end

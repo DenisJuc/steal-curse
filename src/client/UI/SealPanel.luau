@@ -4,13 +4,20 @@
 -- next one marked, the rest dimmed. Seals follow Lasting Luck (Config.LastingLuck: Core Luck, Rebirths, passes,
 -- Codex, Showcases; potions and events don't count), so the bar measures that, on a log scale
 -- (each seal is about x3 the last).
+-- Dec 14 (Denis: "show details of your luck such as what your base luck is and every add on
+-- multiplying (don't forget gamepasses)"): now Your Luck, two tabs. Luck lists every multiplier
+-- behind the total (MultiplierService mirrors them as the LuckSources attribute): the lasting ones
+-- that set your seal, then the boosts running now; ones you could have but don't (the 2x Luck pass,
+-- a potion, Server Luck, friends) show dimmed with where to get them. Seals is the ladder above.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
+local Icons = require(script.Parent.Icons)
 local UIKit = require(script.Parent.UIKit)
 
 local SealPanel = {}
@@ -75,6 +82,31 @@ end
 -- Shared with the luck pill's bar.
 SealPanel.progress = SealLadder.progress
 
+-- How each Luck source reads in Your Luck. Hint: shown, dimmed, while it is x1 (one you could get);
+-- sources without one are left out at x1.
+local SOURCES: { [string]: { Name: string, Icon: string, Order: number, Hint: string? } } = {
+	CoreLuck = { Name = "Luck upgrades", Icon = "Upgrades", Order = 1 },
+	Rebirth = { Name = "Rebirths", Icon = "Rebirth", Order = 2 },
+	Codex = { Name = "Codex milestones", Icon = "Codex", Order = 3 },
+	Showcase = { Name = "Showcases", Icon = "Shrine", Order = 4 },
+	Pass = { Name = "2x Luck pass", Icon = "Shop", Order = 5, Hint = "Get it in the Shop" },
+	Potion = { Name = "Luck Potion", Icon = "PotionLuck", Order = 10, Hint = "Drink one from your Backpack" },
+	ServerLuck = { Name = "Server Luck", Icon = "Shop", Order = 11, Hint = "Anyone can start it from the Shop" },
+	Friends = { Name = "Friends here", Icon = "Hub", Order = 12, Hint = "Invite friends to play with you" },
+	Lightning = { Name = "Lightning strike", Icon = "Lightning", Order = 13 },
+	Event = { Name = "World event", Icon = "Streak", Order = 14 },
+	Debug = { Name = "Debug", Icon = "Settings", Order = 99 },
+}
+
+local function luckSources(): { { Name: string, Value: number } }
+	local raw = Players.LocalPlayer:GetAttribute("LuckSources")
+	if type(raw) ~= "string" then
+		return {}
+	end
+	local ok, list = pcall(HttpService.JSONDecode, HttpService, raw)
+	return if ok and type(list) == "table" then list else {}
+end
+
 local function lastingLuck(): number
 	local value = Players.LocalPlayer:GetAttribute("LastingLuck")
 	return if type(value) == "number" and value == value then value else 1
@@ -82,15 +114,186 @@ end
 
 function SealPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local colors = UIKit.Colors
-	local panel, content = UIKit.modal(screen, "SealMenu", "Seal Ladder", colors.Gold, Vector2.new(520, 600), "Luck")
-	local body = UIKit.scrollList(content, 8)
+	local panel, content = UIKit.modal(screen, "SealMenu", "Your Luck", colors.Gold, Vector2.new(520, 600), "Luck")
+	local tab = "Luck"
+	local render: () -> ()
+	UIKit.tabBar(content, { { Id = "Luck", Text = "Luck" }, { Id = "Seals", Text = "Seals" } }, tab, function(id)
+		tab = id
+		render()
+	end)
+	local holder = UIKit.create("Frame", {
+		Name = "Body",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, UIKit.TAB_HEIGHT + 8),
+		Size = UDim2.new(1, 0, 1, -(UIKit.TAB_HEIGHT + 8)),
+		Parent = content,
+	})
+	local body = UIKit.scrollList(holder, 8)
+	local keepScroll = false -- a live update re-renders: keep the player's scroll
 
-	local function render()
+	local function clear()
 		for _, child in body:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
+	end
+
+	-- One multiplier row: icon, name (and hint), its factor on the right.
+	local function sourceRow(order: number, info: { Name: string, Icon: string, Hint: string? }, value: number)
+		local active = math.abs(value - 1) > 1e-9
+		local row = UIKit.create("Frame", {
+			Name = info.Name,
+			LayoutOrder = order,
+			Size = UDim2.new(1, -12, 0, 52),
+			BackgroundColor3 = Color3.fromRGB(46, 38, 64),
+			BackgroundTransparency = if active then 0.35 else 0.6,
+			BorderSizePixel = 0,
+			Parent = body,
+		}, { UIKit.corner(12) })
+		local icon = Icons.image(row, info.Icon, 34)
+		if icon then
+			icon.AnchorPoint = Vector2.new(0, 0.5)
+			icon.Position = UDim2.new(0, 10, 0.5, 0)
+			icon.ImageTransparency = if active then 0 else 0.55
+		end
+		UIKit.label({
+			Text = info.Name,
+			TextSize = 18,
+			FontFace = UIKit.TitleFont,
+			TextColor3 = if active then colors.Text else colors.SubText,
+			Position = UDim2.fromOffset(54, if active or not info.Hint then 15 else 6),
+			Size = UDim2.new(1, -150, 0, 22),
+			Parent = row,
+		})
+		if not active and info.Hint then
+			UIKit.label({
+				Text = info.Hint,
+				TextSize = 14,
+				TextColor3 = colors.SubText,
+				Position = UDim2.fromOffset(54, 28),
+				Size = UDim2.new(1, -150, 0, 18),
+				Parent = row,
+			})
+		end
+		UIKit.label({
+			Text = `x{Format.number(value)}`,
+			TextSize = 22,
+			FontFace = UIKit.TitleFont,
+			TextColor3 = if active then GOLD else colors.SubText,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(110, 26),
+			Parent = row,
+		})
+	end
+
+	local function header(order: number, text: string, value: number?)
+		local frame = UIKit.create("Frame", {
+			Name = text,
+			LayoutOrder = order,
+			Size = UDim2.new(1, -12, 0, 26),
+			BackgroundTransparency = 1,
+			Parent = body,
+		})
+		UIKit.label({
+			Text = text,
+			TextSize = 16,
+			FontFace = UIKit.TitleFont,
+			TextColor3 = GOLD,
+			Size = UDim2.new(1, -110, 1, 0),
+			Parent = frame,
+		})
+		if value then
+			UIKit.label({
+				Text = `x{Format.number(value)}`,
+				TextSize = 16,
+				FontFace = UIKit.TitleFont,
+				TextColor3 = GOLD,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -14, 0, 0),
+				Size = UDim2.fromOffset(110, 26),
+				Parent = frame,
+			})
+		end
+	end
+
+	local function renderLuck()
+		local player = Players.LocalPlayer
+		local total = player:GetAttribute("EffectiveLuck")
+		total = if type(total) == "number" and total == total then total else 1
+		-- The total, big, as the product of what follows.
+		local hero = UIKit.create("Frame", {
+			Name = "Total",
+			LayoutOrder = 1,
+			Size = UDim2.new(1, -12, 0, 70),
+			BackgroundTransparency = 1,
+			Parent = body,
+		})
+		local clover = Icons.image(hero, "Luck", 60)
+		if clover then
+			clover.Position = UDim2.fromOffset(4, 5)
+		end
+		UIKit.label({
+			Text = `x{Format.number(total)} Luck`,
+			TextSize = 32,
+			FontFace = UIKit.TitleFont,
+			TextColor3 = GOLD,
+			Position = UDim2.fromOffset(76, 6),
+			Size = UDim2.new(1, -80, 0, 36),
+			Parent = hero,
+		})
+		UIKit.label({
+			Text = "Every multiplier below, multiplied together",
+			TextSize = 15,
+			TextColor3 = colors.SubText,
+			Position = UDim2.fromOffset(76, 42),
+			Size = UDim2.new(1, -80, 0, 18),
+			Parent = hero,
+		})
+		local lastingRows, boostRows = {}, {}
+		local boosts = 1
+		for _, entry in luckSources() do
+			local value = tonumber(entry.Value) or 1
+			local active = math.abs(value - 1) > 1e-9
+			-- A source this table doesn't know still shows when active, so the rows always add up.
+			local info = SOURCES[entry.Name]
+				or (if active then { Name = tostring(entry.Name), Icon = "Streak", Order = 90 } else nil)
+			if info and (active or info.Hint) then
+				local lasting = Config.LastingLuck.Sources[entry.Name] == true
+				table.insert(if lasting then lastingRows else boostRows, { Info = info, Value = value })
+				if not lasting then
+					boosts *= value
+				end
+			end
+		end
+		local function byOrder(a, b)
+			return a.Info.Order < b.Info.Order
+		end
+		table.sort(lastingRows, byOrder)
+		table.sort(boostRows, byOrder)
+		header(2, "Lasting Luck (sets your seal)", lastingLuck())
+		for index, row in lastingRows do
+			sourceRow(10 + index, row.Info, row.Value)
+		end
+		header(50, "Boosts right now", boosts)
+		for index, row in boostRows do
+			sourceRow(60 + index, row.Info, row.Value)
+		end
+		UIKit.label({
+			LayoutOrder = 100,
+			Text = "Spirit captures add their own hunt luck on top for that capture.",
+			TextSize = 14,
+			TextColor3 = colors.SubText,
+			TextWrapped = true,
+			Size = UDim2.new(1, -12, 0, 36),
+			Parent = body,
+		})
+	end
+
+	local function renderSeals()
 		local ladder = Config.SealLadder
 		local luck = lastingLuck()
 		local index, tier = SealLadder.tierFor(ladder, luck)
@@ -198,7 +401,7 @@ function SealPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (bo
 		-- Scrolled only as far as needed for your seal to show whole (from the top otherwise).
 		body.CanvasPosition = Vector2.zero
 		local row = currentRow
-		if row then
+		if row and not keepScroll then
 			task.defer(function()
 				if not row.Parent then
 					return
@@ -214,11 +417,28 @@ function SealPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (bo
 		end
 	end
 
-	Players.LocalPlayer:GetAttributeChangedSignal("LastingLuck"):Connect(function()
-		if panel.Visible then
-			render()
+	render = function()
+		clear()
+		if tab == "Luck" then
+			renderLuck()
+			body.CanvasPosition = Vector2.zero
+		else
+			renderSeals()
 		end
-	end)
+	end
+
+	-- Live updates (a potion running out, Server Luck) keep the scroll where the player left it.
+	for _, attribute in { "LastingLuck", "LuckSources", "EffectiveLuck" } do
+		Players.LocalPlayer:GetAttributeChangedSignal(attribute):Connect(function()
+			if panel.Visible then
+				local scroll = body.CanvasPosition
+				keepScroll = true
+				render()
+				keepScroll = false
+				body.CanvasPosition = scroll
+			end
+		end)
+	end
 
 	return {
 		Toggle = function()

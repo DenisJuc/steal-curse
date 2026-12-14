@@ -1,10 +1,16 @@
--- Hold E on your own pedestals (client-side prompts, so only the owner sees them):
---   relic on it, nothing floating -> "Take": it floats beside you and goes back to the backpack
---   relic on it, a relic floating -> "Swap": the floating one goes on, the other one floats
---   empty, a relic floating       -> "Place"
---   empty, nothing floating       -> no prompt
--- Reads the pedestal attributes PedestalVisuals mirrors and the FloatingRelic player attribute;
--- the server (PedestalService "Grab") decides.
+-- Hold E on your own pedestals (client-side prompts, so only the owner sees them). Dec 14 (Denis,
+-- option A): a floated relic stays on its pedestal and keeps earning.
+--   relic on it, nothing floating          -> "Float": it floats beside you, still earning here
+--   the floating relic's own pedestal      -> "Stop floating"
+--   same relic as a floating backpack copy -> "Stack" it here
+--   relic on it, a relic floating          -> "Swap" (two pedestals swap, or the backpack copy
+--                                             goes on and this one floats)
+--   empty, the floating relic on a pedestal -> "Move" it here
+--   empty, a backpack relic floating       -> "Place" (none when that relic is already shown:
+--                                             it stacks there instead)
+--   empty, nothing floating                -> no prompt
+-- Reads the pedestal attributes PedestalVisuals mirrors and the FloatingRelic / FloatingSlot player
+-- attributes; the server (PedestalService "Grab") decides.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,29 +35,47 @@ function PedestalPrompts.Start()
 	local prompts: { [Model]: ProximityPrompt } = {}
 	local plot: Model? = nil
 
-	local function refresh(pedestal: Model, prompt: ProximityPrompt)
+	local function refresh(pedestal: Model, prompt: ProximityPrompt, slot: number)
 		local relic = pedestal:GetAttribute("RelicName") or ""
 		local floating = player:GetAttribute("FloatingRelic") or ""
+		local floatSlot = player:GetAttribute("FloatingSlot") or 0
+		local group = player:GetAttribute("FloatingGroup") or ""
 		if pedestal:GetAttribute("Owned") ~= true or (relic == "" and floating == "") then
 			prompt.Enabled = false
 			return
 		end
+		-- A floating backpack copy of a relic already shown can only stack on that pedestal.
+		if relic == "" and floatSlot == 0 and group ~= "" then
+			for other in prompts do
+				if other:GetAttribute("RelicGroup") == group then
+					prompt.Enabled = false
+					return
+				end
+			end
+		end
 		prompt.Enabled = true
-		if relic ~= "" and floating ~= "" then
+		if floating ~= "" and floatSlot == slot then
+			prompt.ActionText = "Stop floating"
+			prompt.ObjectText = floating
+		elseif floating ~= "" and floatSlot == 0 and group ~= "" and pedestal:GetAttribute("RelicGroup") == group then
+			prompt.ActionText = "Stack"
+			prompt.ObjectText = floating
+		elseif relic ~= "" and floating ~= "" then
 			prompt.ActionText = "Swap"
 			prompt.ObjectText = `{relic} for {floating}`
 		elseif relic ~= "" then
-			prompt.ActionText = "Take"
-			prompt.ObjectText = `{relic} (-{Format.rate(pedestal:GetAttribute("IncomePerSec") or 0)})`
+			prompt.ActionText = "Float"
+			prompt.ObjectText = `{relic} (keeps earning +{Format.rate(pedestal:GetAttribute("IncomePerSec") or 0)})`
 		else
-			prompt.ActionText = "Place"
+			prompt.ActionText = if floatSlot ~= 0 then "Move here" else "Place"
 			prompt.ObjectText = floating
 		end
 	end
 
+	local slots: { [Model]: number } = {}
 	local function refreshAll()
 		for pedestal, prompt in prompts do
-			refresh(pedestal, prompt)
+			refresh(pedestal, prompt, slots[pedestal] or 0)
 		end
 	end
 
@@ -72,12 +96,15 @@ function PedestalPrompts.Start()
 			ShrineAction:FireServer("Grab", slot)
 		end)
 		prompts[pedestal] = prompt
+		slots[pedestal] = slot
 		for _, name in { "Owned", "RelicName", "IncomePerSec" } do
 			pedestal:GetAttributeChangedSignal(name):Connect(function()
-				refresh(pedestal, prompt)
+				refresh(pedestal, prompt, slot)
 			end)
 		end
-		refresh(pedestal, prompt)
+		-- Another pedestal's relic decides Place / Stack here too.
+		pedestal:GetAttributeChangedSignal("RelicGroup"):Connect(refreshAll)
+		refresh(pedestal, prompt, slot)
 	end
 
 	local function findPlot()
@@ -96,6 +123,7 @@ function PedestalPrompts.Start()
 			prompt:Destroy()
 		end
 		table.clear(prompts)
+		table.clear(slots)
 		plot = found
 		local pedestals = found and found:FindFirstChild("Pedestals")
 		for _, pedestal in if pedestals then pedestals:GetChildren() else {} do
@@ -104,6 +132,8 @@ function PedestalPrompts.Start()
 	end
 
 	player:GetAttributeChangedSignal("FloatingRelic"):Connect(refreshAll)
+	player:GetAttributeChangedSignal("FloatingSlot"):Connect(refreshAll)
+	player:GetAttributeChangedSignal("FloatingGroup"):Connect(refreshAll)
 	player:GetAttributeChangedSignal("PlotIndex"):Connect(findPlot)
 	task.spawn(function()
 		while true do

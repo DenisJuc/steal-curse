@@ -5,9 +5,9 @@
 -- keep their relic, which is how a player keeps a hand-placed one. A displayed relic stays in the
 -- inventory; the pedestal only points at it by Uid, so swapping never loses an item. It is not in
 -- the backpack, though (InventoryService hides it, and it uses no backpack slot).
--- "Grab" (hold E on a pedestal) takes its relic off: it floats beside the player and goes back to
--- the backpack (CosmeticEquipService). On an empty pedestal it places the floating relic; on a full
--- one while something floats, it swaps them. Floating relics are skipped by Equip Best.
+-- "Grab" (hold E on a pedestal) floats its relic beside the player while it STAYS on the pedestal
+-- and keeps earning (Dec 14, Denis: taking the best relic off let Auto Equip put a worse one there).
+-- Equip Best treats a floating relic like any other; see Grab for placing and swapping.
 --
 -- Copy stacks (Dec 5): a relic + mutation is shown on ONE pedestal. Extra copies stack onto it
 -- (pedestal.Stack, up to Config.Economy.PedestalStackMax copies in all); each extra earns
@@ -267,6 +267,23 @@ function PedestalService.IsDisplayed(player: Player, uid: number): boolean
 end
 
 -- The slot showing a relic + mutation group, if any.
+-- The pedestal a copy is shown on (on top or stacked), if any.
+local function slotOf(player: Player, uid: number): number?
+	for slot, item in displayed[player] or {} do
+		if item.Uid == uid then
+			return slot
+		end
+	end
+	for slot, extras in stacked[player] or {} do
+		for _, item in extras do
+			if item.Uid == uid then
+				return slot
+			end
+		end
+	end
+	return nil
+end
+
 local function slotOfGroup(player: Player, group: string): number?
 	for slot, item in displayed[player] or {} do
 		if groupOf(item) == group then
@@ -448,7 +465,6 @@ local function wirePlot(plot: Model)
 	end
 end
 
--- Placing the floating copy on a pedestal ends its float.
 -- Pedestals the player emptied on purpose this session (Clear, Grab): FillEmpty leaves them alone
 -- until something is placed there again.
 local keptEmpty: { [Player]: { [number]: boolean } } = {}
@@ -471,15 +487,27 @@ local function setDisplay(player: Player, slot: number, item: any?, extras: { an
 	displayed[player][slot] = item
 	stacked[player] = stacked[player] or {}
 	stacked[player][slot] = list
-	local placed = { item }
-	for _, extra in list do
-		table.insert(placed, extra)
-	end
-	for _, copy in placed do
-		if CosmeticEquipService.IsFloating(player, copy.Uid) then
-			CosmeticEquipService.Stop(player)
+	-- (A floating relic may sit on a pedestal too, Dec 14: placing it no longer ends the float.)
+	CosmeticEquipService.MirrorSlot(player)
+end
+
+-- An empty, unlocked pedestal other than `except` that the player did not empty on purpose, best
+-- level first.
+local function emptySlot(player: Player, data: any, except: number): number?
+	local best, topLevel = nil, -1
+	for slot, pedestal in boardOf(player, data) do
+		local level = tonumber(pedestal.Level) or 1
+		if
+			slot ~= except
+			and not displayed[player][slot]
+			and not pedestal.Locked
+			and not (keptEmpty[player] and keptEmpty[player][slot])
+			and level > topLevel
+		then
+			best, topLevel = slot, level
 		end
 	end
+	return best
 end
 
 -- Adds a copy to the stack on `slot` (the best copy stays on top). False when the stack is full.
@@ -518,7 +546,7 @@ local function planBoard(player: Player, data: any)
 	end
 	local candidates, byUid = {}, {}
 	for _, item in data.Inventory do
-		if lockedUids[item.Uid] or CosmeticEquipService.IsFloating(player, item.Uid) then
+		if lockedUids[item.Uid] then
 			continue
 		end
 		local lockedSlot = lockedGroups[groupOf(item)]
@@ -652,7 +680,6 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 		if
 			inInventory[item.Uid]
 			and not PedestalService.IsDisplayed(player, item.Uid)
-			and not CosmeticEquipService.IsFloating(player, item.Uid)
 		then
 			table.insert(candidates, { Item = item, Income = relicIncome(item) })
 		end
@@ -933,8 +960,13 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		setDisplay(player, slot, item)
 	end,
 
-	-- Hold E on a pedestal: take its relic (it floats and goes back to the backpack), place the
-	-- floating relic on an empty pedestal, or swap the two.
+	-- Hold E on a pedestal (Dec 14, Denis chose "option A": floating must never cost income):
+	--   * nothing floating: its relic floats beside you AND stays on the pedestal, still earning;
+	--   * on the pedestal of the relic that floats: it stops floating (stays put);
+	--   * the floating relic sits on another pedestal: the two pedestals swap what they show
+	--     (stacks included), and the float ends;
+	--   * the floating relic is a backpack copy: place it here (empty), stack it, or swap it with
+	--     what is here (that one goes back to the backpack and floats), as before.
 	Grab = function(player, data, slotArg)
 		local slot = validSlot(player, data, slotArg)
 		if not slot then
@@ -946,43 +978,58 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			fail(player, "Nothing to place. Float a relic from your Backpack first.")
 			return
 		end
-		local extras = table.clone(extrasOf(player, slot))
-		if floating then
-			local group = groupOf(floating)
-			local shownAt = slotOfGroup(player, group)
-			if current and groupOf(current) == group then
-				-- Same relic: stack the floating copy here, or swap it with the top copy if full.
-				if addToStack(player, slot, floating) then
-					return
-				end
-				setDisplay(player, slot, floating, extras)
-				CosmeticEquipService.Float(player, current.Uid)
-				return
-			elseif shownAt then
-				fail(player, `That relic is already on pedestal {shownAt}. Hold E there to stack it.`)
-				return
-			end
-			setDisplay(player, slot, floating)
-		elseif #extras > 0 then
-			-- Taking the top copy of a stack: the next best copy moves up.
-			table.sort(extras, byIncomeDesc)
-			setDisplay(player, slot, table.remove(extras, 1), extras)
-		else
-			setDisplay(player, slot, nil)
-		end
-		if current then
+		if not floating then
 			CosmeticEquipService.Float(player, current.Uid)
-		end
-		if current and not floating and not displayed[player][slot] then
-			keptEmpty[player] = keptEmpty[player] or {}
-			keptEmpty[player][slot] = true
-		end
-		-- Placing or swapping shows on the pedestal itself; only taking one says what to do next.
-		if current and not floating then
 			Notify:FireClient(
 				player,
-				`Took {CosmeticEquipService.DisplayName(current)}. Hold E on an empty pedestal to place it.`
+				`{CosmeticEquipService.DisplayName(current)} floats beside you and keeps earning here. Hold E here again to stop.`
 			)
+			return
+		end
+		local home = slotOf(player, floating.Uid)
+		if home == slot then
+			CosmeticEquipService.Stop(player)
+			return
+		end
+		local extras = table.clone(extrasOf(player, slot))
+		if home then
+			local homeMain = displayed[player][home]
+			local homeExtras = table.clone(extrasOf(player, home))
+			setDisplay(player, slot, homeMain, homeExtras)
+			setDisplay(player, home, current, extras)
+			if not current then
+				keptEmpty[player] = keptEmpty[player] or {}
+				keptEmpty[player][home] = true
+			end
+			CosmeticEquipService.Stop(player)
+			return
+		end
+		local group = groupOf(floating)
+		local shownAt = slotOfGroup(player, group)
+		if current and groupOf(current) == group then
+			-- Same relic: stack the floating copy here, or swap it with the top copy if full.
+			if addToStack(player, slot, floating) then
+				CosmeticEquipService.Stop(player)
+				return
+			end
+			setDisplay(player, slot, floating, extras)
+			CosmeticEquipService.Float(player, current.Uid)
+			return
+		elseif shownAt then
+			fail(player, `That relic is already on pedestal {shownAt}. Hold E there to stack it.`)
+			return
+		end
+		setDisplay(player, slot, floating)
+		if current then
+			-- The relic that was here floats in its place. Its whole stack moves to an empty pedestal
+			-- if there is one (still earning, GPT 6.3 review Dec 14); else it goes back to the backpack.
+			local spare = emptySlot(player, data, slot)
+			if spare then
+				setDisplay(player, spare, current, extras)
+			end
+			CosmeticEquipService.Float(player, current.Uid)
+		else
+			CosmeticEquipService.Stop(player)
 		end
 	end,
 
@@ -1046,6 +1093,7 @@ local function onAction(player: Player, action: any, ...: any)
 end
 
 function PedestalService.Init()
+	CosmeticEquipService.SetLocator(slotOf)
 	EconomyService.SetIncomeProvider(PedestalService.Contributions)
 	EconomyService.SetIncomeStore(PedestalService.StoreIncome)
 	RemoteGuard.Event(ShrineAction, onAction, "Shrine")

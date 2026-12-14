@@ -1033,8 +1033,8 @@ function InventoryPanel.Start(
 		Motion.setDisabled(sellOneButton, not canSell)
 		styleToggle(lockButton, group.Locked >= held(group))
 		styleToggle(favButton, group.Favorite)
-		-- Only a backpack copy can float.
-		styleToggle(floatButton, group.Floating, group.Floating or group.Count > 0)
+		-- Pedestal copies can float too (they keep earning there, Dec 14).
+		styleToggle(floatButton, group.Floating, group.Floating or group.Count > 0 or group.Placed > 0)
 		styleToggle(sellAllButton, false, group.Sellable > 1)
 	end
 

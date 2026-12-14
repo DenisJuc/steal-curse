@@ -134,13 +134,16 @@ function InventoryService.Groups(player: Player): { Group }
 		if item.Locked then
 			group.Locked += 1
 		end
+		-- A floating copy may be on a pedestal too (Dec 14, option A).
+		local floating = CosmeticEquipService.IsFloating(player, item.Uid)
+		if floating then
+			group.Floating = true
+		end
 		if placed then
 			group.Placed += 1
 		else
 			group.Count += 1
-			if CosmeticEquipService.IsFloating(player, item.Uid) then
-				group.Floating = true
-			elseif not item.Locked then
+			if not floating and not item.Locked then
 				group.Sellable += 1
 			end
 		end

@@ -1,7 +1,7 @@
--- The floating relic (GDD 9.1): one backpack copy hovers beside the player for everyone to see.
--- Display only, saved as data.Cosmetic.Uid (0 = none). A player takes a relic off a pedestal with E
--- (PedestalService "Grab") or floats one from the Backpack. A floating copy is never sold or
--- auto-equipped; putting it on a pedestal ends the float, and so does losing the copy.
+-- The floating relic (GDD 9.1): one copy hovers beside the player for everyone to see. Display
+-- only, saved as data.Cosmetic.Uid (0 = none). A player floats a pedestal's relic with E
+-- (PedestalService "Grab"; Dec 14, option A: it stays on the pedestal and keeps earning) or one from
+-- the Backpack. A floating copy is never sold; losing the copy ends the float.
 -- Mirrors "FloatingRelic" (its display name, "" = none) for the client's pedestal prompts.
 -- The model is built on the server so everyone sees it.
 
@@ -33,7 +33,30 @@ function CosmeticEquipService.DisplayName(item: any): string
 	return name
 end
 
-local function onPedestal(data: any, uid: number): boolean
+-- PedestalService tells which pedestal shows a copy (Golden Pedestal included); set at its Init.
+local locate: ((player: Player, uid: number) -> number?)? = nil
+
+function CosmeticEquipService.SetLocator(fn: (player: Player, uid: number) -> number?)
+	locate = fn
+end
+
+-- Mirrors "FloatingSlot": the pedestal the floating relic sits on (0 = none, or a backpack copy), so
+-- the pedestal prompts can offer Stop / Move / Swap.
+function CosmeticEquipService.MirrorSlot(player: Player)
+	local data = DataService.Get(player)
+	local uid = if data then data.Cosmetic.Uid else 0
+	local slot = if uid ~= 0 and locate then locate(player, uid) else nil
+	player:SetAttribute("FloatingSlot", slot or 0)
+	-- Same key as PedestalService.GroupOf / the pedestal's "RelicGroup", for Stack vs Swap prompts.
+	local item = if uid ~= 0 then CosmeticEquipService.FloatingItem(player) else nil
+	local size = if item and (item.Size == "Huge" or item.Size == "Titanic") then item.Size else ""
+	player:SetAttribute("FloatingGroup", if item then `{item.Id}|{item.Mutation or ""}|{size}` else "")
+end
+
+local function onPedestal(data: any, uid: number, player: Player?): boolean
+	if player and locate then
+		return locate(player, uid) ~= nil
+	end
 	for _, pedestal in data.Pedestals do
 		if pedestal.Uid == uid then
 			return true
@@ -58,14 +81,14 @@ local function findItem(data: any, uid: number): any?
 	return nil
 end
 
--- The floating copy, if it is still in the backpack.
+-- The floating copy, while the player still holds it. Dec 14 (Denis, option A): it may also be
+-- on a pedestal, where it keeps earning; floating is display only and never moves it.
 function CosmeticEquipService.FloatingItem(player: Player): any?
 	local data = DataService.Get(player)
 	if not data then
 		return nil
 	end
-	local item = findItem(data, data.Cosmetic.Uid)
-	return if item and not onPedestal(data, item.Uid) then item else nil
+	return findItem(data, data.Cosmetic.Uid)
 end
 
 function CosmeticEquipService.IsFloating(player: Player, uid: number): boolean
@@ -144,22 +167,25 @@ function CosmeticEquipService.Apply(player: Player)
 	if not item then
 		data.Cosmetic.Uid = 0
 		player:SetAttribute("FloatingRelic", "")
+		CosmeticEquipService.MirrorSlot(player)
 		return
 	end
 	player:SetAttribute("FloatingRelic", CosmeticEquipService.DisplayName(item))
+	CosmeticEquipService.MirrorSlot(player)
 	if character then
 		build(character, item.Id, item.Mutation, item.Size)
 	end
 end
 
--- Floats one backpack copy (replacing any other). False if it is gone or on a pedestal.
+-- Floats one copy the player holds (replacing any other), from the backpack or a pedestal. False
+-- if it is gone.
 function CosmeticEquipService.Float(player: Player, uid: number): boolean
 	local data = DataService.Get(player)
 	if not data then
 		return false
 	end
 	local item = findItem(data, uid)
-	if not item or onPedestal(data, uid) then
+	if not item then
 		return false
 	end
 	data.Cosmetic.Uid = uid
@@ -211,21 +237,28 @@ function CosmeticEquipService.FloatGroup(
 		end
 		return nil
 	end
+	-- A backpack copy first; else the copy on a pedestal (it stays there, still earning).
+	local pick = nil
 	for _, item in data.Inventory do
-		if
-			item.Id == relicId
-			and item.Mutation == mutationId
-			and matchSize(item.Size)
-			and not onPedestal(data, item.Uid)
-		then
-			CosmeticEquipService.Float(player, item.Uid)
-			return `{CosmeticEquipService.DisplayName(item)} floats beside you.`
+		if item.Id == relicId and item.Mutation == mutationId and matchSize(item.Size) then
+			if not onPedestal(data, item.Uid, player) then
+				pick = item
+				break
+			end
+			pick = pick or item
 		end
 	end
-	return "Every copy of that relic is on a pedestal."
+	if not pick then
+		return nil
+	end
+	CosmeticEquipService.Float(player, pick.Uid)
+	if onPedestal(data, pick.Uid, player) then
+		return `{CosmeticEquipService.DisplayName(pick)} floats beside you and keeps earning on its pedestal.`
+	end
+	return `{CosmeticEquipService.DisplayName(pick)} floats beside you.`
 end
 
--- Call after copies leave the backpack (sold, placed): ends the float if its copy is gone.
+-- Call after copies leave the inventory (sold, fused) or move: ends the float if its copy is gone.
 function CosmeticEquipService.Validate(player: Player)
 	local data = DataService.Get(player)
 	if data and data.Cosmetic.Uid ~= 0 and not CosmeticEquipService.FloatingItem(player) then

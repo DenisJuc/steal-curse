@@ -352,12 +352,30 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	-- Luck readout (read-only; the Luck/Focus menu was removed 2026-11-08): "x494 Luck" with the
 	-- friends bonus beside it.
 	local luckSlot = UIKit.slot(column, "LuckPillSlot", UDim2.fromOffset(250, 34), 3)
-	local luckPill = UIKit.create("Frame", {
+	-- Dec 14 (Denis: "make the luck part hoverable like the other buttons"): the pill is a button
+	-- (hover grow and glow, press squish) with a small arrow, and opens Your Luck: every multiplier
+	-- behind the total, and the Seal ladder.
+	local luckPill = UIKit.create("TextButton", {
 		Name = "LuckPill",
+		Text = "",
+		AutoButtonColor = false,
 		Size = UDim2.fromOffset(170, 34),
 		Parent = luckSlot,
 	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 	UIKit.skinPanel(luckPill)
+	Motion.button(luckPill)
+	UIKit.label({
+		Name = "Arrow",
+		Text = "\u{203A}",
+		FontFace = UIKit.TitleFont,
+		TextSize = 22,
+		TextColor3 = colors.Gold,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, -1),
+		Size = UDim2.fromOffset(14, 24),
+		Parent = luckPill,
+	})
 	local luckIcon = Icons.image(luckPill, "Luck", 26)
 	if luckIcon then
 		luckIcon.AnchorPoint = Vector2.new(0, 0.5)
@@ -370,7 +388,7 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		TextColor3 = colors.Text,
 		TextStrokeTransparency = 0.5,
 		Position = UDim2.fromOffset(38, 1),
-		Size = UDim2.new(1, -44, 0, 18),
+		Size = UDim2.new(1, -58, 0, 18),
 		Parent = luckPill,
 	})
 	-- Your seal rank under it, in the seal's colour (Dec 14 tester: "make somewhere to be able to
@@ -386,7 +404,7 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		Parent = luckPill,
 	})
 	-- Dec 14 (Denis: "seal progress should be viewed somewhere"): a thin bar to the next seal under
-	-- the pill, and tapping the pill opens the whole ladder (SealPanel).
+	-- the pill, and tapping the pill opens Your Luck (SealPanel: the breakdown and the ladder).
 	local sealTrack = UIKit.create("Frame", {
 		Name = "SealProgress",
 		AnchorPoint = Vector2.new(0, 1),
@@ -404,16 +422,8 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		BorderSizePixel = 0,
 		Parent = sealTrack,
 	}, { UIKit.corner(999) })
-	local sealButton = UIKit.create("TextButton", {
-		Name = "SealButton",
-		Text = "",
-		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 5,
-		Parent = luckPill,
-	})
 	if callbacks.OnSeals then
-		sealButton.Activated:Connect(callbacks.OnSeals)
+		luckPill.Activated:Connect(callbacks.OnSeals)
 	end
 	local function refreshSeal()
 		local lasting = player:GetAttribute("LastingLuck")

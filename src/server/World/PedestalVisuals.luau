@@ -746,6 +746,11 @@ function PedestalVisuals.Apply(plot: Model?, slots: { SlotState })
 		pedestal:SetAttribute("Owned", state.Owned)
 		pedestal:SetAttribute("RelicName", if state.Owned and state.Id then (relicLook(state)) else "")
 		pedestal:SetAttribute("IncomePerSec", if state.Owned then state.IncomePerSec or 0 else 0)
+		local size = if state.Size == "Huge" or state.Size == "Titanic" then state.Size else ""
+		pedestal:SetAttribute(
+			"RelicGroup",
+			if state.Owned and state.Id then `{state.Id}|{state.Mutation or ""}|{size}` else ""
+		)
 	end
 end
 

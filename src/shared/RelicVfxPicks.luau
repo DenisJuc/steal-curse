@@ -167,7 +167,7 @@ RelicVfxPicks.None = {
 	"KanekisMask",
 	"PhilosophersStone",
 	"KyokaSuigetsu",
-	"Enma",
+	"TotsukaBlade",
 	"Behelit",
 	"Rinnegan",
 	"DragonSlayer",

@@ -1016,8 +1016,9 @@ Config.Mastery = {
 Config.Curse = {
 	HoldSeconds = 10,
 	Range = 12,
-	-- Dec 14 (Denis): 8 -> 4, a shrine paid like a big chunk of a rebirth (130M seen in a playtest).
-	CEMinutes = 4,
+	-- Dec 14 (Denis): 8 -> 4 after a 130M shrine in a playtest, then back to 8 the same day: "they're
+	-- only 15 in the game they aren't that broken enough".
+	CEMinutes = 8,
 	MinCE = 5000,
 	Potions = { "LuckPotion", "HastePotion", "FortunePotion" },
 	FogLift = 0.15,
