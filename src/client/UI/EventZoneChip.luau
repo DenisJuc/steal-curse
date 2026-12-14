@@ -1,8 +1,9 @@
 -- Event chip (Dec 5, Denis: something on screen should say an event's buffs apply). Since Dec 8
 -- events count for everyone anywhere (tester note "make it so that events are active anywhere you
 -- are not zone specific"), so the chip shows the whole time an event runs, wherever you stand
--- (ZoneEventService's ZoneEventEnds_<Id> workspace attributes). Several can run at once; it shows
--- the newest one. It sits just left of the Shop/Gifts/Bounties tiles, level with the Shop tile, so
+-- (ZoneEventService's ZoneEventEnds_<Id> workspace attributes). Several can run at once: the chip
+-- shows the one that runs longest, and each other one gets a slim pill under it with its icon,
+-- name and time left (Dec 14, Denis: "show when multiple events in the same time"). It sits just left of the Shop/Gifts/Bounties tiles, level with the Shop tile, so
 -- it never hides a button. The event's icon glows in its colour, then the name, what it boosts
 -- with an "ACTIVE" tag, and the time left. It pops in with a shine when an event starts and its
 -- edge pulses while it runs; it slides away when the event ends.
@@ -24,6 +25,10 @@ local WIDTH, HEIGHT = 250, 52
 local ICON = 34
 local GAP = 12
 local TILES = { "ShopButton", "GiftButton", "BountyButton" }
+-- The slim pills for the other running events, under the chip.
+local MINI_H = 30
+local MINI_ICON = 22
+local MINI_GAP = 5
 
 local function rgb(c: { number }): Color3
 	return Color3.fromRGB(c[1], c[2], c[3])
@@ -144,6 +149,71 @@ function EventZoneChip.Start(screen: ScreenGui)
 	local inside = false
 	local elapsed = 0
 
+	type Mini = { Frame: Frame, Icon: Frame, Name: TextLabel, Timer: TextLabel, Stroke: UIStroke, Id: string? }
+	local minis: { Mini } = {}
+	local function mini(index: number): Mini
+		local existing = minis[index]
+		if existing then
+			return existing
+		end
+		local frame = UIKit.create("Frame", {
+			Name = `OtherEvent{index}`,
+			Position = UDim2.fromOffset(14, HEIGHT + MINI_GAP + (index - 1) * (MINI_H + MINI_GAP)),
+			Size = UDim2.new(1, -14, 0, MINI_H),
+			BackgroundColor3 = UIKit.Bright.Body,
+			Parent = chip,
+		}, { UIKit.corner(10) })
+		local miniStroke = UIKit.stroke(colors.Trim, 2, 0.1)
+		miniStroke.Parent = frame
+		local icon = UIKit.create("Frame", {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 6, 0.5, 0),
+			Size = UDim2.fromOffset(MINI_ICON, MINI_ICON),
+			BackgroundTransparency = 1,
+			Parent = frame,
+		})
+		local name = UIKit.label({
+			Name = "EventName",
+			FontFace = UIKit.TitleFont,
+			TextSize = 14,
+			TextStrokeTransparency = 0.4,
+			Position = UDim2.fromOffset(6 + MINI_ICON + 6, 0),
+			Size = UDim2.new(1, -(6 + MINI_ICON + 6) - 50, 1, 0),
+			Parent = frame,
+		})
+		local miniTimer = UIKit.label({
+			Name = "TimeLeft",
+			FontFace = UIKit.TitleFont,
+			TextSize = 14,
+			TextColor3 = Color3.fromRGB(240, 232, 250),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(44, 18),
+			Parent = frame,
+		})
+		local entry: Mini = { Frame = frame, Icon = icon, Name = name, Timer = miniTimer, Stroke = miniStroke, Id = nil }
+		minis[index] = entry
+		return entry
+	end
+
+	local function paintMini(entry: Mini, event)
+		local color = rgb(event.Color)
+		entry.Id = event.Id
+		entry.Name.Text = string.upper(event.Name)
+		entry.Name.TextColor3 = color
+		entry.Stroke.Color = color
+		entry.Frame.BackgroundColor3 = UIKit.Bright.BodyLow:Lerp(color, 0.25)
+		entry.Icon:ClearAllChildren()
+		local key = iconOf[event.Id]
+		local image = key and Icons.image(entry.Icon, key, MINI_ICON)
+		if image then
+			image.AnchorPoint = Vector2.new(0.5, 0.5)
+			image.Position = UDim2.fromScale(0.5, 0.5)
+		end
+	end
+
 	local function paint(event)
 		local color = rgb(event.Color)
 		title.Text = string.upper(event.Name)
@@ -238,16 +308,37 @@ function EventZoneChip.Start(screen: ScreenGui)
 			return
 		end
 		elapsed = 0
-		local event, ends = nil, nil
+		local now = workspace:GetServerTimeNow()
+		local running = {}
 		for _, each in Config.ZoneEvents.Events do
 			local eachEnds = workspace:GetAttribute(`ZoneEventEnds_{each.Id}`)
-			if type(eachEnds) == "number" and (not ends or eachEnds > ends) then
-				event, ends = each, eachEnds
+			if type(eachEnds) == "number" and eachEnds > now then
+				table.insert(running, { Event = each, Ends = eachEnds })
+			end
+		end
+		table.sort(running, function(a, b)
+			return a.Ends > b.Ends
+		end)
+		local event = if running[1] then running[1].Event else nil
+		local ends = if running[1] then running[1].Ends else nil
+		-- The other running events, one slim pill each under the chip.
+		for index = 1, math.max(#running - 1, #minis) do
+			local other = running[index + 1]
+			if other then
+				local entry = mini(index)
+				if entry.Id ~= other.Event.Id then
+					paintMini(entry, other.Event)
+				end
+				entry.Timer.Text = clock(other.Ends - now)
+				entry.Frame.Visible = true
+			elseif minis[index] then
+				minis[index].Frame.Visible = false
+				minis[index].Id = nil
 			end
 		end
 		if event and ends then
 			place()
-			timer.Text = clock(ends - workspace:GetServerTimeNow())
+			timer.Text = clock(ends - now)
 			if not inside or shownId ~= event.Id then
 				inside, shownId = true, event.Id
 				show(event)

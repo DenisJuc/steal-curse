@@ -569,6 +569,21 @@ function ShrinePanel.Start(
 			income.Position = UDim2.fromOffset(INFO_X, 44)
 			value.Text = Format.rate(slot.IncomePerSec)
 			incomeValue = value
+			-- Stacked copies earn together in that one rate (Dec 14 tester: "show their cumulative
+			-- income/sec ... i didnt understand they were stacking").
+			if (slot.Stack or 1) > 1 then
+				local share = math.floor((Config.Economy.PedestalStackShare or 0) * 100 + 0.5)
+				UIKit.label({
+					Name = "StackNote",
+					Text = `{slot.Stack} stacked, +{share}% each`,
+					TextSize = 13,
+					TextColor3 = colors.Gold,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromScale(0, 1),
+					LayoutOrder = 3,
+					Parent = income,
+				})
+			end
 		end
 		local setLevel = levelBar(frame, slot.Level, slot.MaxLevel or Config.Economy.PedestalMaxLevel)
 		local function updateCommon(newSlot: any)

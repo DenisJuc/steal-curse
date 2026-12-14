@@ -151,6 +151,16 @@ ClientSettings.Schema = {
 		Options = { "On", "Unlocks", "Off" },
 		Default = "On",
 	},
+	{
+		-- The one-time "you have potions" pointer (Onboarding, Dec 14 tester: "maybe indicate that
+		-- potions exist and where they are"): Due until it has been shown once.
+		Key = "PotionTip",
+		Label = "Potion tip",
+		Help = "Points to your potions the first time you have one.",
+		Options = { "Due", "Seen" },
+		Default = "Due",
+		Hidden = true,
+	},
 } :: { Setting }
 
 ClientSettings.ByKey = {} :: { [string]: Setting }

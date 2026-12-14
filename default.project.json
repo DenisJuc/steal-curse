@@ -91,6 +91,9 @@
         "ServerLuckBought": {
           "$className": "RemoteEvent"
         },
+        "PurchaseThanks": {
+          "$className": "RemoteEvent"
+        },
         "EventSummoned": {
           "$className": "RemoteEvent"
         },

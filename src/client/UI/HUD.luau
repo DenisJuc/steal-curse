@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
 local Config = require(ReplicatedStorage.Shared.Config)
+local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local Icons = require(script.Parent.Icons)
@@ -318,13 +319,38 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	local luckLabel = UIKit.label({
 		Name = "Amount",
 		Text = "x1 Luck",
-		TextSize = 20,
+		TextSize = 17,
 		TextColor3 = colors.Text,
 		TextStrokeTransparency = 0.5,
-		Position = UDim2.fromOffset(38, 0),
-		Size = UDim2.new(1, -44, 1, 0),
+		Position = UDim2.fromOffset(38, 1),
+		Size = UDim2.new(1, -44, 0, 18),
 		Parent = luckPill,
 	})
+	-- Your seal rank under it, in the seal's colour (Dec 14 tester: "make somewhere to be able to
+	-- constantly see your jade or bronze or wtv seal"). From Lasting Luck, like SealBadge.
+	local sealLabel = UIKit.label({
+		Name = "Seal",
+		Text = "",
+		FontFace = UIKit.TitleFont,
+		TextSize = 12,
+		TextStrokeTransparency = 0.4,
+		Position = UDim2.fromOffset(38, 18),
+		Size = UDim2.new(1, -44, 0, 13),
+		Parent = luckPill,
+	})
+	local function refreshSeal()
+		local lasting = player:GetAttribute("LastingLuck")
+		local _, tier = SealLadder.tierFor(Config.SealLadder, if type(lasting) == "number" and lasting == lasting then lasting else 1)
+		local color = Color3.fromRGB(tier.Color[1], tier.Color[2], tier.Color[3])
+		-- Dark seals (Ink) would vanish on the dark pill: lifted toward white.
+		if 0.299 * color.R + 0.587 * color.G + 0.114 * color.B < 0.3 then
+			color = color:Lerp(Color3.new(1, 1, 1), 0.55)
+		end
+		sealLabel.Text = tier.Name
+		sealLabel.TextColor3 = color
+	end
+	player:GetAttributeChangedSignal("LastingLuck"):Connect(refreshSeal)
+	refreshSeal()
 	-- Invite (Dec 13, Config.Social.Invite): friends here add luck, so the button sits on the luck
 	-- pill and shows the bonus once friends are in ("+3%"); it opens Roblox's invite prompt.
 	local inviteButton = UIKit.button({

@@ -23,6 +23,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
 local ZoneUnlockBanner = require(script.Parent.Parent.UI.ZoneUnlockBanner)
+local GroundGuide = require(script.Parent.GroundGuide)
 local Toasts = require(script.Parent.Parent.UI.Toasts)
 
 local ZoneGateView = {}
@@ -468,6 +469,54 @@ local function dissolve(model: Model)
 	end)
 end
 
+-- Ground arrows to a newly opened cell (Dec 14 tester: "something to show or point to what zone i
+-- unlocked cause im lost"): to the cell's near edge on its area's centre line, until the player gets
+-- there or GUIDE_SECONDS pass. Never over a tutorial's arrows.
+local GUIDE_SECONDS = 180
+local GUIDE_ARRIVED = 30
+local zoneGuide: (() -> Vector3?)? = nil
+local function guideTo(area: string, band: string, root: Instance)
+	-- A newer zone replaces an older zone's arrows; a tutorial's arrows are left alone.
+	if GroundGuide.IsActive() and GroundGuide.Current() ~= zoneGuide then
+		return
+	end
+	local angle = 0
+	for _, each in Config.Areas do
+		if each.Id == area then
+			angle = each.AngleDegrees
+		end
+	end
+	local inner = ZoneGates.bandRange(CONTEXT, band :: any)
+	local x, z = WorldLayout.polar(angle, inner + 12)
+	local target = Vector3.new(x, groundY(x, z, root), z)
+	local function getter(): Vector3?
+		return target
+	end
+	zoneGuide = getter
+	GroundGuide.SetTarget(getter)
+	local player = Players.LocalPlayer
+	task.spawn(function()
+		local deadline = os.clock() + GUIDE_SECONDS
+		while GroundGuide.Current() == getter and os.clock() < deadline do
+			task.wait(0.5)
+			local character = player.Character
+			local hrp = character and character:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp:IsA("BasePart") then
+				-- Arrived: near the target and over the zone's edge (not just short of it).
+				local position = hrp.Position
+				local offset = position - target
+				local radius = Vector2.new(position.X, position.Z).Magnitude
+				if Vector2.new(offset.X, offset.Z).Magnitude < GUIDE_ARRIVED and radius >= inner then
+					break
+				end
+			end
+		end
+		if GroundGuide.Current() == getter then
+			GroundGuide.SetTarget(nil)
+		end
+	end)
+end
+
 function ZoneGateView.Start()
 	local player = Players.LocalPlayer
 	local root = Instance.new("Folder")
@@ -541,11 +590,16 @@ function ZoneGateView.Start()
 		if not first then
 			-- A big jump in luck opens several at once: one banner, not a queue of them.
 			local zones = {}
+			local guide: { Area: string, Band: string }? = nil
 			for cell in opened do
 				local area, band = string.match(cell, "^(.-)|(.*)$")
 				table.insert(zones, { Name = areaNames[area :: string] or area :: string, Band = band :: string })
+				guide = guide or { Area = area :: string, Band = band :: string }
 			end
 			ZoneUnlockBanner.Show(zones)
+			if guide then
+				guideTo(guide.Area, guide.Band, root)
+			end
 		end
 		first = false
 	end

@@ -34,6 +34,9 @@ local SHOP = Config.Shop
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ServerLuckBought = Remotes:WaitForChild("ServerLuckBought") :: RemoteEvent
+-- Tells the buyer what a pass or product just gave them ("Pass", name) / ("Product", name) (Dec 14
+-- tester: "i used auto-equip code and i didnt even know it worked").
+local PurchaseThanks = Remotes:WaitForChild("PurchaseThanks") :: RemoteEvent
 local EventSummoned = Remotes:WaitForChild("EventSummoned") :: RemoteEvent
 
 local function serverLuckActive(): boolean
@@ -227,7 +230,7 @@ function ShopService.Init()
 	ScanService.SetIntervalHook("FasterSeal", function(player)
 		return if GamePassService.Owns(player, "FasterSeal") then SHOP.FasterSealFactor else 1
 	end)
-	GameEvents.On("GamePassChanged", function(player: Player, name: string)
+	GameEvents.On("GamePassChanged", function(player: Player, name: string, on: boolean, purchased: boolean?)
 		if name == "FasterSeal" then
 			ScanService.RefreshInterval(player)
 		elseif name == SHOP.Starter.Name then
@@ -235,6 +238,12 @@ function ShopService.Init()
 		else
 			MultiplierService.Refresh(player)
 		end
+		if on and purchased then
+			PurchaseThanks:FireClient(player, "Pass", name)
+		end
+	end)
+	GameEvents.On("ProductGranted", function(player: Player, name: string)
+		PurchaseThanks:FireClient(player, "Product", name)
 	end)
 	DataService.OnPlayerLoaded(claimStarter)
 	GameEvents.On("DataReset", claimStarter)

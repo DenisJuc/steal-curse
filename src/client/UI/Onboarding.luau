@@ -41,6 +41,7 @@ local function pick(keyboard: string, touch: string): string
 	return if Settings.IsTouchDevice() then touch else keyboard
 end
 local HudUnlocks = require(script.Parent.HudUnlocks)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local UIKit = require(script.Parent.UIKit)
@@ -364,6 +365,28 @@ local STEPS: { Step } = {
 		Trigger = "WildEntry",
 		Side = "Below",
 		Text = "Spirits stay hidden until Spirit Sight unlocks. For now, find Lost Ones and chiming offering boxes.",
+	},
+	-- The first potion you hold (Settings "PotionTip", once ever; Dec 14 tester: "maybe indicate
+	-- that potions exist and where they are to use it").
+	{
+		Target = "BackpackButton",
+		Trigger = "Potions",
+		Side = "Left",
+		Text = "You got a potion! Open your Backpack to drink it.",
+		Done = function()
+			return menuShown("RelicsMenu")
+		end,
+	},
+	{
+		Target = "RelicsMenu/ItemsTab",
+		Trigger = "Potions",
+		Side = "Below",
+		Text = "Potions live in Items. Drink one for a boost.",
+		Done = function(player)
+			local ui = player:FindFirstChildOfClass("PlayerGui")
+			local page = ui and ui:FindFirstChild("ItemsPage", true)
+			return not menuShown("RelicsMenu") or (page ~= nil and (page :: GuiObject).Visible)
+		end,
 	},
 }
 
@@ -1078,6 +1101,38 @@ function Onboarding.Start(screen: ScreenGui)
 				break
 			end
 		end
+	end)
+
+	-- The potion tip: once ever, the first time a potion is in the Backpack.
+	task.spawn(function()
+		local waited = 0
+		while player:GetAttribute("Setting_PotionTip") == nil and waited < 20 do
+			waited += task.wait(0.5)
+		end
+		local function check()
+			if Settings.Get("PotionTip") ~= "Due" or Settings.Get("Hints") == "Off" or not HudUnlocks.IsReady() then
+				return
+			end
+			for _, item in ItemConfig.Items do
+				local count = player:GetAttribute(`Item_{item.Id}`)
+				if type(count) == "number" and count > 0 then
+					Settings.Set("PotionTip", "Seen")
+					fire("Potions")
+					return
+				end
+			end
+		end
+		for _, item in ItemConfig.Items do
+			player:GetAttributeChangedSignal(`Item_{item.Id}`):Connect(check)
+		end
+		-- Hints turned back on later: a potion already held still gets its tip.
+		player:GetAttributeChangedSignal("Setting_Hints"):Connect(check)
+		-- Potions already held at join (a code, the Starter Pack) count once the HUD is ready.
+		while not HudUnlocks.IsReady() do
+			task.wait(1)
+		end
+		task.wait(8)
+		check()
 	end)
 
 	-- Wait for the saved value before deciding, so returning players never see a flash of tips.

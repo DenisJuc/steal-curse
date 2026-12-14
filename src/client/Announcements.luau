@@ -12,6 +12,7 @@ local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local Banner = require(script.Parent.UI.Banner)
 local Odds = require(script.Parent.UI.Odds)
+local RewardPop = require(script.Parent.UI.RewardPop)
 local UIKit = require(script.Parent.UI.UIKit)
 local Sounds = require(script.Parent.Sounds)
 
@@ -19,8 +20,42 @@ local Announce = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Announc
 local RareFeed = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RareFeed") :: RemoteEvent
 local ServerLuckBought = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ServerLuckBought") :: RemoteEvent
 local EventSummoned = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EventSummoned") :: RemoteEvent
+local PurchaseThanks = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PurchaseThanks") :: RemoteEvent
 
 local Announcements = {}
+
+local function rgb(c: { number }): Color3
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+-- What a pass or product just gave you (ShopService PurchaseThanks; Dec 14 tester: nothing said a
+-- bought pass or a pass code had worked). Passes: a banner with the pass's icon and what it does.
+-- Potions: their chips fly into the Backpack. Server Luck and events have their own announcements.
+local function thanks(kind: unknown, name: unknown)
+	if type(name) ~= "string" then
+		return
+	end
+	local shop = Config.Shop
+	if kind == "Pass" then
+		if name == shop.Starter.Name then
+			local starter = shop.Starter
+			Banner.Show(starter.Title, "Yours: the Moonlit relic, its lantern, potions and the Shrine Keeper title", rgb(starter.Color), 2, starter.Icon)
+			RewardPop.Show(RewardPop.entries({ Potions = starter.Potions, Lantern = starter.Lantern, Title = starter.RewardTitle }), UIKit.Colors.Gold, false)
+			return
+		end
+		for _, entry in shop.Passes do
+			if entry.Name == name then
+				Banner.Show("PASS UNLOCKED", `{entry.Title}: {entry.Text}`, rgb(entry.Color), 2, entry.Icon)
+				return
+			end
+		end
+	elseif kind == "Product" then
+		local potions = if name == "LuckPotion" then { LuckPotion = 1 } elseif name == "PotionBundle" then shop.PotionBundle else nil
+		if potions then
+			RewardPop.Show(RewardPop.entries({ Potions = potions }), UIKit.Colors.Gold, false)
+		end
+	end
+end
 
 local function escape(text: string): string
 	return (string.gsub(string.gsub(string.gsub(text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"))
@@ -51,6 +86,7 @@ local function rareLine(payload: any, here: boolean)
 end
 
 function Announcements.Start()
+	PurchaseThanks.OnClientEvent:Connect(thanks)
 	RareFeed.OnClientEvent:Connect(function(payload: unknown, here: unknown)
 		rareLine(payload, here == true)
 	end)

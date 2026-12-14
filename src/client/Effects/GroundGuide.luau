@@ -235,6 +235,11 @@ function GroundGuide.SetTarget(getter: (() -> Vector3?)?)
 	end
 end
 
+-- The getter guiding now (nil when idle): lets a guide clear only its own arrows.
+function GroundGuide.Current(): (() -> Vector3?)?
+	return getTarget
+end
+
 function GroundGuide.IsActive(): boolean
 	return getTarget ~= nil
 end

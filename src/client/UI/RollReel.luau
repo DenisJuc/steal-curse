@@ -62,6 +62,12 @@ local landAt = 0
 local enabled = true
 local manualAt = -math.huge
 local reelFrame: Frame? = nil
+-- Finds that came with the roll playing now: its own batch (catch-up scans) plus scan batches that
+-- landed while it spun (fast rolls). More than one shows an "x3 ROLLS AT ONCE" pill when it lands
+-- (Dec 14 tester: 2-3 rolls at the same time with nothing saying why).
+local rollFinds = 0
+local multiPill: Frame? = nil
+local multiText: TextLabel? = nil
 local pendingHunt: { any }? = nil
 -- A Fortune Slip has the stage (Dec 11, Denis: "it went over what I was rolling so it was
 -- skipped"): from its roll until its reveal card is closed (RollReel.ReleaseSlip), other batches
@@ -115,6 +121,10 @@ local function spin(target: { Id: string, Mutation: string? }, seconds: number):
 	spinTicket += 1
 	local ticket = spinTicket
 	spinning = true
+	-- The last roll's "xN ROLLS AT ONCE" goes with it (its own hide is skipped once a new roll starts).
+	if multiPill then
+		multiPill.Visible = false
+	end
 	local result = RollKit.info(target.Id, target.Mutation)
 	local suspense = RollKit.suspense(result) * (if Settings.Get("RollAnimation") == "Fast" then 0.5 else 1)
 	seconds += suspense
@@ -130,6 +140,17 @@ local function spin(target: { Id: string, Mutation: string? }, seconds: number):
 			return
 		end
 		spinning = false
+		local finds = rollFinds
+		rollFinds = 0
+		if finds > 1 and multiPill and multiText then
+			multiText.Text = `x{finds} ROLLS AT ONCE`
+			multiPill.Visible = true
+			task.delay(HOLD_SECONDS + suspense, function()
+				if spinTicket == ticket and multiPill then
+					multiPill.Visible = false
+				end
+			end)
+		end
 		local screen = reelFrame and reelFrame.Parent
 		local tutorial = screen ~= nil and screen:GetAttribute("ReelLift") ~= nil
 		task.delay((if tutorial then TUTORIAL_HOLD_SECONDS else HOLD_SECONDS) + suspense * 1.5, function()
@@ -208,6 +229,7 @@ function onResults(results: any)
 			if slipFocus ~= ticket then
 				return
 			end
+			rollFinds = 0
 			local seconds = spin(target, math.max(rollSeconds(), Config.Roll.ReelMaxSeconds) + SLIP_EXTRA_SECONDS)
 			task.delay(seconds, dispatch, results)
 		end
@@ -221,6 +243,10 @@ function onResults(results: any)
 	end
 	local allowed = enabled or os.clock() - manualAt < MANUAL_WINDOW
 	local seconds = if target and allowed and not spinning and style then rollSeconds() else 0
+	if target and spinning then
+		-- A scan batch that landed while a roll spins: counted on that roll's pill.
+		rollFinds += #results
+	end
 	if seconds <= 0 then
 		local wait = landAt - os.clock()
 		if spinning and not target and wait > 0 then
@@ -230,6 +256,7 @@ function onResults(results: any)
 		end
 		return
 	end
+	rollFinds = #results
 	task.delay(spin(target, seconds), dispatch, results)
 end
 
@@ -255,6 +282,9 @@ function RollReel.HideResult()
 	if style and not spinning then
 		spinTicket += 1
 		style.Hide()
+		if multiPill then
+			multiPill.Visible = false
+		end
 	end
 end
 
@@ -312,6 +342,32 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 		Parent = screen,
 	})
 	reelFrame = holder
+	-- "x3 ROLLS AT ONCE" over the landed roll (see rollFinds).
+	local pill = UIKit.create("Frame", {
+		Name = "MultiRoll",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 0, -6),
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = UIKit.Colors.Gold,
+		Visible = false,
+		ZIndex = 6,
+		Parent = holder,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
+	})
+	multiText = UIKit.label({
+		Name = "Text",
+		FontFace = UIKit.TitleFont,
+		TextSize = 17,
+		TextColor3 = Color3.fromRGB(30, 20, 36),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1),
+		ZIndex = 7,
+		Parent = pill,
+	})
+	multiPill = pill
 	-- A lower floor than the HUD: the result strip sits mid-screen, so on a phone it shrinks to about
 	-- 0.51 and the world stays visible while rolling (Dec 12, Denis).
 	UIKit.scaler(holder, 0.68)

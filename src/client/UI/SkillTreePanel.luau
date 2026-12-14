@@ -852,7 +852,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 	local styleAll: () -> ()
 	local selectTile: (TileView) -> ()
 	local onTilePressed: (TileView, InputObject) -> ()
-	local onTileTapped: (TileView) -> ()
+	local onTileTapped: (TileView, boolean?) -> ()
 	local currentTile: (Road) -> TileView?
 
 	local function clearMap()
@@ -1053,7 +1053,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				pressed = nil
 				local view = if press and press.Button == price then press.Target else currentTile(road)
 				if view then
-					onTileTapped(view)
+					onTileTapped(view, true)
 				end
 			end)
 			local priceCorner = price:FindFirstChildOfClass("UICorner")
@@ -1299,7 +1299,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		elseif state == "Current" then
 			local cost, affordable = quote(node)
 			footNote.Text = if affordable
-				then `Tap the tile to buy: {Format.number(cost)} CE (hold to keep buying)`
+				then `Tap again or the price to buy: {Format.number(cost)} CE (hold to keep buying)`
 				else `Need {Format.number(cost)} CE`
 			footNote.TextColor3 = if affordable then bright.Green else bright.TextSoft
 		else
@@ -1415,14 +1415,21 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 		end
 	end)
 
-	function onTileTapped(view: TileView)
+	-- `viaPrice`: the tap landed on the price pill, which always buys.
+	function onTileTapped(view: TileView, viaPrice: boolean?)
 		if lastWasDrag or pinching or (drag and drag.Moved) then
 			return
 		end
+		local fresh = selected ~= view
 		selectTile(view)
 		-- A hold that bought something has used up this tap.
 		if heldBuys > 0 then
 			heldBuys = 0
+			return
+		end
+		-- The first tap on a tile only shows what it does in the footer (Dec 14 tester: "i cant read
+		-- description without upgrading"); tap it again, or its price, to buy.
+		if fresh and not viaPrice then
 			return
 		end
 		tryBuy(view, false)

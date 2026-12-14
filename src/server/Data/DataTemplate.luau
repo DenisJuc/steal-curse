@@ -273,6 +273,7 @@ DataTemplate.Template = {
 			InterfaceSize = "Medium",
 			AfkReports = "On",
 			Hints = "On",
+			PotionTip = "Due",
 		},
 	},
 	-- Must list every SkillConfig node (checked by a Lune test).

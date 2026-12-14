@@ -1292,6 +1292,20 @@ function UIKit.jumpRect(screen: ScreenGui, keepHidden: boolean?): Rect?
 	return Rect.new(origin, origin + size)
 end
 
+-- Pixels from the top of `screen` that the top-centre chips take (the next-unlock chip, then the
+-- wild's zone banner under it): the discovery feed and the phone timer row start below this.
+function UIKit.topStack(screen: Instance): number
+	local chip = screen:GetAttribute("TopChipHeight")
+	local zone = screen:GetAttribute("ZoneLabelBottom")
+	return math.max(if type(chip) == "number" then chip else 0, if type(zone) == "number" then zone else 0)
+end
+
+-- Runs `callback` whenever UIKit.topStack(screen) may have changed.
+function UIKit.watchTopStack(screen: Instance, callback: () -> ())
+	screen:GetAttributeChangedSignal("TopChipHeight"):Connect(callback)
+	screen:GetAttributeChangedSignal("ZoneLabelBottom"):Connect(callback)
+end
+
 -- True while the player plays by touch (UserInputService.PreferredInput). On a tablet the right
 -- column of tiles reaches down to the jump button, so the corner stacks move elsewhere.
 function UIKit.touchLayout(): boolean
@@ -1847,7 +1861,9 @@ function UIKit.window(
 		if titleInk then
 			titleInk.Thickness = if compact then 3.5 else 5
 		end
-		ceChip.Visible = compact
+		-- Full-screen menus (Upgrades) cover the HUD's CE pill on every screen (Dec 14 tester: "when
+		-- i upgrade idk how much i have left").
+		ceChip.Visible = compact or window:GetAttribute("FullScreen") == true
 		refreshChip()
 		local closeSize = if compact then COMPACT_CLOSE else 54
 		close.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(0.5, 0.5)

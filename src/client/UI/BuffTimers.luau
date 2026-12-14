@@ -119,9 +119,8 @@ function BuffTimers.Start(screen: ScreenGui)
 	end
 	local function place()
 		if topRow() then
-			local top = screen:GetAttribute("TopChipHeight")
 			holder.AnchorPoint = Vector2.new(0.5, 0)
-			holder.Position = UDim2.new(0.5, COMPACT_SHIFT, 0, math.max(COMPACT_TOP, if type(top) == "number" then top else 0))
+			holder.Position = UDim2.new(0.5, COMPACT_SHIFT, 0, math.max(COMPACT_TOP, UIKit.topStack(screen)))
 		else
 			holder.AnchorPoint = Vector2.new(1, 1)
 			local position = UDim2.new(1, -12, 1, -bottomOffset())
@@ -130,7 +129,7 @@ function BuffTimers.Start(screen: ScreenGui)
 			end
 		end
 	end
-	screen:GetAttributeChangedSignal("TopChipHeight"):Connect(place)
+	UIKit.watchTopStack(screen, place)
 
 	local pills: { [string]: TextLabel } = {}
 	local slots: { [string]: Frame } = {}
