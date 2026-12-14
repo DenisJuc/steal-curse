@@ -10,7 +10,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
@@ -28,8 +27,9 @@ local COMPACT_PER_ROW = 3
 local COMPACT_TOP = 62
 local COMPACT_SHIFT = -24
 local PILL_HEIGHT = 30
--- On touch screens the jump button owns the bottom-right corner (the -56 clears the SFX button).
-local TOUCH_LIFT = 150
+-- The -56 clears the SFX button; on touch screens the stack also starts above the jump button
+-- (measured, UIKit.jumpClearance).
+local BOTTOM = 56
 -- Under this many seconds left the pill bounces every second.
 local WARN_SECONDS = 10
 
@@ -87,13 +87,15 @@ end
 
 function BuffTimers.Start(screen: ScreenGui)
 	local player = Players.LocalPlayer
-	local lift = if UserInputService.TouchEnabled then TOUCH_LIFT else 0
+	local function bottomOffset(): number
+		return math.max(BOTTOM, UIKit.jumpClearance(screen))
+	end
 	local buffs = buffList()
 
 	local holder: Frame = UIKit.create("Frame", {
 		Name = "BuffTimers",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -12, 1, -56 - lift),
+		Position = UDim2.new(1, -12, 1, -BOTTOM),
 		Size = UDim2.fromOffset(PILL_WIDTH, (PILL_HEIGHT + 6) * #buffs),
 		BackgroundTransparency = 1,
 		Parent = screen,
@@ -109,14 +111,23 @@ function BuffTimers.Start(screen: ScreenGui)
 	UIKit.hideUnderMenus(screen, holder)
 	local layout = holder:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	local compact = false
+	-- Phones and touch tablets: a row at the top (on a tablet the right column of tiles reaches
+	-- down to the jump button, so a corner stack would cover them).
+	local touch = UIKit.touchLayout()
+	local function topRow(): boolean
+		return compact or touch
+	end
 	local function place()
-		if compact then
+		if topRow() then
 			local top = screen:GetAttribute("TopChipHeight")
 			holder.AnchorPoint = Vector2.new(0.5, 0)
 			holder.Position = UDim2.new(0.5, COMPACT_SHIFT, 0, math.max(COMPACT_TOP, if type(top) == "number" then top else 0))
 		else
 			holder.AnchorPoint = Vector2.new(1, 1)
-			holder.Position = UDim2.new(1, -12, 1, -56 - lift)
+			local position = UDim2.new(1, -12, 1, -bottomOffset())
+			if holder.Position ~= position then
+				holder.Position = position
+			end
 		end
 	end
 	screen:GetAttributeChangedSignal("TopChipHeight"):Connect(place)
@@ -155,8 +166,8 @@ function BuffTimers.Start(screen: ScreenGui)
 		pills[buff.Id] = pill
 	end
 
-	UIKit.watchCompact(function(now: boolean)
-		compact = now
+	local function applyLayout()
+		local now = topRow()
 		local width = if now then COMPACT_WIDTH else PILL_WIDTH
 		layout.FillDirection = if now then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 		layout.Wraps = now
@@ -172,6 +183,10 @@ function BuffTimers.Start(screen: ScreenGui)
 			pill.TextXAlignment = if now then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
 		end
 		place()
+	end
+	UIKit.watchCompact(function(now: boolean)
+		compact = now
+		applyLayout()
 	end)
 
 	local elapsed = 1
@@ -181,6 +196,12 @@ function BuffTimers.Start(screen: ScreenGui)
 			return
 		end
 		elapsed = 0
+		if UIKit.touchLayout() ~= touch then
+			touch = not touch
+			applyLayout()
+		else
+			place()
+		end
 		local now = workspace:GetServerTimeNow()
 		for _, buff in buffs do
 			local pill = pills[buff.Id]
@@ -193,7 +214,7 @@ function BuffTimers.Start(screen: ScreenGui)
 			end
 			slot.Visible = active
 			if active then
-				pill.Text = if compact
+				pill.Text = if topRow()
 					then ItemConfig.formatTime(left)
 					else `{buff.Label(player)}  {ItemConfig.formatTime(left)}`
 				local second = math.ceil(left)

@@ -17,7 +17,9 @@ local ItemPop = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ItemPop"
 
 local RewardPop = {}
 
-export type Entry = { Icon: string, Count: string? }
+-- Label: a short name under the icon (Dec 14, Denis: a box's rolls showed as a "?" block with
+-- "x10" and nobody knew what it was).
+export type Entry = { Icon: string, Count: string?, Label: string? }
 
 local CHIP = 76
 local GAP = 12
@@ -38,24 +40,33 @@ end
 function RewardPop.entries(reward: { [string]: any }): { Entry }
 	local list: { Entry } = {}
 	if type(reward.CE) == "number" and reward.CE > 0 then
-		table.insert(list, { Icon = "CursedEnergy", Count = `+{Format.ce(reward.CE)}` })
+		table.insert(list, { Icon = "CursedEnergy", Count = `+{Format.ce(reward.CE)}`, Label = "Cursed Energy" })
 	end
 	if type(reward.Rolls) == "number" and reward.Rolls > 0 then
-		table.insert(list, { Icon = "LuckyBlock", Count = `x{reward.Rolls}` })
+		-- Rolled on the spot; what they find goes to the Backpack.
+		table.insert(list, {
+			Icon = "LuckyBlock",
+			Count = `x{reward.Rolls}`,
+			Label = if reward.Rolls == 1 then "Free roll" else "Free rolls",
+		})
 	end
 	if type(reward.Potions) == "table" then
 		for id, count in reward.Potions do
 			local item = ItemConfig.ById[id]
 			if item and type(count) == "number" and count > 0 then
-				table.insert(list, { Icon = `Potion{item.Effect}`, Count = if count > 1 then `x{count}` else nil })
+				table.insert(list, {
+					Icon = `Potion{item.Effect}`,
+					Count = if count > 1 then `x{count}` else nil,
+					Label = item.Name,
+				})
 			end
 		end
 	end
 	if type(reward.Lantern) == "string" then
-		table.insert(list, { Icon = "Lantern" })
+		table.insert(list, { Icon = "Lantern", Label = "Lantern" })
 	end
 	if type(reward.Title) == "string" then
-		table.insert(list, { Icon = "Crown" })
+		table.insert(list, { Icon = "Crown", Label = "New title" })
 	end
 	return list
 end
@@ -120,6 +131,23 @@ local function chip(parent: Frame, entry: Entry, color: Color3): Frame
 		})
 	else
 		drawLantern(art)
+	end
+	if entry.Label then
+		UIKit.create("TextLabel", {
+			Name = "Label",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 1, 6),
+			Size = UDim2.fromOffset(CHIP + GAP - 2, 20),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.FredokaOne,
+			Text = entry.Label,
+			TextSize = 15,
+			TextScaled = true,
+			TextColor3 = Color3.new(1, 1, 1),
+			TextStrokeTransparency = 0.2,
+			ZIndex = 42,
+			Parent = frame,
+		}, { UIKit.create("UITextSizeConstraint", { MaxTextSize = 15 }) })
 	end
 	if entry.Count then
 		UIKit.create("TextLabel", {
@@ -220,7 +248,8 @@ local function play(entries: { Entry }, color: Color3?, box: boolean)
 		table.insert(chips, frame)
 		task.wait(0.07)
 	end
-	task.wait(1.4)
+	-- Long enough to read the names under the icons.
+	task.wait(1.9)
 	-- Into the backpack (or just up and away when it is hidden).
 	local target = backpackPoint(root)
 	for _, frame in chips do
@@ -228,6 +257,10 @@ local function play(entries: { Entry }, color: Color3?, box: boolean)
 		tween(frame, 0.45, { Position = goal }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(frame:FindFirstChildOfClass("UIScale") :: UIScale, 0.45, { Scale = 0.25 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tween(frame, 0.45, { BackgroundTransparency = 1 })
+		local label = frame:FindFirstChild("Label")
+		if label then
+			tween(label, 0.2, { TextTransparency = 1, TextStrokeTransparency = 1 })
+		end
 		task.wait(0.06)
 	end
 	task.wait(0.5)

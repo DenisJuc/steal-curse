@@ -18,6 +18,11 @@ local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local UIKit = require(script.Parent.Parent.UI.UIKit)
 local SpiritPads = require(script.Parent.Parent.Effects.SpiritPads)
 
+-- Touch Run button: its biggest and smallest size, and the gap to the jump button.
+local RUN_BUTTON = 72
+local RUN_BUTTON_MIN = 52
+local RUN_GAP = 12
+
 local LANE_COLOR = Color3.fromRGB(190, 160, 240)
 
 -- Wind streaks at the feet while the Spirit Lane speeds you up.
@@ -114,21 +119,62 @@ function SprintController.Start(screen: ScreenGui, anchor: GuiObject?)
 			toggled = not toggled
 		end
 		return Enum.ContextActionResult.Sink
-	end, true, Enum.ContextActionPriority.High.Value, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
-	ContextActionService:SetTitle(ACTION, "Run")
-	ContextActionService:SetPosition(ACTION, UDim2.new(1, -170, 1, -150))
-	-- The touch Run button lives in Roblox's ContextActionGui, above every menu: it steps aside
-	-- while one is open (Dec 12, Denis: "the run button is on top even when opening UI").
-	-- GetButton can yield, so the lookup runs on its own thread and applies the latest state.
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
+	-- Touch Run button (Dec 14, Denis's tablet: Roblox's ContextActionService button sat on the
+	-- jump button). Our own button on the HUD screen, just left of the jump button, measured from
+	-- Roblox's TouchGui (UIKit.jumpRect) so it fits every device. It steps aside while a menu is
+	-- open (Dec 12) and only exists while there is a jump button, i.e. on touch screens.
 	local menuOpen = false
+	local runButton: TextButton
 	UIKit.watchMenus(screen, function(open: boolean)
 		menuOpen = open
-		task.spawn(function()
-			local button = ContextActionService:GetButton(ACTION)
-			if button then
-				button.Visible = not menuOpen
-			end
-		end)
+		if open and runButton then
+			runButton.Visible = false
+		end
+	end)
+	runButton = UIKit.button({
+		Name = "RunButton",
+		Text = "Run",
+		TextSize = 16,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Size = UDim2.fromOffset(RUN_BUTTON, RUN_BUTTON),
+		Visible = false,
+		Parent = screen,
+	}, function()
+		if menuOpen or player:GetAttribute("HideInterface") == true then
+			return
+		end
+		toggled = not toggled
+	end)
+	UIKit.skinButton(runButton, "Dark")
+	local runSkin = false
+	local placeCheck = 1
+	RunService.Heartbeat:Connect(function(dt)
+		placeCheck += dt
+		if placeCheck < 0.2 then
+			return
+		end
+		placeCheck = 0
+		local jump = UIKit.jumpRect(screen)
+		local show = jump ~= nil and not menuOpen and player:GetAttribute("HideInterface") ~= true
+		runButton.Visible = show
+		if not (show and jump) then
+			return
+		end
+		local size = math.floor(math.clamp(jump.Height * 0.6, RUN_BUTTON_MIN, RUN_BUTTON))
+		local position = UDim2.fromOffset(jump.Min.X - RUN_GAP, (jump.Min.Y + jump.Max.Y) / 2)
+		if runButton.Position ~= position then
+			runButton.Position = position
+		end
+		if runButton.Size.X.Offset ~= size then
+			runButton.Size = UDim2.fromOffset(size, size)
+		end
+		-- Lit while running is switched on.
+		local on = toggled
+		if on ~= runSkin then
+			runSkin = on
+			UIKit.skinButton(runButton, if on then "Primary" else "Dark")
+		end
 	end)
 
 	RunService.RenderStepped:Connect(function(dt)

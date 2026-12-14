@@ -818,12 +818,18 @@ local function buildWallSeals(parent: Instance, at: (number, number, number) -> 
 	end
 end
 
--- Sacred rope (shimenawa) with paper streamers across the entrance, inside the gate.
+-- Sacred rope (shimenawa) with paper streamers across the entrance, inside the gate. It hangs just
+-- under the gate's lower crossbeam, tied between the posts (Dec 14: at wall height its streamers
+-- hung to head height in the doorway, and testers with small avatars read it as a bar to get past).
 local function buildEntranceRope(parent: Instance, at: (number, number, number) -> CFrame)
 	local half = Config.Plots.Size / 2
 	local z = -half + 2.2
-	local y = FLOOR_TOP + WALL_H - 0.6
-	BuildUtil.decor(BuildUtil.cylinder(parent, at(0, y, z) * CFrame.Angles(0, 0, math.rad(90)), GATE_GAP + 2, 0.9, {
+	local posts = if MapProps.has("ShrineGate") then MapPropConfig.Props.ShrineGate.Posts else nil
+	-- The fallback gate's LowerBeam is 1 high at FLOOR_TOP + 11.2; its pillars stand at +-8.
+	local beam = if posts then posts.Beam else 10.7
+	local span = if posts then posts.Outer * 2 else 16
+	local y = FLOOR_TOP + beam - 0.5
+	BuildUtil.decor(BuildUtil.cylinder(parent, at(0, y, z) * CFrame.Angles(0, 0, math.rad(90)), span, 0.9, {
 		Name = "Shimenawa",
 		Material = Enum.Material.Fabric,
 		Color = ROPE,

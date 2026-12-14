@@ -33,6 +33,9 @@ local BUTTON_HEIGHT = 34
 local SQUARE = 56
 local SQUARE_GAP = 8
 
+-- The bar's ZIndex while the Shrines drop-down is open: above the HUD pieces under it.
+local MENU_Z = 20
+
 function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 	local player = Players.LocalPlayer
 	local colors = UIKit.Colors
@@ -149,6 +152,18 @@ function TravelBar.Start(screen: ScreenGui): { SetVisible: (boolean) -> () }
 		UIKit.padding(6),
 		UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
 	})
+	-- Open, the drop-down draws over the event card and the right-side tiles under the bar
+	-- (Dec 14, Denis: the Star Fall card covered the shrine names). The screen sorts siblings by
+	-- ZIndex, and the menu lives inside the bar.
+	menu:GetPropertyChangedSignal("Visible"):Connect(function()
+		bar.ZIndex = if menu.Visible then MENU_Z else 1
+	end)
+	-- A menu window opening closes the drop-down, so it never draws over the window.
+	UIKit.watchMenus(screen, function(open: boolean)
+		if open then
+			menu.Visible = false
+		end
+	end)
 	local function cleansedIds(): { string }
 		local text = player:GetAttribute("Cleansed")
 		return if type(text) == "string" and text ~= "" then string.split(text, ",") else {}

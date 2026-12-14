@@ -123,9 +123,23 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 			local fromBottom = screen.AbsoluteSize.Y - (top - screen.AbsolutePosition.Y)
 			bottom = math.max(BASE_BOTTOM, math.ceil(fromBottom + 10))
 		end
-		local right = -16 + UIKit.rightReach()
-		if buttons.Position.Y.Offset ~= -bottom or buttons.Position.X.Offset ~= right then
-			buttons.Position = UDim2.new(1, right, 1, -bottom)
+		-- Never on the jump button (Dec 14: on a tablet with no timers, Spirit Sight sat on it).
+		bottom = math.max(bottom, UIKit.jumpClearance(screen))
+		local position = UDim2.new(1, -16 + UIKit.rightReach(), 1, -bottom)
+		-- On a touch tablet the tiles on the right reach down to the jump button, so the stack
+		-- stands left of the Run button instead, its foot level with the jump button's.
+		local jump = if UIKit.touchLayout() and not UIKit.isCompact() then UIKit.jumpRect(screen, true) else nil
+		if jump then
+			local left = jump.Min.X
+			local run = screen:FindFirstChild("RunButton")
+			-- Placed once (it may hide while the jump button does): its last spot keeps the stack still.
+			if run and run:IsA("GuiObject") and run.Position.X.Offset > 0 then
+				left = math.min(left, run.AbsolutePosition.X - screen.AbsolutePosition.X)
+			end
+			position = UDim2.fromOffset(left - 12, jump.Max.Y)
+		end
+		if buttons.Position ~= position then
+			buttons.Position = position
 		end
 	end)
 

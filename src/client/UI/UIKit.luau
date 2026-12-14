@@ -11,6 +11,8 @@
 --   * Every button is juiced by Motion (hover, press, sounds); never animate with raw Size changes.
 
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -1259,6 +1261,56 @@ end
 
 function UIKit.rightReach(): number
 	return rightReach
+end
+
+-- Roblox's touch jump button (Dec 14, Denis's tablet: the Run button and Spirit Sight sat on it).
+-- Its rectangle in `screen`'s offsets, measured from Roblox's own TouchGui so it follows every
+-- device size; nil when no jump button is on screen (no touch controls, or they are hidden).
+-- Pieces in the bottom-right corner keep clear of it.
+-- With `keepHidden`, a jump button Roblox hid for a moment (jump power 0 during a hunt) still counts,
+-- so stacks placed around it do not jump to another spot and back.
+function UIKit.jumpRect(screen: ScreenGui, keepHidden: boolean?): Rect?
+	local player = Players.LocalPlayer
+	local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
+	local touchGui = playerGui and playerGui:FindFirstChild("TouchGui")
+	if not (touchGui and touchGui:IsA("ScreenGui") and touchGui.Enabled) then
+		return nil
+	end
+	local frame = touchGui:FindFirstChild("TouchControlFrame")
+	local jump = frame and frame:FindFirstChild("JumpButton")
+	if not (frame and frame:IsA("GuiObject") and frame.Visible and jump and jump:IsA("GuiObject")) then
+		return nil
+	end
+	if not (jump.Visible or keepHidden) then
+		return nil
+	end
+	local size = jump.AbsoluteSize
+	if size.X < 1 or size.Y < 1 then
+		return nil
+	end
+	local origin = jump.AbsolutePosition - screen.AbsolutePosition
+	return Rect.new(origin, origin + size)
+end
+
+-- True while the player plays by touch (UserInputService.PreferredInput). On a tablet the right
+-- column of tiles reaches down to the jump button, so the corner stacks move elsewhere.
+function UIKit.touchLayout(): boolean
+	local ok, preferred = pcall(function()
+		return (UserInputService :: any).PreferredInput
+	end)
+	if ok and preferred ~= nil then
+		return preferred == (Enum :: any).PreferredInput.Touch
+	end
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- Pixels from `screen`'s bottom edge to just above the jump button (0 when there is none).
+function UIKit.jumpClearance(screen: ScreenGui, gap: number?): number
+	local rect = UIKit.jumpRect(screen, true)
+	if not rect then
+		return 0
+	end
+	return math.ceil(screen.AbsoluteSize.Y - rect.Min.Y + (gap or 10))
 end
 
 -- Menu windows on phones (Dec 10 phone pass): a little under full size, so a window that fills the

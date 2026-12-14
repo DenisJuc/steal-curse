@@ -48,6 +48,8 @@ local CARD_HEIGHT = 116
 local LOCKED_CARD_HEIGHT = 84
 local THUMB = 88
 local SIDE_WIDTH = 190
+-- The Max button left of "+1 Lv" (Dec 14, Denis: "I gotta jitter click to upgrade pedestals").
+local MAX_WIDTH = 64
 local INFO_X = 12 + THUMB + 26
 local LEVEL_TEXT = 72
 local LEVEL_BAR = 8
@@ -146,9 +148,11 @@ function ShrinePanel.Start(
 	local snapshot: Snapshot? = nil
 	-- Buttons whose color depends on affordability: { button, cost }.
 	local costButtons: { { Button: TextButton, Cost: number } } = {}
-	-- Upgrade buttons, re-priced whenever CE or the buy mode changes.
-	local upgradeButtons: { { Button: TextButton, Level: number, OneCost: number } } = {}
-	local buyMode = "One"
+	-- Upgrade buttons, re-priced whenever CE changes. MaxButton buys every level CE covers.
+	local upgradeButtons: {
+		{ Button: TextButton, MaxButton: TextButton, Slot: number, Level: number, Cap: number?, OneCost: number }
+	} =
+		{}
 	-- Level-ups update the cards in place (Dec 5: rebuilding every card on each upgrade destroyed
 	-- the button under the cursor, so fast clicks were lost). Full rebuild only when a card's
 	-- layout changes; `updaters` patch an owned card's level, income and price.
@@ -408,6 +412,10 @@ function ShrinePanel.Start(
 			local cost = entry.OneCost
 			UIKit.setPrice(entry.Button, "+1 Lv", cost)
 			UIKit.setAffordable(entry.Button, ce + 1e-9 >= cost, cost)
+			-- How many levels "Max" buys right now (the server counts again when it buys).
+			local levels, total = Economy.maxAffordableUpgrades(Config.Economy, entry.Level, ce + 1e-9, entry.Slot, entry.Cap)
+			entry.MaxButton.Text = if levels > 0 then `MAX\n+{levels}` else "MAX"
+			UIKit.setAffordable(entry.MaxButton, levels > 0, total)
 		end
 	end
 
@@ -652,18 +660,38 @@ function ShrinePanel.Start(
 			Name = "Upgrade",
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.new(1, -12, 0, 44),
-			Size = UDim2.fromOffset(SIDE_WIDTH, 56),
-			TextSize = 20,
+			Size = UDim2.fromOffset(SIDE_WIDTH - MAX_WIDTH - 6, 56),
+			TextSize = 18,
 			Parent = frame,
 		}, "+1 Lv", slot.UpgradeCost, function()
-			ShrineAction:FireServer("Upgrade", slotNumber, buyMode)
+			ShrineAction:FireServer("Upgrade", slotNumber, "One")
 		end)
-		local entry = { Button = upgrade, Level = slot.Level, OneCost = slot.UpgradeCost }
+		local maxButton = UIKit.button({
+			Name = "UpgradeMax",
+			Text = "MAX",
+			TextSize = 16,
+			LineHeight = 0.9,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -12 - (SIDE_WIDTH - MAX_WIDTH), 0, 44),
+			Size = UDim2.fromOffset(MAX_WIDTH, 56),
+			Parent = frame,
+		}, function()
+			ShrineAction:FireServer("Upgrade", slotNumber, "Max")
+		end)
+		local entry = {
+			Button = upgrade,
+			MaxButton = maxButton,
+			Slot = slotNumber,
+			Level = slot.Level,
+			Cap = slot.MaxLevel,
+			OneCost = slot.UpgradeCost,
+		}
 		table.insert(upgradeButtons, entry)
 		updaters[slotNumber] = function(newSlot: any)
 			updateCommon(newSlot)
 			arrow.Text = arrowText(newSlot.Level)
 			entry.Level = newSlot.Level
+			entry.Cap = newSlot.MaxLevel
 			entry.OneCost = newSlot.UpgradeCost
 		end
 	end
