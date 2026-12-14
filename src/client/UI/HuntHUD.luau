@@ -1,10 +1,11 @@
 -- Compact hunt HUD: Spirit Sight toggle, Pulse and Hold-to-Bind buttons (mouse/touch),
--- signal counter, hint line, bind progress meter and the Lightning Luck card (a capture's finds
--- roll on the hunt papers, HuntRolls).
+-- signal counter, hint line, bind progress meter and the Lightning Luck card (a normal capture's
+-- finds roll on the hunt papers, HuntRolls).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -391,145 +392,159 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 		end
 	end)
 
-	-- Capture summary (GDD 4.3 step 6): model, name, base odds, mutation, bonus count, notable finds.
-	local cardHolder = UIKit.create("Frame", {
-		Name = "CaptureSummary",
+	local hintToken = 0
+	local sightOn = false
+
+	-- Lightning Luck card (Dec 14, Denis: the old one was "too much text" and "a yellow circle"):
+	-- a bolt on spinning rays, the luck in big type and a live countdown. Tap to close.
+	-- The holder takes the screen scaler and the card its own "Juice" scale (one UIScale each).
+	local boltHolder = UIKit.create("Frame", {
+		Name = "LightningCard",
+		BackgroundTransparency = 1,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.42),
-		Size = UDim2.fromOffset(440, 236),
-		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(460, 440),
 		Visible = false,
 		ZIndex = 20,
 		Parent = screen,
 	})
-	UIKit.scaler(cardHolder)
-	local card = UIKit.create("TextButton", {
+	UIKit.scaler(boltHolder)
+	local bolt = UIKit.create("TextButton", {
 		Name = "Card",
 		Text = "",
 		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
 		ZIndex = 20,
-		Parent = cardHolder,
-	}, { UIKit.corner(14), UIKit.padding(12), UIKit.create("UIScale", { Name = "Juice" }) })
-	UIKit.fill(card)
-	UIKit.skinPanel(card, colors.Trim)
-	local cardStroke = card:FindFirstChildOfClass("UIStroke") :: UIStroke
-	cardStroke.Thickness = 3
-	local function cardLabel(props: { [string]: any }): TextLabel
-		props.ZIndex = 21
-		props.Parent = card
-		return UIKit.label(props)
-	end
-	local cardHeader = cardLabel({
-		Name = "Header",
-		Text = "SEALED",
-		FontFace = UIKit.TitleFont,
-		TextSize = 15,
-		TextColor3 = colors.SubText,
-		Position = UDim2.fromOffset(122, 0),
-		Size = UDim2.new(1, -122, 0, 18),
+		Parent = boltHolder,
+	}, { UIKit.create("UIScale", { Name = "Juice" }) })
+	local CENTER = UDim2.fromOffset(230, 200)
+	-- A dark disc so the bolt reads on any background, then the glow and the rays.
+	UIKit.create("Frame", {
+		Name = "Backing",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = CENTER,
+		Size = UDim2.fromOffset(300, 300),
+		BackgroundColor3 = UIKit.Ink,
+		BackgroundTransparency = 0.25,
+		ZIndex = 20,
+		Parent = bolt,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.create("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.75, 0.2),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+		UIKit.stroke(LIGHTNING_COLOR, 3, 0.2),
 	})
-	local viewport = UIKit.create("ViewportFrame", {
-		Name = "Model",
-		Size = UDim2.fromOffset(112, 112),
-		BackgroundColor3 = colors.Card,
-		BackgroundTransparency = 0.3,
-		Ambient = Color3.fromRGB(190, 190, 200),
-		LightColor = Color3.new(1, 1, 1),
-		LightDirection = Vector3.new(-1, -1, -1),
+	local boltBack = UIKit.rarityGlow(bolt, LIGHTNING_COLOR, 240)
+	boltBack.Position = CENTER
+	boltBack.ZIndex = 21
+	local rays = UIKit.create("ImageLabel", {
+		Name = "Rays",
+		Image = UIKit.Images.Rays,
+		ImageColor3 = LIGHTNING_COLOR,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = CENTER,
+		Size = UDim2.fromOffset(440, 440),
 		ZIndex = 21,
-		Parent = card,
-	}, { UIKit.corner(10) })
-	local viewCamera = Instance.new("Camera")
-	viewCamera.FieldOfView = 40
-	viewCamera.CFrame = CFrame.lookAt(Vector3.new(0, 1, 7.5), Vector3.new(0, 0.3, 0))
-	viewCamera.Parent = viewport
-	viewport.CurrentCamera = viewCamera
-	local cardName = cardLabel({
-		Name = "RelicName",
-		TextSize = 24,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(122, 20),
-		Size = UDim2.new(1, -122, 0, 52),
+		Parent = bolt,
 	})
-	local cardOdds = cardLabel({
-		Name = "Odds",
-		TextSize = 15,
-		Position = UDim2.fromOffset(122, 74),
-		Size = UDim2.new(1, -122, 0, 18),
-	})
-	local cardBonus = cardLabel({
-		Name = "Bonus",
-		TextSize = 16,
-		TextColor3 = colors.Gold,
-		Position = UDim2.fromOffset(122, 94),
-		Size = UDim2.new(1, -122, 0, 20),
-	})
-	local notableLines = {}
-	for index = 1, 3 do
-		notableLines[index] = cardLabel({
-			Name = "Notable" .. index,
-			TextSize = 15,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Position = UDim2.fromOffset(0, 120 + (index - 1) * 20),
-			Size = UDim2.new(1, 0, 0, 20),
-		})
+	local raysSpin = TweenService:Create(
+		rays,
+		TweenInfo.new(8, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1),
+		{ Rotation = 360 }
+	)
+	local boltIcon = Icons.image(bolt, "Lightning", 200)
+	if boltIcon then
+		boltIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+		boltIcon.Position = CENTER
+		boltIcon.ZIndex = 22
+		UIKit.create("UIScale", { Name = "Pulse", Parent = boltIcon })
 	end
-	local cardFooter = cardLabel({
-		Name = "Footer",
-		TextSize = 13,
+	local boltTitle = UIKit.inkLabel({
+		Name = "Title",
+		Text = "LIGHTNING LUCK!",
+		TextSize = 44,
+		TextColor3 = LIGHTNING_COLOR,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 18),
+		Size = UDim2.new(1, 0, 0, 50),
+		ZIndex = 23,
+		Parent = bolt,
+	})
+	boltTitle.Rotation = -3
+	local boltValue = UIKit.inkLabel({
+		Name = "Luck",
+		Text = "x2 LUCK",
+		TextSize = 64,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(0, 300),
+		Size = UDim2.new(1, 0, 0, 70),
+		ZIndex = 23,
+		Parent = bolt,
+	})
+	local timerPill = UIKit.create("Frame", {
+		Name = "Timer",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromOffset(230, 372),
+		Size = UDim2.fromOffset(120, 40),
+		BackgroundColor3 = UIKit.Ink,
+		BackgroundTransparency = 0.15,
+		ZIndex = 23,
+		Parent = bolt,
+	}, { UIKit.corner(20), UIKit.stroke(LIGHTNING_COLOR, 2.5) })
+	local timerText = UIKit.inkLabel({
+		Name = "Left",
+		Text = "0:00",
+		TextSize = 28,
+		TextColor3 = LIGHTNING_COLOR,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 24,
+		Parent = timerPill,
+	})
+	UIKit.inkLabel({
+		Name = "Close",
+		Text = "Tap to close",
+		TextSize = 15,
 		TextColor3 = colors.SubText,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 16),
+		Size = UDim2.new(1, 0, 0, 18),
+		ZIndex = 23,
+		Parent = bolt,
 	})
-
-	local hintToken = 0
-	local cardToken = 0
-	local sightOn = false
-	local cardModel: BasePart? = nil
-	local onCardClosed: (() -> ())? = nil
-
-	local function closeCard()
-		cardToken += 1
-		cardHolder.Visible = false
-		if cardModel then
-			cardModel:Destroy()
-			cardModel = nil
-		end
-		local callback = onCardClosed
-		onCardClosed = nil
+	local boltToken = 0
+	local boltEnds = 0
+	local onBoltClosed: (() -> ())? = nil
+	local function closeBolt()
+		boltToken += 1
+		boltHolder.Visible = false
+		raysSpin:Pause()
+		local callback = onBoltClosed
+		onBoltClosed = nil
 		if callback then
 			callback()
 		end
 	end
-	card.Activated:Connect(closeCard)
-	RunService.RenderStepped:Connect(function(dt)
-		if cardModel and cardHolder.Visible then
-			cardModel.CFrame = CFrame.Angles(0, dt * 1.4, 0) * cardModel.CFrame
+	bolt.Activated:Connect(closeBolt)
+	RunService.RenderStepped:Connect(function()
+		if not boltHolder.Visible then
+			return
+		end
+		local left = math.ceil(math.max(0, boltEnds - os.clock()))
+		timerText.Text = string.format("%d:%02d", left // 60, left % 60)
+		local pulse = boltIcon and boltIcon:FindFirstChild("Pulse") :: UIScale?
+		if pulse then
+			pulse.Scale = 1 + 0.06 * math.sin(os.clock() * 5)
 		end
 	end)
-
-	local function openCard(model: BasePart?, onClosed: () -> ())
-		if model then
-			model.Parent = viewport
-			cardModel = model
-		end
-		onCardClosed = onClosed
-		local token = cardToken
-		cardHolder.Visible = true
-		Motion.pop(card, 0, 0.5)
-		task.delay(0.2, function()
-			if cardToken == token then
-				Motion.shine(card, 0.8)
-			end
-		end)
-		task.delay(Config.Hunt.SummarySeconds, function()
-			if cardToken == token and cardHolder.Visible then
-				closeCard()
-			end
-		end)
-	end
 
 	local hud = {}
 
@@ -607,36 +622,22 @@ function HuntHUD.Start(screen: ScreenGui, callbacks: Callbacks): Hud
 
 	-- A lightning-struck capture: nothing was rolled, the reward is Lightning Luck.
 	function hud.ShowLightning(factor: number, seconds: number, onClosed: () -> ())
-		onCardClosed = nil
-		closeCard()
-		cardHeader.Text = "LIGHTNING-STRUCK SPIRIT"
-		cardHeader.TextColor3 = LIGHTNING_COLOR
-		cardName.Text = "Lightning Luck!"
-		cardName.TextColor3 = LIGHTNING_COLOR
-		cardStroke.Color = LIGHTNING_COLOR
-		cardOdds.Text = `Luck x{Format.multiplier(factor)} on every roll`
-		cardOdds.TextColor3 = colors.Text
-		cardBonus.Text = `for {Format.duration(seconds)}`
-		cardBonus.TextColor3 = LIGHTNING_COLOR
-		local lines = {
-			"  No relic from this one - the storm charged you instead.",
-			"  Scan and capture now: every discovery rolls luckier.",
-			"  More struck spirits add time.",
-		}
-		for index, line in notableLines do
-			line.Visible = lines[index] ~= nil
-			line.Text = lines[index] or ""
-			line.TextColor3 = colors.SubText
-		end
-		cardFooter.Text = "Tap to close"
-
-		local orb = Instance.new("Part")
-		orb.Shape = Enum.PartType.Ball
-		orb.Size = Vector3.one * 2.2
-		orb.Material = Enum.Material.Neon
-		orb.Color = LIGHTNING_COLOR
-		orb.Anchored = true
-		openCard(orb, onClosed)
+		-- A card still up from an earlier strike closes first, releasing its own callback.
+		closeBolt()
+		boltValue.Text = `x{Format.multiplier(factor)} LUCK`
+		boltEnds = os.clock() + seconds
+		onBoltClosed = onClosed
+		boltToken += 1
+		local token = boltToken
+		boltHolder.Visible = true
+		raysSpin:Play()
+		Motion.pop(bolt, 0, 0.4)
+		Motion.punch(boltValue, 1.4)
+		task.delay(Config.Hunt.SummarySeconds, function()
+			if boltToken == token and boltHolder.Visible then
+				closeBolt()
+			end
+		end)
 	end
 
 	return hud :: Hud
