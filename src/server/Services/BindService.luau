@@ -190,7 +190,8 @@ function BindService.ComputeBonusBase(player: Player, spiritType: string?): Bonu
 	local spirit = spiritOf(spiritType)
 	if spirit then
 		formulaBase = spirit.Bonus
-		maxBonusRolls = Config.Spirits.MaxBonusRolls
+		-- A Spirit Storm raises the cap while it runs (Config.ZoneEvents BonusCap).
+		maxBonusRolls = math.max(Config.Spirits.MaxBonusRolls, ZoneEventService.BonusCap())
 	end
 	local harvestRank = skillRank(player, "ResonantHarvest")
 	local harvestMult = SkillConfig.harvestMultiplier(harvestRank)

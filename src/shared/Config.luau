@@ -1013,7 +1013,8 @@ Config.Mastery = {
 Config.Curse = {
 	HoldSeconds = 10,
 	Range = 12,
-	CEMinutes = 8,
+	-- Dec 14 (Denis): 8 -> 4, a shrine paid like a big chunk of a rebirth (130M seen in a playtest).
+	CEMinutes = 4,
 	MinCE = 5000,
 	Potions = { "LuckPotion", "HastePotion", "FortunePotion" },
 	FogLift = 0.15,
@@ -1210,6 +1211,10 @@ Config.ZoneEvents = {
 			Effect = "Bonus rolls x2",
 			Luck = 1,
 			Bonus = 2,
+			-- Dec 14 (Denis: raise the cap, sized with GPT 6.2): captures may give up to this many bonus
+			-- rolls while it runs (Config.Spirits.MaxBonusRolls otherwise), so the storm still
+			-- helps late hunters who already hit 12 (late average ~11.5 -> ~17 per capture).
+			BonusCap = 20,
 			Mutation = 1,
 			-- Violet (#BE96F0, the palette's glow colour); it was sky blue, off-palette (Dec 5).
 			Color = { 190, 150, 240 },

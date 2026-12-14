@@ -103,6 +103,15 @@ function ZoneEventService.Factors(): ZoneEvents.Factors
 	return factors
 end
 
+-- The highest bonus-roll cap among running events (0 when none sets one).
+function ZoneEventService.BonusCap(): number
+	local cap = 0
+	for _, event in ZoneEventService.Running() do
+		cap = math.max(cap, event.BonusCap or 0)
+	end
+	return cap
+end
+
 -- The first running event (nil when none).
 function ZoneEventService.Active(): ZoneEvents.Event?
 	return runningList(workspace:GetServerTimeNow())[1]

@@ -32,7 +32,7 @@ export type Node = {
 SkillConfig.Branches = {
 	{ Id = "Resonance", Name = "Resonance", Blurb = "Luck, scan speed, frequency and mutations" },
 	{ Id = "Sanctuary", Name = "Sanctuary", Blurb = "Shrine income, selling and offline time" },
-	{ Id = "BindingArts", Name = "Binding Arts", Blurb = "Hunting: Spirit Sight, binding, bonus finds and walk speed" },
+	{ Id = "BindingArts", Name = "Binding Arts", Blurb = "Hunting: Spirit Sight, binding, bonus finds, more spirits and walk speed" },
 }
 
 SkillConfig.Nodes = {
@@ -223,6 +223,41 @@ SkillConfig.Nodes = {
 		},
 		Summary = "Walk faster: +4 walk speed per rank (16 up to 56).",
 	},
+	-- Dec 14 (Denis: "build it, make sure not too op"): sized with GPT 6.2. Spirits come back a
+	-- little faster (120 s to 90 s, +33% captures at most) and more wait for you (5 to 8), spread
+	-- over Rebirths 1-7 at the Binding Arts price points.
+	{
+		Id = "SpiritHaven",
+		Pos = { 1, 4 },
+		Requires = "SpiritSight",
+		Icon = "Wild",
+		Branch = "BindingArts",
+		Name = "Spirit Haven",
+		MaxRank = 3,
+		CostBase = 2.4e6,
+		CostGrowth = 1,
+		RankRebirths = { [1] = 1, [2] = 3, [3] = 7 },
+		RankCosts = {
+			[1] = 2.4e6, [2] = 5.2e8, [3] = 5.7e10,
+		},
+		Summary = "More spirits wait for you in the wild: 5 at once, up to 8.",
+	},
+	{
+		Id = "SpiritLure",
+		Pos = { 1, 5 },
+		Requires = "SpiritHaven",
+		Icon = "Pulse",
+		Branch = "BindingArts",
+		Name = "Spirit Lure",
+		MaxRank = 3,
+		CostBase = 1.6e8,
+		CostGrowth = 1,
+		RankRebirths = { [1] = 2, [2] = 4, [3] = 6 },
+		RankCosts = {
+			[1] = 1.6e8, [2] = 2.5e9, [3] = 2.8e10,
+		},
+		Summary = "Spirits come back faster: a new one every 120 s, down to 90 s.",
+	},
 	{
 		-- Overnight v0.1 nodes (Config-free, balance in this file): bigger relics show up more often.
 		Id = "HugeAttunement",
@@ -314,6 +349,11 @@ SkillConfig.Effects = {
 	HugeChanceGrowth = 1.25 :: number?,
 	TitanicChanceGrowth = 1.3 :: number?,
 	FriendLuckPerKindredRank = 0.01,
+	-- Spirit Haven / Spirit Lure (rank 0 = Config.Signals MaxCount / RegenSeconds).
+	SignalMaxBase = 5,
+	SignalMaxPerHavenRank = 1,
+	-- Seconds at rank 0, 1, 2, 3.
+	SignalRegenByLureRank = { 120, 110, 100, 90 },
 }
 
 export type CostOverride = {
@@ -452,6 +492,17 @@ end
 -- Multiplier on hunt bonus discoveries.
 function SkillConfig.harvestMultiplier(rank: number): number
 	return 1 + effects.HarvestPerRank * rank
+end
+
+-- Spirits that can wait in the wild at once.
+function SkillConfig.signalMax(rank: number): number
+	return effects.SignalMaxBase + effects.SignalMaxPerHavenRank * math.clamp(rank, 0, SkillConfig.ById.SpiritHaven.MaxRank)
+end
+
+-- Seconds between new spirits.
+function SkillConfig.signalRegenSeconds(rank: number): number
+	local list = effects.SignalRegenByLureRank
+	return list[math.clamp(rank, 0, SkillConfig.ById.SpiritLure.MaxRank) + 1]
 end
 
 -- Humanoid WalkSpeed (studs/s).

@@ -45,15 +45,32 @@ export type Signal = {
 export type SpawnPoint = { Position: Vector3, Area: string }
 
 type State = {
+	Owner: Player,
 	Signals: { [number]: Signal },
 	NextId: number,
 	RegenAt: number?,
+	-- When the running countdown started (a Spirit Lure rank bought mid-countdown shortens it).
+	RegenFrom: number?,
 	Rng: Random,
 	Area: string,
 }
 
 local spawnPoints: { SpawnPoint } = {}
 local states: { [Player]: State } = {}
+
+-- Spirit Lure / Spirit Haven (Binding Arts): faster spawns and more spirits at once, per player.
+local function skillRank(player: Player, nodeId: string): number
+	local data = DataService.Get(player)
+	return if data then data.Skills[nodeId] or 0 else 0
+end
+
+local function maxOf(state: State): number
+	return SkillConfig.signalMax(skillRank(state.Owner, "SpiritHaven"))
+end
+
+local function regenOf(state: State): number
+	return SkillConfig.signalRegenSeconds(skillRank(state.Owner, "SpiritLure"))
+end
 -- BindService.PreviewTotalRolls (set from BindService to avoid a require cycle): the exact total
 -- rolls each spirit's capture would give, shown on its tag. Last pushed values per player.
 local rollPreview: ((Player, Signal) -> number?)? = nil
@@ -99,16 +116,18 @@ local function push(player: Player, state: State)
 	end
 	SignalsUpdated:FireClient(player, list)
 	player:SetAttribute("SignalCount", #list)
-	player:SetAttribute("SignalMax", Config.Signals.MaxCount)
+	player:SetAttribute("SignalMax", maxOf(state))
 	player:SetAttribute("NextSignalAt", state.RegenAt)
 	player:SetAttribute("SignalArea", state.Area)
 end
 
 local function updateRegen(state: State, now: number)
-	if countOf(state) >= Config.Signals.MaxCount then
+	if countOf(state) >= maxOf(state) then
 		state.RegenAt = nil
+		state.RegenFrom = nil
 	elseif not state.RegenAt then
-		state.RegenAt = now + Config.Signals.RegenSeconds
+		state.RegenFrom = now
+		state.RegenAt = now + regenOf(state)
 	end
 end
 
@@ -353,6 +372,7 @@ function SignalService.Init(points: { SpawnPoint })
 		end
 		local anchor = anchorOf(player)
 		local state: State = {
+			Owner = player,
 			Signals = {},
 			NextId = 1,
 			RegenAt = nil,
@@ -414,6 +434,10 @@ function SignalService.Init(points: { SpawnPoint })
 			local now = workspace:GetServerTimeNow()
 			local CollectionService = require(script.Parent.CollectionService)
 			for player, state in states do
+				if state.RegenAt and state.RegenFrom and state.RegenFrom + regenOf(state) < state.RegenAt - 0.01 then
+					state.RegenAt = state.RegenFrom + regenOf(state)
+					push(player, state)
+				end
 				if state.RegenAt and now >= state.RegenAt then
 					state.RegenAt = nil
 					local anchor = anchorOf(player)
@@ -423,6 +447,13 @@ function SignalService.Init(points: { SpawnPoint })
 						state.Area = areaOf(anchor)
 					end
 					updateRegen(state, now)
+					push(player, state)
+				end
+				-- A Spirit Haven rank bought while full: start the next spawn and show the new cap.
+				if not state.RegenAt and countOf(state) < maxOf(state) then
+					updateRegen(state, now)
+					push(player, state)
+				elseif player:GetAttribute("SignalMax") ~= maxOf(state) then
 					push(player, state)
 				end
 				CollectionService.TryFreeSignal(player)
@@ -509,7 +540,7 @@ function SignalService.Strike(player: Player, ground: Vector3, radius: number, u
 		local at = ground + Vector3.new(0, Config.Signals.HoverHeight, 0)
 		-- At the cap, the farthest signal (not the one being bound) jumps to the strike instead.
 		local farthest, farthestDistance = nil, -1
-		if countOf(state) >= Config.Signals.MaxCount then
+		if countOf(state) >= maxOf(state) then
 			for id, signal in state.Signals do
 				local distance = flatDistance(signal.Position, ground)
 				if id ~= bound and distance > farthestDistance then
@@ -566,7 +597,7 @@ function SignalService.FillToMax(player: Player)
 		return
 	end
 	local anchor = anchorOf(player)
-	while countOf(state) < Config.Signals.MaxCount do
+	while countOf(state) < maxOf(state) do
 		local position = pickPosition(player, state, anchor)
 		if not position then
 			break

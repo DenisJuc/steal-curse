@@ -57,6 +57,8 @@ SkillHoneycomb.ShortNames = {
 	SpiritSight = "Sight",
 	ResonantHarvest = "Harvest",
 	BindingEfficiency = "Binding",
+	SpiritHaven = "Haven",
+	SpiritLure = "Lure",
 } :: { [string]: string }
 
 -- The roads, drawn by hand (previewed as images): chains bend instead of running straight.
@@ -78,6 +80,8 @@ SkillHoneycomb.Chains = {
 	SpiritSight = { Start = { -1, -1 }, Moves = "NW N NW N" },
 	ResonantHarvest = { Start = { -3, -4 }, Moves = "N NE N NE" },
 	BindingEfficiency = { Start = { 1, -2 }, Moves = "SE NE SE NE" },
+	SpiritHaven = { Start = { -2, 0 }, Moves = "SW NW" },
+	SpiritLure = { Start = { -3, 2 }, Moves = "SW NW" },
 } :: { [string]: Chain }
 
 local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV" }

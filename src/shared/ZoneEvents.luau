@@ -11,6 +11,8 @@ export type Event = {
 	Effect: string,
 	Luck: number,
 	Bonus: number,
+	-- Bonus-roll cap per capture while it runs (higher than Config.Spirits.MaxBonusRolls).
+	BonusCap: number?,
 	Mutation: number,
 	Color: { number },
 	Overlay: { [string]: any },

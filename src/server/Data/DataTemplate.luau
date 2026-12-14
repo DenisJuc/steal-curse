@@ -292,6 +292,8 @@ DataTemplate.Template = {
 		HugeAttunement = 0,
 		TitanicAttunement = 0,
 		Kindred = 0,
+		SpiritHaven = 0,
+		SpiritLure = 0,
 	},
 	Showcases = {
 		Active = "",

@@ -77,6 +77,10 @@ local function effectText(nodeId: string, rank: number): string
 		return `bind in {Format.seconds(SkillConfig.holdSeconds(rank))}`
 	elseif nodeId == "ResonantHarvest" then
 		return `+{percent(SkillConfig.harvestMultiplier(rank) - 1)} bonus finds`
+	elseif nodeId == "SpiritHaven" then
+		return `up to {SkillConfig.signalMax(rank)} spirits at once`
+	elseif nodeId == "SpiritLure" then
+		return `a new spirit every {Format.seconds(SkillConfig.signalRegenSeconds(rank))}`
 	elseif nodeId == "SwiftStep" then
 		return `walk speed {Format.number(SkillConfig.walkSpeed(rank))}`
 	elseif nodeId == "PedestalMastery" then

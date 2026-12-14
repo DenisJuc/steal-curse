@@ -23,6 +23,9 @@ return {
 			for _, event in options.Events do
 				expect.truthy(areas[event.Area], `{event.Id} area`)
 				expect.truthy(event.Luck >= 1 and event.Bonus >= 1 and event.Mutation >= 1, `{event.Id} effects`)
+				if event.BonusCap then
+					expect.truthy(event.BonusCap > Config.Spirits.MaxBonusRolls, `{event.Id} cap raises the usual one`)
+				end
 			end
 		end,
 	},

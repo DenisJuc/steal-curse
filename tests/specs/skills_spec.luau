@@ -32,7 +32,7 @@ return {
 			for id in DataTemplate.Template.Skills do
 				expect.truthy(nodes[id], `DataTemplate.Skills.{id} is not a skill node`)
 			end
-			expect.equal(count, 14, "GDD 6.6 nodes + Swift Step + Studio PedestalMastery + v0.1 Huge/Titanic/Kindred, minus Frequency Focus (Dec 8)")
+			expect.equal(count, 16, "GDD 6.6 nodes + Swift Step + Studio PedestalMastery + v0.1 Huge/Titanic/Kindred + Dec 14 Haven/Lure, minus Frequency Focus (Dec 8)")
 			expect.truthy(nodes.PedestalMastery ~= nil, "PedestalMastery node exists")
 			expect.equal(nodes.PedestalMastery.MaxRank, 5, "PedestalMastery max")
 		end,
@@ -101,6 +101,14 @@ return {
 			expect.equal(nodes.MutationResonance.MaxRank, MutationConfig.MaxRank, "mutation ranks")
 			expect.near(SkillConfig.incomeBonus(nodes.EnergyConduction.MaxRank), 1.20, 1e-9, "Energy Conduction max (60 ranks)")
 			expect.near(SkillConfig.sellBonus(nodes.SpiritMerchant.MaxRank), 0.50, 1e-9, "Spirit Merchant max")
+			expect.equal(SkillConfig.signalMax(0), Config.Signals.MaxCount, "spirits at once")
+			expect.equal(SkillConfig.signalRegenSeconds(0), Config.Signals.RegenSeconds, "spirit regen")
+			-- Dec 14 Spirit Haven / Lure: kept modest (GPT 6.2 sizing): 8 spirits, 90 s at most.
+			expect.equal(SkillConfig.signalMax(nodes.SpiritHaven.MaxRank), 8, "Spirit Haven max")
+			expect.equal(SkillConfig.signalRegenSeconds(nodes.SpiritLure.MaxRank), 90, "Spirit Lure max")
+			for rank = 1, nodes.SpiritLure.MaxRank do
+				expect.truthy(SkillConfig.signalRegenSeconds(rank) < SkillConfig.signalRegenSeconds(rank - 1), `lure rank {rank}`)
+			end
 		end,
 	},
 	{
