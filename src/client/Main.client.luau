@@ -164,6 +164,11 @@ crestPicker = ShrinePicker.Crest(screen, function()
 	closeAllExcept(crestPicker)
 	crestPicker.Open()
 end)
+local altarPicker
+altarPicker = ShrinePicker.Altar(screen, function()
+	closeAllExcept(altarPicker)
+	altarPicker.Open()
+end)
 local settingsPanel = SettingsPanel.Start(screen)
 local shopPanel
 shopPanel = ShopPanel.Start(screen, function()
@@ -194,6 +199,7 @@ menus = {
 	wardrobePanel,
 	gardenPicker,
 	crestPicker,
+	altarPicker,
 	settingsPanel,
 	shopPanel,
 	giftPanel,
@@ -266,6 +272,7 @@ CrestFX.Start()
 RebirthCeremony.Start({
 	Crest = crestPicker,
 	Garden = gardenPicker,
+	Altar = altarPicker,
 	CloseMenus = function()
 		closeAllExcept(nil)
 	end,

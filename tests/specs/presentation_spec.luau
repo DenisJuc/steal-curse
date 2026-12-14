@@ -23,6 +23,7 @@ return {
 				Epic = "Medium",
 				Legendary = "Medium",
 				Mythic = "Medium",
+				Ethereal = "Large",
 				Celestial = "Large",
 				Cosmic = "Large",
 			}

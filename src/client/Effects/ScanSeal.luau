@@ -38,7 +38,7 @@ local MIN_GAP = 0.7
 local GROUND_OFFSET = 0.2
 local CHEST_LIFT = 1.2
 -- Epic and better: the tier's relic aura flares around the player for a moment.
-local FLARE_SECONDS = { Epic = 1.2, Legendary = 1.6, Mythic = 2, Celestial = 2.2, Cosmic = 2.4 }
+local FLARE_SECONDS = { Epic = 1.2, Legendary = 1.6, Mythic = 2, Ethereal = 2.1, Celestial = 2.2, Cosmic = 2.4 }
 local BODY_HEIGHT = 5
 
 local RARE = RarityConfig.IndexById.Rare

@@ -46,6 +46,7 @@ local EPIC_PLUS = {
 	Epic = true,
 	Legendary = true,
 	Mythic = true,
+	Ethereal = true,
 	Celestial = true,
 	Cosmic = true,
 }

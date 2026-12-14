@@ -8,11 +8,11 @@ local LUCK_SWEEP = { 1, 5, 20, 60, 150, 500, 2000, 10000, 100000 }
 
 return {
 	{
-		Name = "SoftCap rows cover all 100 relics with distinct R",
+		Name = "SoftCap rows cover all 108 relics with distinct R",
 		Run = function()
 			local rows = SoftCapRarity.rows()
-			expect.equal(#rows, 100, "100 rows")
-			expect.equal(#RelicConfig.Relics, 100, "roster")
+			expect.equal(#rows, 108, "108 rows")
+			expect.equal(#RelicConfig.Relics, 108, "roster")
 			local seenR = {}
 			local dupR = 0
 			for _, row in rows do
@@ -99,7 +99,7 @@ return {
 				local lad = SoftCapRarity.ladderBandPercents(L, 20000, 500000)
 				local sum = 0
 				local maxBand = 0
-				for _, t in { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Celestial", "Cosmic" } do
+				for _, t in { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ethereal", "Celestial", "Cosmic" } do
 					sum += sc[t] or 0
 					if (sc[t] or 0) > maxBand then
 						maxBand = sc[t]

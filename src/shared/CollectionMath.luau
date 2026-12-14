@@ -177,8 +177,9 @@ local TIER_ORDER = {
 	Epic = 4,
 	Legendary = 5,
 	Mythic = 6,
-	Celestial = 7,
-	Cosmic = 8,
+	Ethereal = 7,
+	Celestial = 8,
+	Cosmic = 9,
 }
 
 function CollectionMath.autoEssenceAllowed(tierId: string): boolean
@@ -1064,8 +1065,9 @@ local TIER_RANK = {
 	Epic = 4,
 	Legendary = 5,
 	Mythic = 6,
-	Celestial = 7,
-	Cosmic = 8,
+	Ethereal = 7,
+	Celestial = 8,
+	Cosmic = 9,
 }
 
 function CollectionMath.tierRank(tierId: string?): number

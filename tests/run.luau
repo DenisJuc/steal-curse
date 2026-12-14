@@ -11,6 +11,7 @@ local suites = {
 	{ Name = "codex_fill", Tests = require("./specs/codex_fill_spec") },
 	{ Name = "codex_pages", Tests = require("./specs/codex_pages_spec") },
 	{ Name = "best_find", Tests = require("./specs/best_find_spec") },
+	{ Name = "collection_goals", Tests = require("./specs/collection_goals_spec") },
 	{ Name = "relicvfx", Tests = require("./specs/relicvfx_spec") },
 	{ Name = "model_review", Tests = require("./specs/model_review_spec") },
 	{ Name = "relic_vfx_picks", Tests = require("./specs/relic_vfx_picks_spec") },

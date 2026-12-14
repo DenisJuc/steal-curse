@@ -146,7 +146,7 @@ local function economySnapshot(player: Player): any
 		effLuck = luck
 	end
 	local income = EconomyService.GetIncomePerSec(player)
-	local inv = { Common = 0, Uncommon = 0, Rare = 0, Epic = 0, Legendary = 0, Mythic = 0, Celestial = 0, Cosmic = 0, Other = 0 }
+	local inv = { Common = 0, Uncommon = 0, Rare = 0, Epic = 0, Legendary = 0, Mythic = 0, Ethereal = 0, Celestial = 0, Cosmic = 0, Other = 0 }
 	for _, item in data.Inventory do
 		local relic = RelicConfig.ById[item.Id]
 		local tier = if relic then relic.Tier else "Other"

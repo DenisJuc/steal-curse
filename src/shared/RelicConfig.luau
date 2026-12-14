@@ -1,4 +1,4 @@
--- The relic roster: 99 anime items shown under the names players know them by (relic list v2,
+-- The relic roster: 108 anime items shown under the names players know them by (relic list v2,
 -- docs/RELIC_AUDIT.md); briefs in docs/ROSTER.md.
 -- Relic list v2 kept the ids of the 10 swapped relics so saves carry over untouched: PaladynsNecklace
 -- = Gon's Fishing Rod, SlaughterDaemon = Nobara's Hammer & Nails, MagickStone = Leaf Village Headband,
@@ -23,6 +23,8 @@ export type Relic = {
 	ObjectType: string,
 	Vfx: string,
 	Description: string,
+	-- Multiplies the income priced from its odds (Economy.relicBaseIncome).
+	IncomeBonus: number?,
 }
 
 RelicConfig.Families = { "Demonic", "Spiritual", "Arcane", "Astral" }
@@ -128,6 +130,18 @@ RelicConfig.Relics = {
 	{ Id = "BenihisagaGourd", Name = "Benihisago", Tier = "Mythic", Weight = 64, Family = "Arcane", ObjectType = "Mask", Vfx = "Spirit", Description = "Answer when it calls your name, and you're sealed inside." },
 	{ Id = "HokageHat", Name = "Hokage Hat", Tier = "Mythic", Weight = 60, Family = "Spiritual", ObjectType = "Mask", Vfx = "Ember", Description = "Heavy with every name that wore it before." },
 	{ Id = "TengensCleavers", Name = "Tengen's Nichirin Cleavers", Tier = "Mythic", Weight = 56, Family = "Astral", ObjectType = "Weapon", Vfx = "Storm", Description = "Two cleavers on one chain. Flashy, like their owner." },
+
+	-- Ethereal (8): Dec 14, between Mythic and Celestial (models still to make: placeholder shapes).
+	-- IncomeBonus 0.5: about 1.3-3.4x the best Mythic instead of 2.6-7x, so the new finds do not
+	-- speed up Rebirths much (Denis: progress must not get easier).
+	{ Id = "DeathNote", Name = "Death Note", Tier = "Ethereal", Weight = 100, IncomeBonus = 0.5, Family = "Arcane", ObjectType = "Book", Vfx = "Shadow", Description = "Write a name and think of a face. The rules are on the first page." },
+	{ Id = "KanekisMask", Name = "Kaneki's Mask", Tier = "Ethereal", Weight = 96, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Mask", Vfx = "Blood", Description = "A zipper where the mouth should be. It hides a hunger, not a face." },
+	{ Id = "PhilosophersStone", Name = "Philosopher's Stone", Tier = "Ethereal", Weight = 92, IncomeBonus = 0.5, Family = "Arcane", ObjectType = "Crystal", Vfx = "Blood", Description = "Equivalent exchange, ignored. Something terrible was paid for it." },
+	{ Id = "KyokaSuigetsu", Name = "Kyoka Suigetsu", Tier = "Ethereal", Weight = 88, IncomeBonus = 0.5, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Spirit", Description = "Look at it once and you will never see the truth again." },
+	{ Id = "Enma", Name = "Enma", Tier = "Ethereal", Weight = 84, IncomeBonus = 0.5, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Shadow", Description = "The blade that drinks its wielder's haki, and asks for more." },
+	{ Id = "Behelit", Name = "Behelit", Tier = "Ethereal", Weight = 80, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Special", Vfx = "Blood", Description = "An egg with a face, wrong in every place. It cries blood when it wakes." },
+	{ Id = "Rinnegan", Name = "Rinnegan", Tier = "Ethereal", Weight = 76, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Crystal", Vfx = "Void", Description = "Rippled rings around a pupil that sees through life and death." },
+	{ Id = "DragonSlayer", Name = "Dragon Slayer", Tier = "Ethereal", Weight = 72, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Weapon", Vfx = "Shadow", Description = "Too big to be called a sword. Too heavy, too thick, too rough." },
 
 	-- Celestial (11)
 	{ Id = "Hogyuku", Name = "Hogyoku", Tier = "Celestial", Weight = 100, Family = "Astral", ObjectType = "Special", Vfx = "Starlight", Description = "It grants what its holder's heart truly wants." },

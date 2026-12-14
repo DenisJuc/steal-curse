@@ -41,7 +41,7 @@ return {
 			local masses = RollMath.tierMasses(tiers, 1)
 			expect.near(masses[1], 0.75, 1e-15, "Common")
 			expect.near(masses[2], 1 / 4 - 1 / 45, 1e-15, "Uncommon")
-			expect.near(masses[8], 1 / 1.32e15, 1e-30, "Cosmic")
+			expect.near(masses[#masses], 1 / 1.32e15, 1e-30, "Cosmic")
 		end,
 	},
 	{

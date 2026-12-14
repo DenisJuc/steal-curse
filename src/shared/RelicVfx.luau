@@ -27,6 +27,7 @@ RelicVfx.Pools = {
 	Epic = { "Aura_Epic", "Aura_Rise", "Aura_Wind" },
 	Legendary = { "Aura_Legendary", "Aura_Epic", "Aura_Mythic" },
 	Mythic = { "Aura_Mythic", "Aura_Legendary", "Aura_Celestial" },
+	Ethereal = { "Aura_Celestial", "Aura_Mythic", "Aura_Rays" },
 	Celestial = { "Aura_Celestial", "Aura_Cosmic", "Aura_Mythic" },
 	Cosmic = { "Aura_Cosmic", "Aura_Celestial", "Aura_Rays" },
 } :: { [string]: { string } }
@@ -42,6 +43,7 @@ RelicVfx.TierLook = {
 	Epic = { Boost = 1.0, Density = 1.0, Tint = 0.5, Layers = 1 },
 	Legendary = { Boost = 1.05, Density = 1.0, Tint = 0.45, Layers = 2 },
 	Mythic = { Boost = 1.1, Density = 1.1, Tint = 0.4, Layers = 2 },
+	Ethereal = { Boost = 1.12, Density = 1.15, Tint = 0.38, Layers = 2 },
 	Celestial = { Boost = 1.15, Density = 1.2, Tint = 0.35, Layers = 2 },
 	Cosmic = { Boost = 1.2, Density = 1.3, Tint = 0.3, Layers = 3 },
 } :: { [string]: { Boost: number, Density: number, Tint: number, Layers: number } }

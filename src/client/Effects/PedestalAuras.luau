@@ -27,6 +27,7 @@ PedestalAuras.ByTier = {
 	Epic = "Aura_Epic",
 	Legendary = "Aura_Legendary",
 	Mythic = "Aura_Mythic",
+	Ethereal = "Aura_Mythic",
 	Celestial = "Aura_Celestial",
 	Cosmic = "Aura_Cosmic",
 } :: { [string]: string }

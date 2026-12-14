@@ -153,6 +153,8 @@ export type Data = {
 	GardenChoice: string,
 	-- Crest picked at the Showcase's crest tablet (BaseDecor.Crests id; "" = not chosen yet).
 	CrestChoice: string,
+	-- Relic picked for the Great Altar (BaseDecor.altarKey; "" = Display best).
+	AltarChoice: string,
 	-- Spirit lantern colours (Config.Lanterns): owned ids and the one shown ("" = default).
 	Lanterns: {
 		Owned: { [string]: number },
@@ -165,6 +167,8 @@ export type Data = {
 	Mastery: { [string]: number },
 	-- Cursed Shrines cleansed: [shrineId] = time.
 	Cleansed: { [string]: number },
+	-- Collection goals (CollectionGoals): steps done per track id.
+	CollectionGoals: { [string]: number },
 	-- Daily bounties (Bounties module).
 	Bounties: {
 		-- UTC day number the daily slots belong to.
@@ -313,6 +317,7 @@ DataTemplate.Template = {
 	TitleChoice = "Auto",
 	GardenChoice = "",
 	CrestChoice = "",
+	AltarChoice = "",
 	Lanterns = {
 		Owned = {},
 		Active = "",
@@ -320,6 +325,7 @@ DataTemplate.Template = {
 	WardrobeSeen = {},
 	Mastery = {},
 	Cleansed = {},
+	CollectionGoals = {},
 	Bounties = {
 		Day = 0,
 		Slots = {},

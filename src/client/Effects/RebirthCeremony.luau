@@ -4,7 +4,9 @@
 --   1. the camera swings up to the crest on the hall, which flares, whirls and plays its signature
 --      move (CrestFX.Celebrate), with a "Crest upgraded" banner;
 --   2. the crest picker opens ("Your crest is now Bronze: choose its symbol");
---   3. when that closes, the garden picker opens with the newly unlocked garden tagged NEW.
+--   3. when that closes, the garden picker opens with the newly unlocked garden tagged NEW;
+--   4. then the altar picker (Dec 14, Denis: crest -> garden -> best relic), to choose the relic
+--      the Great Altar shows.
 -- It waits until the player is home (near their shrine) and the Rebirth menu and burst are done;
 -- a Rebirth made away from home plays the ceremony the next time they come back this session.
 
@@ -28,7 +30,7 @@ local SWING = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InO
 local HOLD = 3.4
 
 type Picker = { Celebrate: (title: string, highlight: string?, onClosed: ((finished: boolean) -> ())?) -> () }
-export type Options = { Crest: Picker, Garden: Picker, CloseMenus: () -> () }
+export type Options = { Crest: Picker, Garden: Picker, Altar: Picker?, CloseMenus: () -> () }
 
 local function myPlot(player: Player): Model?
 	local map = workspace:FindFirstChild("Map")
@@ -129,8 +131,15 @@ function RebirthCeremony.Start(options: Options)
 				running = false
 				return
 			end
-			options.Garden.Celebrate(`New garden unlocked: {newGarden.Name}`, newGarden.Id, function()
-				running = false
+			options.Garden.Celebrate(`New garden unlocked: {newGarden.Name}`, newGarden.Id, function(gardenFinished)
+				local altar = options.Altar
+				if not altar or not gardenFinished then
+					running = false
+					return
+				end
+				altar.Celebrate("Choose the relic your altar shows", nil, function()
+					running = false
+				end)
 			end)
 		end)
 	end

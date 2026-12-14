@@ -6,6 +6,9 @@
 --     padlock and the Rebirth they need, after the free ones; a tap on one only shakes it.
 --   * Crest (Dec 11, batch 3): at the Showcase's crest tablet, the crest symbols (PickCrest). The
 --     crest shows on the tablet, the hall above the Resonator and the gate sign.
+--   * Altar (Dec 14, Denis: "choose your own relic to display and have a button that's like
+--     display best"): at the Great Altar, "Display best" then the relics you hold, best first
+--     (AltarAction). The list is asked for each time it opens and scrolls sideways.
 -- Not a menu window: a window would blur and dim the shrine behind it. Each still sits in Main's
 -- menu list, so opening another menu closes it.
 -- Closes with the X, Escape / B, the Roblox menu, another menu, dying, a released shrine or walking
@@ -19,7 +22,11 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local BaseDecor = require(ReplicatedStorage.Shared.BaseDecor)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local Icons = require(script.Parent.Icons)
+local Odds = require(script.Parent.Odds)
+local RelicViewport = require(script.Parent.RelicViewport)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -46,8 +53,14 @@ type Spec = {
 	Title: string,
 	Object: string, -- the prompt's ObjectText
 	Attribute: string, -- the plot attribute with the shown choice (the server sets it)
-	Remote: RemoteEvent,
+	Remote: RemoteEvent?,
+	-- Instead of Remote: called with the tapped choice's Id.
+	Pick: ((id: string) -> ())?,
 	Options: { Option },
+	-- Choices that change (the altar's relics): asked for each time it opens (may yield), and the
+	-- strip scrolls sideways past MaxVisible tiles.
+	Load: (() -> { Option }?)?,
+	MaxVisible: number?,
 	Anchor: (plot: Model) -> BasePart?,
 	-- Camera eye and focus while open.
 	View: (plot: Model, anchor: BasePart) -> (Vector3, Vector3),
@@ -152,14 +165,19 @@ end
 local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	local player = Players.LocalPlayer
 	-- Free choices first, then the locked ones by the Rebirth that unlocks them.
-	local options = table.clone(spec.Options)
-	table.sort(options, function(a, b)
-		if (a.Rebirths or 0) ~= (b.Rebirths or 0) then
-			return (a.Rebirths or 0) < (b.Rebirths or 0)
-		end
-		return (table.find(spec.Options, a) or 0) < (table.find(spec.Options, b) or 0)
-	end)
-	local width = #options * CELL + (#options - 1) * GAP + 40
+	local function sorted(list: { Option }): { Option }
+		local out = table.clone(list)
+		table.sort(out, function(a, b)
+			if (a.Rebirths or 0) ~= (b.Rebirths or 0) then
+				return (a.Rebirths or 0) < (b.Rebirths or 0)
+			end
+			return (table.find(list, a) or 0) < (table.find(list, b) or 0)
+		end)
+		return out
+	end
+	local options = sorted(spec.Options)
+	local shownCount = if spec.Load then spec.MaxVisible or 7 else #options
+	local width = shownCount * CELL + (shownCount - 1) * GAP + 40
 
 	local strip = UIKit.create("Frame", {
 		Name = spec.Name,
@@ -238,7 +256,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		tween:Play()
 	end
 
-	local row = UIKit.create("Frame", {
+	local row = UIKit.create(if spec.Load then "ScrollingFrame" else "Frame", {
 		Name = "Tiles",
 		BackgroundTransparency = 1,
 		Position = UDim2.fromOffset(20, 46),
@@ -247,88 +265,113 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 	}, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			HorizontalAlignment = if spec.Load then Enum.HorizontalAlignment.Left else Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, GAP),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 	})
-	for order, option in options do
-		local cell = UIKit.create("Frame", {
-			Name = option.Id,
-			BackgroundTransparency = 1,
-			LayoutOrder = order,
-			Size = UDim2.new(0, CELL, 1, 0),
-			Parent = row,
-		})
-		local glow = UIKit.create("ImageLabel", {
-			Name = "Glow",
-			Image = UIKit.Images.HexGlow,
-			ImageColor3 = UIKit.Bright.Gold,
-			BackgroundTransparency = 1,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, TILE * UIKit.HEX_RATIO / 2),
-			Size = UDim2.fromOffset(TILE + 26, (TILE + 26) * UIKit.HEX_RATIO),
-			ScaleType = Enum.ScaleType.Fit,
-			Visible = false,
-			Parent = cell,
-		})
-		local hex = UIKit.hexTile({
-			Name = "Hex",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, TILE * UIKit.HEX_RATIO / 2),
-			Size = UDim2.fromOffset(TILE - 12, (TILE - 12) * UIKit.HEX_RATIO),
-			Parent = cell,
-		}, option.Color, function()
-			local tile = tiles[option.Id]
-			if not unlocked(option, rebirths()) then
-				-- Locked: a quick shake, no pick (the server refuses it too).
-				shake(tile.Hex)
-				return
+	if row:IsA("ScrollingFrame") then
+		row.BorderSizePixel = 0
+		row.ScrollingDirection = Enum.ScrollingDirection.X
+		row.AutomaticCanvasSize = Enum.AutomaticSize.X
+		row.CanvasSize = UDim2.new()
+		row.ScrollBarThickness = 6
+		row.ScrollBarImageColor3 = UIKit.Bright.Gold
+		row.VerticalScrollBarInset = Enum.ScrollBarInset.None
+		row.HorizontalScrollBarInset = Enum.ScrollBarInset.ScrollBar
+		row.ClipsDescendants = true
+	end
+	local refreshLocks: () -> ()
+	local function buildTiles()
+		for _, child in row:GetChildren() do
+			if child:IsA("GuiObject") then
+				child:Destroy()
 			end
-			-- (The shown choice can be tapped too: until a player picks, it is only the default,
-			-- and tapping it saves it. The server ignores a pick it already has.)
-			if os.clock() - lastTap < TAP_SECONDS then
-				return
-			end
-			lastTap = os.clock()
-			tapToken += 1
-			local token = tapToken
-			paintSelection(option.Id)
-			spec.Remote:FireServer(option.Id)
-			-- If the server refused, show what the plot really has again (only for the last tap).
-			task.delay(2, function()
-				if open and token == tapToken and currentId() ~= shownId then
-					paintSelection(currentId())
+		end
+		table.clear(tiles)
+		for order, option in options do
+			local cell = UIKit.create("Frame", {
+				Name = option.Id,
+				BackgroundTransparency = 1,
+				LayoutOrder = order,
+				Size = UDim2.new(0, CELL, 1, 0),
+				Parent = row,
+			})
+			local glow = UIKit.create("ImageLabel", {
+				Name = "Glow",
+				Image = UIKit.Images.HexGlow,
+				ImageColor3 = UIKit.Bright.Gold,
+				BackgroundTransparency = 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, TILE * UIKit.HEX_RATIO / 2),
+				Size = UDim2.fromOffset(TILE + 26, (TILE + 26) * UIKit.HEX_RATIO),
+				ScaleType = Enum.ScaleType.Fit,
+				Visible = false,
+				Parent = cell,
+			})
+			local hex = UIKit.hexTile({
+				Name = "Hex",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, TILE * UIKit.HEX_RATIO / 2),
+				Size = UDim2.fromOffset(TILE - 12, (TILE - 12) * UIKit.HEX_RATIO),
+				Parent = cell,
+			}, option.Color, function()
+				local tile = tiles[option.Id]
+				if not unlocked(option, rebirths()) then
+					-- Locked: a quick shake, no pick (the server refuses it too).
+					shake(tile.Hex)
+					return
 				end
+				-- (The shown choice can be tapped too: until a player picks, it is only the default,
+				-- and tapping it saves it. The server ignores a pick it already has.)
+				if os.clock() - lastTap < TAP_SECONDS then
+					return
+				end
+				lastTap = os.clock()
+				tapToken += 1
+				local token = tapToken
+				paintSelection(option.Id)
+				if spec.Pick then
+					task.spawn(spec.Pick, option.Id)
+				elseif spec.Remote then
+					spec.Remote:FireServer(option.Id)
+				end
+				-- If the server refused, show what the plot really has again (only for the last tap).
+				task.delay(2, function()
+					if open and token == tapToken and currentId() ~= shownId then
+						paintSelection(currentId())
+					end
+				end)
 			end)
-		end)
-		local decor = UIKit.create("Frame", {
-			Name = "Decor",
-			BackgroundTransparency = 1,
-			Size = UDim2.fromScale(1, 1),
-			Parent = hex,
-		})
-		option.Decorate(decor)
-		local lock = Icons.padlock(hex, 30, UIKit.Bright.TextSoft)
-		lock.Name = "Lock"
-		lock.AnchorPoint = Vector2.new(0.5, 0.5)
-		lock.Position = UDim2.fromScale(0.5, 0.5)
-		lock.ZIndex = hex.ZIndex + 2
-		local name = UIKit.inkLabel({
-			Name = "Name",
-			Text = option.Name,
-			TextSize = 15,
-			TextScaled = true,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.5, 1),
-			Size = UDim2.new(1, -4, 0, 20),
-			Parent = cell,
-		})
-		tiles[option.Id] = { Glow = glow, Hex = hex, Name = name, Lock = lock }
+			local decor = UIKit.create("Frame", {
+				Name = "Decor",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				Parent = hex,
+			})
+			option.Decorate(decor)
+			local lock = Icons.padlock(hex, 30, UIKit.Bright.TextSoft)
+			lock.Name = "Lock"
+			lock.AnchorPoint = Vector2.new(0.5, 0.5)
+			lock.Position = UDim2.fromScale(0.5, 0.5)
+			lock.ZIndex = hex.ZIndex + 2
+			local name = UIKit.inkLabel({
+				Name = "Name",
+				Text = option.Name,
+				TextSize = 15,
+				TextScaled = true,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.fromScale(0.5, 1),
+				Size = UDim2.new(1, -4, 0, 20),
+				Parent = cell,
+			})
+			tiles[option.Id] = { Glow = glow, Hex = hex, Name = name, Lock = lock }
+		end
+		refreshLocks()
 	end
 	-- Grey tile, padlock and "Rebirth N" for each choice the player has not unlocked.
-	local function refreshLocks()
+	refreshLocks = function()
 		for _, option in options do
 			local tile = tiles[option.Id]
 			local locked = not unlocked(option, rebirths())
@@ -343,7 +386,7 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 			tile.Name.TextColor3 = if locked then UIKit.Bright.TextSoft else UIKit.Bright.Text
 		end
 	end
-	refreshLocks()
+	buildTiles()
 	player:GetAttributeChangedSignal("Rebirths"):Connect(refreshLocks)
 
 	UIKit.chunkyButton({
@@ -362,7 +405,10 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		return if plot then spec.Anchor(plot) else nil
 	end
 
+	-- Bumped on every close, so a list still loading when the player moved on never opens it.
+	local loadToken = 0
 	close = function(finished: boolean?)
+		loadToken += 1
 		if not open then
 			return
 		end
@@ -405,10 +451,24 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		end
 	end
 
+	local loading = false
 	local function openPicker()
 		local anchor = anchorPart()
-		if open or not anchor or not plot then
+		if open or loading or not anchor or not plot then
 			return
+		end
+		if spec.Load then
+			loading = true
+			local token = loadToken
+			local list = spec.Load()
+			loading = false
+			anchor = anchorPart()
+			if token ~= loadToken or open or not list or not anchor or not plot then
+				return
+			end
+			options = sorted(list)
+			buildTiles()
+			row.CanvasPosition = Vector2.zero
 		end
 		open = true
 		paintSelection(currentId())
@@ -430,8 +490,10 @@ local function start(screen: ScreenGui, onOpen: () -> (), spec: Spec): Picker
 		cameraTween:Play()
 		-- Controllers: start on the shown choice so the D-pad moves along the strip.
 		if UserInputService.GamepadEnabled then
-			local tile = tiles[shownId or ""] or tiles[options[1].Id]
-			GuiService.SelectedObject = tile.Hex
+			local tile = tiles[shownId or ""] or (options[1] and tiles[options[1].Id])
+			if tile then
+				GuiService.SelectedObject = tile.Hex
+			end
 		end
 		leaveWatch = RunService.Heartbeat:Connect(function()
 			local character = player.Character
@@ -617,6 +679,143 @@ function ShrinePicker.Garden(screen: ScreenGui, onOpen: () -> ()): Picker
 			local toward = Vector3.new(center.X - anchor.Position.X, 0, center.Z - anchor.Position.Z).Unit
 			return anchor.Position + toward * 24 + Vector3.new(0, 22, 0), anchor.Position + Vector3.new(0, 8, 0)
 		end,
+	})
+end
+
+-- From the courtyard side and above, so the relic sits below the strip.
+local function altarView(plot: Model, anchor: BasePart): (Vector3, Vector3)
+	local center = plot:GetPivot().Position
+	local toward = Vector3.new(center.X - anchor.Position.X, 0, center.Z - anchor.Position.Z).Unit
+	return anchor.Position + toward * 16 + Vector3.new(0, 11, 0), anchor.Position + Vector3.new(0, 4, 0)
+end
+
+-- The altar picker, at the Great Altar: "Display best" first, then the relics the player holds.
+function ShrinePicker.Altar(screen: ScreenGui, onOpen: () -> ()): Picker
+	local action = Remotes:WaitForChild("AltarAction") :: RemoteFunction
+	local function render(decor: GuiObject, relicId: string, size: string?)
+		local view = RelicViewport.new(relicId, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.48),
+			Size = UDim2.fromScale(0.8, 0.8),
+			ZIndex = decor.ZIndex + 1,
+		}, size)
+		view.Parent = decor
+	end
+	local function load(): { Option }?
+		local ok, result = pcall(function()
+			return action:InvokeServer("List")
+		end)
+		if not ok or type(result) ~= "table" or type(result.Options) ~= "table" then
+			return nil
+		end
+		local best: any = nil
+		for _, entry in result.Options do
+			if entry.Key == result.Best then
+				best = entry
+			end
+		end
+		local list: { Option } = {
+			{
+				Id = "",
+				Name = "Display best",
+				Color = UIKit.Bright.Gold,
+				-- The relic "best" shows now, under a gold BEST tag.
+				Decorate = function(decor: GuiObject)
+					if best then
+						render(decor, best.Id, best.Size)
+					end
+					UIKit.inkLabel({
+						Name = "Best",
+						Text = "BEST",
+						TextSize = 16,
+						TextColor3 = UIKit.Bright.Gold,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						AnchorPoint = Vector2.new(0.5, 1),
+						Position = UDim2.fromScale(0.5, 0.95),
+						Size = UDim2.fromOffset(60, 18),
+						ZIndex = decor.ZIndex + 3,
+						Parent = decor,
+					}, 2.5)
+				end,
+			},
+		}
+		for _, entry in result.Options do
+			local relic = RelicConfig.ById[entry.Id]
+			if relic then
+				local mutation = entry.Mutation and MutationConfig.ById[entry.Mutation]
+				table.insert(list, {
+					Id = entry.Key,
+					Name = Odds.displayName(entry.Id, entry.Mutation, entry.Size),
+					Color = UIKit.tierColor(relic.Tier),
+					Decorate = function(decor: GuiObject)
+						render(decor, entry.Id, entry.Size)
+						if mutation then
+							UIKit.create("Frame", {
+								Name = "Mutation",
+								AnchorPoint = Vector2.new(0.5, 1),
+								Position = UDim2.fromScale(0.5, 0.92),
+								Size = UDim2.fromOffset(14, 14),
+								BackgroundColor3 = Color3.fromHex(mutation.Color),
+								ZIndex = decor.ZIndex + 3,
+								Parent = decor,
+							}, { UIKit.corner(999), UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 2 }) })
+						end
+					end,
+				})
+			end
+		end
+		return list
+	end
+	return start(screen, onOpen, {
+		Name = "AltarPicker",
+		Title = "Choose your altar relic",
+		Object = "Great Altar",
+		Attribute = "AltarChoice",
+		Pick = function(id: string)
+			pcall(function()
+				action:InvokeServer("Pick", id)
+			end)
+		end,
+		Options = {},
+		Load = load,
+		MaxVisible = 7,
+		Anchor = function(plot)
+			local altar = plot:FindFirstChild("GreatAltar", true)
+			local anchor = altar and altar:FindFirstChild("AltarAnchor")
+			return if anchor and anchor:IsA("BasePart") then anchor else nil
+		end,
+		-- Your own character and whatever of the shrine stands between the camera and the altar
+		-- (pillars, the hall's eaves) are hidden for you while you choose.
+		Clear = function(plot)
+			local hidden: { Instance } = {}
+			local character = Players.LocalPlayer.Character
+			if character then
+				table.insert(hidden, character)
+			end
+			local altar = plot:FindFirstChild("GreatAltar", true)
+			local anchor = altar and altar:FindFirstChild("AltarAnchor")
+			if not (anchor and anchor:IsA("BasePart")) then
+				return hidden
+			end
+			local eye, focus = altarView(plot, anchor)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local skip: { Instance } = { altar }
+			if character then
+				table.insert(skip, character)
+			end
+			for _ = 1, 8 do
+				params.FilterDescendantsInstances = skip
+				local hit = workspace:Raycast(eye, focus - eye, params)
+				if not hit or hit.Instance:IsA("Terrain") then
+					break
+				end
+				table.insert(skip, hit.Instance)
+				table.insert(hidden, hit.Instance)
+			end
+			return hidden
+		end,
+		View = altarView,
 	})
 end
 

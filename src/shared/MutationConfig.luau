@@ -122,6 +122,7 @@ end
 -- Cosmic Abyssal is about 1 Cosmic in 31 (~230 h) and Abyssal stays the rarest variant everywhere.
 MutationConfig.TierChanceMult = {
 	Mythic = 1.5,
+	Ethereal = 2,
 	Celestial = 2.5,
 	Cosmic = 4,
 } :: { [string]: number }

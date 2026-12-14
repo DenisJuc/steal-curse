@@ -95,6 +95,19 @@ local function boardOf(player: Player, data: any): { [number]: any }
 	return board
 end
 
+-- CE waiting on all of a player's pads, as the "StoredCE" attribute (Dec 14, Denis approved: the
+-- HUD shows what is waiting at home; collecting stays manual).
+local function mirrorStored(player: Player, data: any)
+	local total = 0
+	for _, pedestal in boardOf(player, data) do
+		total += tonumber(pedestal.Stored) or 0
+	end
+	total = Economy.safeCE(total)
+	if player:GetAttribute("StoredCE") ~= total then
+		player:SetAttribute("StoredCE", total)
+	end
+end
+
 -- Copies that stack together: same relic, mutation and size. Huge and Titanic copies stack only
 -- with copies of their own size, never with Normal ones (Dec 5, Denis).
 local function groupOf(item: any): string
@@ -336,6 +349,10 @@ function PedestalService.Refresh(player: Player)
 	if not snapshot then
 		return
 	end
+	local refreshed = DataService.Get(player)
+	if refreshed then
+		mirrorStored(player, refreshed)
+	end
 	ShrineState:FireClient(player, snapshot)
 	PedestalVisuals.Apply(PlotService.GetPlot(player), snapshot.Slots)
 	EconomyService.Mirror(player)
@@ -369,6 +386,7 @@ function PedestalService.StoreIncome(player: Player, earned: number)
 			PedestalVisuals.SetStored(plot, slot, pedestal.Stored)
 		end
 	end
+	mirrorStored(player, data)
 end
 
 -- Pays a pedestal's stored CE to its owner. Returns the amount (0 when empty).
@@ -388,6 +406,7 @@ function PedestalService.Collect(player: Player, slot: number): number
 	IncomeCollected:FireClient(player, slot, amount)
 	EconomyService.Add(player, amount)
 	PedestalVisuals.SetStored(PlotService.GetPlot(player), slot, 0)
+	mirrorStored(player, data :: any)
 	return amount
 end
 

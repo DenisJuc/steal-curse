@@ -63,6 +63,7 @@ local BASELINE_CHANCE: { [string]: ChanceRow } = {
 	Epic = { Huge = 1 / (90 * EARLY_HUGE_THIN), Titanic = 1 / (700 * EARLY_TITANIC_THIN) },
 	Legendary = { Huge = 1 / 70, Titanic = 1 / 450 },
 	Mythic = { Huge = 1 / 55, Titanic = 1 / 320 },
+	Ethereal = { Huge = 1 / 50, Titanic = 1 / 270 },
 	Celestial = { Huge = 1 / 45, Titanic = 1 / 220 },
 	Cosmic = { Huge = 1 / 40, Titanic = 1 / 180 },
 }
@@ -83,6 +84,7 @@ local BALANCED_STUDIO_CHANCE: { [string]: ChanceRow } = {
 	Epic = { Huge = 1 / (95 * EARLY_HUGE_THIN), Titanic = 1 / (800 * EARLY_TITANIC_THIN) },
 	Legendary = { Huge = 1 / 75, Titanic = 1 / 520 },
 	Mythic = { Huge = 1 / 55, Titanic = 1 / 320 },
+	Ethereal = { Huge = 1 / 50, Titanic = 1 / 270 },
 	Celestial = { Huge = 1 / 45, Titanic = 1 / 220 },
 	Cosmic = { Huge = 1 / 40, Titanic = 1 / 180 },
 }

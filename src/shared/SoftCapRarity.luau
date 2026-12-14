@@ -22,9 +22,15 @@ export type RelicRow = {
 	M: number,
 }
 
-local TIER_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Celestial", "Cosmic" }
+local TIER_ORDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Ethereal", "Celestial", "Cosmic" }
 
 -- Authored R bands (log-spaced by descending Weight within tier). Rev 4 / SoftCap_P4 baseline.
+-- Ethereal (Dec 14): between Mythic and Celestial. R is its authored band before TOP_TIER_EASE (the
+-- live drop odds divide it by the ease; income is priced from the band as written). M sits between
+-- Mythic's and Celestial's caps.
+local ETHEREAL_R_LO, ETHEREAL_R_HI = 6e7, 3e8
+local ETHEREAL_M = 0.02
+
 local BAND_R_DEFAULT = {
 	Common = { 2.0, 18.0 },
 	Uncommon = { 22.0, 90.0 },
@@ -32,6 +38,7 @@ local BAND_R_DEFAULT = {
 	Epic = { 2500.0, 22000.0 },
 	Legendary = { 8e4, 5e5 },
 	Mythic = { 2e6, 1.2e7 },
+	Ethereal = { ETHEREAL_R_LO, ETHEREAL_R_HI },
 	Celestial = { 5e9, 8e10 },
 	Cosmic = { 2e13, 1.2e14 },
 }
@@ -43,6 +50,7 @@ local BAND_M_DEFAULT = {
 	Epic = 0.35,
 	Legendary = 0.1,
 	Mythic = 0.035,
+	Ethereal = ETHEREAL_M,
 	Celestial = 0.012,
 	Cosmic = 0.005,
 }
@@ -61,6 +69,7 @@ local BAND_M_SOFTEN_D = {
 	Epic = 0.58,
 	Legendary = 0.18,
 	Mythic = 0.035,
+	Ethereal = ETHEREAL_M,
 	Celestial = 0.012,
 	Cosmic = 0.005,
 }
@@ -72,6 +81,7 @@ local BAND_R_SOFTEN_D = {
 	Epic = { 1600.0, 16000.0 },
 	Legendary = { 8e4, 5e5 },
 	Mythic = { 2e6, 1.2e7 },
+	Ethereal = { ETHEREAL_R_LO, ETHEREAL_R_HI },
 	Celestial = { 5e9, 8e10 },
 	Cosmic = { 2e13, 1.2e14 },
 }
@@ -79,7 +89,7 @@ local BAND_R_SOFTEN_D = {
 -- SoftenD_Top (Dec 6 economy plan, step 2): SoftenD with the top tiers easier to reach at high
 -- luck. Authored R is divided by these; M (the cap at very high luck) is unchanged. Relic income
 -- stays priced from SoftenD (BalanceTrials.incomeProfile), so easier drops don't cut income.
-local TOP_TIER_EASE = { Mythic = 1.4, Celestial = 25, Cosmic = 1000 }
+local TOP_TIER_EASE = { Mythic = 1.4, Ethereal = 4, Celestial = 25, Cosmic = 1000 }
 
 local function easedBands(bands: { [string]: { number } }, ease: { [string]: number }): { [string]: { number } }
 	local out = {}

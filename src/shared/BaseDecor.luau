@@ -49,6 +49,51 @@ function BaseDecor.altarPick(items: { Item }, tierIndexOf: (string) -> number): 
 	return best
 end
 
+-- Dec 14 (Denis: "make it customizable, aka choose your own relic to display and have a button
+-- that's like display best"): the owner can pick any relic they hold for the altar. The pick is
+-- saved as a key (relic, size, mutation), so any copy of it shows; "" = Display best (altarPick).
+function BaseDecor.altarKey(item: Item): string
+	return `{item.Id}|{item.Size or ""}|{item.Mutation or ""}`
+end
+
+-- What the altar shows: the picked relic while the owner still holds a copy, else the best one.
+function BaseDecor.altarChoice(items: { Item }, choice: string?, tierIndexOf: (string) -> number): Item?
+	if type(choice) == "string" and choice ~= "" then
+		for _, item in items do
+			if BaseDecor.altarKey(item) == choice then
+				return item
+			end
+		end
+	end
+	return BaseDecor.altarPick(items, tierIndexOf)
+end
+
+-- The picker's choices: one per relic + size + mutation the owner holds, best first (size, then
+-- rarity, then mutated), at most `max`.
+function BaseDecor.altarOptions(items: { Item }, tierIndexOf: (string) -> number, max: number): { Item }
+	local seen: { [string]: boolean } = {}
+	local list: { { Item: Item, Score: number, Key: string } } = {}
+	for _, item in items do
+		local key = BaseDecor.altarKey(item)
+		if not seen[key] then
+			seen[key] = true
+			local score = (SIZE_RANK[item.Size or ""] or 0) * 1000 + tierIndexOf(item.Id) * 10 + (if item.Mutation then 1 else 0)
+			table.insert(list, { Item = item, Score = score, Key = key })
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.Score ~= b.Score then
+			return a.Score > b.Score
+		end
+		return a.Key < b.Key
+	end)
+	local out = {}
+	for index = 1, math.min(max, #list) do
+		out[index] = list[index].Item
+	end
+	return out
+end
+
 -- stylua: ignore
 BaseDecor.Gardens = {
 	{ Id = "Sakura", Name = "Sakura Garden", Accent = { 255, 150, 190 }, Ground = { Material = "Grass", Color = { 70, 84, 58 } }, Pieces = {

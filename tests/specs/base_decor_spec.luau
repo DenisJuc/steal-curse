@@ -154,4 +154,26 @@ return {
 			expect.equal(BaseDecor.resonatorTierFor(999), #tiers, "caps at the top tier")
 		end,
 	},
+	{
+		Name = "altar picks: a held pick shows, a lost one falls back to best; options are unique, best first",
+		Run = function()
+			local tierOf = function(id: string): number
+				return if id == "M" then 6 elseif id == "L" then 5 else 1
+			end
+			local items = {
+				{ Uid = 1, Id = "L" },
+				{ Uid = 2, Id = "L" },
+				{ Uid = 3, Id = "M", Mutation = "Golden" },
+				{ Uid = 4, Id = "C", Size = "Huge" },
+			}
+			expect.equal(BaseDecor.altarChoice(items, "", tierOf).Uid, 4, "best: the Huge")
+			expect.equal(BaseDecor.altarChoice(items, "M||Golden", tierOf).Uid, 3, "the pick")
+			expect.equal(BaseDecor.altarChoice(items, "X||", tierOf).Uid, 4, "a pick no longer held: best")
+			local options = BaseDecor.altarOptions(items, tierOf, 10)
+			expect.equal(#options, 3, "two L copies are one choice")
+			expect.equal(options[1].Id, "C", "sized first")
+			expect.equal(options[2].Id, "M", "then rarer")
+			expect.equal(#BaseDecor.altarOptions(items, tierOf, 2), 2, "capped")
+		end,
+	},
 }

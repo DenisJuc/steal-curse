@@ -33,6 +33,7 @@ CollectionConfig.EssenceByTier = {
 	Epic = 12,
 	Legendary = 35,
 	Mythic = 90,
+	Ethereal = 140,
 	Celestial = 220,
 	Cosmic = 550,
 }
@@ -57,6 +58,7 @@ CollectionConfig.FusionEssenceCostByTier = {
 	Epic = 220,
 	Legendary = 550,
 	Mythic = 1400,
+	Ethereal = 2200,
 	Celestial = 3500,
 	Cosmic = 8000,
 }
@@ -133,6 +135,7 @@ CollectionConfig.CharmPotencyByTier = {
 	Epic = 2.1,
 	Legendary = 2.5,
 	Mythic = 2.9,
+	Ethereal = 3.1,
 	Celestial = 3.3,
 	Cosmic = 3.8,
 }

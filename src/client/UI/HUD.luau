@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
@@ -15,6 +16,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local SealLadder = require(ReplicatedStorage.Shared.SealLadder)
 local SealPanel = require(script.Parent.SealPanel)
 local Format = require(ReplicatedStorage.Shared.Format)
+local GoalsCard = require(script.Parent.GoalsCard)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local Icons = require(script.Parent.Icons)
 local SocialPrompts = require(script.Parent.SocialPrompts)
@@ -194,12 +196,54 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		Size = UDim2.new(1, -60, 0, 16),
 		Parent = cePill,
 	})
+	-- Dec 14 (Denis approved; collecting stays manual): CE waiting on your pads shows beside the
+	-- rate once it is more than a few seconds of income ("+2.3B/s · 41B at home"), and turns into
+	-- a gold "Collect 41B: Rebirth!" when collecting it would pay for the next Rebirth. Long
+	-- testers sat in the wild for hours with their income piling up unseen.
+	rateLabel.RichText = true
+	local STORED_SECONDS = 20
+	local storedPulse: Tween? = nil
 	local function refreshRate()
 		local perSecond = player:GetAttribute("IncomePerSec") or 0
-		rateLabel.Text = if perSecond > 0 then `+{Format.rate(perSecond)}` else "Place a relic to earn CE"
-		rateLabel.TextColor3 = if perSecond > 0 then colors.Jade else colors.SubText
+		local stored = player:GetAttribute("StoredCE")
+		stored = if type(stored) == "number" and stored == stored then stored else 0
+		local ce = player:GetAttribute("CE") or 0
+		local cost = Rebirth.cost(BalanceTrials.rebirthSettings(Config.Rebirth), player:GetAttribute("Rebirths") or 0)
+		local showStored = stored > math.max(1, perSecond * STORED_SECONDS)
+		-- Any amount that completes the Rebirth counts, even under the "at home" threshold.
+		local unlocksRebirth = stored > 0 and ce + 1e-9 < cost and ce + stored + 1e-9 >= cost
+		if unlocksRebirth then
+			rateLabel.Text = `Collect {Format.ce(stored)}: Rebirth!`
+			rateLabel.TextColor3 = colors.Gold
+		elseif perSecond <= 0 and not showStored then
+			rateLabel.Text = "Place a relic to earn CE"
+			rateLabel.TextColor3 = colors.SubText
+		else
+			local rate = if perSecond > 0 then `+{Format.rate(perSecond)}` else ""
+			local home = if showStored
+				then `<font color="#{colors.Gold:ToHex()}">{Format.ce(stored)} at home</font>`
+				else ""
+			rateLabel.Text = rate .. (if rate ~= "" and home ~= "" then " \u{00B7} " else "") .. home
+			rateLabel.TextColor3 = colors.Jade
+		end
+		-- A slow breathing outline while collecting would buy the Rebirth.
+		if unlocksRebirth and not storedPulse then
+			local pulse = TweenService:Create(
+				rateLabel,
+				TweenInfo.new(0.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ TextStrokeTransparency = 0 }
+			)
+			pulse:Play()
+			storedPulse = pulse
+		elseif not unlocksRebirth and storedPulse then
+			storedPulse:Cancel()
+			storedPulse = nil
+			rateLabel.TextStrokeTransparency = 0.4
+		end
 	end
-	player:GetAttributeChangedSignal("IncomePerSec"):Connect(refreshRate)
+	for _, name in { "IncomePerSec", "StoredCE", "CE", "Rebirths" } do
+		player:GetAttributeChangedSignal(name):Connect(refreshRate)
+	end
 	refreshRate()
 	local setCE = Motion.counter(ceLabel, function(value: number): string
 		return `{Format.ce(value)} CE`
@@ -615,6 +659,9 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	end
 	player:GetAttributeChangedSignal("ScanPaused"):Connect(refreshPaused)
 	refreshPaused()
+	-- Collection goals under the tiles (Dec 14; GoalsCard hides itself under menus).
+	GoalsCard.Start(column, 6, screen)
+
 	-- Under a menu only the CE and Luck pills stay (UIKit.hideUnderMenus).
 	UIKit.hideUnderMenus(screen, pills)
 	UIKit.hideUnderMenus(screen, buttons)

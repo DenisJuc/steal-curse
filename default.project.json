@@ -61,6 +61,12 @@
         "ShrineState": {
           "$className": "RemoteEvent"
         },
+        "GoalsState": {
+          "$className": "RemoteEvent"
+        },
+        "AltarAction": {
+          "$className": "RemoteFunction"
+        },
         "IncomeCollected": {
           "$className": "RemoteEvent"
         },

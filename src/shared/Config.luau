@@ -63,6 +63,7 @@ Config.Roll = {
 		Epic = 12,
 		Legendary = 9,
 		Mythic = 6,
+		Ethereal = 4.5,
 		Celestial = 3.5,
 		Cosmic = 1.5,
 	},
@@ -82,7 +83,8 @@ Config.Feed = {
 -- reveal. A mutation adds a second stage after the base relic. Reveals never block scanning.
 Config.Reveal = {
 	MediumTier = "Epic",
-	LargeTier = "Celestial",
+	-- Dec 14: Ethereal finds get the big reveal too (new tier, about one every 1-4 h at Rebirth 6-10).
+	LargeTier = "Ethereal",
 	SmallSeconds = 0.5,
 	MediumSeconds = 1.3,
 	MediumMutationSeconds = 0.6,
@@ -97,7 +99,8 @@ Config.Reveal = {
 -- Server-wide chat message for very rare finds (GDD 3.1 "optional server message", 12.2).
 Config.Announce = {
 	Enabled = true,
-	MinTier = "Celestial",
+	-- Dec 14: from Ethereal (the new tier between Mythic and Celestial) up.
+	MinTier = "Ethereal",
 	-- Mutated finds at or above this tier are announced too.
 	MutatedMinTier = "Mythic",
 }
@@ -1602,6 +1605,30 @@ Config.ZoneGates = {
 	MessageGap = 2.5,
 	-- Deep vermilion, torii red (Dec 5: 220/100/90 still bloomed salmon-pink as Neon).
 	LineColor = { 190, 55, 25 },
+}
+
+-- Collection goals on the HUD (Dec 14, Denis approved "visible collection goals"; CollectionGoals).
+-- From MinRebirths on, the Shown closest goals of these tracks sit under the luck pill. A step is
+-- done the moment the Codex has it; rewards are potions only (temporary luck, never lasting power),
+-- the last step of a track gives three.
+Config.CollectionGoals = {
+	Enabled = true,
+	MinRebirths = 4,
+	Shown = 3,
+	Rewards = {
+		Step = { Potion = true },
+		Final = { Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
+	},
+	Tracks = {
+		{ Id = "Huges", Kind = "SizeUnique", Size = "Huge", Steps = { 5, 10, 15, 20, 30, 40, 55, 70, 90 }, Text = "Find {goal} different Huge relics" },
+		{ Id = "Titanics", Kind = "SizeUnique", Size = "Titanic", Steps = { 1, 3, 5, 8, 12, 18, 25 }, Text = "Find {goal} different Titanic relics", TextOne = "Find a Titanic relic" },
+		{ Id = "Mutated", Kind = "MutatedUnique", Steps = { 5, 10, 15, 25, 35, 50, 70 }, Text = "Find {goal} different mutated relics" },
+		{ Id = "Mythics", Kind = "TierUnique", Tier = "Mythic", Steps = { 2, 4, 6, 8, 10, 12 }, Text = "Find {goal} of the {total} Mythics" },
+		{ Id = "Ethereals", Kind = "TierUnique", Tier = "Ethereal", Steps = { 1, 2, 3, 4, 6, 8 }, Text = "Find {goal} of the {total} Ethereals", TextOne = "Find an Ethereal relic" },
+		{ Id = "Celestials", Kind = "TierUnique", Tier = "Celestial", Steps = { 1, 2, 4, 6, 8, 11 }, Text = "Find {goal} of the {total} Celestials", TextOne = "Find a Celestial relic" },
+		{ Id = "HugeTiers", Kind = "SizeTier", Size = "Huge", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a Huge {tier}" },
+		{ Id = "MutatedTiers", Kind = "MutatedTier", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a mutated {tier}" },
+	},
 }
 
 return Config

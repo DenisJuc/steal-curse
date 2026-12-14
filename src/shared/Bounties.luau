@@ -41,7 +41,7 @@ local SECONDS_PER_DAY = 86400
 local MODULUS = 2147483647
 local BAND_RANK = { Edge = 1, Deep = 2, Heart = 3 }
 -- "Sealed" bounties (every discovery): MinTier compares rarity order, MinSize Huge also counts Titanic.
-local TIER_RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Celestial = 7, Cosmic = 8 }
+local TIER_RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6, Ethereal = 7, Celestial = 8, Cosmic = 9 }
 local SIZE_RANK = { Huge = 1, Titanic = 2 }
 
 function Bounties.dayOf(unixTime: number): number

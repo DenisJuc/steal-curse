@@ -1,7 +1,8 @@
 -- Owner-driven base interior (BaseDecor rules): the Seal Shrine plaque (name + seal rank), the
 -- owner's garden in the back-left corner (the theme they picked at the garden, else one from
 -- their UserId; grows with seal rank) and the
--- Great Altar showing their best Huge or Titanic relic, and the Spirit Resonator monument, which
+-- Great Altar showing their best Huge or Titanic relic (or the relic they picked there, Dec 14,
+-- AltarAction), and the Spirit Resonator monument, which
 -- grows with their Rebirths (ResonatorMonument). Unclaimed shrines are bare: no garden,
 -- "Unclaimed" plaque, sealed stone on the altar.
 -- Batch 3 (Dec 11): the owner's crest (BaseDecor.Crests, picked at the Showcase's crest tablet with
@@ -29,10 +30,13 @@ local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local PickGarden = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickGarden") :: RemoteEvent
 local PickCrest = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PickCrest") :: RemoteEvent
+local AltarAction = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AltarAction") :: RemoteFunction
 
 local BaseDecorService = {}
 
 -- Relics on the altar are shown this much bigger than their size scale (pedestals use 1.7).
+-- The altar picker lists at most this many relics (best first; the strip scrolls).
+local ALTAR_OPTIONS = 120
 local ALTAR_SCALE = 2
 local PLAQUE_TEXT = Color3.fromRGB(255, 236, 200)
 
@@ -129,8 +133,12 @@ local function refreshAltar(player: Player, plot: Model)
 		return
 	end
 	local data = DataService.Get(player)
-	local item = data and BaseDecor.altarPick(data.Inventory, tierIndexOf)
-	local key = if item then `{item.Id}|{item.Size or ""}|{item.Mutation or ""}` else ""
+	local item = data and BaseDecor.altarChoice(data.Inventory, data.AltarChoice, tierIndexOf)
+	local key = if item then BaseDecor.altarKey(item) else ""
+	-- The altar picker's selection: the saved pick while it is still held, else "" (Display best,
+	-- which is what the altar falls back to).
+	local choice = if data then data.AltarChoice or "" else ""
+	plot:SetAttribute("AltarChoice", if item and choice ~= "" and BaseDecor.altarKey(item) == choice then choice else "")
 	if altar:GetAttribute("ShownKey") == key then
 		return
 	end
@@ -175,6 +183,7 @@ local function refreshAltar(player: Player, plot: Model)
 end
 
 local function resetAltar(plot: Model)
+	plot:SetAttribute("AltarChoice", nil)
 	local altar = plot:FindFirstChild("GreatAltar")
 	if not altar then
 		return
@@ -277,6 +286,44 @@ local function onPickCrest(player: Player, id: any)
 		DataService.RequestSave(player)
 	end
 	refreshCrest(player, plot)
+end
+
+-- Altar picker (AltarAction remote): "List" returns the relics the owner can show (best first)
+-- and the saved pick; "Pick" saves a key from that list ("" = Display best) and rebuilds the altar.
+local function onAltarAction(player: Player, action: any, key: any): any
+	local data = DataService.Get(player)
+	local plot = PlotService.GetPlot(player)
+	if not data or not plot then
+		return nil
+	end
+	if action == "List" then
+		local list = {}
+		for _, item in BaseDecor.altarOptions(data.Inventory, tierIndexOf, ALTAR_OPTIONS) do
+			table.insert(list, { Key = BaseDecor.altarKey(item), Id = item.Id, Size = item.Size, Mutation = item.Mutation })
+		end
+		local best = BaseDecor.altarPick(data.Inventory, tierIndexOf)
+		return { Options = list, Choice = data.AltarChoice or "", Best = if best then BaseDecor.altarKey(best) else "" }
+	elseif action == "Pick" and type(key) == "string" and #key <= 120 then
+		if key ~= "" then
+			local held = false
+			for _, item in data.Inventory do
+				if BaseDecor.altarKey(item) == key then
+					held = true
+					break
+				end
+			end
+			if not held then
+				return false
+			end
+		end
+		if data.AltarChoice ~= key then
+			data.AltarChoice = key
+			DataService.RequestSave(player)
+		end
+		refreshAltar(player, plot)
+		return true
+	end
+	return nil
 end
 
 -- Plaque and garden from the owner's seal rank (runs on claim and whenever Lasting Luck changes).
@@ -386,6 +433,7 @@ end
 function BaseDecorService.Init()
 	RemoteGuard.Event(PickGarden, onPickGarden, "Settings")
 	RemoteGuard.Event(PickCrest, onPickCrest, "Settings")
+	RemoteGuard.Function(AltarAction, onAltarAction, "Settings")
 	GameEvents.On("PlotAssigned", function(player: Player, plot: Model)
 		refreshRank(player, plot)
 		refreshCrest(player, plot)

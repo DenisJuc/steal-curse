@@ -162,6 +162,15 @@ RelicVfxPicks.Style = {
 -- Deliberately no effect (approved): plain Commons (and one Uncommon) where nothing fits.
 -- stylua: ignore
 RelicVfxPicks.None = {
+	-- Ethereal (Dec 14): no pick until their models exist; they keep the tier aura (RelicVfx).
+	"DeathNote",
+	"KanekisMask",
+	"PhilosophersStone",
+	"KyokaSuigetsu",
+	"Enma",
+	"Behelit",
+	"Rinnegan",
+	"DragonSlayer",
 	"PaladynsNecklace", -- Gon's Fishing Rod: plain wooden rod
 	"Kunay", -- Kunai: plain steel
 	"SealScroll", -- Sealing Scroll: plain paper and rods
