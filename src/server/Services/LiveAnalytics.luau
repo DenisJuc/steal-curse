@@ -8,7 +8,7 @@
 --   Progression        Rebirth completes, with the new rebirth count as the level.
 --   Custom             RareFind (Epic+ discoveries) with tier, size and source as custom fields;
 --                      CodeRedeemed (a public Config.Codes code) with the code as a custom field;
---                      IntroOutcome (Sealed or Skipped).
+--                      IntroOutcome (Sealed or Skipped); FriendJoinedByInvite (logged for the inviter).
 --   Economy            CE gained (LifetimeCE delta) and spent, summed every FLUSH_SECONDS and on leave,
 --                      so the event budget stays tiny however fast players scan.
 -- Nothing is sent from Studio (funnel steps are printed there instead).
@@ -199,6 +199,12 @@ function LiveAnalytics.Init()
 
 	GameEvents.On("CodexClaimed", function(player: Player)
 		step(player, "FirstCodexClaim")
+	end)
+
+	GameEvents.On("FriendInvited", function(player: Player)
+		call("invite", function()
+			AnalyticsService:LogCustomEvent(player, "FriendJoinedByInvite", 1)
+		end)
 	end)
 
 	GameEvents.On("CodeRedeemed", function(player: Player, code: string)

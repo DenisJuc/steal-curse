@@ -60,6 +60,7 @@ local suites = {
 	{ Name = "badges", Tests = require("./specs/badges_spec") },
 	{ Name = "ui_coverage", Tests = require("./specs/ui_coverage_spec") },
 	{ Name = "launch", Tests = require("./specs/launch_spec") },
+	{ Name = "social", Tests = require("./specs/social_spec") },
 }
 
 local passed, failed = 0, 0

@@ -15,6 +15,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local Icons = require(script.Parent.Icons)
+local SocialPrompts = require(script.Parent.SocialPrompts)
 local Motion = require(script.Parent.Motion)
 local UIKit = require(script.Parent.UIKit)
 
@@ -324,22 +325,58 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 		Size = UDim2.new(1, -44, 1, 0),
 		Parent = luckPill,
 	})
-	local friendChip = UIKit.label({
-		Name = "FriendChip",
+	-- Invite (Dec 13, Config.Social.Invite): friends here add luck, so the button sits on the luck
+	-- pill and shows the bonus once friends are in ("+3%"); it opens Roblox's invite prompt.
+	local inviteButton = UIKit.button({
+		Name = "InviteButton",
 		Text = "",
-		TextSize = 15,
-		TextColor3 = colors.Jade,
-		TextStrokeTransparency = 0.5,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 178, 0.5, 0),
-		Size = UDim2.fromOffset(80, 20),
+		Position = UDim2.new(0, 176, 0.5, 0),
+		Size = UDim2.fromOffset(72, 30),
+		Visible = Config.Social.Invite.Enabled,
 		Parent = luckSlot,
+	}, function()
+		task.spawn(SocialPrompts.invite)
+	end)
+	UIKit.skinButton(inviteButton, "Buy")
+	-- Two friends drawn from frames (no people icon image yet).
+	local people = UIKit.create("Frame", {
+		Name = "People",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 5, 0.5, 0),
+		Size = UDim2.fromOffset(22, 20),
+		Parent = inviteButton,
+	})
+	for _, spec in { { X = 3, Shade = 0.82 }, { X = 10, Shade = 1 } } do
+		local shade = Color3.new(spec.Shade, spec.Shade, spec.Shade)
+		UIKit.create("Frame", {
+			BackgroundColor3 = shade,
+			Position = UDim2.fromOffset(spec.X + 2, 1),
+			Size = UDim2.fromOffset(8, 8),
+			Parent = people,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		UIKit.create("Frame", {
+			BackgroundColor3 = shade,
+			Position = UDim2.fromOffset(spec.X, 10),
+			Size = UDim2.fromOffset(12, 9),
+			Parent = people,
+		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	end
+	local inviteText = UIKit.label({
+		Name = "Text",
+		Text = "Invite",
+		TextSize = 14,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(26, 0),
+		Size = UDim2.new(1, -28, 1, 0),
+		Parent = inviteButton,
 	})
 	local function refreshLuck()
 		luckLabel.Text = `x{Format.number(player:GetAttribute("EffectiveLuck") or 1)} Luck`
 		local friends = player:GetAttribute("FriendLuckPercent")
-		friendChip.Visible = type(friends) == "number" and friends > 0
-		friendChip.Text = `Friends +{friends or 0}%`
+		inviteText.Text = if type(friends) == "number" and friends > 0 then `+{friends}%` else "Invite"
 	end
 	player:GetAttributeChangedSignal("EffectiveLuck"):Connect(refreshLuck)
 	player:GetAttributeChangedSignal("FriendLuckPercent"):Connect(refreshLuck)

@@ -79,6 +79,9 @@
         "RedeemCode": {
           "$className": "RemoteFunction"
         },
+        "SocialPrompt": {
+          "$className": "RemoteEvent"
+        },
         "ClaimGroupReward": {
           "$className": "RemoteFunction"
         },

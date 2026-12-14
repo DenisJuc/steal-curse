@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
 local Motion = require(script.Parent.Motion)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
@@ -274,6 +275,24 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	end
 
 	local codeRow = row(#ClientSettings.Schema + 1, "Code", 330)
+	-- Like goal (Config.Social.LikeGoal, Dec 13): "Code" moves up and the goal sits under it.
+	if Config.Social.LikeGoal > 0 then
+		local codeTitle = codeRow:FindFirstChildOfClass("TextLabel")
+		if codeTitle then
+			codeTitle.Size = UDim2.new(codeTitle.Size.X.Scale, codeTitle.Size.X.Offset, 0.55, 0)
+		end
+		UIKit.label({
+			Name = "LikeGoal",
+			Text = `👍 {Format.number(Config.Social.LikeGoal)} likes = new code!`,
+			TextSize = 13,
+			TextColor3 = colors.Gold,
+			TextScaled = true,
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, -342, 0.42, 0),
+			Parent = codeRow,
+		})
+	end
 	local codeBox = UIKit.create("TextBox", {
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -142, 0.5, 0),

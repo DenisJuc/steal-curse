@@ -36,6 +36,8 @@
 --   /runtests          run the persistence tests on the ProfileStore mock
 --   /ce <amount>       add CE (negative removes); /ce set <amount>
 --   /offline <seconds> pretend you were away that long, pay offline earnings and show Welcome Back
+--   /social [favorite|notify]   print the return notifications you'd get if you left now, or show
+--                      Roblox's favorite / notifications prompt
 --   /afksim [minutes]  simulate an AFK stretch with anti-AFK hops (scans + shrine CE), then show
 --                      Welcome Back as if you just came back (default 30)
 --   /pedlevel <slot> <level>   set a pedestal level directly
@@ -85,6 +87,7 @@ local Stats = require(ReplicatedStorage.Shared.Stats)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local AfkService = require(script.Parent.Services.AfkService)
+local SocialFeatures = require(script.Parent.Services.SocialFeatures)
 local ChampionMonuments = require(script.Parent.World.ChampionMonuments)
 local BindService = require(script.Parent.Services.BindService)
 local CodexService = require(script.Parent.Services.CodexService)
@@ -597,6 +600,24 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				return
 			end
 			AfkService.Welcome(player, EconomyService.TakeOfflinePayout(player), false)
+		end,
+
+		social = function(player, args)
+			local which = string.lower(args[1] or "")
+			if which == "favorite" or which == "notify" then
+				local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SocialPrompt") :: RemoteEvent
+				remote:FireClient(player, if which == "favorite" then "Favorite" else "Notify")
+				reply(player, `Sent the {which} prompt (Studio may not show Roblox's prompts).`)
+				return
+			end
+			local now = os.time()
+			for _, notice in SocialFeatures.PreviewNotices(player) do
+				local params = {}
+				for name, value in notice.Params do
+					table.insert(params, `{name}={value}`)
+				end
+				reply(player, `{notice.Kind} in {math.floor((notice.DueAt - now) / 60)} min ({table.concat(params, ", ")})`)
+			end
 		end,
 
 		afksim = function(player, args)

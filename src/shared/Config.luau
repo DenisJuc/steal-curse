@@ -642,6 +642,59 @@ Config.TesterGrants = {
 	ProductCooldown = 3,
 }
 
+-- Social features (SocialService, Shared/SocialRules), Dec 13 launch prep (Denis: "invite friends,
+-- favourite game, return notifs, party support, a like-goal code step").
+Config.Social = {
+	-- Friend invites: the Invite button beside the luck pill opens Roblox's invite prompt. A friend who
+	-- joins through an invite (GetJoinData().ReferredByPlayerId) on a brand-new save gets a welcome
+	-- gift once; the inviter, if in the same server, gets a gift per friend, up to MaxInviterRewards.
+	-- Sizes need Denis's OK.
+	Invite = {
+		Enabled = true,
+		PromptMessage = "Invite friends: every friend here adds luck!",
+		InviterReward = { Slip = "Rare" },
+		InviteeReward = { Slip = "Rare", Potions = { LuckPotion = 1 } },
+		MaxInviterRewards = 10,
+		-- Notification asset id from the dashboard (Engagement > Notifications) for a custom invite
+		-- text; "" = Roblox's default text.
+		InviteMessageId = "",
+	},
+	-- "Favorite the game?" once, a few seconds after the player's first own find of this tier or
+	-- better (Roblox's own prompt; skipped if already a favorite).
+	Favorite = {
+		Enabled = true,
+		MinTier = "Legendary",
+		DelaySeconds = 6,
+	},
+	-- Return notifications (Roblox experience notifications, players 13+ who opt in). The opt-in
+	-- prompt shows after a login-calendar claim ("come back tomorrow"). Sending needs Denis's setup:
+	-- two notification strings (MessageIds) and an Open Cloud API key with notification write access
+	-- stored as the experience Secret named SecretName. Until both exist nothing is sent.
+	Notifications = {
+		PromptOptIn = true,
+		Send = false,
+		SecretName = "NotifyKey",
+		UniverseId = 10781656581,
+		MessageIds = {
+			-- "Your shrine is full: {amount} Cursed Energy is waiting for you!"
+			ShrineFull = "",
+			-- "Your day {day} gift is ready at {experienceName}!"
+			DailyGift = "",
+		},
+		ShrineFullMinCE = 100,
+		-- After the UTC day turns (00:00 UTC is 7 pm in New York), and for a gift left unclaimed.
+		GiftDelaySeconds = 60 * 60,
+		UnclaimedGiftSeconds = 3 * 3600,
+		-- How often each server looks for due notifications.
+		CheckSeconds = 60,
+	},
+	-- Party members (Roblox Party) count as friends for the friend luck bonus.
+	PartyCountsAsFriends = true,
+	-- Like goal shown under the code box in Settings ("1,000 likes = new code!"). 0 hides it. Raise it
+	-- and add the new code to Config.Codes when the goal is reached.
+	LikeGoal = 1000,
+}
+
 -- One-time reward for being in the Roblox group (GroupId 0 = off). Cursed Shrine Studios:
 -- roblox.com/communities/699486731.
 Config.Group = {
