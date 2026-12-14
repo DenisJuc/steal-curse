@@ -27,6 +27,7 @@ local OFFSET = Vector3.new(0, 1.6, 0)
 type Hip = {
 	Model: Model,
 	Torso: BasePart,
+	Size: Vector3, -- the torso's size it was built for (avatar scaling rebuilds it)
 	Weld: Weld,
 	Belt: CFrame,
 	Paper: BasePart,
@@ -196,6 +197,7 @@ local function makeHip(character: Model, torso: BasePart, color: Color3): Hip
 	return {
 		Model = model,
 		Torso = torso,
+		Size = size,
 		Weld = joint,
 		Belt = belt,
 		Paper = paper,
@@ -269,7 +271,7 @@ function SpiritLantern.Start()
 			local torso = (character :: Model):FindFirstChild("LowerTorso") or (character :: Model):FindFirstChild("Torso")
 			if torso and torso:IsA("BasePart") then
 				local hip = lantern.Hip
-				if not hip or hip.Torso ~= torso or hip.Model.Parent ~= character then
+				if not hip or hip.Torso ~= torso or hip.Size ~= torso.Size or hip.Model.Parent ~= character then
 					if hip then
 						hip.Model:Destroy()
 					end

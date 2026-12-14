@@ -297,6 +297,11 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 		if root then
 			local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
 			local standing = if humanoid then humanoid.HipHeight + root.Size.Y / 2 else root.Position.Y - at.Y
+			-- R6 HipHeight leaves out the legs.
+			local leg = humanoid and humanoid.RigType == Enum.HumanoidRigType.R6 and root.Parent:FindFirstChild("Left Leg")
+			if leg and leg:IsA("BasePart") then
+				standing += leg.Size.Y
+			end
 			offset = Vector3.new(0, BODY_HEIGHT / 2 - GROUND_OFFSET - standing, 0)
 		end
 		local follow = RunService.Heartbeat:Connect(function()
