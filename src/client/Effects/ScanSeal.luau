@@ -290,8 +290,15 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 		local handle = RelicAura.attach(anchor, auraTemplate, { Low = low })
 		-- Dec 14 (Denis: "should also follow you for those few sec, rn they just spawn where you
 		-- were"): the aura rides along with the player until it ends.
+		-- The height comes from the standing body (hip height), not from this frame: a roll
+		-- mid-jump would otherwise keep the jump in the offset and sink the aura on landing.
 		local root = rootPart()
-		local offset = if root then anchor.Position - root.Position else Vector3.zero
+		local offset = Vector3.zero
+		if root then
+			local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+			local standing = if humanoid then humanoid.HipHeight + root.Size.Y / 2 else root.Position.Y - at.Y
+			offset = Vector3.new(0, BODY_HEIGHT / 2 - GROUND_OFFSET - standing, 0)
+		end
 		local follow = RunService.Heartbeat:Connect(function()
 			if root and root.Parent and anchor.Parent then
 				anchor.CFrame = CFrame.new(root.Position + offset)
@@ -304,13 +311,16 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 		end)
 	end
 
-	-- The circle follows the player too (along the ground, at the height it opened at).
+	-- The circle follows the player too, along the ground: it eases to the ground under the
+	-- player (stairs, slopes) and stays on it during a jump.
 	local sealRoot = rootPart()
+	local lastGround = sealRoot and sealRoot.Position
+	local groundY = at.Y
 	local start = os.clock()
 	local emitted = false
 	local current = 0.05
 	local connection: RBXScriptConnection
-	connection = RunService.RenderStepped:Connect(function()
+	connection = RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock() - start
 		if t >= CLEANUP_AT or not circle.Parent then
 			connection:Disconnect()
@@ -336,7 +346,15 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 			circle:ScaleTo(want)
 		end
 		if sealRoot and sealRoot.Parent then
-			at = Vector3.new(sealRoot.Position.X, at.Y, sealRoot.Position.Z)
+			if lastGround and (sealRoot.Position - lastGround).Magnitude > 0.25 then
+				lastGround = sealRoot.Position
+				local ground = feet()
+				if ground then
+					groundY = ground.Y
+				end
+			end
+			local y = at.Y + (groundY - at.Y) * math.min(1, dt * 12)
+			at = Vector3.new(sealRoot.Position.X, y, sealRoot.Position.Z)
 		end
 		circle:PivotTo(CFrame.new(at) * CFrame.Angles(0, t * SPIN, 0))
 		if not emitted and t >= EMIT_AT then
