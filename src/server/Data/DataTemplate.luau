@@ -42,6 +42,10 @@ export type Data = {
 	DataVersion: number,
 	-- The first-minute intro hunt has been played or skipped (IntroService).
 	IntroDone: boolean,
+	-- New-player analytics funnel progress (LiveAnalytics, Shared/OnboardingFunnel): Started once a
+	-- brand-new save logs its first step; Reached = step keys reached; Sent = steps logged in order.
+	-- Saved so a first session and the days after it are one funnel.
+	Funnel: { Started: boolean, Reached: { [string]: boolean }, Sent: number },
 	TotalScans: number,
 	TotalCaptures: number,
 	NextUid: number,
@@ -200,6 +204,7 @@ export type Data = {
 DataTemplate.Template = {
 	DataVersion = DataTemplate.Version,
 	IntroDone = false,
+	Funnel = { Started = false, Reached = {}, Sent = 0 },
 	TotalScans = 0,
 	TotalCaptures = 0,
 	NextUid = 1,

@@ -88,12 +88,13 @@ return {
 		Run = function()
 			expect.equal(DataTemplate.Template.Rebirths, 0, "template")
 			expect.equal(DataTemplate.Template.CE, 0, "no CE")
-			expect.equal(Config.Save.StoreName, "PlayerData_v4", "2nd playtest wipe: fresh DataStore for everyone (Dec 11)")
-			expect.equal(Config.Save.LeaderboardVersion, 3, "2nd playtest wipe: hub boards and champions start empty")
-			-- Dec 8: on for the Dec 10 test phase. For the launch set both this and Config back to false.
-			expect.equal(Config.Feedback.Enabled, true, "tester notes on for the test phase (false for launch)")
-			-- Dec 11: tester grant codes (free passes and products) on for the 2nd playtest. FALSE for launch.
-			expect.equal(Config.TesterGrants.Enabled, true, "tester grant codes on for the playtest (false for launch)")
+			-- Store names, tester notes and tester grant codes follow the launch switch
+			-- (Config.Launch); tests/specs/launch_spec.luau checks both sides of it.
+			local profile = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves)
+			expect.equal(Config.Save.StoreName, profile.StoreName, "save store follows the launch switch")
+			expect.equal(Config.Save.LeaderboardVersion, profile.LeaderboardVersion, "boards follow the launch switch")
+			expect.equal(Config.Feedback.Enabled, profile.TesterSystems, "tester notes follow the launch switch")
+			expect.equal(Config.TesterGrants.Enabled, profile.TesterSystems, "tester grant codes follow the launch switch")
 			expect.truthy(Config.Codes.EARLYSPIRIT ~= nil, "thank-you code for the early testers")
 		end,
 	},

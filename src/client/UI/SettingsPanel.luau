@@ -309,8 +309,16 @@ function SettingsPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		local good = answer ~= nil and answer.Ok == true
 		if good then
 			codeBox.Text = ""
-			if type(answer.CE) == "number" and answer.CE > 0 then
-				RewardPop.Show(RewardPop.entries({ CE = answer.CE }))
+			-- A code pays like a gift: the gift chest shows what came out, and a Fortune Slip closes
+			-- Settings so its roll shows (as the Gifts menu does).
+			local entries = if type(answer.Reward) == "table" then RewardPop.entries(answer.Reward) else {}
+			if #entries > 0 then
+				RewardPop.Show(entries, colors.Gold, true)
+			end
+			if answer.Rolled == true then
+				task.delay(0.6, function()
+					panel.Visible = false
+				end)
 			end
 		else
 			codeStroke.Color = colors.Red

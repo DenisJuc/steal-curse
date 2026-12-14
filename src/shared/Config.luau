@@ -5,6 +5,29 @@ local Config = {}
 
 Config.GameName = "Seal a Curse"
 
+-- LAUNCH SWITCH (Dec 13). false while the testers play; set Live = true for the public launch. That one
+-- flip turns off every tester-only system: the Notes button (Config.Feedback), the session recorder
+-- (Config.PlaytestLog) and the Q7R tester grant codes (Config.TesterGrants, whose saved passes also
+-- stop counting). With WipeSaves it also opens a fresh save store and empty hub leaderboards, so
+-- passes, potions and relics from tester codes don't carry into the public game (testers keep the
+-- EARLYSPIRIT thank-you code). tests/specs/launch_spec.luau checks both sides of the switch.
+Config.Launch = {
+	Live = false,
+	WipeSaves = true,
+}
+
+-- What the switch decides, as a pure function so the spec can check both settings.
+function Config.launchProfile(live: boolean, wipeSaves: boolean)
+	local wipe = live and wipeSaves
+	return {
+		TesterSystems = not live,
+		StoreName = if wipe then "PlayerData_v5" else "PlayerData_v4",
+		LeaderboardVersion = if wipe then 4 else 3,
+	}
+end
+
+local LAUNCH = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves)
+
 -- Relic auras on pedestals and the floating relic (Effects/PedestalAuras). Off Nov 11 - Dec 3 while
 -- every relic got a hand-reviewed effect from the purchased VFX packs (RelicVfxPicks, approved Dec 3).
 Config.RelicAuras = true
@@ -255,9 +278,9 @@ Config.RemoteLimits = {
 -- Off for the public launch (Dec 7): no Notes pill and the server ignores notes. Turn it back on for
 -- a future playtest.
 -- On for the Dec 10 test phase (Denis, Dec 8): the Notes button next to the Settings gear.
--- Turn it OFF again before the public launch.
+-- Off at launch through the launch switch (Config.Launch.Live).
 Config.Feedback = {
-	Enabled = true,
+	Enabled = LAUNCH.TesterSystems,
 	StoreName = "TesterFeedback_v1",
 	MaxChars = 1000,
 	CooldownSeconds = 6,
@@ -270,9 +293,9 @@ Config.Feedback = {
 -- finds, purchases, minute snapshots, AFK, gifts, Rebirths) and saved to this data store every
 -- SaveEverySeconds and on leave, one entry per session keyed "<userId>_<session>".
 -- tools/fetch_playtests.py downloads them and compares the testers. Nothing is shown to players.
--- Turn it OFF before the public launch, with the Notes button.
+-- Off at launch, with the Notes button, through the launch switch (Config.Launch.Live).
 Config.PlaytestLog = {
-	Enabled = true,
+	Enabled = LAUNCH.TesterSystems,
 	StoreName = "PlaytestSessions_v1",
 	SaveEverySeconds = 300,
 	-- A data store entry holds 4 MB (4194304 bytes, measured as stored); past this the saved copy
@@ -307,8 +330,9 @@ Config.Save = {
 	-- the 2nd playtest). Bump LeaderboardVersion with
 	-- it so the hub boards start empty too. Game passes are checked with Roblox on every join, so
 	-- they survive a wipe; unused potions bought with Robux do not.
-	StoreName = "PlayerData_v4",
-	LeaderboardVersion = 3,
+	-- Set by the launch switch (Config.Launch): v5 / boards v4 once Live with WipeSaves.
+	StoreName = LAUNCH.StoreName,
+	LeaderboardVersion = LAUNCH.LeaderboardVersion,
 	MinSecondsBetweenSaves = 7,
 	-- A find at or above this tier requests an immediate (throttled) save.
 	PriorityTier = "Mythic",
@@ -590,24 +614,30 @@ Config.Shop = {
 }
 
 -- Codes (CodeService): typed in Settings, each one works once per player. Upper-case keys.
--- Potions = ItemConfig ids -> count, CEMinutes = minutes of the player's current income
--- (at least Bounties MinCE). Remove a code here to retire it.
+-- A code pays like a gift (GiftRewards parts, PlaytimeService.PayGift): Potions, CEMinutes (minutes
+-- of the player's current income, at least Bounties MinCE), Slip (a Fortune Slip played on the roll
+-- reel; the Settings menu closes so it shows), Mystery, Lantern and Title (kept for good, listed in
+-- the Wardrobe once earned). Retire a code with Retired = true, never by deleting it: a deleted code's
+-- title and lantern would drop out of the Wardrobe for everyone who earned them.
+-- Dec 13 (Denis: "codes that only have potions are wack, give better engaging rewards"): each code
+-- now rolls a Fortune Slip, and LAUNCH gives a code-only title and lantern colour (Hanabi), so day-one
+-- players carry something nobody can get later. Retire LAUNCH (Retired = true) after launch week.
 Config.Codes = {
-	LAUNCH = { Potions = { LuckPotion = 1, HastePotion = 1 } },
-	SEALED = { CEMinutes = 10 },
+	LAUNCH = { Slip = "Epic", Title = "Day One", Lantern = "Hanabi", Potions = { LuckPotion = 1 } },
+	SEALED = { Slip = "Rare", Mystery = "Gift" },
 	-- Thank-you for the early testers, whose saves the launch wipe resets (Dec 7).
-	EARLYSPIRIT = { Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
+	EARLYSPIRIT = { Slip = "Legendary", Title = "Early Spirit", Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
 	-- The testers' code is server-only: src/server/Data/SecretCodes.luau.
 }
 
 -- Tester grant codes (Dec 11, Denis: "codes to give gamepasses just for testing for my friends, and
 -- all the purchasables"). Server-only codes in src/server/Data/SecretCodes.luau give game passes
--- (saved, once per player) and developer products (free, can be used again). Turn OFF before the
--- public launch: the codes then answer "Unknown code" and passes saved from them stop counting.
--- Launch also needs a fresh save store (Config.Save.StoreName), or potions, Starter Pack gifts and
--- relics the codes gave carry into the public game.
+-- (saved, once per player) and developer products (free, can be used again). Off at launch through
+-- the launch switch (Config.Launch.Live): the codes then answer "Unknown code" and passes saved from
+-- them stop counting; its WipeSaves opens the fresh save store so their potions, Starter Pack gifts
+-- and relics don't carry into the public game.
 Config.TesterGrants = {
-	Enabled = true,
+	Enabled = LAUNCH.TesterSystems,
 	-- Seconds between two product codes from one player.
 	ProductCooldown = 3,
 }
@@ -1031,6 +1061,8 @@ Config.Lanterns = {
 		{ Id = "Moonlit", Name = "Moonlit", Color = { 190, 150, 240 } },
 		-- The 120-minute playtime gift (Config.PlaytimeGifts): a pale starlight gold.
 		{ Id = "Starlight", Name = "Starlight", Color = { 255, 236, 180 } },
+		-- The LAUNCH code only (Config.Codes, Dec 13): festival-firework pink.
+		{ Id = "Hanabi", Name = "Hanabi", Color = { 255, 120, 200 } },
 		-- Feats (Config.Feats, Dec 10).
 		{ Id = "Ofuda", Name = "Ofuda Paper", Color = { 255, 244, 225 } },
 		{ Id = "Soulfire", Name = "Soulfire", Color = { 120, 240, 255 } },

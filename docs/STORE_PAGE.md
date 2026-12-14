@@ -35,6 +35,16 @@ relics' own names stay in the game).
 👍 Like + ⭐ Favorite for updates!
 ```
 
+Code rewards (Config.Codes, Dec 13): LAUNCH = Epic+ Fortune Slip + "Day One" title + Hanabi
+lantern + a Luck Potion; SEALED = Rare+ Fortune Slip + a Mystery gift. Retire LAUNCH after launch
+week by adding `Retired = true` to it in Config.Codes (never delete it: earned titles would vanish from the Wardrobe). The title and lantern then become day-one only.
+
+## Promotional text (Places > Seal a Curse > Basic info, the short field shown above the page)
+
+```
+🎆 LAUNCH WEEK! Code LAUNCH = free Epic+ roll, the "Day One" title + a launch-only lantern!
+```
+
 Change the UPDATE line and the codes every patch. The questionnaire's Description box is this
 same public description: the first, rater-style text (listing "no blood, no drugs...") was
 rejected by Roblox's text filter on Dec 13, so this text goes in both.

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local IntroLayout = require(ReplicatedStorage.Shared.IntroLayout)
 local DataService = require(script.Parent.DataService)
+local GameEvents = require(script.Parent.GameEvents)
 local PlotService = require(script.Parent.PlotService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
@@ -51,6 +52,8 @@ local function finish(player: Player, sealed: boolean)
 		data.IntroDone = true
 		-- HudUnlocks opens Spirit Sight on this, so the hunt carries on straight after the intro.
 		player:SetAttribute("IntroDone", true)
+		-- LiveAnalytics' "Intro Done" step (sealed or skipped).
+		GameEvents.Fire("IntroFinished", player, sealed)
 	else
 		warn(`[IntroService] first relic for {player.Name} failed: {if ok then "nothing granted" else granted}`)
 	end

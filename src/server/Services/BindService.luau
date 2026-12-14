@@ -278,6 +278,8 @@ local function onBegin(player: Player, signalId: any)
 	}
 	binds[player] = bind
 	setBindAttributes(player, bind, workspace:GetServerTimeNow())
+	-- LiveAnalytics' "First Bind Started" step.
+	GameEvents.Fire("BindStarted", player)
 end
 
 local function onCancel(player: Player, signalId: any)

@@ -210,6 +210,14 @@ local function giveLoginRelic(data: any, paid: Paid)
 	table.insert(paid.Parts, `a {relic.Mutation} relic`)
 end
 
+-- Pays a gift that isn't a playtime or login gift (a code, CodeService): every part, Fortune Slips
+-- rolled last. Answers like a claim: { Text, Reward, Rolled }. `kind` names it in the playtest log.
+function PlaytimeService.PayGift(player: Player, gift: GiftRewards.Gift, kind: string): { [string]: any }
+	local paid = newPaid()
+	pay(player, gift, paid)
+	return finish(player, paid, kind)
+end
+
 local function claim(player: Player, index: unknown): any
 	local playtime = record(player)
 	local gift = type(index) == "number" and Config.PlaytimeGifts[index]

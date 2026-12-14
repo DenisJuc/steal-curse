@@ -1,19 +1,24 @@
 -- Live player analytics (Roblox AnalyticsService -> Creator Dashboard). Logging only: it reads
 -- saved data and listens to GameEvents, and never changes either.
---   Onboarding funnel  new players only (TotalScans 0 when the profile loads), each step once:
---                      Joined, First Scan, First Rare+, First Display, First Upgrade, Played 5 Min,
---                      First Wild Capture, First Rebirth.
+--   Onboarding funnel  new players only (no rolls on their first load; progress saved in
+--                      data.Funnel so later sessions carry on), each step once, in
+--                      the order of Shared/OnboardingFunnel (Joined, Intro Done, First Roll, ...).
+--                      Nothing the intro hands out counts as a roll or a find (Dec 13: its free
+--                      relic used to log "First Scan" for players who never rolled).
 --   Progression        Rebirth completes, with the new rebirth count as the level.
---   Custom             RareFind (Epic+ discoveries) with the tier as a custom field.
+--   Custom             RareFind (Epic+ discoveries) with tier, size and source as custom fields;
+--                      CodeRedeemed (a public Config.Codes code) with the code as a custom field;
+--                      IntroOutcome (Sealed or Skipped).
 --   Economy            CE gained (LifetimeCE delta) and spent, summed every FLUSH_SECONDS and on leave,
 --                      so the event budget stays tiny however fast players scan.
--- Nothing is sent from Studio.
+-- Nothing is sent from Studio (funnel steps are printed there instead).
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local OnboardingFunnel = require(ReplicatedStorage.Shared.OnboardingFunnel)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local DataService = require(script.Parent.DataService)
@@ -22,25 +27,13 @@ local GameEvents = require(script.Parent.GameEvents)
 local LiveAnalytics = {}
 
 local FLUSH_SECONDS = 300
-local PLAYED_STEP_SECONDS = 300
 local RARE_INDEX = RarityConfig.IndexById.Rare
 local EPIC_INDEX = RarityConfig.IndexById.Epic
 
--- Funnel order as shown on the dashboard.
-local STEPS = {
-	Joined = { 1, "Joined" },
-	FirstScan = { 2, "First Scan" },
-	FirstRare = { 3, "First Rare+" },
-	FirstDisplay = { 4, "First Display" },
-	FirstUpgrade = { 5, "First Upgrade" },
-	Played5Min = { 6, "Played 5 Min" },
-	FirstCapture = { 7, "First Wild Capture" },
-	FirstRebirth = { 8, "First Rebirth" },
-}
-
 type Session = {
 	New: boolean,
-	Logged: { [string]: boolean },
+	-- The saved data.Funnel (Started, Reached, Sent), or nil when this player isn't new.
+	Funnel: any,
 	LastLifetime: number,
 	Spent: number,
 }
@@ -48,26 +41,38 @@ type Session = {
 local sessions: { [Player]: Session } = {}
 local enabled = not RunService:IsStudio()
 
-local function call(name: string, fn: () -> ())
+local function call(name: string, fn: () -> ()): boolean
 	if not enabled then
-		return
+		return true
 	end
 	local ok, err = pcall(fn)
 	if not ok then
 		warn(`[LiveAnalytics] {name} failed: {err}`)
 	end
+	return ok
 end
 
+-- Marks a funnel milestone reached; steps go out strictly in order (OnboardingFunnel.release).
 local function step(player: Player, key: string)
 	local session = sessions[player]
-	if not session or not session.New or session.Logged[key] then
+	if not session or not session.Funnel then
 		return
 	end
-	session.Logged[key] = true
-	local info = STEPS[key]
-	call("funnel", function()
-		AnalyticsService:LogOnboardingFunnelStepEvent(player, info[1], info[2])
-	end)
+	for _, number in OnboardingFunnel.release(session.Funnel, key) do
+		local name = OnboardingFunnel.Steps[number].Name
+		if not enabled then
+			-- Studio sends nothing; the output shows the steps so a test play can check the funnel.
+			print(`[LiveAnalytics] funnel step {number} {name}`)
+		end
+		local ok = call("funnel", function()
+			AnalyticsService:LogOnboardingFunnelStepEvent(player, number, name)
+		end)
+		if not ok then
+			-- Sent again with the next milestone (Roblox ignores a step it already has).
+			session.Funnel.Sent = number - 1
+			break
+		end
+	end
 end
 
 local function flushEconomy(player: Player)
@@ -109,37 +114,27 @@ local function flushEconomy(player: Player)
 	end
 end
 
-local function hasDisplay(player: Player): boolean
-	local data = DataService.Get(player)
-	if not data then
-		return false
-	end
-	for _, pedestal in data.Pedestals do
-		if pedestal.Uid ~= nil then
-			return true
-		end
-	end
-	return false
-end
-
 function LiveAnalytics.Init()
 	DataService.OnPlayerLoaded(function(player: Player)
 		local data = DataService.Get(player)
 		if not data or sessions[player] then
 			return
 		end
+		-- A brand-new save starts the funnel; it then carries on in later sessions (data.Funnel).
+		local funnel = data.Funnel
+		if funnel and not funnel.Started and (data.TotalScans or 0) == 0 then
+			funnel.Started = true
+		end
 		sessions[player] = {
-			New = (data.TotalScans or 0) == 0,
-			Logged = {},
+			Funnel = if funnel and funnel.Started then funnel else nil,
 			LastLifetime = data.LifetimeCE or 0,
 			Spent = 0,
 		}
 		step(player, "Joined")
-		task.delay(PLAYED_STEP_SECONDS, function()
-			if sessions[player] then
-				step(player, "Played5Min")
-			end
-		end)
+		-- Played before (this or an earlier session): a step that has no event of its own again.
+		if data.IntroDone then
+			step(player, "IntroDone")
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
@@ -147,14 +142,32 @@ function LiveAnalytics.Init()
 		sessions[player] = nil
 	end)
 
+	GameEvents.On("IntroFinished", function(player: Player, sealed: boolean)
+		step(player, "IntroDone")
+		-- Sealed or skipped, as its own event: funnel filters only read the first step's fields.
+		call("intro", function()
+			AnalyticsService:LogCustomEvent(player, "IntroOutcome", 1, {
+				[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = if sealed then "Sealed" else "Skipped",
+			})
+		end)
+	end)
+
 	GameEvents.On("Discovery", function(player: Player, item: any)
-		step(player, "FirstScan")
+		-- The intro's free relic is neither a roll nor a find of the player's own.
+		if player:GetAttribute("IntroPending") == true then
+			return
+		end
+		if item and item.Source == "Scan" then
+			step(player, "FirstRoll")
+		end
 		local relic = item and RelicConfig.ById[item.Id]
 		local index = relic and RarityConfig.IndexById[relic.Tier]
 		if not index then
 			return
 		end
-		if index >= RARE_INDEX then
+		-- Only the player's own rolls and hunts; a code's or gift's Fortune Slip isn't a find of theirs.
+		local own = item.Source == "Scan" or item.Source == "Capture" or item.Source == "Bonus"
+		if index >= RARE_INDEX and own then
 			step(player, "FirstRare")
 		end
 		if index >= EPIC_INDEX then
@@ -162,15 +175,9 @@ function LiveAnalytics.Init()
 				AnalyticsService:LogCustomEvent(player, "RareFind", 1, {
 					[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = relic.Tier,
 					[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = item.Size or "Normal",
+					[Enum.AnalyticsCustomFieldKeys.CustomField03.Name] = item.Source or "Unknown",
 				})
 			end)
-		end
-	end)
-
-	GameEvents.On("CollectionChanged", function(player: Player)
-		local session = sessions[player]
-		if session and session.New and not session.Logged.FirstDisplay and hasDisplay(player) then
-			step(player, "FirstDisplay")
 		end
 	end)
 
@@ -182,8 +189,24 @@ function LiveAnalytics.Init()
 		end
 	end)
 
+	GameEvents.On("BindStarted", function(player: Player)
+		step(player, "FirstBind")
+	end)
+
 	GameEvents.On("Captured", function(player: Player)
 		step(player, "FirstCapture")
+	end)
+
+	GameEvents.On("CodexClaimed", function(player: Player)
+		step(player, "FirstCodexClaim")
+	end)
+
+	GameEvents.On("CodeRedeemed", function(player: Player, code: string)
+		call("code", function()
+			AnalyticsService:LogCustomEvent(player, "CodeRedeemed", 1, {
+				[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = code,
+			})
+		end)
 	end)
 
 	GameEvents.On("Rebirthed", function(player: Player)

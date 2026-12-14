@@ -56,6 +56,13 @@ for _, codes in { Config.Codes :: any, SecretCodes :: any } do
 	end
 end
 table.sort(codeTitles)
+-- Public code titles say which code gave them; the testers' secret ones stay a thank-you.
+local codeTitleSources: { [string]: string } = {}
+for code, reward in Config.Codes :: any do
+	if reward.Title then
+		codeTitleSources[reward.Title] = `Redeemed the code {code}`
+	end
+end
 
 -- Titles given by free gifts, with where they come from (Wardrobe "how to earn" line).
 local giftTitles: { { Title: string, Source: string } } = {}
@@ -147,7 +154,8 @@ local function catalogOf(data: any): { Titles.Entry }
 	local special = {}
 	for _, title in codeTitles do
 		if giftTitleEarned(data, title) then
-			table.insert(special, { Title = title, Source = "A thank-you for testing the game", Have = 1, Need = 1, Unit = "", Earned = true })
+			local source = codeTitleSources[title] or "A thank-you for testing the game"
+			table.insert(special, { Title = title, Source = source, Have = 1, Need = 1, Unit = "", Earned = true })
 		end
 	end
 	local starter = Config.Shop.Starter
@@ -230,6 +238,11 @@ local function lanternsOf(data: any): { [string]: { Source: string, Have: number
 	for _, gift in Config.PlaytimeGifts do
 		if gift.Lantern then
 			info[gift.Lantern] = { Source = `Claim the {gift.Minutes}-minute playtime gift`, Have = 0, Need = 1, Unit = "" }
+		end
+	end
+	for code, reward in Config.Codes :: any do
+		if reward.Lantern then
+			info[reward.Lantern] = { Source = `Redeem the code {code} (Settings)`, Have = 0, Need = 1, Unit = "" }
 		end
 	end
 	return info

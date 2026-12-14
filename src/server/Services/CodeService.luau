@@ -1,6 +1,8 @@
 -- Codes and the group-join reward (Config.Codes, Config.Group). Both are one-time per player and
 -- recorded in data.ItemRewards ("Code_<CODE>", "GroupJoin") like the other one-time rewards.
---   RedeemCode(code)    -> { Ok, Status, Text, CE? } (typed in Settings)
+--   RedeemCode(code)    -> { Ok, Status, Text, Reward?, Rolled? } (typed in Settings); a code pays
+--                          like a gift (PlaytimeService.PayGift): Reward feeds the RewardPop, Rolled
+--                          says a Fortune Slip is rolling (Settings closes so the roll shows).
 -- Tester grant codes (SecretCodes, only while Config.TesterGrants.Enabled): Passes = { names } are
 -- saved and owned like bought passes; Product = a developer product given free, usable again.
 --   ClaimGroupReward()  -> { Ok, Status, Text }; also checked automatically when the profile loads.
@@ -15,12 +17,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local SecretCodes = require(script.Parent.Parent.Data.SecretCodes)
 local DataService = require(script.Parent.DataService)
-local EconomyService = require(script.Parent.EconomyService)
+local GameEvents = require(script.Parent.GameEvents)
 local GamePassService = require(script.Parent.GamePassService)
 local ItemService = require(script.Parent.ItemService)
+local PlaytimeService = require(script.Parent.PlaytimeService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 local ShopService = require(script.Parent.ShopService)
-local TitleService = require(script.Parent.TitleService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local RedeemCode = Remotes:WaitForChild("RedeemCode") :: RemoteFunction
@@ -69,7 +71,7 @@ local function inGroup(player: Player): boolean
 	return false
 end
 
-type Answer = { Ok: boolean, Status: string, Text: string, CE: number? }
+type Answer = { Ok: boolean, Status: string, Text: string, Reward: { [string]: any }?, Rolled: boolean? }
 
 local function answer(ok: boolean, status: string, text: string): Answer
 	return { Ok = ok, Status = status, Text = text }
@@ -84,7 +86,7 @@ local function redeem(player: Player, raw: unknown): Answer
 		return answer(false, "Empty", "Type a code first")
 	end
 	local reward = (Config.Codes :: any)[code] or (SecretCodes :: any)[code]
-	if not reward or ((reward.Passes or reward.Product) and not Config.TesterGrants.Enabled) then
+	if not reward or reward.Retired or ((reward.Passes or reward.Product) and not Config.TesterGrants.Enabled) then
 		return answer(false, "Unknown", "Unknown code")
 	end
 	local data = DataService.Get(player)
@@ -112,23 +114,17 @@ local function redeem(player: Player, raw: unknown): Answer
 		return answer(false, "Used", "Already used")
 	end
 	local result = answer(true, "Granted", "Redeemed!")
+	-- Recorded before paying, so a second request can't pay twice.
 	data.ItemRewards[key] = os.time()
-	local parts = {}
-	if reward.CEMinutes then
-		local amount =
-			math.max(Config.Bounties.MinCE, math.floor(reward.CEMinutes * 60 * EconomyService.GetRewardIncomePerSec(player)))
-		EconomyService.Add(player, amount)
-		result.CE = amount
-	end
-	-- Potions show on the ItemPop reward pop by themselves.
-	if reward.Potions then
-		ItemService.Grant(player, reward.Potions, `code {code}`)
-	end
-	-- A title (the testers' "Tester"): saved like gift titles; the Wardrobe's fly-in card shows it.
-	if reward.Title then
-		data.ItemRewards[`Title_{reward.Title}`] = os.time()
-		TitleService.Refresh(player)
-		result.Text = `Title unlocked: {reward.Title}`
+	-- Gift parts (potions, CE, a Fortune Slip, a Mystery gift, a lantern, a title): paid like a gift.
+	if reward.Potions or reward.CEMinutes or reward.Slip or reward.Mystery or reward.Lantern or reward.Title then
+		local paid = PlaytimeService.PayGift(player, reward, `Code {code}`)
+		result.Reward = paid.Reward
+		result.Rolled = paid.Rolled
+		-- A title-only code (the testers' "Tester") says which title it was.
+		if reward.Title and not (reward.Potions or reward.CEMinutes or reward.Slip or reward.Mystery or reward.Lantern) then
+			result.Text = `Title unlocked: {reward.Title}`
+		end
 	end
 	-- Tester passes: saved, then owned for this session like a purchase (the Starter Pack hands out
 	-- its gifts, Auto Equip switches itself on).
@@ -140,6 +136,10 @@ local function redeem(player: Player, raw: unknown): Answer
 		result.Text = if #reward.Passes == 1 then `Pass unlocked: {reward.Label or reward.Passes[1]}` else "All passes unlocked"
 	end
 	DataService.RequestSave(player)
+	-- LiveAnalytics counts public codes (Config.Codes) by name; the testers' secret codes stay out.
+	if (Config.Codes :: any)[code] then
+		GameEvents.Fire("CodeRedeemed", player, code)
+	end
 	return result
 end
 
