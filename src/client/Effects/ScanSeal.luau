@@ -74,6 +74,12 @@ local function tierColor(index: number): Color3
 	return if tier then Color3.fromHex(tier.Color) else PURPLE
 end
 
+local function rootPart(): BasePart?
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
 local function feet(): Vector3?
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -282,12 +288,24 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 		anchor.CFrame = CFrame.new(at + Vector3.new(0, BODY_HEIGHT / 2 - GROUND_OFFSET, 0))
 		anchor.Parent = workspace
 		local handle = RelicAura.attach(anchor, auraTemplate, { Low = low })
+		-- Dec 14 (Denis: "should also follow you for those few sec, rn they just spawn where you
+		-- were"): the aura rides along with the player until it ends.
+		local root = rootPart()
+		local offset = if root then anchor.Position - root.Position else Vector3.zero
+		local follow = RunService.Heartbeat:Connect(function()
+			if root and root.Parent and anchor.Parent then
+				anchor.CFrame = CFrame.new(root.Position + offset)
+			end
+		end)
 		task.delay(flare, function()
+			follow:Disconnect()
 			handle:Destroy()
 			anchor:Destroy()
 		end)
 	end
 
+	-- The circle follows the player too (along the ground, at the height it opened at).
+	local sealRoot = rootPart()
 	local start = os.clock()
 	local emitted = false
 	local current = 0.05
@@ -316,6 +334,9 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 		if math.abs(want - current) > 1e-3 then
 			current = want
 			circle:ScaleTo(want)
+		end
+		if sealRoot and sealRoot.Parent then
+			at = Vector3.new(sealRoot.Position.X, at.Y, sealRoot.Position.Z)
 		end
 		circle:PivotTo(CFrame.new(at) * CFrame.Angles(0, t * SPIN, 0))
 		if not emitted and t >= EMIT_AT then

@@ -308,10 +308,10 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	})
 
 	local shrineButton = iconButton(buttons, "ShrineButton", 3, "Pedestals", "Pedestals")
-	shrineButton.Activated:Connect(callbacks.OnShrine)
 	-- "!" while the next pedestal can be bought (Dec 9, first-10-minutes pass: pedestal 4 is the
-	-- biggest early jump and new players didn't find it). Pedestal levels don't light it: one is
-	-- almost always affordable, so it would never go out.
+	-- biggest early jump and new players didn't find it). Dec 14 (Denis: "like the upgrade
+	-- button"): a pedestal level-up lights it too, but like Upgrades, once the menu has been looked
+	-- at a level-up waits until CE has doubled, so the dot doesn't just stay on.
 	local slotBadge = UIKit.label({
 		Name = "SlotBadge",
 		Text = "!",
@@ -330,8 +330,13 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	UIKit.stroke(colors.Text, 2, 0).Parent = slotBadge
 	Motion.badge(slotBadge)
 	local nextSlotPrice: number? = nil
+	local cheapestLevel: number? = nil
+	local seenAtCE = 0
 	local function refreshSlotBadge()
-		local ready = nextSlotPrice ~= nil and (player:GetAttribute("CE") or 0) + 1e-9 >= nextSlotPrice
+		local ce = (player:GetAttribute("CE") or 0) + 1e-9
+		local slotReady = nextSlotPrice ~= nil and ce >= nextSlotPrice
+		local levelReady = cheapestLevel ~= nil and ce >= cheapestLevel and (seenAtCE <= 0 or ce >= seenAtCE * 2)
+		local ready = slotReady or levelReady
 		if ready and not slotBadge.Visible then
 			Motion.pop(slotBadge, 0, 0.2)
 		end
@@ -340,12 +345,21 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	local shrineState = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ShrineState") :: RemoteEvent
 	shrineState.OnClientEvent:Connect(function(state: any)
 		nextSlotPrice = nil
+		cheapestLevel = nil
 		for _, slot in if type(state) == "table" and type(state.Slots) == "table" then state.Slots else {} do
 			if not slot.Owned and slot.IsNext and slot.Price and not slot.Gated then
 				nextSlotPrice = slot.Price
 			end
+			if slot.Owned and type(slot.UpgradeCost) == "number" then
+				cheapestLevel = math.min(cheapestLevel or math.huge, slot.UpgradeCost)
+			end
 		end
 		refreshSlotBadge()
+	end)
+	shrineButton.Activated:Connect(function()
+		seenAtCE = math.max(1, player:GetAttribute("CE") or 0)
+		refreshSlotBadge()
+		callbacks.OnShrine()
 	end)
 	player:GetAttributeChangedSignal("CE"):Connect(refreshSlotBadge)
 
