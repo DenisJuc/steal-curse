@@ -1,14 +1,15 @@
 -- Leaderboards. Reads saved data only (never writes it):
---   Player list   leaderstats "Seals" (TotalScans) and "Rarest" (1 in N of the rarest base relic
---                 ever discovered, at base luck) for everyone in the server.
---   Town boards   two stone tablets in the hub, Most Seals and Rarest Find, top 10 from global
+--   Player list   leaderstats "Seals" (TotalScans) and "Best Find" (1 in N of the best find ever,
+--                 at base luck: the relic x its size x its mutation, BestFind) for everyone in the
+--                 server. Dec 14 (Denis): was the rarest base relic only, now e.g. a Huge Divine.
+--   Town boards   two stone tablets in the hub, Most Seals and Best Find, top 10 from global
 --                 OrderedDataStores. Scores are written every WRITE_SECONDS and on leave, the boards
 --                 re-read every READ_SECONDS. In Studio (or when the store is unavailable) nothing is
 --                 written and the boards rank the players in this server instead.
 --   Monuments     each board's #1 also stands in the Shrine Court (ChampionMonuments): the rarest
---                 relic itself and a statue of the top Seals player. The Rarest board only holds
---                 a 1-in-N number, so each player's rarest relic id is saved too, keyed by their
---                 user id (RarestRelic store), and read back for whoever is #1.
+--                 find itself and a statue of the top Seals player. The board only holds a score
+--                 (BestFind.encode of the 1 in N), so each player's best find ("relic|size|mutation")
+--                 is saved too, keyed by their user id (BestFind store), and read back for the #1.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -16,6 +17,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local BestFind = require(ReplicatedStorage.Shared.BestFind)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
@@ -36,21 +40,22 @@ local GOLD = Color3.fromRGB(255, 205, 90)
 local SPIRIT = Color3.fromRGB(185, 150, 245) -- spirit violet, docs/ART_STYLE.md
 
 type Board = { Key: string, Title: string, Store: OrderedDataStore?, Rows: { TextLabel }, Format: (number) -> string }
--- One ranked row. RelicId: the rarest relic behind a Rarest value, when known.
-type Entry = { UserId: number, Name: string, Value: number, RelicId: string? }
+-- One ranked row. Find: the find behind a Rarest score, when known.
+type Entry = { UserId: number, Name: string, Value: number, Find: BestFind.Find? }
 
 local live = not RunService:IsStudio()
 -- Studio ranks only this server, so it can refresh often.
 local READ_SECONDS = if live then 120 else 15
 local boards: { Board } = {}
-local written: { [Player]: { [string]: number } } = {}
+-- What was last saved per player: board scores by key, and BestFindText (the packed find).
+local written: { [Player]: { [string]: any } } = {}
 local names: { [number]: string } = {}
 -- Each board's #1 after the last read, for the monuments.
 local tops: { [string]: Entry? } = {}
--- Each player's rarest relic id, keyed by user id (live only).
-local rarestRelics: DataStore? = nil
--- "<userId>:<oneIn>" -> relic id read back from rarestRelics.
-local relicOfTop: { [string]: string } = {}
+-- Each player's best find ("relic|size|mutation"), keyed by user id (live only).
+local bestFinds: DataStore? = nil
+-- "<userId>:<score>" -> the find read back from bestFinds.
+local findOfTop: { [string]: BestFind.Find } = {}
 
 -- 1 in N at base luck for one relic (cached; the rules never change mid-server).
 local oneInCache: { [string]: number } = {}
@@ -76,23 +81,67 @@ local function oneIn(relicId: string): number
 	return value
 end
 
-local function scores(player: Player): { [string]: number }?
+-- A mutation's share of a relic's finds with every mutation unlocked (rolling mutations only).
+local mutationContext: RollMath.Context? = nil
+local function mutationChance(relicId: string, mutationId: string): number?
+	if not MutationConfig.ById[mutationId] or MutationConfig.ById[mutationId].Exclusive then
+		return nil
+	end
+	if not mutationContext then
+		mutationContext = RollMath.contextFor(RollRules, {
+			FullLuck = 1,
+			RarityFocus = "MaxLuck",
+			Frequency = "All",
+			FrequencyRank = 0,
+			MutationRank = MutationConfig.MaxRank,
+			Sampler = BalanceTrials.raritySampler(),
+		})
+	end
+	local relic = RelicConfig.ById[relicId]
+	return RollMath.mutationProbabilities(mutationContext :: RollMath.Context, relic and relic.Tier)[mutationId]
+end
+
+local odds: BestFind.Odds = {
+	OneIn = oneIn,
+	SizeChance = function(relicId: string, size: string): number?
+		local relic = RelicConfig.ById[relicId]
+		local row = relic and SizeConfig.enabled() and SizeConfig.ChanceByTier[relic.Tier]
+		if not row then
+			return nil
+		end
+		if size == "Normal" then
+			-- Whatever the bigger sizes leave.
+			local other = 0
+			for id, chance in row do
+				if id ~= "Normal" then
+					other += chance
+				end
+			end
+			return math.max(0, 1 - other)
+		end
+		return row[size]
+	end,
+	MutationChance = mutationChance,
+}
+
+type Scores = { Seals: number, Rarest: number, Find: BestFind.Find? }
+
+local function scores(player: Player): Scores?
 	local data = DataService.Get(player)
 	if not data then
 		return nil
 	end
-	local rarest, rarestId = 0, nil
-	for relicId in data.Discovered do
-		local n = oneIn(relicId)
-		if n > rarest then
-			rarest, rarestId = n, relicId
-		end
-	end
-	return { Seals = math.floor(data.TotalScans or 0), Rarest = rarest, RarestId = rarestId }
+	local find = BestFind.best({ Discovered = data.Discovered, Sizes = data.CodexSizes, Variants = data.CodexVariants }, odds)
+	return {
+		Seals = math.floor(data.TotalScans or 0),
+		Rarest = if find then BestFind.encode(find.OneIn) else 0,
+		Find = find,
+	}
 end
 
-local function rarestText(n: number): string
-	return if n > 0 then `1 in {Format.number(n)}` else "-"
+-- A Best Find score as "1 in N".
+local function rarestText(score: number): string
+	return if score > 0 then `1 in {Format.number(BestFind.decode(score))}` else "-"
 end
 
 local function setupStats(player: Player)
@@ -102,7 +151,7 @@ local function setupStats(player: Player)
 	seals.Name = "Seals"
 	seals.Parent = folder
 	local rarest = Instance.new("StringValue")
-	rarest.Name = "Rarest"
+	rarest.Name = "Best Find"
 	rarest.Value = "-"
 	rarest.Parent = folder
 	folder.Parent = player
@@ -115,7 +164,7 @@ local function refreshStats(player: Player)
 		return
 	end
 	(folder:FindFirstChild("Seals") :: IntValue).Value = now.Seals;
-	(folder:FindFirstChild("Rarest") :: StringValue).Value = rarestText(now.Rarest)
+	(folder:FindFirstChild("Best Find") :: StringValue).Value = rarestText(now.Rarest)
 end
 
 local function nameOf(userId: number): string
@@ -143,19 +192,26 @@ local function writeScores(player: Player)
 	end
 	local last = written[player] or {}
 	written[player] = last
-	-- Which relic that Rarest value is, under the player's own user id (tagged for erasure). Saved
-	-- before the rank goes up, so whoever reads a new #1 can find the relic behind it.
-	local relicStore = rarestRelics
-	if relicStore and now.RarestId and last.RarestRelic ~= now.Rarest then
-		local ok, err = pcall(relicStore.SetAsync, relicStore, tostring(player.UserId), now.RarestId, { player.UserId })
+	-- Which find that score is, under the player's own user id (tagged for erasure). Saved before
+	-- the rank goes up, so whoever reads a new #1 can find what is behind it.
+	local findStore = bestFinds
+	local packed = if now.Find then BestFind.pack(now.Find) else nil
+	local findSaved = true
+	if findStore and packed and last.BestFindText ~= packed then
+		local ok, err = pcall(findStore.SetAsync, findStore, tostring(player.UserId), packed, { player.UserId })
 		if ok then
-			last.RarestRelic = now.Rarest
+			last.BestFindText = packed
 		else
-			warn(`[LeaderboardService] rarest relic write failed: {err}`)
+			findSaved = false
+			warn(`[LeaderboardService] best find write failed: {err}`)
 		end
 	end
 	for _, board in boards do
-		local value = now[board.Key]
+		local value = (now :: any)[board.Key] :: number
+		-- No new score without its find: a #1 would show an empty plinth. Retried next write.
+		if board.Key == "Rarest" and not findSaved then
+			continue
+		end
 		local store = board.Store
 		if store and value > 0 and last[board.Key] ~= value then
 			local ok, err = pcall(store.SetAsync, store, tostring(player.UserId), value)
@@ -199,12 +255,13 @@ local function readBoard(board: Board)
 	local entries: { Entry } = {}
 	for _, player in Players:GetPlayers() do
 		local now = scores(player)
-		if now and now[board.Key] > 0 then
+		local value = if now then (now :: any)[board.Key] :: number else 0
+		if now and value > 0 then
 			table.insert(entries, {
 				UserId = player.UserId,
 				Name = player.DisplayName,
-				Value = now[board.Key],
-				RelicId = if board.Key == "Rarest" then now.RarestId else nil,
+				Value = value,
+				Find = if board.Key == "Rarest" then now.Find else nil,
 			})
 		end
 	end
@@ -215,37 +272,35 @@ local function readBoard(board: Board)
 	tops[board.Key] = entries[1]
 end
 
--- The first relic that is exactly 1 in `n` at base luck (for a #1 saved before relic ids were).
-local function relicWithOdds(n: number): string?
-	for _, relic in RelicConfig.Relics do
-		if oneIn(relic.Id) == n then
-			return relic.Id
-		end
-	end
-	return nil
-end
-
--- Which relic the Rarest #1 found: their saved relic id, else the relic with those odds.
-local function relicOf(entry: Entry): string?
-	if entry.RelicId then
-		return entry.RelicId
+-- What the Best Find #1 found: their saved find (cached when it matches the board's score; one
+-- that doesn't, saved a moment before or after the score, is still theirs and is read again next
+-- time). Nil when nothing is saved yet: the plinth waits.
+local function findOf(entry: Entry): BestFind.Find?
+	if entry.Find then
+		return entry.Find
 	end
 	local key = `{entry.UserId}:{entry.Value}`
-	local known = relicOfTop[key]
+	local known = findOfTop[key]
 	if known then
 		return known
 	end
-	-- Only a saved relic id is cached; a guess from the odds is read again next time, in case the
-	-- id arrives later.
-	local store = rarestRelics
+	-- Only a saved find is cached; a guess from the score is read again next time.
+	local store = bestFinds
 	if store then
 		local ok, value = pcall(store.GetAsync, store, tostring(entry.UserId))
-		if ok and type(value) == "string" and RelicConfig.ById[value] and oneIn(value) == entry.Value then
-			relicOfTop[key] = value
-			return value
+		if ok and type(value) == "string" then
+			local relicId, size, mutation = BestFind.unpack(value)
+			if relicId and RelicConfig.ById[relicId] then
+				local n = BestFind.oneIn(relicId, size, mutation, odds)
+				local find = { RelicId = relicId, Size = size, Mutation = mutation, OneIn = n }
+				if BestFind.encode(n) == entry.Value then
+					findOfTop[key] = find
+				end
+				return find
+			end
 		end
 	end
-	return relicWithOdds(entry.Value)
+	return nil
 end
 
 -- Puts both boards' #1 on the Shrine Court monuments.
@@ -253,9 +308,16 @@ local function updateMonuments()
 	local seals = tops.Seals
 	ChampionMonuments.SetSeals(if seals then { UserId = seals.UserId, Name = seals.Name, Seals = seals.Value } else nil)
 	local rarest = tops.Rarest
-	local relicId = if rarest then relicOf(rarest) else nil
-	ChampionMonuments.SetRarest(if rarest and relicId
-		then { UserId = rarest.UserId, Name = rarest.Name, RelicId = relicId, OneIn = rarest.Value }
+	local find = if rarest then findOf(rarest) else nil
+	ChampionMonuments.SetRarest(if rarest and find
+		then {
+			UserId = rarest.UserId,
+			Name = rarest.Name,
+			RelicId = find.RelicId,
+			Size = find.Size,
+			Mutation = find.Mutation,
+			OneIn = find.OneIn,
+		}
 		else nil)
 end
 
@@ -325,12 +387,14 @@ local function buildBoards()
 	local spots = Config.Hub.Leaderboards
 	local defs = {
 		{ Key = "Seals", Title = "MOST SEALS", Format = Format.number },
-		{ Key = "Rarest", Title = "RAREST FIND", Format = rarestText },
+		{ Key = "Rarest", Title = "BEST FIND", Format = rarestText },
 	}
 	for _, def in defs do
 		local store: OrderedDataStore? = nil
 		if live then
-			local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, `Leaderboard_{def.Key}_v{Config.Save.LeaderboardVersion or 1}`)
+			-- The Best Find board (Dec 14) keeps scores, not the old Rarest 1-in-N: its own store.
+			local key = if def.Key == "Rarest" then "BestFind" else def.Key
+			local ok, result = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, `Leaderboard_{key}_v{Config.Save.LeaderboardVersion or 1}`)
 			store = if ok then result else nil
 		end
 		local spot = spots[def.Key]
@@ -345,8 +409,8 @@ function LeaderboardService.Init()
 	buildBoards()
 	ChampionMonuments.Init()
 	if live then
-		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, `RarestRelic_v{Config.Save.LeaderboardVersion or 1}`)
-		rarestRelics = if ok then result else nil
+		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, `BestFind_v{Config.Save.LeaderboardVersion or 1}`)
+		bestFinds = if ok then result else nil
 	end
 
 	Players.PlayerAdded:Connect(setupStats)

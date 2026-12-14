@@ -14,7 +14,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local BestFind = require(ReplicatedStorage.Shared.BestFind)
+local BuildUtil = require(script.Parent.BuildUtil)
 local Format = require(ReplicatedStorage.Shared.Format)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
+local SizeConfig = require(ReplicatedStorage.Shared.SizeConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicModels = require(ReplicatedStorage.Shared.RelicModels)
@@ -22,7 +26,14 @@ local HubBuilder = require(script.Parent.HubBuilder)
 
 local ChampionMonuments = {}
 
-export type RarestInfo = { UserId: number, Name: string, RelicId: string, OneIn: number }
+export type RarestInfo = {
+	UserId: number,
+	Name: string,
+	RelicId: string,
+	Size: string?,
+	Mutation: string?,
+	OneIn: number,
+}
 export type SealsInfo = { UserId: number, Name: string, Seals: number }
 
 local GOLD = Color3.fromRGB(255, 205, 90)
@@ -542,7 +553,7 @@ end
 function ChampionMonuments.Init()
 	local built = Instance.new("Folder")
 	built.Name = "ChampionMonuments"
-	plates.Rarest = buildPlate(built, "Rarest", "RAREST FIND")
+	plates.Rarest = buildPlate(built, "Rarest", "BEST FIND")
 	plates.Seals = buildPlate(built, "Seals", "MOST SEALS")
 	buildFlames(built, topOf("Seals"))
 	built.Parent = workspace
@@ -571,10 +582,12 @@ function ChampionMonuments.SetRarest(info: RarestInfo?)
 	end
 	local tier = RarityConfig.Get(relic.Tier)
 	local color = if tier then Color3.fromHex(tier.Color) else PAPER
-	plate.Main.Text = relic.Name
-	plate.Main.TextColor3 = color
+	local mutation = if info.Mutation then MutationConfig.ById[info.Mutation] else nil
+	plate.Main.Text = BestFind.title(relic.Name, info.Size, if mutation then mutation.Name else nil)
+	plate.Main.TextColor3 = if mutation then Color3.fromHex(mutation.Color) else color
 	plate.Sub.Text = `{if tier then tier.Name else relic.Tier}  ·  1 in {Format.number(info.OneIn)}  ·  found by {info.Name}`
-	if relicShown == relic.Id and relicPart then
+	local shownKey = `{relic.Id}|{info.Size or ""}|{info.Mutation or ""}`
+	if relicShown == shownKey and relicPart then
 		return
 	end
 	if relicPart then
@@ -606,6 +619,14 @@ function ChampionMonuments.SetRarest(info: RarestInfo?)
 	display:SetAttribute("RelicId", relic.Id)
 	display:SetAttribute("DisplayScale", scale)
 	display:SetAttribute("AuraBoost", RELIC_AURA)
+	display:SetAttribute("Size", SizeConfig.normalize(info.Size))
+	display:SetAttribute("Mutation", info.Mutation) -- exclusive variants wear their own aura
+	if mutation then
+		-- Rolling mutations: sparkles and a light in the mutation's colour, like a pedestal.
+		local mutationColor = Color3.fromHex(mutation.Color)
+		BuildUtil.sparkles(display, mutationColor, 14)
+		BuildUtil.light(display, mutationColor, 18, 2)
+	end
 	local glow = Instance.new("PointLight")
 	glow.Color = color
 	glow.Range = 16
@@ -614,7 +635,7 @@ function ChampionMonuments.SetRarest(info: RarestInfo?)
 	glow.Parent = display
 	display.Parent = folder
 	relicPart = display
-	relicShown = relic.Id
+	relicShown = shownKey
 end
 
 -- The player with the most Seals in the game (nil: nobody yet). Building the statue yields, so it
