@@ -40,6 +40,14 @@ TitleStyle.Styles = {
 	DayOne = { Colors = { { 255, 110, 100 }, { 255, 210, 120 } }, Moving = 0.3, Mark = "\u{203B}", Glow = { 90, 20, 20 } },
 	EarlySpirit = { Colors = { { 255, 190, 220 }, { 255, 140, 190 }, { 255, 230, 240 } }, Moving = 0.25, Mark = "\u{273F}", Glow = { 90, 30, 60 } },
 	ShrineKeeper = { Colors = { { 235, 220, 255 }, { 170, 150, 240 } }, Mark = "\u{2666}", Glow = { 40, 30, 90 } },
+	-- Dec 15 prestige titles (Denis: "titles that give buffs and really cool looking titles that
+	-- dont"; looks from GPT 6.3): no perk, a look nobody else wears.
+	Titan = { Colors = { { 255, 150, 60 }, { 220, 50, 50 }, { 255, 210, 90 } }, Moving = 0.2, Mark = "\u{25C6}", Glow = { 110, 50, 0 } },
+	Mythbound = { Colors = { { 240, 170, 150 }, { 255, 245, 230 }, { 255, 160, 200 } }, Moving = 0.18, Mark = "\u{273F}", Glow = { 100, 30, 60 } },
+	Colossal = { Colors = { { 100, 130, 255 }, { 60, 230, 255 }, { 255, 255, 255 } }, Moving = 0.35, Mark = "\u{203B}", Glow = { 0, 70, 110 } },
+	Supernova = { Colors = { { 160, 90, 255 }, { 240, 60, 200 }, { 255, 210, 90 }, { 255, 255, 255 } }, Moving = 0.5, Mark = "\u{2605}", Glow = { 70, 20, 110 } },
+	Eclipse = { Colors = { { 170, 90, 230 }, { 200, 20, 40 }, { 255, 140, 40 } }, Moving = 0.28, Mark = "\u{203B}", Glow = { 100, 10, 20 } },
+	Sevenfold = { Colors = { { 240, 70, 50 }, { 255, 210, 110 } }, Moving = 0.18, Mark = "\u{25C6}", Glow = { 90, 20, 10 } },
 } :: { [string]: Style }
 
 -- Title -> style name. Not listed = Plain.
@@ -58,7 +66,7 @@ TitleStyle.ByTitle = {
 	["Eternal Pilgrim"] = "Spirit",
 	["Titan Slayer"] = "Spirit",
 	["Abyss Walker"] = "Spirit",
-	["Eclipse-Marked"] = "Spirit",
+
 	["Spirit Magnate"] = "Spirit",
 	-- Celestial: every relic.
 	["Keeper of Every Relic"] = "Celestial",
@@ -67,6 +75,16 @@ TitleStyle.ByTitle = {
 	["Day One"] = "DayOne",
 	["Early Spirit"] = "EarlySpirit",
 	["Shrine Keeper"] = "ShrineKeeper",
+	-- Prestige (Dec 15): collection goal track ends, Eclipse-Marked, the day-7 calendar title.
+	["Titan Keeper"] = "Titan",
+	["Mythbound"] = "Mythbound",
+	["Colossal Seer"] = "Colossal",
+	["Star Twister"] = "Supernova",
+	["Eclipse-Marked"] = "Eclipse",
+	["Sevenfold Seal"] = "Sevenfold",
+	-- Gold: the perk titles of the goal tracks.
+	["Giant Collector"] = "Gold",
+	["Mutation Collector"] = "Gold",
 } :: { [string]: string }
 
 function TitleStyle.nameOf(title: string): string

@@ -3,7 +3,7 @@
 -- played hours to each Rebirth, and the order of the big firsts (first relic of a tier, first Huge
 -- and first Titanic of a tier) with the Rebirth the player was on. Run it on today's build and on the
 -- tester build to compare pace. Evidence: SIMULATION only.
--- Run: lune run tests/progressionMap [seeds=6] [hours=150] [profile] [variant]
+-- Run: lune run tests/progressionMap [seeds=6] [hours=150] [profile|all] [variant]
 -- Variants (what made today's build faster than the tester one): Live (default), NoEtherealIncome
 -- (Ethereals earn like a plain relic of their rarity: IncomeBonus off), NoGentle (the Core Luck cap
 -- stops at Rebirth 16 again, as before Dec 14).
@@ -15,7 +15,7 @@ local SkillConfig = require("../src/shared/SkillConfig")
 
 local SEEDS = tonumber(process.args[1]) or 6
 local HOURS = tonumber(process.args[2]) or 150
-local ONLY = process.args[3]
+local ONLY = if process.args[3] == "" or process.args[3] == "all" then nil else process.args[3]
 local VARIANT = process.args[4] or "Live"
 
 -- Before the sim loads its income tables.

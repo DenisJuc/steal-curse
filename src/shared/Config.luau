@@ -512,7 +512,9 @@ Config.LoginCalendar = {
 	{ Slip = "Rare" },
 	{ Potions = { FortunePotion = 1 } },
 	{ Mystery = "Gift" },
-	{ CEMinutes = 12, Potions = { LuckPotion = 2, FortunePotion = 1 }, Slip = "Legendary" },
+	-- Day 7 also gives the Sevenfold Seal title the first time (Dec 15, Denis: "add a title or something
+	-- in the 7-day calendar"; prestige look, no perk).
+	{ CEMinutes = 12, Potions = { LuckPotion = 2, FortunePotion = 1 }, Slip = "Legendary", Title = "Sevenfold Seal" },
 }
 
 -- Given once, the first time day 7 is claimed (saved as data.ItemRewards.LoginRelic), with that
@@ -615,6 +617,7 @@ Config.Shop = {
 			{ Icon = "PotionLuck", Text = "x3" },
 			{ Icon = "PotionHaste", Text = "x3" },
 			{ Icon = "PotionFortune", Text = "x3" },
+			-- The Starter Set (Config.CosmeticSets): the Moonlit lantern and the Shrine Keeper title.
 			{ Icon = "AuraPurple", Text = "Lantern" },
 			{ Icon = "Crown", Text = "Title" },
 		},
@@ -1241,6 +1244,9 @@ Config.CosmeticPerks = {
 		GiantGold = { Kind = "Income", Percent = 8 },
 		Colossus = { Kind = "Luck", Percent = 8 },
 		Abyss = { Kind = "Luck", Percent = 12 },
+		-- Dec 15 collection goal track ends (GPT 6.3: hunting perks only, no luck/income/haste).
+		Ether = { Kind = "Bind", Percent = 8 },
+		Starfall = { Kind = "Spawns", Percent = 8 },
 	},
 	Titles = {
 		["Night Owl"] = { Kind = "Income", Percent = 3 },
@@ -1260,6 +1266,10 @@ Config.CosmeticPerks = {
 		["Mutation Sage"] = { Kind = "Luck", Percent = 10 },
 		["Abyss Walker"] = { Kind = "Luck", Percent = 12 },
 		["Spirit Magnate"] = { Kind = "Income", Percent = 12 },
+		-- Dec 15 collection goal track ends. The other four (Titan Keeper, Mythbound, Colossal Seer,
+		-- Star Twister) and Sevenfold Seal are prestige titles: no perk, their own look (TitleStyle).
+		["Giant Collector"] = { Kind = "Spawns", Percent = 8 },
+		["Mutation Collector"] = { Kind = "Bind", Percent = 8 },
 	},
 }
 
@@ -1281,7 +1291,8 @@ Config.CosmeticSets = {
 	{ Id = "Titan", Name = "Titan", Lantern = "Colossus", Title = "Titan Slayer" },
 	{ Id = "Magnate", Name = "Magnate", Lantern = "GoldLeaf", Title = "Spirit Magnate" },
 	{ Id = "EndlessOfuda", Name = "Endless Ofuda", Lantern = "Ofuda", Title = "Endless Ofuda" },
-	{ Id = "ShrineKeeper", Name = "Shrine Keeper", Lantern = "Moonlit", Title = "Shrine Keeper" },
+	-- The Starter Pack's lantern and title (Dec 15, Denis: "just a set call it starter set").
+	{ Id = "ShrineKeeper", Name = "Starter Set", Lantern = "Moonlit", Title = "Shrine Keeper" },
 	{ Id = "NightOwl", Name = "Night Owl", Lantern = "Starlight", Title = "Night Owl" },
 	{ Id = "DayOne", Name = "Day One", Lantern = "Hanabi", Title = "Day One" },
 }

@@ -380,9 +380,11 @@ local UNSCALED = { CoreLuck = true, MutationResonance = true }
 -- Dec 14 (Denis approved, tests/progressionRestructure "Gentle"): +1 a Rebirth from R17 to R24
 -- (rank 68, x4.6 luck over rank 60), so the late Rebirths still raise luck and a first Cosmic
 -- comes at ~60-120 h played instead of never for a third to two thirds of players.
+-- Dec 15 (Denis: "slow it down", tests/progressionMap showed R20+ 15-40% faster than the tester
+-- build): the same 8 ranks spread to one every 2 Rebirths, R17, R19 ... R31.
 SkillConfig.CoreLuckCaps = {
 	18, 25, 28, 31, 34, 37, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60,
-	61, 62, 63, 64, 65, 66, 67, 68,
+	61, 61, 62, 62, 63, 63, 64, 64, 65, 65, 66, 66, 67, 67, 68,
 }
 
 function SkillConfig.coreLuckCap(rebirths: number?): number

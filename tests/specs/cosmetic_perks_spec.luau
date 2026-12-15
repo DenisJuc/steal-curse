@@ -25,6 +25,17 @@ local function allTitles(): { [string]: boolean }
 			titles[gift.Title] = true
 		end
 	end
+	-- Dec 15: login calendar gifts and collection goal track ends.
+	for _, gift in Config.LoginCalendar :: any do
+		if gift.Title then
+			titles[gift.Title] = true
+		end
+	end
+	for _, track in Config.CollectionGoals.Tracks :: any do
+		if track.Final and track.Final.Title then
+			titles[track.Final.Title] = true
+		end
+	end
 	for _, reward in Config.Codes :: any do
 		if reward.Title then
 			titles[reward.Title] = true

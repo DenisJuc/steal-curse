@@ -20,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local CosmeticPerks = require(ReplicatedStorage.Shared.CosmeticPerks)
+local TitleStyle = require(ReplicatedStorage.Shared.TitleStyle)
 local Titles = require(ReplicatedStorage.Shared.Titles)
 local DressingRoom = require(script.Parent.Parent.Effects.DressingRoom)
 local RebirthWisps = require(script.Parent.Parent.Effects.RebirthWisps)
@@ -78,7 +79,22 @@ local PERK_COLORS: { [string]: Color3 } = {
 	Haste = UIKit.Colors.Azure,
 	Spawns = UIKit.Colors.Cyan,
 	Bind = UIKit.Colors.Coral,
+	-- A title with no perk but its own look (TitleStyle, not Plain or Gold): worn to be seen.
+	Prestige = Color3.fromRGB(255, 150, 220),
 }
+
+-- A title's perk line and kind: its perk, or "Prestige" for a perk-less title with a special look.
+local function titlePerk(title: string): (string?, string?)
+	local perk = CosmeticPerks.title(title)
+	if perk then
+		return CosmeticPerks.label(perk), perk.Kind
+	end
+	local style = TitleStyle.nameOf(title)
+	if style ~= "Plain" and style ~= "Gold" then
+		return "Prestige", "Prestige"
+	end
+	return nil, nil
+end
 
 local areaNames: { [string]: string } = {}
 for _, area in Config.Areas do
@@ -170,8 +186,8 @@ local function titleItems(): { Item }
 			Have = entry.Have,
 			Need = entry.Need,
 			Unit = entry.Unit,
-			Perk = CosmeticPerks.label(CosmeticPerks.title(entry.Title)),
-			PerkKind = (CosmeticPerks.title(entry.Title) or {} :: any).Kind,
+			Perk = (titlePerk(entry.Title)),
+			PerkKind = select(2, titlePerk(entry.Title)),
 		})
 	end
 	-- Earned titles the catalog has not covered yet (it loads after the menu opens).
@@ -188,8 +204,8 @@ local function titleItems(): { Item }
 				Have = 1,
 				Need = 1,
 				Unit = "",
-				Perk = CosmeticPerks.label(CosmeticPerks.title(title)),
-				PerkKind = (CosmeticPerks.title(title) or {} :: any).Kind,
+				Perk = (titlePerk(title)),
+				PerkKind = select(2, titlePerk(title)),
 			})
 		end
 	end

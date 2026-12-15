@@ -127,6 +127,17 @@ return {
 				end
 			end
 			real["Tester"] = true -- the secret testers' code
+			-- Dec 15: login calendar gifts and collection goal track ends.
+			for _, gift in Config.LoginCalendar :: any do
+				if gift.Title then
+					real[gift.Title] = true
+				end
+			end
+			for _, track in Config.CollectionGoals.Tracks :: any do
+				if track.Final and track.Final.Title then
+					real[track.Final.Title] = true
+				end
+			end
 			for title, style in TitleStyle.ByTitle do
 				expect.truthy(real[title], `{title} is a real title`)
 				expect.truthy(TitleStyle.Styles[style] ~= nil, `{style} is a style`)
