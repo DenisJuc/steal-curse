@@ -8,6 +8,10 @@
 -- Found from anywhere: a Wardrobe tile on the HUD (right column) with a red badge ("!" until the
 -- first visit, then the count of new items), and newly earned titles and lanterns fly into it. The
 -- hub kiosk still opens it too.
+-- Dec 15 (Denis approved): every lantern and title can carry one small perk (CosmeticPerks), shown
+-- as a coloured "+8% Luck" line on its card and in the bar. A Sets tab pairs a lantern with its
+-- title ("filter them by sets so it's easy to re-equip sets"); Wear set puts both on, once both
+-- are yours.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +19,7 @@ local TweenService = game:GetService("TweenService")
 
 local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
+local CosmeticPerks = require(ReplicatedStorage.Shared.CosmeticPerks)
 local Titles = require(ReplicatedStorage.Shared.Titles)
 local DressingRoom = require(script.Parent.Parent.Effects.DressingRoom)
 local RebirthWisps = require(script.Parent.Parent.Effects.RebirthWisps)
@@ -49,7 +54,7 @@ local PAPER = Color3.fromRGB(246, 236, 214)
 local STAMP = Color3.fromRGB(200, 40, 50)
 
 export type Item = {
-	Kind: "Title" | "Lantern" | "Look",
+	Kind: "Title" | "Lantern" | "Look" | "Set",
 	Value: string,
 	Id: string, -- "Title:<name>" etc., for WardrobeSeen
 	Name: string,
@@ -59,6 +64,20 @@ export type Item = {
 	Have: number,
 	Need: number,
 	Unit: string,
+	Perk: string?, -- "+8% Luck" (CosmeticPerks)
+	PerkKind: string?,
+	-- Sets only: the two parts.
+	Lantern: string?,
+	Title: string?,
+}
+
+-- The perk line's colour per kind.
+local PERK_COLORS: { [string]: Color3 } = {
+	Luck = UIKit.Colors.Jade,
+	Income = UIKit.Colors.Gold,
+	Haste = UIKit.Colors.Azure,
+	Spawns = UIKit.Colors.Cyan,
+	Bind = UIKit.Colors.Coral,
 }
 
 local areaNames: { [string]: string } = {}
@@ -151,6 +170,8 @@ local function titleItems(): { Item }
 			Have = entry.Have,
 			Need = entry.Need,
 			Unit = entry.Unit,
+			Perk = CosmeticPerks.label(CosmeticPerks.title(entry.Title)),
+			PerkKind = (CosmeticPerks.title(entry.Title) or {} :: any).Kind,
 		})
 	end
 	-- Earned titles the catalog has not covered yet (it loads after the menu opens).
@@ -167,6 +188,8 @@ local function titleItems(): { Item }
 				Have = 1,
 				Need = 1,
 				Unit = "",
+				Perk = CosmeticPerks.label(CosmeticPerks.title(title)),
+				PerkKind = (CosmeticPerks.title(title) or {} :: any).Kind,
 			})
 		end
 	end
@@ -209,8 +232,75 @@ local function lanternItems(): { Item }
 			Have = if info then info.Have else 0,
 			Need = if info then info.Need else 1,
 			Unit = if info then info.Unit else "",
+			Perk = CosmeticPerks.label(CosmeticPerks.lantern(lantern.Id)),
+			PerkKind = (CosmeticPerks.lantern(lantern.Id) or {} :: any).Kind,
 		})
 	end
+	return items
+end
+
+local lanternNames: { [string]: string } = {}
+for _, lantern in Config.Lanterns.List do
+	lanternNames[lantern.Id] = lantern.Name
+end
+
+-- Sets (Config.CosmeticSets): wearable once the lantern and the title are both yours. Marked
+-- Default so they never count as "new" or in Collected (their parts already do).
+local function setItems(): { Item }
+	local owned = { [Config.Lanterns.Default] = true }
+	for _, id in split("LanternsOwned", ",") do
+		owned[id] = true
+	end
+	local earned = {}
+	for _, title in split("TitlesEarned", "\n") do
+		earned[title] = true
+	end
+	local ownsLantern = function(id: string)
+		return owned[id] == true
+	end
+	local hasTitle = function(title: string)
+		return earned[title] == true
+	end
+	local items: { Item } = {}
+	for _, set in CosmeticPerks.Sets do
+		local parts = CosmeticPerks.setParts(set, ownsLantern, hasTitle)
+		local missing = {}
+		if not owned[set.Lantern] then
+			table.insert(missing, `the {lanternNames[set.Lantern] or set.Lantern} lantern ({lanternFallback[set.Lantern] or "a rare find"})`)
+		end
+		if not earned[set.Title] then
+			table.insert(missing, `the {set.Title} title`)
+		end
+		table.insert(items, {
+			Kind = "Set",
+			Value = set.Id,
+			Id = `Set:{set.Id}`,
+			Name = set.Name,
+			Owned = parts == 2,
+			Default = true,
+			Source = if parts == 2
+				then `{lanternNames[set.Lantern] or set.Lantern} lantern and the {set.Title} title`
+				else `Needs {table.concat(missing, " and ")}`,
+			Have = parts,
+			Need = 2,
+			Unit = "parts",
+			Perk = CosmeticPerks.setLabel(set),
+			PerkKind = (CosmeticPerks.lantern(set.Lantern) or {} :: any).Kind,
+			Lantern = set.Lantern,
+			Title = set.Title,
+		})
+	end
+	-- Wearable sets first, then the closest to done.
+	local order = {}
+	for index, item in items do
+		order[item] = index
+	end
+	table.sort(items, function(a, b)
+		if a.Have ~= b.Have then
+			return a.Have > b.Have
+		end
+		return order[a] < order[b]
+	end)
 	return items
 end
 
@@ -248,6 +338,7 @@ end
 local TABS = {
 	{ Id = "Titles", Text = "Titles", Items = titleItems },
 	{ Id = "Lanterns", Text = "Lanterns", Items = lanternItems },
+	{ Id = "Sets", Text = "Sets", Items = setItems },
 	{ Id = "Companions", Text = "Companions", Items = lookItems },
 }
 
@@ -277,6 +368,15 @@ local function worn(kind: string): string
 	elseif kind == "Lantern" then
 		local id = player:GetAttribute("Lantern")
 		return if type(id) == "string" then id else Config.Lanterns.Default
+	elseif kind == "Set" then
+		-- The set whose lantern and title are both on right now ("" for none).
+		local lantern, title = player:GetAttribute("Lantern"), player:GetAttribute("Title")
+		for _, set in CosmeticPerks.Sets do
+			if set.Lantern == lantern and set.Title == title then
+				return set.Id
+			end
+		end
+		return ""
 	end
 	return if rebirths() >= 1 then RebirthWisps.look(player) else ""
 end
@@ -600,6 +700,9 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			SetTitle:FireServer(item.Value)
 		elseif item.Kind == "Lantern" then
 			SetLantern:FireServer(item.Value)
+		elseif item.Kind == "Set" then
+			SetLantern:FireServer(item.Lantern)
+			SetTitle:FireServer(item.Title)
 		else
 			Settings.Set("RebirthLook", item.Value)
 		end
@@ -617,9 +720,11 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 		local wearing = item.Owned and worn(item.Kind) == item.Value
 		local kind = if not item.Owned then "Gray" elseif wearing then "Secondary" else "Gold"
 		UIKit.skinChunky(wearButton, kind)
-		wearLabel.Text = if not item.Owned then "Locked" elseif wearing then "Wearing" else "Wear"
+		local wearWord = if item.Kind == "Set" then "Wear set" else "Wear"
+		wearLabel.Text = if not item.Owned then (if item.Kind == "Set" then `{item.Have}/2` else "Locked") elseif wearing then "Wearing" else wearWord
 	end
 
+	detailSource.RichText = true
 	local function paintDetail(item: Item?)
 		paintWear(item)
 		if not item then
@@ -629,7 +734,11 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			return
 		end
 		detailName.Text = item.Name
-		detailSource.Text = if item.Owned then (if item.Default then item.Source else `Yours. {item.Source}`) else item.Source
+		local source = if item.Owned and not item.Default then `Yours. {item.Source}` else item.Source
+		local perkColor = item.PerkKind and PERK_COLORS[item.PerkKind]
+		detailSource.Text = if item.Perk
+			then `<font color="#{(perkColor or colors.Jade):ToHex()}"><b>{item.Perk}</b></font>  {source}`
+			else source
 		local showBar = not item.Owned and item.Need > 1
 		detailTrack.Visible = showBar
 		if showBar then
@@ -644,7 +753,13 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 
 	selectItem = function(item: Item)
 		selected[item.Kind] = item
-		WardrobePreview.Set(item.Kind, previewValue(item))
+		if item.Kind == "Set" then
+			-- Try on both parts.
+			WardrobePreview.Set("Lantern", item.Lantern)
+			WardrobePreview.Set("Title", item.Title)
+		else
+			WardrobePreview.Set(item.Kind :: any, previewValue(item))
+		end
 		for id, card in cards do
 			local stroke = card:FindFirstChild("Picked") :: UIStroke?
 			if stroke then
@@ -681,7 +796,66 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			selectItem(item)
 		end)
 		local status = if isWorn then "Wearing" elseif item.Owned then "" else (if item.Need > 1 then `{item.Have}/{item.Need}` else "Locked")
-		if item.Kind == "Title" then
+		-- The perk in its kind's colour ("+8% Luck"), dimmed while locked.
+		local function perkLine(position: UDim2, size: UDim2, align: Enum.TextXAlignment?)
+			if not item.Perk then
+				return
+			end
+			UIKit.label({
+				Name = "Perk",
+				Text = item.Perk,
+				TextSize = 13,
+				TextColor3 = (item.PerkKind and PERK_COLORS[item.PerkKind]) or colors.Jade,
+				TextXAlignment = align or Enum.TextXAlignment.Center,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextTransparency = if item.Owned then 0 else 0.4,
+				Position = position,
+				Size = size,
+				Parent = card,
+			})
+		end
+		if item.Kind == "Set" then
+			-- Lantern orb on the left; the set's name, its title in its own look and the perks.
+			local art = orb(card, SpiritLantern.Color(item.Lantern or ""), 44, item.Owned)
+			art.Position = UDim2.fromOffset(38, 14)
+			UIKit.label({
+				Text = item.Name,
+				TextSize = 17,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(78, 6),
+				Size = UDim2.new(1, -170, 0, 22),
+				TextTransparency = if item.Owned then 0 else 0.3,
+				Parent = card,
+			})
+			local title = UIKit.label({
+				Text = item.Title or "",
+				TextSize = 14,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(78, 28),
+				Size = UDim2.new(1, -170, 0, 18),
+				TextTransparency = if item.Owned then 0 else 0.35,
+				Parent = card,
+			})
+			TitleLook.apply(title, item.Title or "")
+			perkLine(UDim2.fromOffset(78, 48), UDim2.new(1, -170, 0, 16), Enum.TextXAlignment.Left)
+			-- How many of the two parts you have, on the right.
+			UIKit.label({
+				Name = "Parts",
+				Text = if isWorn then "Wearing" elseif item.Owned then "Ready" else `{item.Have}/2`,
+				TextSize = 16,
+				TextColor3 = if isWorn or item.Owned then colors.Gold else colors.SubText,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(84, 22),
+				Parent = card,
+			})
+			if not item.Owned then
+				local lock = Icons.padlock(card, 14, colors.SubText)
+				lock.Position = UDim2.new(1, -34, 0.5, 10)
+			end
+			status = ""
+		elseif item.Kind == "Title" then
 			local name = UIKit.label({
 				Text = item.Name,
 				TextSize = 17,
@@ -695,6 +869,7 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			if not item.Default then
 				TitleLook.apply(name, item.Name)
 			end
+			perkLine(UDim2.fromOffset(6, 37), UDim2.new(1, -12, 0, 16))
 			if not item.Owned then
 				local lock = Icons.padlock(card, 14, colors.SubText)
 				lock.Position = UDim2.new(0, 18, 1, -15)
@@ -707,11 +882,12 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 				TextSize = 14,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextTruncate = Enum.TextTruncate.AtEnd,
-				Position = UDim2.new(0, 4, 1, -44),
+				Position = UDim2.new(0, 4, 1, if item.Perk then -60 else -44),
 				Size = UDim2.new(1, -8, 0, 20),
 				TextTransparency = if item.Owned then 0 else 0.3,
 				Parent = card,
 			})
+			perkLine(UDim2.new(0, 2, 1, -40), UDim2.new(1, -4, 0, 16))
 		else
 			local art = companionArt(card, item.Value, 96, item.Owned)
 			art.Position = UDim2.new(0.5, 0, 0, 10)
@@ -844,7 +1020,10 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 		end
 		local columns, height = 2, 78
 		if tab.Id == "Lanterns" then
-			columns, height = 3, if compact then 100 else 112
+			-- Taller since Dec 15 for the perk line under the name.
+			columns, height = 3, if compact then 118 else 128
+		elseif tab.Id == "Sets" then
+			columns, height = 1, 72
 		elseif tab.Id == "Companions" then
 			columns, height = 2, if compact then 140 else 168
 		end

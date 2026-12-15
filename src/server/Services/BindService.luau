@@ -17,6 +17,7 @@ local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local SpiritTypes = require(ReplicatedStorage.Shared.SpiritTypes)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
+local CosmeticPerkService = require(script.Parent.CosmeticPerkService)
 local CurseService = require(script.Parent.CurseService)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
@@ -145,6 +146,8 @@ function BindService.GetHoldSeconds(player: Player, area: string?, spiritType: s
 	local quick = CollectionService.QuickBindHoldFactor(player)
 	local hold = (holdOverride[player] or base * MasteryService.HoldFactor(player, area)) + resonance
 	hold *= quick
+	-- A "Faster binds" lantern or title (Dec 15, CosmeticPerkService).
+	hold *= CosmeticPerkService.BindFactor(player)
 	return math.max(0.5, hold)
 end
 

@@ -141,4 +141,22 @@ return {
 			expect.equal(data.Skills.CoreLuck, 0, "skill reset")
 		end,
 	},
+	{
+		Name = "Within reach: rows climb, name real tiers, and the line follows the next Rebirth",
+		Run = function()
+			local RarityConfig = require("../../src/shared/RarityConfig")
+			local list = Config.RebirthChase :: any
+			local last = 0
+			for _, row in list do
+				expect.truthy(row.From > last, `rows climb ({row.From} after {last})`)
+				last = row.From
+				expect.truthy(RarityConfig.IndexById[row.Tier] ~= nil, `tier {row.Tier}`)
+				expect.truthy(type(row.Text) == "string" and row.Text ~= "", "text")
+			end
+			expect.equal(Rebirth.chaseFor(list, 1), nil, "nothing before the first row")
+			expect.equal(Rebirth.chaseFor(list, list[1].From), list[1], "first row at its From")
+			expect.equal(Rebirth.chaseFor(list, list[2].From - 1), list[1], "still the first row")
+			expect.equal(Rebirth.chaseFor(list, 99), list[#list], "the last row stays")
+		end,
+	},
 }

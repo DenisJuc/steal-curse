@@ -90,6 +90,7 @@ local SOURCES: { [string]: { Name: string, Icon: string, Order: number, Hint: st
 	Codex = { Name = "Codex milestones", Icon = "Codex", Order = 3 },
 	Showcase = { Name = "Showcases", Icon = "Shrine", Order = 4 },
 	Pass = { Name = "2x Luck pass", Icon = "Shop", Order = 5, Hint = "Get it in the Shop" },
+	Wardrobe = { Name = "Lantern and title", Icon = "Crown", Order = 6, Hint = "Wear a luck lantern or title in the Wardrobe" },
 	Potion = { Name = "Luck Potion", Icon = "PotionLuck", Order = 10, Hint = "Drink one from your Backpack" },
 	ServerLuck = { Name = "Server Luck", Icon = "Shop", Order = 11, Hint = "Anyone can start it from the Shop" },
 	Friends = { Name = "Friends here", Icon = "Hub", Order = 12, Hint = "Invite friends to play with you" },

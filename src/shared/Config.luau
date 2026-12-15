@@ -750,6 +750,25 @@ Config.Rebirth = {
 	},
 }
 
+-- "Within reach" on the Rebirth menu (Dec 15, Denis approved): the next big chase for the Rebirth
+-- you are about to reach, so there is something to aim for every 2-3 Rebirths. From = the first
+-- Rebirth the line shows for (the last row at or under the next Rebirth wins); Tier colours the
+-- words. Fitted to tests/progressionMap (median Rebirth of each first find across the four player
+-- types, Dec 15 build). Text only, no reward: the find itself is the reward.
+Config.RebirthChase = {
+	{ From = 3, Tier = "Mythic", Text = "Mythic relics" },
+	{ From = 5, Tier = "Ethereal", Text = "Ethereal relics" },
+	{ From = 7, Tier = "Mythic", Text = "Huge Mythics" },
+	{ From = 10, Tier = "Ethereal", Text = "Huge Ethereals" },
+	{ From = 12, Tier = "Celestial", Text = "Celestial relics" },
+	{ From = 14, Tier = "Ethereal", Text = "Titanic Ethereals" },
+	{ From = 16, Tier = "Celestial", Text = "Huge Celestials" },
+	{ From = 18, Tier = "Celestial", Text = "Titanic Celestials" },
+	{ From = 20, Tier = "Cosmic", Text = "Cosmic relics" },
+	{ From = 23, Tier = "Celestial", Text = "every Celestial" },
+	{ From = 27, Tier = "Cosmic", Text = "Huge Cosmics" },
+}
+
 -- Endgame luck stack reference values (GDD 5.2 / 5.3), used by balance reports and tests.
 Config.Luck = {
 	CoreLuckMaxRank = 100,
@@ -1179,6 +1198,88 @@ Config.Feats = {
 	{ Id = "Abyssal1", Stat = "Abyssal", Need = 1, Text = "Find an Abyssal relic", Title = "Abyss Walker", Lantern = "Abyss" },
 	{ Id = "Mutations5", Stat = "Mutations", Need = 5, Text = "Find all {Need} mutations", Title = "Mutation Sage" },
 	{ Id = "CE1T", Stat = "LifetimeCE", Need = 1e12, Text = "Earn {Need} Cursed Energy", Title = "Spirit Magnate" },
+}
+
+-- Lantern and title perks (Dec 15, Denis approved docs/COSMETIC_PERKS_PROPOSAL.md: "add the lantern
+-- and title perks"). Each lantern and title gives one small perk; you wear one of each. Kinds:
+--   Luck    +Percent luck on every roll           Income  +Percent CE from pedestals
+--   Haste   +Percent roll speed                   Spawns  wild spirits come back Percent faster
+--   Bind    Percent shorter bind hold
+-- Sizes follow how hard the item is: 3 easy, 5 mid, 8 hard, 10-12 hardest. Paid items get 5 at
+-- most (tests/specs/cosmetic_perks_spec). The lantern and title of one kind add together and apply
+-- once (shared/CosmeticPerks). Not listed = no perk (the default lantern, Codex titles, Tester: Denis
+-- Dec 15 "not yet").
+Config.CosmeticPerks = {
+	MaxPercent = 12,
+	PaidMaxPercent = 5,
+	Lanterns = {
+		Moss = { Kind = "Spawns", Percent = 3 },
+		Firefly = { Kind = "Bind", Percent = 5 },
+		Willow = { Kind = "Spawns", Percent = 8 },
+		ForestHeart = { Kind = "Spawns", Percent = 12 },
+		Ember = { Kind = "Bind", Percent = 3 },
+		Chochin = { Kind = "Spawns", Percent = 5 },
+		Bronze = { Kind = "Bind", Percent = 8 },
+		VillageHeart = { Kind = "Bind", Percent = 12 },
+		Glyph = { Kind = "Luck", Percent = 3 },
+		Moonstone = { Kind = "Luck", Percent = 5 },
+		Arcane = { Kind = "Luck", Percent = 8 },
+		RuinsHeart = { Kind = "Luck", Percent = 12 },
+		Sakura = { Kind = "Haste", Percent = 5 },
+		GoldLeaf = { Kind = "Income", Percent = 8 },
+		Void = { Kind = "Luck", Percent = 8 },
+		Moonlit = { Kind = "Haste", Percent = 5, Paid = true },
+		Starlight = { Kind = "Income", Percent = 3 },
+		Hanabi = { Kind = "Luck", Percent = 3 },
+		Ofuda = { Kind = "Haste", Percent = 8 },
+		Soulfire = { Kind = "Spawns", Percent = 5 },
+		Phoenix = { Kind = "Income", Percent = 5 },
+		GiantGold = { Kind = "Income", Percent = 8 },
+		Colossus = { Kind = "Luck", Percent = 8 },
+		Abyss = { Kind = "Luck", Percent = 12 },
+	},
+	Titles = {
+		["Night Owl"] = { Kind = "Income", Percent = 3 },
+		["Day One"] = { Kind = "Luck", Percent = 3 },
+		["Early Spirit"] = { Kind = "Luck", Percent = 3 },
+		["Shrine Keeper"] = { Kind = "Income", Percent = 5, Paid = true },
+		["Forest Warden"] = { Kind = "Spawns", Percent = 8 },
+		["Village Keeper"] = { Kind = "Bind", Percent = 8 },
+		["Ruins Seer"] = { Kind = "Luck", Percent = 8 },
+		["Forest Purifier"] = { Kind = "Spawns", Percent = 10 },
+		["Village Purifier"] = { Kind = "Bind", Percent = 10 },
+		["Ruins Purifier"] = { Kind = "Luck", Percent = 10 },
+		["Endless Ofuda"] = { Kind = "Haste", Percent = 10 },
+		["Exorcist"] = { Kind = "Bind", Percent = 10 },
+		["Eternal Pilgrim"] = { Kind = "Luck", Percent = 10 },
+		["Titan Slayer"] = { Kind = "Income", Percent = 10 },
+		["Mutation Sage"] = { Kind = "Luck", Percent = 10 },
+		["Abyss Walker"] = { Kind = "Luck", Percent = 12 },
+		["Spirit Magnate"] = { Kind = "Income", Percent = 12 },
+	},
+}
+
+-- Wardrobe sets (Dec 15, Denis: "filter them by sets so it's easy to re-equip sets, but you'd have to
+-- unlock the full set to be able to equip it as a set"): a lantern and a title that belong
+-- together. The Sets tab wears both with one tap once both are yours. No extra bonus: a set is the
+-- two perks it is made of. Order is the Wardrobe order (hunting, then luck, money, speed, gifts).
+Config.CosmeticSets = {
+	{ Id = "ForestPurifier", Name = "Forest Purifier", Lantern = "ForestHeart", Title = "Forest Purifier" },
+	{ Id = "VillagePurifier", Name = "Village Purifier", Lantern = "VillageHeart", Title = "Village Purifier" },
+	{ Id = "ForestWarden", Name = "Forest Warden", Lantern = "Willow", Title = "Forest Warden" },
+	{ Id = "VillageKeeper", Name = "Village Keeper", Lantern = "Bronze", Title = "Village Keeper" },
+	{ Id = "Exorcist", Name = "Exorcist", Lantern = "Soulfire", Title = "Exorcist" },
+	{ Id = "Abyss", Name = "Abyss", Lantern = "Abyss", Title = "Abyss Walker" },
+	{ Id = "RuinsPurifier", Name = "Ruins Purifier", Lantern = "RuinsHeart", Title = "Ruins Purifier" },
+	{ Id = "RuinsSeer", Name = "Ruins Seer", Lantern = "Arcane", Title = "Ruins Seer" },
+	{ Id = "VoidSage", Name = "Void Sage", Lantern = "Void", Title = "Mutation Sage" },
+	{ Id = "Pilgrim", Name = "Pilgrim", Lantern = "Phoenix", Title = "Eternal Pilgrim" },
+	{ Id = "Titan", Name = "Titan", Lantern = "Colossus", Title = "Titan Slayer" },
+	{ Id = "Magnate", Name = "Magnate", Lantern = "GoldLeaf", Title = "Spirit Magnate" },
+	{ Id = "EndlessOfuda", Name = "Endless Ofuda", Lantern = "Ofuda", Title = "Endless Ofuda" },
+	{ Id = "ShrineKeeper", Name = "Shrine Keeper", Lantern = "Moonlit", Title = "Shrine Keeper" },
+	{ Id = "NightOwl", Name = "Night Owl", Lantern = "Starlight", Title = "Night Owl" },
+	{ Id = "DayOne", Name = "Day One", Lantern = "Hanabi", Title = "Day One" },
 }
 
 -- Zone events (ZoneEventService): every Every[1]..Every[2] seconds one area gets an event for

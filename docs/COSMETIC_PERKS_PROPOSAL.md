@@ -1,10 +1,17 @@
-# Lantern and title perks (proposal, Dec 14; needs Denis's OK)
+# Lantern and title perks (proposal Dec 14; approved and built Dec 15)
 
 Denis: "titles and lanterns should give a bit more money or luck or something else like rolling
 speed or more spirits spawning faster small boosts like that so that say you wanna hunt you equip
 those that boosts your hunting, if you wanna grind money you equip a money one".
 
-Nothing here is built. It is a balance change: sizes and the assignments below need Denis's OK.
+Status (Dec 15): Denis approved ("add the lantern and title perks"). Built as Config.CosmeticPerks,
+shared/CosmeticPerks and server CosmeticPerkService, with a perk line on every Wardrobe card. One
+change from the tables below: **Tester has no perk yet** (Denis Dec 15: "not yet"). Denis also asked
+for **sets** ("filter them by sets so it's easy to re-equip sets, but you'd have to unlock the full set
+to be able to equip it as a set"): Config.CosmeticSets pairs a lantern with its title (16 sets), and
+the Wardrobe's Sets tab wears both with one tap once both are yours. A set gives no extra bonus.
+Luck perks are a normal Luck source ("Lantern and title" in Your Luck) and do not count as Lasting
+Luck, so swapping a lantern never opens a zone gate.
 
 ## Rules
 
@@ -78,7 +85,7 @@ Nothing here is built. It is a balance change: sizes and the assignments below n
 | Day One | LAUNCH code | Luck 3% |
 | Early Spirit | EARLYSPIRIT code | Luck 3% |
 | Shrine Keeper | Starter Pack (paid) | Income 5% |
-| Tester | SHRINETESTER code | Luck 10% (the "generous" tester buff from the launch TODO) |
+| Tester | SHRINETESTER code | none yet (proposed Luck 10%; Denis Dec 15: "not yet") |
 | Forest Warden | Forest mastery 9 | Spawns 8% |
 | Village Keeper | Village mastery 9 | Bind 8% |
 | Ruins Seer | Ruins mastery 9 | Luck 8% |

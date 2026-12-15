@@ -22,6 +22,20 @@ export type Settings = {
 
 export type Model = "Live" | "BPlus"
 
+export type Chase = { From: number, Tier: string, Text: string }
+
+-- The "Within reach" line for reaching Rebirth `nextCount` (Config.RebirthChase): the last row whose
+-- From is at or under it, or nil before the first.
+function Rebirth.chaseFor(list: { Chase }, nextCount: number): Chase?
+	local found: Chase? = nil
+	for _, row in list do
+		if row.From <= nextCount and (not found or row.From >= found.From) then
+			found = row
+		end
+	end
+	return found
+end
+
 -- CE needed for the next Rebirth when `rebirths` are done.
 function Rebirth.cost(settings: Settings, rebirths: number): number
 	local costs = settings.Costs

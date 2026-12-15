@@ -89,7 +89,10 @@ local BAND_R_SOFTEN_D = {
 -- SoftenD_Top (Dec 6 economy plan, step 2): SoftenD with the top tiers easier to reach at high
 -- luck. Authored R is divided by these; M (the cap at very high luck) is unchanged. Relic income
 -- stays priced from SoftenD (BalanceTrials.incomeProfile), so easier drops don't cut income.
-local TOP_TIER_EASE = { Mythic = 1.4, Ethereal = 4, Celestial = 25, Cosmic = 1000 }
+-- Ethereal 4 -> 3.57 (Dec 15, Denis): Frieren's Staff made the tier 9 relics, and a 9th relic in
+-- the same band made Ethereals 12% likelier (sum of 1/R, 8 -> 9 relics: x1.121). 4 / 1.121 keeps
+-- the tier exactly as likely as the 8 GPT 6.3 checked; each relic is a little rarer instead.
+local TOP_TIER_EASE = { Mythic = 1.4, Ethereal = 3.57, Celestial = 25, Cosmic = 1000 }
 
 local function easedBands(bands: { [string]: { number } }, ease: { [string]: number }): { [string]: { number } }
 	local out = {}

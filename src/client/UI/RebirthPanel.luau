@@ -11,6 +11,7 @@ local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
+local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local Icons = require(script.Parent.Icons)
@@ -27,6 +28,8 @@ local LINE_HEIGHT = 30
 local PROGRESS_HEIGHT = 36
 -- "Unlocks" row: what the next Rebirth opens (luck rank cap, pedestal level cap, a slot).
 local UNLOCK_HEIGHT = 34
+-- "Within reach" pill under it (Config.RebirthChase): the next big find to aim for.
+local CHASE_HEIGHT = 34
 
 local LIVE_RESETS = { "CE", "Pedestal levels", "Skill ranks" }
 local LIVE_KEEPS = {
@@ -93,7 +96,8 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 	local LIST_Y = STAT_Y + STAT_H + 12
 	local listH = 26 + 8 + math.max(#RESETS, #KEEPS) * LINE_HEIGHT + 20
 	local unlockY = LIST_Y + listH + 10
-	local progressY = unlockY + UNLOCK_HEIGHT + 10
+	local chaseY = unlockY + UNLOCK_HEIGHT + 8
+	local progressY = chaseY + CHASE_HEIGHT + 10
 	local contentH = progressY + PROGRESS_HEIGHT + 32 + 60 + 12
 	-- Window chrome: 10 px padding top and bottom plus the 46 px header.
 	local panelH = contentH + 20 + 46
@@ -288,6 +292,63 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 		end
 	end
 
+	-- Dec 15 (Denis approved): "Within reach: Ethereal relics" in the tier's colour, so every 2-3
+	-- Rebirths name the next big find (tests/progressionMap).
+	local chaseRow = UIKit.create("Frame", {
+		Name = "Chase",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, chaseY),
+		Size = UDim2.new(1, 0, 0, CHASE_HEIGHT),
+		Parent = content,
+	}, {
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local chasePill = UIKit.create("Frame", {
+		Name = "Pill",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, CHASE_HEIGHT),
+		BackgroundColor3 = colors.Card,
+		Visible = false,
+		Parent = chaseRow,
+	}, {
+		UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		UIKit.stroke(colors.Gold, 1, 0.3),
+		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 14) }),
+		UIKit.create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	local chaseIcon = Icons.image(chasePill, "Codex", CHASE_HEIGHT - 6)
+	if chaseIcon then
+		chaseIcon.LayoutOrder = 1
+	end
+	local chaseLabel = UIKit.label({
+		Name = "Text",
+		RichText = true,
+		TextSize = 17,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, CHASE_HEIGHT),
+		LayoutOrder = 2,
+		Parent = chasePill,
+	})
+	local function refreshChase(count: number)
+		local row = Rebirth.chaseFor(Config.RebirthChase :: any, count + 1)
+		chasePill.Visible = row ~= nil
+		if row then
+			local tier = RarityConfig.Get(row.Tier)
+			local color = if tier then tier.Color else "#FFFFFF"
+			chaseLabel.Text = `Within reach: <font color="{color}"><b>{row.Text}</b></font>`
+		end
+	end
+
 	local track = UIKit.create("Frame", {
 		Name = "Progress",
 		Position = UDim2.fromOffset(0, progressY),
@@ -391,6 +452,7 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 		local modeTag = ""
 		heading.Text = `Rebirths: <b>{count}</b> {ARROW} <font color="{jade}">{count + 1}</font>{modeTag}`
 		refreshUnlocks(count)
+		refreshChase(count)
 		incomeValue.Text = `x{Format.multiplier(Rebirth.incomeMultiplier(settings, count))} {ARROW} <font color="{jade}">x{Format.multiplier(
 			Rebirth.incomeMultiplier(settings, count + 1)
 		)}</font>`

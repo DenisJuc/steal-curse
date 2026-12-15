@@ -5,8 +5,8 @@
 -- (OmikujiBox) that fills with gold, rocks with "ROLL!" when charged and waits for a press (click,
 -- R key, L1 on a gamepad); pressing rattles it and rolls. Clicking the pill toggles.
 -- The server decides everything; this only shows the charge and sends RollNow / SetAutoRoll.
--- Upgrades carries a "!" badge while a skill tree node you can open is affordable (after a look at
--- the tree, only again once CE has doubled).
+-- Upgrades carries a red badge with how many upgrade tiles your CE pays for right now (after a look
+-- at the tree, only again once more are affordable).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -176,16 +176,23 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	local upgrades, upgradesSlot = sideButton(bar, "UpgradesButton", "Upgrades", 3)
 	sideIcon(upgrades, "Upgrades")
 	upgrades.Activated:Connect(callbacks.OnUpgrades)
+	-- Dec 15 (Denis: "instead of saying luck upgrades just put a number for how many upgrades you
+	-- can currently afford so we dont just focus all on luck"): one red badge with the number of
+	-- upgrade tiles whose next rank your CE pays for right now, the same tiles that wear a green
+	-- "+" in the tree (CE in hand only, so the two always agree; CE waiting at home shows on the
+	-- CE pill instead). It replaced the Dec 14 gold Luck chip and the old "!". After a look at the
+	-- tree it hides until more tiles are affordable than when you looked; buying or spending lowers
+	-- that mark, and a Rebirth clears it.
 	local upgradeBadge = UIKit.label({
 		Name = "AffordBadge",
-		Text = "!",
-		TextSize = 18,
+		Text = "",
+		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		BackgroundTransparency = 0,
 		BackgroundColor3 = colors.Red,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(1, -4, 0, 4),
-		Size = UDim2.fromOffset(24, 24),
+		Size = UDim2.fromOffset(26, 26),
 		ZIndex = 10,
 		Visible = false,
 		Parent = upgrades,
@@ -193,86 +200,14 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = upgradeBadge })
 	UIKit.stroke(colors.Text, 2, 0).Parent = upgradeBadge
 	Motion.badge(upgradeBadge)
-	-- Dec 14 (Denis approved): a gold Luck chip with "+N" on the button's top-left while Core Luck
-	-- ranks under this Rebirth's cap are unbought and CE in hand plus CE waiting at home pays for
-	-- them. The Dec 13-14 playtests sat at the R6-8 luck plateau with those ranks affordable for
-	-- hours (CE left on the pads); tests/progressionRestructure. After a look at the tree it waits
-	-- for another rank (or a Rebirth).
-	local luckChip = UIKit.create("Frame", {
-		Name = "LuckRanksChip",
-		BackgroundColor3 = colors.Gold,
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(-10, 4),
-		Size = UDim2.fromOffset(52, 26),
-		ZIndex = 10,
-		Visible = false,
-		Parent = upgrades,
-	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	UIKit.stroke(colors.Text, 2, 0).Parent = luckChip
-	local luckChipIcon = Icons.image(luckChip, "Luck", 20)
-	if luckChipIcon then
-		luckChipIcon.AnchorPoint = Vector2.new(0, 0.5)
-		luckChipIcon.Position = UDim2.new(0, 3, 0.5, 0)
-		luckChipIcon.ZIndex = 11
-	end
-	local luckChipLabel = UIKit.label({
-		Name = "Count",
-		Text = "",
-		TextSize = 16,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(20, 0),
-		Size = UDim2.new(1, -22, 1, 0),
-		ZIndex = 11,
-		Parent = luckChip,
-	})
-	Motion.badge(luckChip)
-	local luckSeen, luckSeenRebirths, luckSeenRank = 0, -1, 0
-	local function luckRanksReady(): number
-		local node = SkillConfig.ById.CoreLuck
-		local rank = player:GetAttribute("Skill_CoreLuck") or 0
-		local rebirths = player:GetAttribute("Rebirths") or 0
-		local room = BalanceTrials.skillMaxRank("CoreLuck", rebirths) - rank
-		if not node or room <= 0 then
-			return 0
-		end
-		local budget = (player:GetAttribute("CE") or 0) + (player:GetAttribute("StoredCE") or 0)
-		local ranks = SkillConfig.affordable(node, rank, budget, room, BalanceTrials.coreLuckCostOverride(), rebirths)
-		return ranks
-	end
-	local function refreshLuckChip()
-		local ready = luckRanksReady()
-		local rebirths = player:GetAttribute("Rebirths") or 0
-		local rank = player:GetAttribute("Skill_CoreLuck") or 0
-		if rebirths ~= luckSeenRebirths then
-			luckSeen = 0
-		elseif rank > luckSeenRank then
-			-- Ranks bought since the look lower the mark, so the next new rank shows again. Only
-			-- purchases do: collecting pad CE updates StoredCE and CE one after the other, and a
-			-- dip in between must not re-pop the chip.
-			luckSeen = math.max(0, luckSeen - (rank - luckSeenRank))
-		end
-		luckSeenRank = rank
-		local show = ready > luckSeen
-		if show and not luckChip.Visible then
-			Motion.pop(luckChip, 0, 0.25)
-		end
-		luckChip.Visible = show
-		luckChipLabel.Text = `+{math.min(ready, 99)}`
-	end
-	-- After a look at the tree the badge waits until CE has doubled, so it never just stays on.
-	local seenAtCE = 0
-	local function refreshUpgradeBadge()
+	local function affordableTiles(): number
 		local ce = player:GetAttribute("CE") or 0
-		if seenAtCE > 0 and ce < seenAtCE * 2 then
-			upgradeBadge.Visible = false
-			return
-		end
 		local ranks = {}
 		for _, node in SkillConfig.Nodes do
 			ranks[node.Id] = player:GetAttribute(`Skill_{node.Id}`) or 0
 		end
 		local rebirths = player:GetAttribute("Rebirths") or 0
-		local any = false
+		local count = 0
 		for _, node in SkillConfig.Nodes do
 			if
 				BalanceTrials.skillNodeEnabled(node.Id)
@@ -282,41 +217,42 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 				local override = if node.Id == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
 				local cost = SkillConfig.cost(node, ranks[node.Id], override, rebirths)
 				if cost and cost <= ce + 1e-9 then
-					any = true
-					break
+					count += 1
 				end
 			end
 		end
-		-- The Luck chip says more; one cue on the button at a time.
-		upgradeBadge.Visible = any and not luckChip.Visible
+		return count
+	end
+	local seenCount, seenRebirths = 0, -1
+	local function refreshUpgradeBadge()
+		local count = affordableTiles()
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		if rebirths ~= seenRebirths then
+			seenCount = 0
+			seenRebirths = rebirths
+		end
+		-- Fewer affordable than at the look (bought or spent): lower the mark so the next one shows.
+		seenCount = math.min(seenCount, count)
+		local show = count > seenCount
+		if show and not upgradeBadge.Visible then
+			Motion.pop(upgradeBadge, 0, 0.25)
+		end
+		upgradeBadge.Visible = show
+		upgradeBadge.Text = if count > 99 then "99" else tostring(count)
+		upgradeBadge.Size = UDim2.fromOffset(if count >= 10 then 32 else 26, 26)
 	end
 	upgrades.Activated:Connect(function()
-		seenAtCE = math.max(1, player:GetAttribute("CE") or 0)
+		seenCount = affordableTiles()
+		seenRebirths = player:GetAttribute("Rebirths") or 0
 		upgradeBadge.Visible = false
-		luckSeen = luckRanksReady()
-		luckSeenRebirths = player:GetAttribute("Rebirths") or 0
-		luckSeenRank = player:GetAttribute("Skill_CoreLuck") or 0
-		luckChip.Visible = false
 	end)
-	local function refreshCues()
-		refreshLuckChip()
-		refreshUpgradeBadge()
-	end
 	for _, name in { "CE", "Rebirths" } do
-		player:GetAttributeChangedSignal(name):Connect(refreshCues)
+		player:GetAttributeChangedSignal(name):Connect(refreshUpgradeBadge)
 	end
-	-- Pad CE only moves the chip; the "!" (wallet CE) needs a recheck only when the chip flips.
-	player:GetAttributeChangedSignal("StoredCE"):Connect(function()
-		local was = luckChip.Visible
-		refreshLuckChip()
-		if luckChip.Visible ~= was then
-			refreshUpgradeBadge()
-		end
-	end)
 	for _, node in SkillConfig.Nodes do
-		player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(refreshCues)
+		player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(refreshUpgradeBadge)
 	end
-	refreshCues()
+	refreshUpgradeBadge()
 
 	local function isAuto(): boolean
 		return player:GetAttribute("AutoRoll") ~= false

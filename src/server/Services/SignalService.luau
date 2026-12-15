@@ -18,6 +18,7 @@ local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local SpiritFlee = require(ReplicatedStorage.Shared.SpiritFlee)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local SpiritTypes = require(ReplicatedStorage.Shared.SpiritTypes)
+local CosmeticPerkService = require(script.Parent.CosmeticPerkService)
 local DataService = require(script.Parent.DataService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 local ZoneGateService = require(script.Parent.ZoneGateService)
@@ -69,7 +70,9 @@ local function maxOf(state: State): number
 end
 
 local function regenOf(state: State): number
-	return SkillConfig.signalRegenSeconds(skillRank(state.Owner, "SpiritLure"))
+	-- A "Spirit spawns" lantern or title shortens it (Dec 15, CosmeticPerkService).
+	local perk = CosmeticPerkService.SpawnFactor(state.Owner)
+	return SkillConfig.signalRegenSeconds(skillRank(state.Owner, "SpiritLure")) * perk
 end
 -- BindService.PreviewTotalRolls (set from BindService to avoid a require cycle): the exact total
 -- rolls each spirit's capture would give, shown on its tag. Last pushed values per player.
