@@ -131,7 +131,7 @@ RelicConfig.Relics = {
 	{ Id = "HokageHat", Name = "Hokage Hat", Tier = "Mythic", Weight = 60, Family = "Spiritual", ObjectType = "Mask", Vfx = "Ember", Description = "Heavy with every name that wore it before." },
 	{ Id = "TengensCleavers", Name = "Tengen's Nichirin Cleavers", Tier = "Mythic", Weight = 56, Family = "Astral", ObjectType = "Weapon", Vfx = "Storm", Description = "Two cleavers on one chain. Flashy, like their owner." },
 
-	-- Ethereal (9): Dec 14, between Mythic and Celestial (models still to make: placeholder shapes).
+	-- Ethereal (9): Dec 14, between Mythic and Celestial. Tripo models built Dec 15 (assets/RelicModels).
 	-- Dec 15 (Denis): Frieren's Staff added as the 9th.
 	-- IncomeBonus 0.5: about 1.3-3.4x the best Mythic instead of 2.6-7x, so the new finds do not
 	-- speed up Rebirths much (Denis: progress must not get easier).

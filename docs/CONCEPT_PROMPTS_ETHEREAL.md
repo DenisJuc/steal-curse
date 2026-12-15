@@ -19,6 +19,23 @@ reference pics), `Rinnegan_eye` (an eye with lids), and two new ones:
 
 9 models x 40 = 360 credits at H3.0 (cap 400).
 
+## Built Dec 15
+
+All 9 made in Tripo (H3.0, image to 3D, 360 credits: 3000 -> 2640, no paid redos), prepped to 9k
+triangles in `work/models/tripo/out5`, palette-fitted (`fit_palette.py --cap 0.6`), uploaded to
+`assets/RelicModels/<Id>.rbxmx`. Studio shelf: `research_shots/ethereal_models_studio.png`.
+
+- **Death Note**: Tripo smeared the middle of the title on all 3 tries (the free retries). Kept the
+  first retry and stamped the concept's title onto the front-cover texels in 3D (cover-plane
+  projection, scripts in `work/models/tripo/deathnote_title/`: front faces = normal -Y, title box from Tripo's own
+  title texels). The untouched Tripo map is `out5/DeathNote_basecolor_tripo.png`.
+- **Rinnegan**: hue 287 -> 269 (magenta to violet) before the palette fit.
+- **Behelit**: cap 0.6 turned the crimson egg pink; re-fitted with `--cap 0.65 --value 0.72`.
+- **Display turns** (`RelicModels.DisplayTurn`): the Greatsword, Kyoka Suigetsu and Totsuka get the
+  sword tilt; Frieren's Staff stood up head-down, so it is flipped and tilted (`{0, 0, 145}`).
+  Pochita faces the front as it is.
+- No per-relic VFX pick yet: they keep the Ethereal tier aura.
+
 ## Plan and credits
 
 1. Concepts in ChatGPT (built-in browser, no Tripo credits). Denis approves them, **2 tests first**

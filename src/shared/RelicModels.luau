@@ -36,6 +36,10 @@ RelicModels.Tint = {
 -- stylua: ignore
 RelicModels.DisplayTurn = {
 	SlaughterDaemon = { 0, 0, 180 }, -- Nobara's hammer came in upside down
+	FrierenStaff = { 0, 0, 145 }, -- Dec 15: stood up head-down; flip it and tilt like the swords
+	DragonSlayer = SWORD_TILT, -- Ethereal blades (Dec 15)
+	KyokaSuigetsu = SWORD_TILT,
+	TotsukaBlade = SWORD_TILT,
 	TriLeafGrimoire = { -90, 0, 0 }, -- books lay flat: stand them up, cover to the front, right way up
 	DeosDiary = { -90, 0, 0 },
 	QuadLeafGrimoire = { 0, 180, 0 }, -- clover cover was facing the back
