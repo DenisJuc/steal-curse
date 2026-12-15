@@ -18,6 +18,13 @@ local CoreLoop = require("./lib/coreLoopSim")
 
 local SEEDS = tonumber(process.args[1]) or 6
 local HOURS = tonumber(process.args[2]) or 120
+-- "cosmic" mode (GPT 6.3's check): Base vs Extend only, the share of seeds with a Cosmic by
+-- 40/60/90/120 h, Cosmics found, all four, final Rebirth and hours from Rebirth 20 to 25.
+-- Optional 4th arg: run only this profile (to shard runs across processes).
+local MODE = process.args[3] or "table"
+local ONLY = process.args[4]
+-- Optional 5th arg: comma-separated variants for "cosmic" mode (default Base,Extend).
+local COSMIC_VARIANTS = string.split(process.args[5] or "Base,Extend", ",")
 
 local BASE_CAPS = table.clone(SkillConfig.CoreLuckCaps)
 local BASE_COSTS = table.clone(SkillConfig.CoreLuckCosts)
@@ -28,6 +35,17 @@ local function setVariant(name: string)
 	if name == "Cheap" or name == "Both" then
 		for rank = 41, 60 do
 			SkillConfig.CoreLuckCosts[rank] = BASE_COSTS[rank] * 0.5
+		end
+	end
+	if name == "Gentle" then
+		-- +1 rank a Rebirth from R17 to R24 (same rank 68 at the end, reached later).
+		for cap = 61, 68 do
+			table.insert(SkillConfig.CoreLuckCaps, cap)
+		end
+		local price = SkillConfig.CoreLuckCosts[60]
+		for rank = 61, 68 do
+			price *= 1.6
+			SkillConfig.CoreLuckCosts[rank] = price
 		end
 	end
 	if name == "Extend" or name == "Both" then
@@ -183,6 +201,48 @@ local function hours(minutes: number?): string
 		return "  -  "
 	end
 	return string.format("%5.1f", minutes / 60)
+end
+
+if MODE == "cosmic" then
+	for _, profile in PROFILES do
+		if ONLY and profile.Name ~= ONLY then
+			continue
+		end
+		print(`\n== {profile.Name} ==  {SEEDS} seeds, {HOURS} h. Cosmic by 40/60/90/120 h | Cosmics found (avg) | all 4 | R at end | h R20->R25`)
+		for _, variant in COSMIC_VARIANTS do
+			setVariant(variant)
+			local by = { [40] = 0, [60] = 0, [90] = 0, [120] = 0 }
+			local found, all4, ends, gap = 0, 0, {}, {}
+			for s = 1, SEEDS do
+				local opts = profile.Options(20000 + s * 13)
+				opts.Minutes = HOURS * 60
+				local result = CoreLoop.run(opts)
+				local m = result.FirstTierMin and result.FirstTierMin.Cosmic
+				for h in by do
+					if m and m <= h * 60 then
+						by[h] += 1
+					end
+				end
+				local n = result.UniqueByTier and result.UniqueByTier.Cosmic or 0
+				found += n
+				if n >= 4 then
+					all4 += 1
+				end
+				table.insert(ends, result.Rebirths)
+				local t = result.RebirthTimes
+				if t[20] and t[25] then
+					table.insert(gap, (t[25] - t[20]) / 60)
+				end
+			end
+			local pct = function(n)
+				return string.format("%3.0f%%", 100 * n / SEEDS)
+			end
+			local g = median(gap)
+			print(string.format("%-7s %s %s %s %s | %4.2f | %s | R%d | %s", variant, pct(by[40]), pct(by[60]), pct(by[90]), pct(by[120]), found / SEEDS, pct(all4), median(ends) or 0, if g and #gap * 2 > SEEDS then string.format("%.1f h", g) else "-"))
+		end
+	end
+	setVariant("Base")
+	return
 end
 
 print(`progression restructure: {SEEDS} seeds, up to {HOURS} h played. SIMULATION only.`)
