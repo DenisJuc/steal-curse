@@ -3,28 +3,18 @@
 -- here. The tool starts from these picks next time. Template names are the purchased-pack candidates
 -- in ServerStorage.VfxCandidates (P### = +150VFX pack, A## = "Aura 1" pack).
 -- Dec 3: Claude picked all 100 (docs/VFX_PICKS.md has the reasons and the per-effect notes); Denis approved
--- them in two rounds, so every Dec 3 relic is in `Locked` (or `None`). /vfxassign only shows relics still in
--- `Picks` (the 9 Ethereals, Dec 15). The game reads `RelicVfxPicks.effectFor(id)` + `styleFor` (Effects/PedestalAuras);
+-- them in two rounds, so every relic is in `Locked` (or `None`); the 9 Ethereals were approved Dec 15. /vfxassign only
+-- shows relics still in `Picks` (none now). The game reads `RelicVfxPicks.effectFor(id)` + `styleFor` (Effects/PedestalAuras);
 -- the picked templates live in assets/VFX/Auras under the same names.
 
 local RelicVfxPicks = {}
 
 -- stylua: ignore
 RelicVfxPicks.Picks = {
-	-- Every Dec 3 relic is approved. Put a relic back here to rework it in /vfxassign.
-	-- Ethereal (Dec 15, Claude): picked on the new models, awaiting Denis's OK (then move to Locked).
-	DeathNote = "A19_SasukeCurseAura", -- Death Note: the curse flame tinted crimson, Kira's red
-	KanekisMask = "P031_AuraKurama", -- Kaneki's Mask: red-black claw tendrils tinted red, his kagune
-	PhilosophersStone = "P087_SSJ3", -- Pochita (id kept from the old Philosopher's Stone): orange sparks and a crackle, the chainsaw revving
-	KyokaSuigetsu = "P098_Silvaorbs2", -- Kyoka Suigetsu: violet electric rings, Aizen's reiatsu
-	TotsukaBlade = "P013_AuraSusanooArms", -- Totsuka Blade: Susanoo arms tinted orange-red, Itachi's Susanoo
-	Behelit = "A21_VortexFreeVFX", -- Behelit: red sun over a ground vortex tinted blood red, the Eclipse
-	Rinnegan = "P026_AuraAtomic", -- Rinnegan: purple flames and a ground ripple, the ripple eye
-	DragonSlayer = "P094_Kaiokenx4", -- Dragon Slayer: red ki flicker, Guts' berserker rage
-	FrierenStaff = "P106_Unnamed", -- Frieren's Staff: sparkle stars tinted pale blue, starlight magic
+	-- Empty: every relic is approved (Dec 3, Ethereals Dec 15). Put a relic back here to rework it in /vfxassign.
 } :: { [string]: string }
 
--- Approved by Denis (Dec 3). Not shown in /vfxassign; to rework one, move its line to Picks.
+-- Approved by Denis (Dec 3; the Ethereals Dec 15). Not shown in /vfxassign; to rework one, move its line to Picks.
 -- stylua: ignore
 RelicVfxPicks.Locked = {
 	-- Common: quiet or nothing
@@ -131,6 +121,17 @@ RelicVfxPicks.Locked = {
 	MahoragasWheel = "P121_TechSphere", -- Mahoraga's Wheel (Celestial): golden orbit rings spinning level under the wheel, the wheel turning
 	GurraGurraFruit = "P141_Teal", -- Gura Gura Fruit (Cosmic): huge blue shock bursts on the blue cracked fruit
 	AncientSunriseBlade = "P072_Red", -- Yoriichi's Nichirin Blade (Cosmic): huge red bursts, the red blade's sun
+
+	-- Ethereal (Claude, Dec 15), approved by Denis Dec 15 (docs/VFX_PICKS.md has the reasons)
+	DeathNote = "A19_SasukeCurseAura", -- Death Note: the curse flame tinted crimson, Kira's red
+	KanekisMask = "P031_AuraKurama", -- Kaneki's Mask: red-black claw tendrils tinted red, his kagune
+	PhilosophersStone = "P087_SSJ3", -- Pochita (id kept from the old Philosopher's Stone): orange sparks and a crackle, the chainsaw revving
+	KyokaSuigetsu = "P098_Silvaorbs2", -- Kyoka Suigetsu: violet electric rings, Aizen's reiatsu
+	TotsukaBlade = "P013_AuraSusanooArms", -- Totsuka Blade: Susanoo arms tinted orange-red, Itachi's Susanoo
+	Behelit = "A21_VortexFreeVFX", -- Behelit: red sun over a ground vortex tinted blood red, the Eclipse
+	Rinnegan = "P026_AuraAtomic", -- Rinnegan: purple flames and a ground ripple, the ripple eye
+	DragonSlayer = "P094_Kaiokenx4", -- Dragon Slayer: red ki flicker, Guts' berserker rage
+	FrierenStaff = "P106_Unnamed", -- Frieren's Staff: sparkle stars tinted pale blue, starlight magic
 } :: { [string]: string }
 
 -- Size and colour tweaks for a relic's pick, applied only while the relic still wears that Effect (swap

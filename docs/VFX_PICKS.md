@@ -1,18 +1,18 @@
 # Relic VFX picks
 
-Status (Dec 3): **live**. Denis approved all 100 (79 in round 1, the reworked 21 in round 2); every relic is
-locked in `RelicVfxPicks.Locked` (87 effects) or `None` (13 bare). `Config.RelicAuras = true`; Effects/PedestalAuras
+Status (Dec 15): **live**. Denis approved all 100 (79 in round 1, the reworked 21 in round 2), then the 9 Ethereals (Dec 15); every relic is
+locked in `RelicVfxPicks.Locked` (96 effects) or `None` (13 bare), 109 in all. `Config.RelicAuras = true`; Effects/PedestalAuras
 puts each relic's effect and Style tweaks on pedestals, base altars and the floating relic, from templates
 installed in `assets/VFX/Auras` under the same names. Absolute tweaks (Scale, Lift) follow the display's
 `DisplayScale` attribute, so they look the same as in `/vfxassign` at any relic size. Huge / Titanic keep their
 extra boost and Titanic its extra layer; bare relics only glow when Huge / Titanic. To rework a relic, move its
 line from `Locked` back to `Picks` and it shows up in `/vfxassign` again.
 
-## Ethereal round (Dec 15): the 9 new relics, awaiting Denis's OK
+## Ethereal round (Dec 15): the 9 new relics, approved by Denis Dec 15
 
 Picked by Claude on the new Tripo models, in play mode on a night stage (sheet:
-research_shots/ethereal_auras/ethereal_auras_sheet.png, not committed). They sit in `Picks`, so `/vfxassign`
-shows them; move them to `Locked` once Denis approves. 2-4 candidates were tried per relic. The long blades
+research_shots/ethereal_auras/ethereal_auras_sheet.png, not committed). Denis approved all 9 the same day, so they are
+in `Locked`. 2-4 candidates were tried per relic. The long blades
 (4.2 studs) take Boost 0.6-0.7, because the size-derived scale made them fill the stage.
 
 | Relic | Effect | Style | Why |
