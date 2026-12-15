@@ -703,14 +703,15 @@ Config.Social = {
 	-- stored as the experience Secret named SecretName. Until both exist nothing is sent.
 	Notifications = {
 		PromptOptIn = true,
-		Send = false,
+		-- Dec 15: Denis created both strings; sending is on (needs the NotifyKey Secret to really send).
+		Send = true,
 		SecretName = "NotifyKey",
 		UniverseId = 10781656581,
 		MessageIds = {
 			-- "Your shrine is full: {amount} Cursed Energy is waiting for you!"
-			ShrineFull = "",
-			-- "Your day {day} gift is ready at {experienceName}!"
-			DailyGift = "",
+			ShrineFull = "7092400d-1ca0-1345-a1c6-91d2d5585102",
+			-- "Your day {day} gift is ready! Come back and claim it."
+			DailyGift = "b57bee79-7755-3048-9594-933970bb77e9",
 		},
 		ShrineFullMinCE = 100,
 		-- After the UTC day turns (00:00 UTC is 7 pm in New York), and for a gift left unclaimed.
