@@ -3,15 +3,25 @@
 -- here. The tool starts from these picks next time. Template names are the purchased-pack candidates
 -- in ServerStorage.VfxCandidates (P### = +150VFX pack, A## = "Aura 1" pack).
 -- Dec 3: Claude picked all 100 (docs/VFX_PICKS.md has the reasons and the per-effect notes); Denis approved
--- them in two rounds, so every relic is in `Locked` (or `None`). /vfxassign only shows relics still in
--- `Picks` (none now). The game reads `RelicVfxPicks.effectFor(id)` + `styleFor` (Effects/PedestalAuras);
+-- them in two rounds, so every Dec 3 relic is in `Locked` (or `None`). /vfxassign only shows relics still in
+-- `Picks` (the 9 Ethereals, Dec 15). The game reads `RelicVfxPicks.effectFor(id)` + `styleFor` (Effects/PedestalAuras);
 -- the picked templates live in assets/VFX/Auras under the same names.
 
 local RelicVfxPicks = {}
 
 -- stylua: ignore
 RelicVfxPicks.Picks = {
-	-- Empty: every relic is approved (Dec 3). Put a relic back here to rework it in /vfxassign.
+	-- Every Dec 3 relic is approved. Put a relic back here to rework it in /vfxassign.
+	-- Ethereal (Dec 15, Claude): picked on the new models, awaiting Denis's OK (then move to Locked).
+	DeathNote = "A19_SasukeCurseAura", -- Death Note: the curse flame tinted crimson, Kira's red
+	KanekisMask = "P031_AuraKurama", -- Kaneki's Mask: red-black claw tendrils tinted red, his kagune
+	PhilosophersStone = "P087_SSJ3", -- Pochita (id kept from the old Philosopher's Stone): orange sparks and a crackle, the chainsaw revving
+	KyokaSuigetsu = "P098_Silvaorbs2", -- Kyoka Suigetsu: violet electric rings, Aizen's reiatsu
+	TotsukaBlade = "P013_AuraSusanooArms", -- Totsuka Blade: Susanoo arms tinted orange-red, Itachi's Susanoo
+	Behelit = "A21_VortexFreeVFX", -- Behelit: red sun over a ground vortex tinted blood red, the Eclipse
+	Rinnegan = "P026_AuraAtomic", -- Rinnegan: purple flames and a ground ripple, the ripple eye
+	DragonSlayer = "P094_Kaiokenx4", -- Dragon Slayer: red ki flicker, Guts' berserker rage
+	FrierenStaff = "P106_Unnamed", -- Frieren's Staff: sparkle stars tinted pale blue, starlight magic
 } :: { [string]: string }
 
 -- Approved by Denis (Dec 3). Not shown in /vfxassign; to rework one, move its line to Picks.
@@ -157,21 +167,20 @@ RelicVfxPicks.Style = {
 	MahoragasWheel = { Effect = "P121_TechSphere", Boost = 2.5, Tint = "#FFD25A", TintStrength = 0.8, Upright = true, Lift = -2.4 },
 	GurraGurraFruit = { Effect = "P141_Teal", Scale = 0.6 },
 	AncientSunriseBlade = { Effect = "P072_Red", Scale = 0.6 },
+	-- Ethereal (Dec 15): sizes judged on the Tripo models; the long blades take a smaller Boost.
+	DeathNote = { Effect = "A19_SasukeCurseAura", Boost = 1.6, Tint = "#E0102A", TintStrength = 1 },
+	KanekisMask = { Effect = "P031_AuraKurama", Tint = "#E01428", TintStrength = 0.9 },
+	PhilosophersStone = { Effect = "P087_SSJ3", Boost = 1.6, Tint = "#FF8C28", TintStrength = 0.5 },
+	KyokaSuigetsu = { Effect = "P098_Silvaorbs2", Boost = 0.7 },
+	TotsukaBlade = { Effect = "P013_AuraSusanooArms", Boost = 0.6, Tint = "#FF4A1E", TintStrength = 0.85 },
+	Behelit = { Effect = "A21_VortexFreeVFX", Tint = "#C8001E", TintStrength = 1 },
+	Rinnegan = { Effect = "P026_AuraAtomic", Boost = 1.3 },
+	FrierenStaff = { Effect = "P106_Unnamed", Boost = 1.3, Tint = "#B4E6FF", TintStrength = 0.75 },
 } :: { [string]: Style }
 
 -- Deliberately no effect (approved): plain Commons (and one Uncommon) where nothing fits.
 -- stylua: ignore
 RelicVfxPicks.None = {
-	-- Ethereal (Dec 14): models built Dec 15, no per-relic pick yet; they keep the tier aura (RelicVfx).
-	"DeathNote",
-	"KanekisMask",
-	"PhilosophersStone",
-	"KyokaSuigetsu",
-	"TotsukaBlade",
-	"Behelit",
-	"Rinnegan",
-	"DragonSlayer",
-	"FrierenStaff",
 	"PaladynsNecklace", -- Gon's Fishing Rod: plain wooden rod
 	"Kunay", -- Kunai: plain steel
 	"SealScroll", -- Sealing Scroll: plain paper and rods

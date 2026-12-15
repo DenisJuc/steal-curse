@@ -8,6 +8,25 @@ installed in `assets/VFX/Auras` under the same names. Absolute tweaks (Scale, Li
 extra boost and Titanic its extra layer; bare relics only glow when Huge / Titanic. To rework a relic, move its
 line from `Locked` back to `Picks` and it shows up in `/vfxassign` again.
 
+## Ethereal round (Dec 15): the 9 new relics, awaiting Denis's OK
+
+Picked by Claude on the new Tripo models, in play mode on a night stage (sheet:
+research_shots/ethereal_auras/ethereal_auras_sheet.png, not committed). They sit in `Picks`, so `/vfxassign`
+shows them; move them to `Locked` once Denis approves. 2-4 candidates were tried per relic. The long blades
+(4.2 studs) take Boost 0.6-0.7, because the size-derived scale made them fill the stage.
+
+| Relic | Effect | Style | Why |
+|---|---|---|---|
+| Death Note | A19_SasukeCurseAura | Boost 1.6, tint #E0102A at 1 | curse flame turned crimson, Kira's red; the book stays readable (black smoke P127 and the dark bubble A25 hid it or were too quiet) |
+| Kaneki's Mask | P031_AuraKurama | tint #E01428 at 0.9 | red-black claw tendrils read as his kagune; the tint drops Kurama's purple |
+| Pochita | P087_SSJ3 | Boost 1.6, tint #FF8C28 at 0.5 | orange sparks and a crackle, the chainsaw revving (A22's red slashes were second) |
+| Kyoka Suigetsu | P098_Silvaorbs2 | Boost 0.7 | violet electric rings hug the blade, Aizen's reiatsu (Mystic P092 is already on two white blades) |
+| Totsuka Blade | P013_AuraSusanooArms | Boost 0.6, tint #FF4A1E at 0.85 | the Susanoo arms in Itachi's orange-red |
+| Behelit | A21_VortexFreeVFX | tint #C8001E at 1 | a red sun over a summoning vortex: the Eclipse. Shares the effect with Hogyoku, which wears it lavender; the red vortex A26 covered the egg |
+| Rinnegan | P026_AuraAtomic | Boost 1.3 | purple flames and a ground ripple, the "ripple eye" |
+| Dragon Slayer | P094_Kaiokenx4 | none | dark red ki flicker, Guts' berserker rage; Kaioken x20 and the black smoke swamped the sword |
+| Frieren's Staff | P106_Unnamed | Boost 1.3, tint #B4E6FF at 0.75 | sparkle stars in pale blue, starlight magic (gold at Boost 2 hid the staff; DIO's Diary keeps the gold) |
+
 ## Round 2: the 21 reworked relics
 
 Denis's notes were: effect hides the object (Gojo), can't see it (DIO, Nezuko's Box), already used / overused
