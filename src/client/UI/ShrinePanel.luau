@@ -574,16 +574,19 @@ function ShrinePanel.Start(
 			-- income/sec ... i didnt understand they were stacking").
 			if (slot.Stack or 1) > 1 then
 				local share = math.floor((Config.Economy.PedestalStackShare or 0) * 100 + 0.5)
-				UIKit.label({
+				-- Its own line under the income, shrinking to the info column (Dec 15, Denis: beside the
+				-- rate it ran under the MAX button).
+				local note = UIKit.label({
 					Name = "StackNote",
 					Text = `{slot.Stack} stacked, +{share}% each`,
-					TextSize = 13,
+					TextScaled = true,
 					TextColor3 = colors.Gold,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromScale(0, 1),
-					LayoutOrder = 3,
-					Parent = income,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Position = UDim2.fromOffset(INFO_X, 64),
+					Size = UDim2.new(1, -(INFO_X + SIDE_WIDTH + 20), 0, 14),
+					Parent = frame,
 				})
+				UIKit.create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = note })
 			end
 		end
 		local setLevel = levelBar(frame, slot.Level, slot.MaxLevel or Config.Economy.PedestalMaxLevel)

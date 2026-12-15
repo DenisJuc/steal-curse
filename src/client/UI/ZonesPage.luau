@@ -35,6 +35,26 @@ local PIP = 26
 
 local MASTERY = Config.Mastery :: ZoneMastery.Options
 
+-- Dec 15 (Denis: "you need to do both hunt and cleanse shrines in the same menu ... i cleansed but i
+-- didnt hunt enough, make the distinction clear"): each card has two titled parts, SHRINES (the
+-- curse, done by cleansing) and HUNT MASTERY (levels, done by catching spirits there).
+local SECTION_SHRINES = Color3.fromRGB(255, 204, 92)
+local SECTION_HUNT = Color3.fromRGB(196, 160, 255)
+
+local function sectionTitle(parent: Instance, order: number, title: string, hint: string, color: Color3)
+	UIKit.bodyLabel({
+		LayoutOrder = order,
+		Text = `<b>{title}</b>  <font color="#{UIKit.Bright.TextSoft:ToHex()}">{hint}</font>`,
+		RichText = true,
+		TextSize = 15,
+		TextWrapped = true,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextColor3 = color,
+		Size = UDim2.new(1, 0, 0, 18),
+		Parent = parent,
+	})
+end
+
 -- Rebuilds `list` (a bright scroll list with a UIListLayout) with one light card per zone.
 function ZonesPage.render(list: ScrollingFrame)
 	local bright = UIKit.Bright
@@ -55,7 +75,7 @@ function ZonesPage.render(list: ScrollingFrame)
 	-- Said once here instead of on every zone card.
 	UIKit.bodyLabel({
 		LayoutOrder = order,
-		Text = "Cleanse shrines to lift a zone's curse. Hunting there levels its mastery.",
+		Text = "Every zone has two goals: cleanse its shrines to lift the curse, and catch spirits there to level its hunt mastery.",
 		TextSize = 17,
 		TextWrapped = true,
 		TextColor3 = bright.Text,
@@ -125,10 +145,18 @@ function ZonesPage.render(list: ScrollingFrame)
 			Size = UDim2.fromScale(1, 1),
 			Parent = head,
 		}, 3)
+		local purifyGain = math.floor(((Config.Curse.PurifiedBonus or 1) - 1) * 100 + 0.5)
+		sectionTitle(
+			card,
+			2,
+			"SHRINES",
+			if purified then "curse lifted" else "cleanse them in the wild to lift the curse",
+			SECTION_SHRINES
+		)
 		-- One small hex per shrine: lit when cleansed.
 		local pips = UIKit.create("Frame", {
 			Name = "Shrines",
-			LayoutOrder = 2,
+			LayoutOrder = 3,
 			BackgroundTransparency = 1,
 			Size = UDim2.new(1, 0, 0, math.round(PIP * UIKit.HEX_RATIO)),
 			Parent = card,
@@ -149,15 +177,22 @@ function ZonesPage.render(list: ScrollingFrame)
 		end
 		UIKit.bodyLabel({
 			LayoutOrder = total + 1,
-			Text = if purified then "Purified!" else `{done}/{total} shrines cleansed`,
+			Text = if purified then `Purified! +{purifyGain}% rolls per capture here` else `{done}/{total} cleansed`,
 			TextSize = 16,
 			TextColor3 = if purified then bright.Gold else bright.Text,
-			Size = UDim2.fromOffset(170, 20),
+			Size = UDim2.fromOffset(300, 20),
 			Parent = pips,
 		})
-		UIKit.brightBar({ LayoutOrder = 3, Size = UDim2.new(1, -4, 0, 14), Parent = card }, if size > 0 then into / size else 1, bright.Purple)
+		sectionTitle(
+			card,
+			20,
+			if size > 0 then `HUNT MASTERY  Lv {level}` else "HUNT MASTERY  MAX",
+			if size > 0 then `catch spirits here: {math.floor(into)}/{math.floor(size)} XP to Lv {level + 1}` else "every level reached",
+			SECTION_HUNT
+		)
+		UIKit.brightBar({ LayoutOrder = 21, Size = UDim2.new(1, -4, 0, 14), Parent = card }, if size > 0 then into / size else 1, bright.Purple)
 		UIKit.bodyLabel({
-			LayoutOrder = 4,
+			LayoutOrder = 22,
 			Text = if nextPerk then `Next at Lv {nextPerk.Level}: {ZoneMastery.perkText(nextPerk)}` else "All perks unlocked",
 			TextSize = 16,
 			TextWrapped = true,
@@ -166,7 +201,8 @@ function ZonesPage.render(list: ScrollingFrame)
 			Size = UDim2.new(1, 0, 0, 20),
 			Parent = card,
 		})
-		local loreOrder = 4
+		-- The lore pages come from the cleansed shrines, so they sit under SHRINES (orders 4..19).
+		local loreOrder = 3
 		for _, shrine in WildLayout.CursedShrines do
 			local lore = Config.Curse.Lore[shrine.Id]
 			if shrine.Area ~= area.Id or not cleansed[shrine.Id] or not lore then

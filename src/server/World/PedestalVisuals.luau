@@ -559,8 +559,12 @@ local function updateInfo(top: BasePart, state: SlotState)
 	level.Visible = true
 	local levelText = level:FindFirstChild("Text") :: TextLabel
 	levelText.Text = `Lv {state.Level or 1}`
-	-- Huge / Titanic now have their own badge above (updateBadges).
-	tag.Text = if state.Locked then "LOCKED" else ""
+	-- Huge / Titanic now have their own badge above (updateBadges). Stacked copies say what the
+	-- "x2" chip means on the tag line (Dec 15, Denis: the stacking info only showed in the menu).
+	tag.Text = if state.Locked
+		then "LOCKED"
+		elseif copies > 1 then `{copies} stacked, +{math.floor((Config.Economy.PedestalStackShare or 0) * 100 + 0.5)}% each`
+		else ""
 end
 
 -- The collect pad's floating amount: coin + gold number, brighter rune when CE is waiting.

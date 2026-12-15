@@ -19,6 +19,7 @@ local Sounds = require(script.Parent.Parent.Sounds)
 local RollReel = require(script.Parent.Parent.UI.RollReel)
 local PedestalAuras = require(script.Parent.PedestalAuras)
 local RelicAura = require(script.Parent.RelicAura)
+local DressingRoom = require(script.Parent.DressingRoom)
 
 local ScanSeal = {}
 
@@ -221,7 +222,8 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 	local tier = tierOf(relicId)
 	local low = Settings.LowEffects()
 	local now = os.clock()
-	if now - lastPlayed < MIN_GAP or workspace:FindFirstChild(HUNT_FOLDER) then
+	-- No roll aura in the dressing room (Dec 15, Denis: "when in wardrobe rolling should be hidden").
+	if now - lastPlayed < MIN_GAP or workspace:FindFirstChild(HUNT_FOLDER) or DressingRoom.IsOpen() then
 		return
 	end
 	if tier < EPIC and sizeId == nil then

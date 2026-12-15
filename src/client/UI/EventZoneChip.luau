@@ -127,12 +127,13 @@ function EventZoneChip.Start(screen: ScreenGui)
 	})
 	local effect = UIKit.label({
 		Name = "Effect",
-		TextSize = 13,
+		TextScaled = true,
 		TextColor3 = Color3.fromRGB(240, 232, 250),
 		Position = UDim2.fromOffset(textLeft + 58, 29),
 		Size = UDim2.new(1, -textLeft - 58 - 52, 0, 16),
 		Parent = chip,
 	})
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 9, Parent = effect })
 	local timer = UIKit.label({
 		Name = "TimeLeft",
 		FontFace = UIKit.TitleFont,

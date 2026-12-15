@@ -787,6 +787,15 @@ function GiftPanel.Start(
 				}),
 			})
 			local slipLine = nil
+			-- Four or more icons share the row's width (Dec 15, Denis: with the day-7 title the
+			-- fourth chip ran off the card).
+			local inRow = 0
+			for _, part in partsOf(gift) do
+				if not part.Art.Slip then
+					inRow += 1
+				end
+			end
+			local crowded = inRow >= 4
 			for order, part in partsOf(gift) do
 				if part.Art.Slip then
 					slipLine = UIKit.create("Frame", {
@@ -823,24 +832,28 @@ function GiftPanel.Start(
 					local slot = UIKit.create("Frame", {
 						LayoutOrder = order,
 						BackgroundTransparency = 1,
-						Size = UDim2.fromOffset(50, 56),
+						Size = if crowded
+							then UDim2.new(1 / inRow, -math.ceil(6 * (inRow - 1) / inRow), 0, 56)
+							else UDim2.fromOffset(50, 56),
 						Parent = row,
 					})
-					local icon = picture(slot, part.Art, 38)
+					local iconSize = if crowded then 32 else 38
+					local icon = picture(slot, part.Art, iconSize)
 					icon.AnchorPoint = Vector2.new(0.5, 0)
-					icon.Position = UDim2.fromScale(0.5, 0)
+					icon.Position = UDim2.fromScale(0.5, if crowded then 0.05 else 0)
 					table.insert(icons, icon)
-					UIKit.label({
+					local text = UIKit.label({
 						Text = part.Text,
 						FontFace = UIKit.TitleFont,
-						TextSize = 14,
+						TextScaled = true,
 						TextColor3 = SOFT_TEXT,
 						TextXAlignment = Enum.TextXAlignment.Center,
 						TextStrokeTransparency = 0.4,
-						Position = UDim2.fromOffset(-8, 38),
-						Size = UDim2.new(1, 16, 0, 18),
+						Position = if crowded then UDim2.fromOffset(0, 38) else UDim2.fromOffset(-8, 38),
+						Size = if crowded then UDim2.new(1, 0, 0, 18) else UDim2.new(1, 16, 0, 18),
 						Parent = slot,
 					})
+					UIKit.create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10, Parent = text })
 				end
 			end
 			bigGift = { Relic = relicFrame, Parts = partsFrame }

@@ -100,7 +100,8 @@ local function spiritLine(ring: number, purified: boolean): string
 	if purified then
 		factor *= Config.Curse.PurifiedBonus
 	end
-	local rolls = `<font color="#F0C268"><b>{factorText(factor)} rolls</b></font>`
+	-- "per capture" (Dec 15, Denis): the factor is about hunting spirits, not the AFK rolls.
+	local rolls = `<font color="#F0C268"><b>{factorText(factor)} rolls per capture</b></font>`
 	local extra = if purified then ` <font color="#F0C268">(purified)</font>` else ""
 	return `{table.concat(parts, "   ")}      {rolls}{extra}`
 end
@@ -153,13 +154,14 @@ function ZoneLabel.Start(screen: ScreenGui)
 	local detail = UIKit.label({
 		Name = "Worth",
 		RichText = true,
-		TextSize = 14,
+		TextScaled = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextColor3 = colors.Text,
 		Position = UDim2.fromOffset(0, 27),
 		Size = UDim2.new(1, 0, 0, 17),
 		Parent = card,
 	})
+	UIKit.create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10, Parent = detail })
 
 	-- Under the next-unlock chip while it shows; the feed and the phone timer row start under this
 	-- banner while it shows (UIKit.topStack).

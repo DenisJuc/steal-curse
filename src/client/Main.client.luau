@@ -150,9 +150,25 @@ local skillPanel = if Config.SkillTreeUI then SkillTreePanel.Start(screen) else 
 local codexPanel = CodexPanel.Start(screen)
 local bountyPanel = BountyPanel.Start(screen)
 local wardrobePanel
+-- Rolling keeps going on the server, but in the dressing room its reel, ROLL bar and reveals stay
+-- out of sight (Dec 15, Denis: "when in wardrobe rolling should be hidden"); reveals wait in their
+-- queue until the room closes. ScanSeal skips its roll aura there itself.
+local rollUi: { Frame: Frame }? = nil
+-- Spirit Sight turns the reel off too; closing the room must not turn it back on there.
+local managementVisible = true
 wardrobePanel = WardrobePanel.Start(screen, function()
 	closeAllExcept(wardrobePanel)
 	wardrobePanel.Toggle()
+end, function(open: boolean)
+	RollReel.SetEnabled(not open and managementVisible)
+	if rollUi then
+		rollUi.Frame.Visible = not open
+	end
+	if open then
+		RevealController.Hold(math.huge)
+	else
+		RevealController.Release()
+	end
 end)
 local gardenPicker
 gardenPicker = ShrinePicker.Garden(screen, function()
@@ -262,6 +278,7 @@ if feedbackPanel then
 end
 KioskController.Start(openers)
 PedestalPrompts.Start()
+rollUi = rollBar
 RollReel.Start(screen, rollBar.Frame)
 HuntRolls.Start(screen)
 DiscoveryFeed.Start(screen)
@@ -295,6 +312,7 @@ ChatTips.Start()
 HuntController.Start(screen, {
 	-- Spirit Sight hides management UI; scanning itself never stops.
 	SetManagementVisible = function(visible: boolean)
+		managementVisible = visible
 		hud.SetVisible(visible)
 		rollBar.SetSideVisible(visible)
 		travelBar.SetVisible(visible)

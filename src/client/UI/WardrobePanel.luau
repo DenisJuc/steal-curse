@@ -563,7 +563,12 @@ local function newRibbon(card: GuiObject)
 	Motion.badge(ribbon)
 end
 
-function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () -> (), SetVisible: (boolean) -> () }
+-- `onRoom(open)` runs when the dressing room opens and closes (Main hides rolling meanwhile).
+function WardrobePanel.Start(
+	screen: ScreenGui,
+	onTile: () -> (),
+	onRoom: ((boolean) -> ())?
+): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local colors = UIKit.Colors
 	local panel, content = UIKit.modal(screen, "WardrobeMenu", "SPIRIT WARDROBE", colors.Gold, Vector2.new(500, 680))
 	panel:SetAttribute("NoBackdrop", true)
@@ -1128,6 +1133,9 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 		end
 		roomOpen = false
 		WardrobeOpen:FireServer(false)
+		if onRoom then
+			onRoom(false)
+		end
 		WardrobePreview.SetActive(false)
 		table.clear(selected)
 		if animated then
@@ -1179,6 +1187,9 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 			UIKit.skinTab(button, id == currentTab)
 		end
 		roomOpen = true
+		if onRoom then
+			onRoom(true)
+		end
 		WardrobePreview.SetActive(true)
 		DressingRoom.SetFocus(if currentTab == "Lanterns" then "Lantern" else "Body")
 		DressingRoom.Open()
