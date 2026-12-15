@@ -171,6 +171,7 @@ RelicVfxPicks.None = {
 	"Behelit",
 	"Rinnegan",
 	"DragonSlayer",
+	"FrierenStaff",
 	"PaladynsNecklace", -- Gon's Fishing Rod: plain wooden rod
 	"Kunay", -- Kunai: plain steel
 	"SealScroll", -- Sealing Scroll: plain paper and rods

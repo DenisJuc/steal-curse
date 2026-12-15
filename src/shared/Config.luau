@@ -1625,7 +1625,7 @@ Config.CollectionGoals = {
 		{ Id = "Titanics", Kind = "SizeUnique", Size = "Titanic", Steps = { 1, 3, 5, 8, 12, 18, 25 }, Text = "Find {goal} different Titanic relics", TextOne = "Find a Titanic relic" },
 		{ Id = "Mutated", Kind = "MutatedUnique", Steps = { 5, 10, 15, 25, 35, 50, 70 }, Text = "Find {goal} different mutated relics" },
 		{ Id = "Mythics", Kind = "TierUnique", Tier = "Mythic", Steps = { 2, 4, 6, 8, 10, 12 }, Text = "Find {goal} of the {total} Mythics" },
-		{ Id = "Ethereals", Kind = "TierUnique", Tier = "Ethereal", Steps = { 1, 2, 3, 4, 6, 8 }, Text = "Find {goal} of the {total} Ethereals", TextOne = "Find an Ethereal relic" },
+		{ Id = "Ethereals", Kind = "TierUnique", Tier = "Ethereal", Steps = { 1, 2, 3, 4, 6, 9 }, Text = "Find {goal} of the {total} Ethereals", TextOne = "Find an Ethereal relic" },
 		{ Id = "Celestials", Kind = "TierUnique", Tier = "Celestial", Steps = { 1, 2, 4, 6, 8, 11 }, Text = "Find {goal} of the {total} Celestials", TextOne = "Find a Celestial relic" },
 		{ Id = "HugeTiers", Kind = "SizeTier", Size = "Huge", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a Huge {tier}" },
 		{ Id = "MutatedTiers", Kind = "MutatedTier", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a mutated {tier}" },

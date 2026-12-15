@@ -131,12 +131,15 @@ RelicConfig.Relics = {
 	{ Id = "HokageHat", Name = "Hokage Hat", Tier = "Mythic", Weight = 60, Family = "Spiritual", ObjectType = "Mask", Vfx = "Ember", Description = "Heavy with every name that wore it before." },
 	{ Id = "TengensCleavers", Name = "Tengen's Nichirin Cleavers", Tier = "Mythic", Weight = 56, Family = "Astral", ObjectType = "Weapon", Vfx = "Storm", Description = "Two cleavers on one chain. Flashy, like their owner." },
 
-	-- Ethereal (8): Dec 14, between Mythic and Celestial (models still to make: placeholder shapes).
+	-- Ethereal (9): Dec 14, between Mythic and Celestial (models still to make: placeholder shapes).
+	-- Dec 15 (Denis): Frieren's Staff added as the 9th.
 	-- IncomeBonus 0.5: about 1.3-3.4x the best Mythic instead of 2.6-7x, so the new finds do not
 	-- speed up Rebirths much (Denis: progress must not get easier).
 	{ Id = "DeathNote", Name = "Death Note", Tier = "Ethereal", Weight = 100, IncomeBonus = 0.5, Family = "Arcane", ObjectType = "Book", Vfx = "Shadow", Description = "Write a name and think of a face. The rules are on the first page." },
 	{ Id = "KanekisMask", Name = "Kaneki's Mask", Tier = "Ethereal", Weight = 96, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Mask", Vfx = "Blood", Description = "A zipper where the mouth should be. It hides a hunger, not a face." },
-	{ Id = "PhilosophersStone", Name = "Philosopher's Stone", Tier = "Ethereal", Weight = 92, IncomeBonus = 0.5, Family = "Arcane", ObjectType = "Crystal", Vfx = "Blood", Description = "Equivalent exchange, ignored. Something terrible was paid for it." },
+	-- Dec 15 (Denis): the Philosopher's Stone read as any red gem, so the slot is Pochita now (the
+	-- id stays, no save migration).
+	{ Id = "PhilosophersStone", Name = "Pochita", Tier = "Ethereal", Weight = 92, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Special", Vfx = "Blood", Description = "A chainsaw devil who only wants bread and a warm lap. Pull his tail and he revs." },
 	{ Id = "KyokaSuigetsu", Name = "Kyoka Suigetsu", Tier = "Ethereal", Weight = 88, IncomeBonus = 0.5, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Spirit", Description = "Look at it once and you will never see the truth again." },
 	{ Id = "TotsukaBlade", Name = "Totsuka Blade", Tier = "Ethereal", Weight = 84, IncomeBonus = 0.5, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Spirit", Description = "A blade made of mist. Whatever it cuts is sealed away in a dream with no end." },
 	{ Id = "Behelit", Name = "Behelit", Tier = "Ethereal", Weight = 80, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Special", Vfx = "Blood", Description = "An egg with a face, wrong in every place. It cries blood when it wakes." },
@@ -144,6 +147,7 @@ RelicConfig.Relics = {
 	-- Dec 14 (Denis): the concept is the greatsword Guts carried before the Eclipse, not the Dragon
 	-- Slayer, so the name follows it (the id stays, no save migration).
 	{ Id = "DragonSlayer", Name = "Guts's Greatsword", Tier = "Ethereal", Weight = 72, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Weapon", Vfx = "Shadow", Description = "A mercenary's blade from the Band of the Hawk days, swung through a hundred battles before the Eclipse." },
+	{ Id = "FrierenStaff", Name = "Frieren's Staff", Tier = "Ethereal", Weight = 68, IncomeBonus = 0.5, Family = "Arcane", ObjectType = "Special", Vfx = "Starlight", Description = "A thousand years of spells, and its owner still collects the useless ones." },
 
 	-- Celestial (11)
 	{ Id = "Hogyuku", Name = "Hogyoku", Tier = "Celestial", Weight = 100, Family = "Astral", ObjectType = "Special", Vfx = "Starlight", Description = "It grants what its holder's heart truly wants." },

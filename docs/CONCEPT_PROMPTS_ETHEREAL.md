@@ -5,6 +5,20 @@ has 100 files for 108 relics. These are the ChatGPT image prompts for their 2D c
 step of the pipeline that worked in Nov/Dec (see the model rules below). **No credits spent; nothing
 generated.**
 
+## Status Dec 15 (Denis approved)
+
+Concepts in `work/models/concepts_ethereal/` (sheet `research_shots/ethereal_concepts_v2.png`):
+Greatsword `DragonSlayer_v2`, `Behelit_necklace` (full chain loop), `DeathNote_title` (title on the
+cover), `KanekisMask`, `KyokaSuigetsu`, `TotsukaBlade_v2` (sword with a gourd hilt, from Denis's
+reference pics), `Rinnegan_eye` (an eye with lids), and two new ones:
+
+- **Pochita** (`Pochita.png`) takes the Philosopher's Stone slot (id `PhilosophersStone` kept): the
+  stone read as any red gem. Alphonse's helmet was tried and rejected.
+- **Frieren's Staff** (`FrierenStaff.png`, id `FrierenStaff`) is a 9th Ethereal. Its long shaft is
+  the riskiest shape for Tripo.
+
+9 models x 40 = 360 credits at H3.0 (cap 400).
+
 ## Plan and credits
 
 1. Concepts in ChatGPT (built-in browser, no Tripo credits). Denis approves them, **2 tests first**

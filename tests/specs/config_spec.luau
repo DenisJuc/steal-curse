@@ -25,15 +25,15 @@ return {
 		end,
 	},
 	{
-		Name = "the roster has 108 relics, every tier filled, rarer tiers never larger",
+		Name = "the roster has 109 relics, every tier filled, rarer tiers never larger",
 		Run = function()
-			expect.equal(#RelicConfig.Relics, 108, "relic count")
+			expect.equal(#RelicConfig.Relics, 109, "relic count")
 			local byTier = RollMath.groupByTier(RelicConfig.Relics)
 			local previous = math.huge
 			for _, tier in RarityConfig.Tiers do
 				local count = byTier[tier.Id] and #byTier[tier.Id] or 0
 				expect.truthy(count >= 1, `tier {tier.Id} has a relic`)
-				-- Ethereal (Dec 14) was slotted into the Mythic -> Celestial gap with 8 relics, so it is
+				-- Ethereal (Dec 14) was slotted into the Mythic -> Celestial gap with 9 relics, so it is
 				-- smaller than Celestial; the GDD tiers keep the rule around it.
 				if tier.Id ~= "Ethereal" then
 					expect.truthy(count <= previous, `{tier.Id} has more relics than the tier below it`)
