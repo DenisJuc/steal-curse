@@ -49,14 +49,29 @@ function CosmeticPerkService.Init()
 		return 1 / (1 + total(player, "Haste"))
 	end)
 
+	-- Roll speed worn when the current roll started charging. Taking roll-speed gear off (to put
+	-- luck gear on before the roll lands) starts the roll over; putting it on only speeds up the
+	-- rest of the charge (Dec 15, GPT 6.3 review of the perks).
+	local haste: { [Player]: number } = {}
 	local function watch(player: Player)
+		haste[player] = total(player, "Haste")
 		for _, name in { "Lantern", "Title" } do
 			player:GetAttributeChangedSignal(name):Connect(function()
 				MultiplierService.Refresh(player)
-				ScanService.RefreshInterval(player)
+				local now = total(player, "Haste")
+				local before = haste[player] or 0
+				haste[player] = now
+				if now < before - 1e-9 then
+					ScanService.ResetCharge(player)
+				else
+					ScanService.RefreshInterval(player)
+				end
 			end)
 		end
 	end
+	Players.PlayerRemoving:Connect(function(player)
+		haste[player] = nil
+	end)
 	Players.PlayerAdded:Connect(watch)
 	for _, player in Players:GetPlayers() do
 		watch(player)

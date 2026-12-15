@@ -26,6 +26,15 @@ local EYE_HEIGHT = 1.6
 local FOCUS_HEIGHT = 1.4
 local SWAY = 0.16
 local MIN_DISTANCE = 4
+-- Dec 15 (Denis: "when we click on lanterns in wardrobe, move the camera so we can see lanterns"):
+-- on the Lanterns tab the camera swings round behind your right side, low and close, onto the
+-- lantern hanging at the back of your right hip (SpiritLantern); from the side your arm covers it.
+-- The wardrobe's right door, open between that camera and you, fades out meanwhile.
+local LANTERN_ANGLE = math.rad(58) -- 0 is straight behind, pi straight in front, + toward your right
+local LANTERN_DISTANCE = 4.6
+local LANTERN_EYE = -0.1
+local LANTERN_FOCUS = -0.9 -- below the root, when the lantern itself is not found
+local FOCUS_SPEED = 4.5
 
 -- Open timeline (seconds): rise, seal burst, doors, camera.
 local RISE = 0.38
@@ -66,6 +75,9 @@ local onLost: (() -> ())? = nil
 local freeShare: () -> number = function()
 	return 0.5
 end
+-- What the camera frames: "Body" (you) or "Lantern" (your hip lantern); blend runs 0..1 toward it.
+local focusTarget = "Body"
+local focusBlend = 0
 
 local function controls(): any?
 	local ok, module = pcall(function()
@@ -288,7 +300,7 @@ local function build(root: BasePart): Rig
 end
 
 -- Places every part for the rig's clock: rise (or sink), seal, doors, light.
-local function pose(current: Rig, dt: number)
+local function pose(current: Rig, dt: number, doorFade: number?)
 	current.Clock += dt
 	local t = current.Clock
 	local lift, doors, light
@@ -330,8 +342,11 @@ local function pose(current: Rig, dt: number)
 		-- right one negative.
 		local angle = -door.Sign * DOOR_OPEN * doors
 		local hinge = base * door.Hinge * CFrame.Angles(0, angle, 0)
+		-- The right door (on your right) fades while the camera looks at your hip lantern.
+		local fade = if door.Sign > 0 then doorFade or 0 else 0
 		for _, item in door.Parts do
 			item.Part.CFrame = hinge * item.Offset
+			item.Part.LocalTransparencyModifier = fade
 		end
 	end
 	-- Soft: brighter washed the whole plaza pink.
@@ -340,14 +355,34 @@ end
 
 -- Where the camera wants to be: in front of the character, the character shifted into the free
 -- part of the screen, swaying a little.
+local function lanternPoint(root: BasePart): Vector3
+	local character = root.Parent
+	local hip = character and character:FindFirstChild("HipLantern")
+	local paper = hip and hip:FindFirstChild("Paper")
+	if paper and paper:IsA("BasePart") then
+		return paper.Position
+	end
+	return root.Position + Vector3.new(0, LANTERN_FOCUS, 0)
+end
+
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+
 local function cameraGoal(root: BasePart, clock: number): CFrame
 	local camera = workspace.CurrentCamera
 	local turn = facing(root)
-	local sway = math.sin(clock * 0.35) * SWAY
+	local w = focusBlend * focusBlend * (3 - 2 * focusBlend)
+	local sway = math.sin(clock * 0.35) * SWAY * (1 - 0.6 * w)
 	local center = Vector3.new(root.Position.X, root.Position.Y, root.Position.Z)
-	local orbit = CFrame.new(center) * turn * CFrame.Angles(0, math.pi + sway, 0)
-	local eye = (orbit * CFrame.new(0, EYE_HEIGHT, CAMERA_DISTANCE)).Position
-	local focus = center + Vector3.new(0, FOCUS_HEIGHT, 0)
+	local angle = lerp(math.pi, LANTERN_ANGLE, w)
+	local orbit = CFrame.new(center) * turn * CFrame.Angles(0, angle + sway, 0)
+	local eye = (orbit * CFrame.new(0, lerp(EYE_HEIGHT, LANTERN_EYE, w), lerp(CAMERA_DISTANCE, LANTERN_DISTANCE, w))).Position
+	local focus = (center + Vector3.new(0, FOCUS_HEIGHT, 0)):Lerp(lanternPoint(root), w)
+	if w > 0 then
+		-- Orbit round the lantern, not the root, so it stays in the middle of the free screen.
+		eye += (focus - (center + Vector3.new(0, FOCUS_HEIGHT, 0))) * Vector3.new(1, 0, 1)
+	end
 	-- A wall in front of the player: stop the camera just before it so the player stays in view.
 	local ignore: { Instance } = {}
 	if player.Character then
@@ -376,6 +411,11 @@ end
 
 function DressingRoom.SetFreeShare(getter: () -> number)
 	freeShare = getter
+end
+
+-- "Lantern" swings the camera onto your hip lantern (the Lanterns tab); "Body" frames you again.
+function DressingRoom.SetFocus(target: string)
+	focusTarget = if target == "Lantern" then "Lantern" else "Body"
 end
 
 function DressingRoom.IsOpen(): boolean
@@ -408,6 +448,7 @@ function DressingRoom.Open()
 		cameraConnection:Disconnect()
 		cameraConnection = nil
 	end
+	focusBlend = if focusTarget == "Lantern" then 0.35 else 0
 	local previousType = if state then state.CameraType else camera.CameraType
 	local current = build(root)
 	rig = current
@@ -438,9 +479,14 @@ function DressingRoom.Open()
 			return
 		end
 		if r and r.Model.Parent then
-			pose(r, dt)
+			pose(r, dt, math.clamp(focusBlend * 1.4, 0, 1))
 		end
 		s.Clock += dt
+		local want = if focusTarget == "Lantern" and not s.Closing then 1 else 0
+		focusBlend += (want - focusBlend) * (1 - math.exp(-dt * FOCUS_SPEED))
+		if math.abs(want - focusBlend) < 1e-3 then
+			focusBlend = want
+		end
 		local goal = cameraGoal(nowRoot, s.Clock)
 		if s.Closing then
 			local c = ease((s.Clock - s.Closing) / CLOSE_SECONDS)

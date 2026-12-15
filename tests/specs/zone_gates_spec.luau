@@ -128,6 +128,26 @@ return {
 		end,
 	},
 	{
+		Name = "Wild travel: the best open zone and its entrance",
+		Run = function()
+			local function best(luck: number): string
+				local area, band = ZoneGates.bestCell(ctx, luck)
+				return area .. ":" .. band
+			end
+			expect.equal(best(1), "HauntedForest:Edge", "new player")
+			expect.equal(best(3), "HauntedForest:Deep", "forest deep")
+			expect.equal(best(160), "AbandonedVillage:Edge", "village beats forest heart")
+			expect.equal(best(1e9), "AncientRuins:Heart", "everything open")
+			for _, luck in { 1, 3, 25, 160, 800, 3000, 9000, 50000, 300000 } do
+				local area, band = ZoneGates.bestCell(ctx, luck)
+				local x, z = ZoneGates.cellEntrance(ctx, area, band, Config.Travel.WildDepth)
+				local a, b = ZoneGates.cellAt(ctx, x, z)
+				expect.equal(`{a}:{b}`, `{area}:{band}`, `entrance inside its cell at luck {luck}`)
+				expect.truthy(ZoneGates.allowedAt(ctx, luck, x, z), `entrance open at luck {luck}`)
+			end
+		end,
+	},
+	{
 		Name = "PeakLastingLuck: old saves default from current luck, never decreases, survives Rebirth",
 		Run = function()
 			expect.equal(DataTemplate.Template.PeakLastingLuck, 0, "template: unset")

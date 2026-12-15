@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local WildLayout = require(ReplicatedStorage.Shared.WildLayout)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
+local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
 local CurseService = require(script.Parent.CurseService)
 local PlotService = require(script.Parent.PlotService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
@@ -39,13 +40,17 @@ local function destination(player: Player, character: Model, root: BasePart, whe
 		local position = Vector3.new(x, groundAt(x, z, { character }) + 4, z)
 		return CFrame.lookAt(position, Vector3.new(hx, position.Y, hz)), nil
 	elseif where == "Wild" then
+		-- Dec 15 (Denis: "clicking wild should automatically put you in the best zone you have
+		-- unlocked"): the entrance of the open zone that needs the most luck (Forest Edge for a new
+		-- player), from town or from anywhere in the wild.
+		local ctx = ZoneGateService.Context
+		local area, band = ZoneGates.bestCell(ctx, ZoneGateService.Luck(player))
 		local here = root.Position
-		if WorldLayout.inWild(Config.World, here.X, here.Z) then
-			return nil, "You are already in the wild."
+		local hereArea, hereBand = ZoneGates.cellAt(ctx, here.X, here.Z)
+		if hereArea == area and hereBand == band then
+			return nil, "You are already in your best zone."
 		end
-		-- From town: through the street's wild gate (the Haunted Forest).
-		local x, z = WorldLayout.streetGate(Config.Plots, Config.World, Config.Travel.WildDepth)
-		-- Zone gates: the nearest wild spot this player may enter (Forest Edge for a new player).
+		local x, z = ZoneGates.cellEntrance(ctx, area, band, Config.Travel.WildDepth)
 		x, z = ZoneGateService.OpenWildNear(player, x, z)
 		local position = Vector3.new(x, groundAt(x, z, { character }) + 4, z)
 		local outward = Vector3.new(x * 2, position.Y, z * 2)

@@ -68,10 +68,14 @@ type Spec = {
 	Clear: ((plot: Model) -> { Instance })?,
 }
 
+-- Set on your own character (this client only) while a picker hides it.
+local HIDDEN_ATTRIBUTE = "HiddenLocally"
+
 -- Hides what `find()` returns on this client only (parts and decals see-through, effects cleared
--- and off, lights and labels off) until the returned function is called, which brings back exactly
--- what it hid. Pieces added later (a Showcase rebuilt at a new level, an accessory that finishes
--- loading) are hidden as they arrive, and `find()` is asked again every half second.
+-- and off, lights, labels and surface badges off) until the returned function is called, which
+-- brings back exactly what it hid. Pieces added later (a Showcase rebuilt at a new level, an
+-- accessory that finishes loading) are hidden as they arrive, and `find()` is asked again every
+-- half second.
 local function hideLocally(find: () -> { Instance }): () -> ()
 	local undo: { () -> () } = {}
 	local done: { [Instance]: boolean } = {}
@@ -88,7 +92,7 @@ local function hideLocally(find: () -> { Instance }): () -> ()
 			table.insert(undo, function()
 				item.LocalTransparencyModifier = before
 			end)
-		elseif item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light") or item:IsA("BillboardGui") then
+		elseif item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") or item:IsA("Light") or item:IsA("BillboardGui") or item:IsA("SurfaceGui") then
 			if (item :: any).Enabled then
 				(item :: any).Enabled = false
 				table.insert(undo, function()
@@ -104,6 +108,17 @@ local function hideLocally(find: () -> { Instance }): () -> ()
 	local function cover(root: Instance)
 		if watching[root] then
 			return
+		end
+		-- Dec 15 (Denis: "you dont hide his rebirth cards or lanterns"): what follows your character
+		-- from outside it (the rebirth seals or lanterns, the hip lantern and its glow) reads this
+		-- client-only attribute and hides as well.
+		if root == Players.LocalPlayer.Character then
+			root:SetAttribute(HIDDEN_ATTRIBUTE, true)
+			table.insert(undo, function()
+				if root.Parent then
+					root:SetAttribute(HIDDEN_ATTRIBUTE, nil)
+				end
+			end)
 		end
 		hide(root)
 		for _, item in root:GetDescendants() do

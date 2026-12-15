@@ -250,6 +250,8 @@ function SpiritLantern.Start()
 			if not (root and root:IsA("BasePart")) then
 				continue
 			end
+			-- A shrine picker hiding your character for a clear view (ShrinePicker).
+			local hiddenLocally = (character :: Model):GetAttribute("HiddenLocally") == true
 			local lantern = lanterns[player]
 			if not lantern or lantern.Attachment.Parent ~= root then
 				lantern = make(root, player == me)
@@ -279,8 +281,9 @@ function SpiritLantern.Start()
 					lantern.Hip = hip
 				end
 				local h = hip :: Hip
-				if h.Hidden ~= torso.LocalTransparencyModifier then
-					h.Hidden = torso.LocalTransparencyModifier
+				local hidden = if hiddenLocally then 1 else torso.LocalTransparencyModifier
+				if h.Hidden ~= hidden then
+					h.Hidden = hidden
 					for _, part in h.Parts do
 						part.LocalTransparencyModifier = h.Hidden
 					end
@@ -298,6 +301,9 @@ function SpiritLantern.Start()
 				local r = math.sqrt(position.X * position.X + position.Z * position.Z)
 				local near = (position - focus).Magnitude <= Config.Ambience.LightRange
 				weight = if near then math.clamp((r - fadeStart) / Config.Ambience.TownFadeStuds, 0, 1) else 0
+			end
+			if hiddenLocally then
+				weight = 0
 			end
 			lantern.Light.Enabled = weight > 0.02
 			lantern.Light.Brightness = cfg.Brightness * weight * flicker

@@ -155,6 +155,29 @@ function ZoneGates.nearestAllowed(
 	return bestX, bestZ
 end
 
+-- The best cell `luck` opens: the open (area, band) that needs the most luck (Dec 15, Denis:
+-- "clicking wild should automatically put you in the best zone you have unlocked").
+function ZoneGates.bestCell(ctx: Context, luck: number): (string, Band)
+	local bestArea, bestBand, bestNeed = ctx.Areas[1].Id, "Edge" :: Band, -math.huge
+	for _, area in ctx.Areas do
+		for _, band in ZoneGates.BANDS do
+			local need = ZoneGates.required(ctx, area.Id, band)
+			if ZoneGates.allowedCell(ctx, luck, area.Id, band) and need > bestNeed then
+				bestArea, bestBand, bestNeed = area.Id, band, need
+			end
+		end
+	end
+	return bestArea, bestBand
+end
+
+-- Where travel lands in a cell: on the area's middle line, `inside` studs past the band's inner
+-- edge (the side toward town), so the player arrives at the start of the zone facing into it.
+function ZoneGates.cellEntrance(ctx: Context, area: string, band: Band, inside: number): (number, number)
+	local low, high = ZoneGates.bandRange(ctx, band)
+	local center = ZoneGates.sliceOf(ctx, area)
+	return WorldLayout.polar(center, math.min(low + inside, (low + high) / 2))
+end
+
 -- Whether a bounty filter ({ Area = id } / { MinBand = band }) can be done with `luck`, and if
 -- not, the lowest luck that opens it.
 local BAND_RANK = { Edge = 1, Deep = 2, Heart = 3 }

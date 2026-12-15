@@ -538,7 +538,11 @@ function RebirthWisps.Start()
 			local centre = chest(entry)
 			local distance = (centre - from).Magnitude
 			-- A character being removed (respawn) hides at once; the next pass rebuilds or clears it.
-			local visible = root:IsDescendantOf(workspace) and distance <= MAX_DISTANCE
+			-- A shrine picker hiding your character for a clear view hides its props too.
+			local owner = root.Parent
+			local visible = root:IsDescendantOf(workspace)
+				and distance <= MAX_DISTANCE
+				and not (owner and owner:GetAttribute("HiddenLocally") == true)
 			if visible ~= entry.Visible then
 				entry.Visible = visible
 				for _, prop in entry.Props do

@@ -15,6 +15,10 @@ local UIKit = require(script.Parent.UIKit)
 local ZonesPage = {}
 
 -- Each zone's hex colour on its card.
+-- A purified zone's card, and the light blue of the next mastery perk (readable on both cards).
+local PURIFIED = Color3.fromRGB(98, 66, 92)
+local NEXT_PERK = Color3.fromRGB(150, 200, 255)
+
 local ZONE_COLORS = {
 	HauntedForest = Color3.fromRGB(96, 186, 84),
 	AbandonedVillage = Color3.fromRGB(236, 146, 58),
@@ -72,7 +76,10 @@ function ZonesPage.render(list: ScrollingFrame)
 			LayoutOrder = order,
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = if purified then Color3.fromRGB(255, 244, 210) else bright.Inset,
+			-- Dec 15 (Denis: "when completing zones it kinda hurts eyes cause its so bright and text is
+			-- not that lisible"): a purified zone is a warm deep plum, not cream, so the light text
+			-- stays readable; the gold hex, pips and "Purified!" say it is done.
+			BackgroundColor3 = if purified then PURIFIED else bright.Inset,
 			Parent = list,
 		}, {
 			UIKit.corner(16),
@@ -155,7 +162,7 @@ function ZonesPage.render(list: ScrollingFrame)
 			TextSize = 16,
 			TextWrapped = true,
 			AutomaticSize = Enum.AutomaticSize.Y,
-			TextColor3 = Color3.fromRGB(40, 104, 200),
+			TextColor3 = NEXT_PERK,
 			Size = UDim2.new(1, 0, 0, 20),
 			Parent = card,
 		})

@@ -1,5 +1,5 @@
--- Top-right quick travel (Slice 11): Home (your shrine), Hub (the plaza), Wild (the nearest edge
--- of the wild ring) and Shrines (a list of the Cursed Shrines you cleansed). The server picks the spot, applies the cooldown and refuses during a bind;
+-- Top-right quick travel (Slice 11): Home (your shrine), Hub (the plaza), Wild (the entrance of
+-- the best zone your luck has opened, Dec 15) and Shrines (a list of the Cursed Shrines you cleansed). The server picks the spot, applies the cooldown and refuses during a bind;
 -- this only sends Teleport and greys the buttons while the cooldown runs (TravelReadyAt). Pressing
 -- a greyed button shakes it and says when travel is ready.
 -- Phones (UIKit.isCompact): bigger square buttons, an icon and a short caption each, like the

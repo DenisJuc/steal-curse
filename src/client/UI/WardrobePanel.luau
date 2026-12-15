@@ -593,6 +593,8 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 	local selectItem: (Item) -> ()
 	local tabsFrame, tabButtons = UIKit.tabBar(content, TABS :: any, currentTab, function(id: string)
 		currentTab = id
+		-- The camera swings onto your hip lantern on the Lanterns tab (DressingRoom).
+		DressingRoom.SetFocus(if id == "Lanterns" then "Lantern" else "Body")
 		render()
 	end, { Position = UDim2.fromOffset(0, 32) })
 	local tabDots: { [string]: Frame } = {}
@@ -1162,6 +1164,7 @@ function WardrobePanel.Start(screen: ScreenGui, onTile: () -> ()): { Toggle: () 
 		end
 		roomOpen = true
 		WardrobePreview.SetActive(true)
+		DressingRoom.SetFocus(if currentTab == "Lanterns" then "Lantern" else "Body")
 		DressingRoom.Open()
 		-- Everyone else sees the wardrobe rise behind us (WardrobeService, DressingRoom.WatchOthers).
 		WardrobeOpen:FireServer(true)

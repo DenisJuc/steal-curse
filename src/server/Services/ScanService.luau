@@ -250,6 +250,17 @@ function ScanService.RefreshInterval(player: Player)
 	player:SetAttribute("NextScanAt", state.NextAt)
 end
 
+-- Starts the roll over from nothing, a held charge too (Dec 15, GPT review: taking roll-speed
+-- gear off for luck gear must not keep the part charged at the faster speed).
+function ScanService.ResetCharge(player: Player)
+	local state = states[player]
+	if not state or state.Paused then
+		return
+	end
+	setCharged(player, state, false)
+	schedule(player, state, workspace:GetServerTimeNow())
+end
+
 -- Restart the timer from now (after wiping data or a Scan Speed rank change).
 -- A held charge stays held.
 function ScanService.Restart(player: Player)

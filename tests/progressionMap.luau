@@ -222,7 +222,10 @@ for _, profile in PROFILES do
 	end)
 	for _, row in rows do
 		if row.m then
-			print(string.format("  %-18s %6.1f h  at R%-3d (%d/%d seeds)", row.key, row.m / 60, row.r or 0, row.n, SEEDS))
+			local e = events[row.key]
+			local sorted = table.clone(e.min)
+			table.sort(sorted)
+			print(string.format("  %-18s %6.1f h  at R%-3d (%d/%d seeds; fastest %.0f h, slowest %s)", row.key, row.m / 60, row.r or 0, row.n, SEEDS, sorted[1] / 60, if #sorted == SEEDS then string.format("%.0f h", sorted[#sorted] / 60) else `not by {HOURS} h`))
 		else
 			print(string.format("  %-18s  not by %d h for most seeds (%d/%d got it)", row.key, HOURS, row.n, SEEDS))
 		end
