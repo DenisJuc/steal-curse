@@ -186,8 +186,10 @@ return {
 			expect.equal(SkillConfig.coreLuckCap(1), 25, "25 after it")
 			expect.equal(SkillConfig.coreLuckCap(6), 40, "+3 a Rebirth to R6")
 			expect.equal(SkillConfig.coreLuckCap(16), 60, "rank 60 at R16")
-			expect.equal(SkillConfig.coreLuckCap(99), 60, "never past the table")
-			for r = 1, 16 do
+			expect.equal(SkillConfig.coreLuckCap(17), 61, "+1 a Rebirth after R16")
+			expect.equal(SkillConfig.coreLuckCap(24), 68, "rank 68 at R24")
+			expect.equal(SkillConfig.coreLuckCap(99), 68, "never past the table")
+			for r = 1, 24 do
 				expect.truthy(SkillConfig.coreLuckCap(r) > SkillConfig.coreLuckCap(r - 1), `Rebirth {r} raises the cap`)
 			end
 			local titanic = nodes.TitanicAttunement

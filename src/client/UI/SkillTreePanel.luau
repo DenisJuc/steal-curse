@@ -989,6 +989,7 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 				}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 				UIKit.ink(plus, 2.5, true)
 				UIKit.inkLabel({
+					Name = "Label",
 					Text = "+",
 					TextSize = 22,
 					TextXAlignment = Enum.TextXAlignment.Center,
@@ -1212,6 +1213,18 @@ function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible
 			view.Gate.Text = if at then `Rebirth {at}` else "Later"
 		end
 		view.Plus.Visible = state == "Current" and nodeState(node) == "Ready"
+		-- Dec 14: Core Luck's "+" says how many ranks your CE buys right now ("+3"), the same cue
+		-- as the Luck chip on the Upgrades button.
+		if view.NodeId == "CoreLuck" and view.Plus.Visible then
+			local room = capOf(node) - (ranks.CoreLuck or 0)
+			local n = SkillConfig.affordable(node, ranks.CoreLuck or 0, player:GetAttribute("CE") or 0, room, coreLuckCostOverride("CoreLuck"), rebirths())
+			local label = view.Plus:FindFirstChild("Label") :: TextLabel?
+			if label then
+				label.Text = if n > 1 then `+{math.min(n, 99)}` else "+"
+				label.TextSize = if n > 1 then 18 else 22
+			end
+			view.Plus.Size = UDim2.fromOffset(if n > 1 then 40 else 26, 26)
+		end
 		view.Button.ZIndex = if state == "Current" then 3 else 2
 		-- The current tile carries its price pill on its lower half: icon and name move up for it.
 		local priced = state == "Current" and (nodeState(node) == "Ready" or nodeState(node) == "Open")

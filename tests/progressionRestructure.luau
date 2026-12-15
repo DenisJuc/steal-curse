@@ -26,8 +26,15 @@ local ONLY = process.args[4]
 -- Optional 5th arg: comma-separated variants for "cosmic" mode (default Base,Extend).
 local COSMIC_VARIANTS = string.split(process.args[5] or "Base,Extend", ",")
 
-local BASE_CAPS = table.clone(SkillConfig.CoreLuckCaps)
-local BASE_COSTS = table.clone(SkillConfig.CoreLuckCosts)
+-- Base = the pre-Dec 14 table (cap stops at R16, rank 60). Gentle shipped on Dec 14, so the live
+-- table now goes on to rank 68; the variants are built on top of the old one.
+local BASE_CAPS = table.move(SkillConfig.CoreLuckCaps, 1, 17, 1, {})
+local BASE_COSTS = {}
+for rank, price in SkillConfig.CoreLuckCosts do
+	if rank <= 60 then
+		BASE_COSTS[rank] = price
+	end
+end
 
 local function setVariant(name: string)
 	SkillConfig.CoreLuckCaps = table.clone(BASE_CAPS)

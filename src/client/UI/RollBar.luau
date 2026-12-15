@@ -193,6 +193,72 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 	UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0), Parent = upgradeBadge })
 	UIKit.stroke(colors.Text, 2, 0).Parent = upgradeBadge
 	Motion.badge(upgradeBadge)
+	-- Dec 14 (Denis approved): a gold Luck chip with "+N" on the button's top-left while Core Luck
+	-- ranks under this Rebirth's cap are unbought and CE in hand plus CE waiting at home pays for
+	-- them. The Dec 13-14 playtests sat at the R6-8 luck plateau with those ranks affordable for
+	-- hours (CE left on the pads); tests/progressionRestructure. After a look at the tree it waits
+	-- for another rank (or a Rebirth).
+	local luckChip = UIKit.create("Frame", {
+		Name = "LuckRanksChip",
+		BackgroundColor3 = colors.Gold,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(-10, 4),
+		Size = UDim2.fromOffset(52, 26),
+		ZIndex = 10,
+		Visible = false,
+		Parent = upgrades,
+	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	UIKit.stroke(colors.Text, 2, 0).Parent = luckChip
+	local luckChipIcon = Icons.image(luckChip, "Luck", 20)
+	if luckChipIcon then
+		luckChipIcon.AnchorPoint = Vector2.new(0, 0.5)
+		luckChipIcon.Position = UDim2.new(0, 3, 0.5, 0)
+		luckChipIcon.ZIndex = 11
+	end
+	local luckChipLabel = UIKit.label({
+		Name = "Count",
+		Text = "",
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(20, 0),
+		Size = UDim2.new(1, -22, 1, 0),
+		ZIndex = 11,
+		Parent = luckChip,
+	})
+	Motion.badge(luckChip)
+	local luckSeen, luckSeenRebirths, luckSeenRank = 0, -1, 0
+	local function luckRanksReady(): number
+		local node = SkillConfig.ById.CoreLuck
+		local rank = player:GetAttribute("Skill_CoreLuck") or 0
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local room = BalanceTrials.skillMaxRank("CoreLuck", rebirths) - rank
+		if not node or room <= 0 then
+			return 0
+		end
+		local budget = (player:GetAttribute("CE") or 0) + (player:GetAttribute("StoredCE") or 0)
+		local ranks = SkillConfig.affordable(node, rank, budget, room, BalanceTrials.coreLuckCostOverride(), rebirths)
+		return ranks
+	end
+	local function refreshLuckChip()
+		local ready = luckRanksReady()
+		local rebirths = player:GetAttribute("Rebirths") or 0
+		local rank = player:GetAttribute("Skill_CoreLuck") or 0
+		if rebirths ~= luckSeenRebirths then
+			luckSeen = 0
+		elseif rank > luckSeenRank then
+			-- Ranks bought since the look lower the mark, so the next new rank shows again. Only
+			-- purchases do: collecting pad CE updates StoredCE and CE one after the other, and a
+			-- dip in between must not re-pop the chip.
+			luckSeen = math.max(0, luckSeen - (rank - luckSeenRank))
+		end
+		luckSeenRank = rank
+		local show = ready > luckSeen
+		if show and not luckChip.Visible then
+			Motion.pop(luckChip, 0, 0.25)
+		end
+		luckChip.Visible = show
+		luckChipLabel.Text = `+{math.min(ready, 99)}`
+	end
 	-- After a look at the tree the badge waits until CE has doubled, so it never just stays on.
 	local seenAtCE = 0
 	local function refreshUpgradeBadge()
@@ -221,17 +287,36 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 				end
 			end
 		end
-		upgradeBadge.Visible = any
+		-- The Luck chip says more; one cue on the button at a time.
+		upgradeBadge.Visible = any and not luckChip.Visible
 	end
 	upgrades.Activated:Connect(function()
 		seenAtCE = math.max(1, player:GetAttribute("CE") or 0)
 		upgradeBadge.Visible = false
+		luckSeen = luckRanksReady()
+		luckSeenRebirths = player:GetAttribute("Rebirths") or 0
+		luckSeenRank = player:GetAttribute("Skill_CoreLuck") or 0
+		luckChip.Visible = false
 	end)
-	player:GetAttributeChangedSignal("CE"):Connect(refreshUpgradeBadge)
-	for _, node in SkillConfig.Nodes do
-		player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(refreshUpgradeBadge)
+	local function refreshCues()
+		refreshLuckChip()
+		refreshUpgradeBadge()
 	end
-	refreshUpgradeBadge()
+	for _, name in { "CE", "Rebirths" } do
+		player:GetAttributeChangedSignal(name):Connect(refreshCues)
+	end
+	-- Pad CE only moves the chip; the "!" (wallet CE) needs a recheck only when the chip flips.
+	player:GetAttributeChangedSignal("StoredCE"):Connect(function()
+		local was = luckChip.Visible
+		refreshLuckChip()
+		if luckChip.Visible ~= was then
+			refreshUpgradeBadge()
+		end
+	end)
+	for _, node in SkillConfig.Nodes do
+		player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(refreshCues)
+	end
+	refreshCues()
 
 	local function isAuto(): boolean
 		return player:GetAttribute("AutoRoll") ~= false

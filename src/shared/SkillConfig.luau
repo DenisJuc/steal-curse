@@ -377,7 +377,13 @@ local UNSCALED = { CoreLuck = true, MutationResonance = true }
 
 -- Core Luck rank cap by Rebirth count (index = Rebirths + 1; past the end, the last value):
 -- 18, 25 after the first, +3 a Rebirth to R6, then +2 a Rebirth to R16 (rank 60 = luck x100,000).
-SkillConfig.CoreLuckCaps = { 18, 25, 28, 31, 34, 37, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60 }
+-- Dec 14 (Denis approved, tests/progressionRestructure "Gentle"): +1 a Rebirth from R17 to R24
+-- (rank 68, x4.6 luck over rank 60), so the late Rebirths still raise luck and a first Cosmic
+-- comes at ~60-120 h played instead of never for a third to two thirds of players.
+SkillConfig.CoreLuckCaps = {
+	18, 25, 28, 31, 34, 37, 40, 42, 44, 46, 48, 50, 52, 54, 56, 58, 60,
+	61, 62, 63, 64, 65, 66, 67, 68,
+}
 
 function SkillConfig.coreLuckCap(rebirths: number?): number
 	local caps = SkillConfig.CoreLuckCaps
@@ -394,6 +400,9 @@ SkillConfig.CoreLuckCosts = {
 	[43] = 1.7e11, [44] = 2.7e11, [45] = 4.3e11, [46] = 6.7e11, [47] = 9.1e11, [48] = 1.2e12,
 	[49] = 1.5e12, [50] = 2e12, [51] = 2.6e12, [52] = 3.5e12, [53] = 5.6e12, [54] = 8.7e12,
 	[55] = 1.1e13, [56] = 1.4e13, [57] = 2e13, [58] = 2.8e13, [59] = 4.4e13, [60] = 7.1e13,
+	-- Dec 14: ranks 61-68 (R17-R24) keep x1.6 a rank.
+	[61] = 1.1e14, [62] = 1.8e14, [63] = 2.9e14, [64] = 4.7e14, [65] = 7.4e14, [66] = 1.2e15,
+	[67] = 1.9e15, [68] = 3e15,
 } :: { [number]: number }
 
 function SkillConfig.priceScale(node: Node, rebirths: number?): number
