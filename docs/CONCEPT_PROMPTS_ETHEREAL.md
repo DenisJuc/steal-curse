@@ -96,6 +96,8 @@ Create one Totsuka Blade from Naruto, a small round sake gourd with a short, thi
 
 ### Behelit (Behelit)
 
+**Dec 14 (Denis):** worn as a necklace pendant (iron cap, chunky cord loop), not the bare egg.
+
 **Ref** The Crimson Behelit in *Berserk*.
 **Recognisable by** A red egg-shaped stone with a human face whose eyes, nose and mouth are in the
 wrong places.
@@ -115,7 +117,11 @@ around a small pupil.
 Create one Rinnegan orb from Naruto, a single solid sphere coloured pale lavender-purple all over its front. Draw five evenly spaced black concentric rings across the whole front face around a small black pupil in the centre, like ripples on water, with no white of the eye. Fade the lavender slightly darker toward the back of the sphere. Keep the orb opaque. Use clean Roblox toon shading with a soft white highlight. Center it face-forward in three-quarter view on a plain light-grey background. No stand, eyelids, face, blood, glass, thin or hanging parts, text, or logos.
 ```
 
-### Dragon Slayer (DragonSlayer)
+### Guts's Greatsword (DragonSlayer)
+
+**Dec 14 (Denis):** concept v2 (`work/models/concepts_ethereal/DragonSlayer_v2.png`, the long blade) is
+kept; it reads as the greatsword Guts used before the Eclipse, so the relic is named Guts's Greatsword
+(id unchanged). The original Dragon Slayer prompt is below for reference.
 
 **Ref** Guts's sword in *Berserk*.
 **Recognisable by** A massive, angular iron slab with a triangular point, a dark central field and

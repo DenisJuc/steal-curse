@@ -141,7 +141,9 @@ RelicConfig.Relics = {
 	{ Id = "TotsukaBlade", Name = "Totsuka Blade", Tier = "Ethereal", Weight = 84, IncomeBonus = 0.5, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Spirit", Description = "A blade made of mist. Whatever it cuts is sealed away in a dream with no end." },
 	{ Id = "Behelit", Name = "Behelit", Tier = "Ethereal", Weight = 80, IncomeBonus = 0.5, Family = "Demonic", ObjectType = "Special", Vfx = "Blood", Description = "An egg with a face, wrong in every place. It cries blood when it wakes." },
 	{ Id = "Rinnegan", Name = "Rinnegan", Tier = "Ethereal", Weight = 76, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Crystal", Vfx = "Void", Description = "Rippled rings around a pupil that sees through life and death." },
-	{ Id = "DragonSlayer", Name = "Dragon Slayer", Tier = "Ethereal", Weight = 72, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Weapon", Vfx = "Shadow", Description = "Too big to be called a sword. Too heavy, too thick, too rough." },
+	-- Dec 14 (Denis): the concept is the greatsword Guts carried before the Eclipse, not the Dragon
+	-- Slayer, so the name follows it (the id stays, no save migration).
+	{ Id = "DragonSlayer", Name = "Guts's Greatsword", Tier = "Ethereal", Weight = 72, IncomeBonus = 0.5, Family = "Astral", ObjectType = "Weapon", Vfx = "Shadow", Description = "A mercenary's blade from the Band of the Hawk days, swung through a hundred battles before the Eclipse." },
 
 	-- Celestial (11)
 	{ Id = "Hogyuku", Name = "Hogyoku", Tier = "Celestial", Weight = 100, Family = "Astral", ObjectType = "Special", Vfx = "Starlight", Description = "It grants what its holder's heart truly wants." },
