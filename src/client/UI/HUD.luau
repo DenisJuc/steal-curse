@@ -29,6 +29,8 @@ export type Callbacks = {
 	OnShrine: () -> (),
 	OnRebirth: () -> (),
 	OnCodex: () -> (),
+	-- Codex > Goals at a track (the collection goals card; nil = the top of the tab).
+	OnGoals: ((trackId: string?) -> ())?,
 	OnSettings: () -> (),
 	-- Tapping the luck pill: the seal ladder (SealPanel).
 	OnSeals: (() -> ())?,
@@ -684,7 +686,7 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	player:GetAttributeChangedSignal("ScanPaused"):Connect(refreshPaused)
 	refreshPaused()
 	-- Collection goals under the tiles (Dec 14; GoalsCard hides itself under menus).
-	GoalsCard.Start(column, 6, screen)
+	GoalsCard.Start(column, 6, screen, callbacks.OnGoals)
 
 	-- Under a menu only the CE and Luck pills stay (UIKit.hideUnderMenus).
 	UIKit.hideUnderMenus(screen, pills)

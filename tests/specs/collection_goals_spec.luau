@@ -82,4 +82,59 @@ return {
 			end
 		end,
 	},
+	{
+		Name = "Dec 15 Goals tab: short lines, every track's status and the end rewards",
+		Run = function()
+			local track = { Id = "T", Kind = "SizeUnique", Size = "Titanic", Steps = { 1, 3 }, Text = "Find {goal} Titanics", Short = "{goal} Titanics", ShortOne = "A Titanic", Final = { Title = "Tt" } }
+			expect.equal(CollectionGoals.shortText(track, 1, 1), "A Titanic", "goal of 1")
+			expect.equal(CollectionGoals.shortText(track, 2, 3), "3 Titanics")
+			local tiers = { Id = "H", Kind = "SizeTier", Size = "Huge", Tiers = { "Legendary", "Mythic" }, Text = "Find a Huge {tier}", Short = "Huge {tier}" }
+			expect.equal(CollectionGoals.shortText(tiers, 2, 1), "Huge Mythic")
+			local plain = { Id = "P", Kind = "MutatedUnique", Steps = { 4 }, Text = "Find {goal} mutated relics" }
+			expect.equal(CollectionGoals.shortText(plain, 1, 4), "Find 4 mutated relics", "no Short: the full text")
+
+			local saved = { Discovered = { M1 = 1 }, CodexSizes = {}, CodexMutations = {} }
+			local list = CollectionGoals.statuses(options, saved, relics, { Huges = 3, Mythics = 1 })
+			expect.equal(#list, #options.Tracks, "one per track, config order")
+			expect.equal(list[1].TrackId, "Huges")
+			expect.truthy(list[1].Finished, "Huges done")
+			expect.equal(list[1].Done, 3)
+			expect.equal(list[2].Finished, false)
+			expect.equal(list[2].Have, 1, "1 of the next 3 Mythics")
+			expect.equal(list[2].Goal, 3)
+
+			local finals = { Shown = 1, Tracks = { track, { Id = "L", Kind = "TierUnique", Tier = "Mythic", Steps = { 1 }, Text = "x", Final = { Lantern = "Glow" } } } }
+			local titles, lanterns = CollectionGoals.finalRewards(finals :: any, { T = 1, L = 1 })
+			expect.equal(#titles, 0, "T not finished")
+			expect.equal(lanterns[1], "Glow", "L finished")
+			titles = CollectionGoals.finalRewards(finals :: any, { T = 2 })
+			expect.equal(titles[1], "Tt")
+		end,
+	},
+	{
+		Name = "Dec 15 live tracks: a name, a short line, and a real, unique end reward each",
+		Run = function()
+			local lanterns = {}
+			for _, lantern in Config.Lanterns.List do
+				lanterns[lantern.Id] = true
+			end
+			local seen = {}
+			for _, track in Config.CollectionGoals.Tracks :: { any } do
+				expect.truthy(type(track.Name) == "string" and track.Name ~= "", `{track.Id}: Name`)
+				expect.truthy(type(track.Short) == "string", `{track.Id}: Short`)
+				local final = track.Final
+				expect.truthy(final and (final.Title or final.Lantern), `{track.Id}: an end reward`)
+				if final.Lantern then
+					expect.truthy(lanterns[final.Lantern], `{track.Id}: lantern {final.Lantern} exists`)
+				end
+				local key = final.Title or final.Lantern
+				expect.truthy(not seen[key], `{key} given by one track only`)
+				seen[key] = true
+				for step = 1, CollectionGoals.stepCount(track) do
+					local short = CollectionGoals.shortText(track, step, 1)
+					expect.truthy(#short <= 22, `{track.Id} step {step}: "{short}" fits the HUD`)
+				end
+			end
+		end,
+	},
 }

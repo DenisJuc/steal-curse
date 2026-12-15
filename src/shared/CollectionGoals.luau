@@ -19,6 +19,12 @@ export type Track = {
 	-- Text with {goal} and {total} (and {tier} for the tier ladders); TextOne for a goal of 1.
 	Text: string,
 	TextOne: string?,
+	-- Dec 15: the row heading on the Codex Goals tab, the HUD's short line (ShortOne for a goal of
+	-- 1) and what finishing the whole track gives besides potions.
+	Name: string?,
+	Short: string?,
+	ShortOne: string?,
+	Final: { Title: string?, Lantern: string? }?,
 }
 export type Options = { Tracks: { Track }, Shown: number }
 -- The Codex save: base relics found, sizes found, mutations found (exclusive ones never count).
@@ -34,8 +40,22 @@ export type Goal = {
 	Step: number,
 	Steps: number,
 	Text: string,
+	-- Short HUD line ("5 Huges", "Huge Mythic").
+	Short: string,
 	Have: number,
 	Goal: number,
+}
+-- One track on the Codex Goals tab: steps done, and the next step (Have/Goal/Text/Short) unless
+-- the track is finished.
+export type Status = {
+	TrackId: string,
+	Done: number,
+	Steps: number,
+	Have: number,
+	Goal: number,
+	Text: string,
+	Short: string,
+	Finished: boolean,
 }
 
 local function count(map: { [string]: any }?): boolean
@@ -112,6 +132,58 @@ function CollectionGoals.measure(track: Track, step: number, saved: Saved, relic
 	return math.min(have, goal), goal, text
 end
 
+-- The HUD's short line for a step: the track's Short with {goal} and {tier} (the full Text when the
+-- track has none).
+function CollectionGoals.shortText(track: Track, step: number, goal: number): string
+	local template = if goal == 1 and track.ShortOne then track.ShortOne else track.Short
+	if not template then
+		return (select(1, string.gsub(track.Text, "{goal}", tostring(goal))))
+	end
+	local tier = (track.Tiers or {})[step] or ""
+	return (string.gsub(string.gsub(template, "{goal}", tostring(goal)), "{tier}", tier))
+end
+
+-- Every track with its steps done and its next step, in config order (the Codex Goals tab).
+function CollectionGoals.statuses(options: Options, saved: Saved, relics: { Relic }, done: { [string]: number }): { Status }
+	local list = {}
+	for _, track in options.Tracks do
+		local steps = CollectionGoals.stepCount(track)
+		local at = math.clamp(math.floor(tonumber(done[track.Id]) or 0), 0, steps)
+		local step = math.min(at + 1, steps)
+		local have, goal, text = CollectionGoals.measure(track, step, saved, relics)
+		local finished = at >= steps
+		table.insert(list, {
+			TrackId = track.Id,
+			Done = at,
+			Steps = steps,
+			Have = if finished then goal else have,
+			Goal = goal,
+			Text = text,
+			Short = CollectionGoals.shortText(track, step, goal),
+			Finished = finished,
+		})
+	end
+	return list
+end
+
+-- Titles and lantern ids the finished tracks give (in config order).
+function CollectionGoals.finalRewards(options: Options, done: { [string]: number }): ({ string }, { string })
+	local titles, lanterns = {}, {}
+	for _, track in options.Tracks do
+		local final = track.Final
+		local steps = CollectionGoals.stepCount(track)
+		if final and steps > 0 and (tonumber(done[track.Id]) or 0) >= steps then
+			if final.Title then
+				table.insert(titles, final.Title)
+			end
+			if final.Lantern then
+				table.insert(lanterns, final.Lantern)
+			end
+		end
+	end
+	return titles, lanterns
+end
+
 -- Steps newly done: walks each track from its saved step while the Codex already has the next one.
 -- Returns the new done counts by track and the finished steps in order.
 function CollectionGoals.advance(
@@ -149,7 +221,15 @@ function CollectionGoals.shown(options: Options, saved: Saved, relics: { Relic }
 			local have, goal, text = CollectionGoals.measure(track, at + 1, saved, relics)
 			if goal > 0 then
 				table.insert(list, {
-					Goal = { TrackId = track.Id, Step = at + 1, Steps = steps, Text = text, Have = have, Goal = goal },
+					Goal = {
+						TrackId = track.Id,
+						Step = at + 1,
+						Steps = steps,
+						Text = text,
+						Short = CollectionGoals.shortText(track, at + 1, goal),
+						Have = have,
+						Goal = goal,
+					},
 					Fraction = have / goal,
 					Order = order,
 				})

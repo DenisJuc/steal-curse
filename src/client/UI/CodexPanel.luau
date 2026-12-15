@@ -6,8 +6,9 @@
 --   coloured by its rarity (by the mutation's colour on a mutation filter), grouped by rarity, with
 --   its odds at your luck under it. Unknown relics are dark tiles with a black silhouette and a "?",
 --   so you still see how rare each one is. Tapping a tile shows the relic over the filter column.
---   Rewards: milestones as rows of hex stamps (green = earned, gold = claim it, grey = locked), the
---   next goal and its bar, Claim all and titles. Zones: curse progress, mastery, lore (ZonesPage).
+--   Goals (was Rewards, Dec 15): the Codex bonus stamps (green = earned, gold = claim it, grey =
+--   locked) with Claim all, then a row per goal (KIND_HEADINGS note below). Zones: curse progress,
+--   mastery, lore (ZonesPage).
 --   Tapping a family stamp (Demonic, Spiritual...) that is not ready to claim opens the Relics page
 --   showing only that family, still grouped by rarity with unknown relics hidden (Dec 10, Denis:
 --   "let the player know which they are (but dont show them)"). The X by the rail title shows all.
@@ -44,14 +45,20 @@ local ClaimCodex = Remotes:WaitForChild("ClaimCodex") :: RemoteFunction
 
 local CodexPanel = {}
 
-local KIND_ORDER = { "Essential", "Frequency", "SetComplete", "Collection", "MutatedTier" }
+-- Dec 15 (Denis: "i dont rly like this screen family sets ... only 2 for full collection, only 2
+-- for rarities, then there's also titles that no one even reads"): the Rewards tab became Goals.
+-- On top the Codex bonus ladder (luck and income stamps, claimed as before); under it one row per
+-- collection goal track (Config.CollectionGoals, the HUD's goals in full) and the Codex's title
+-- ladders (full collection, rare mutations, families) as rows of the same kind. Each row shows its
+-- steps, the current goal and bar, the next reward and the track's end reward; the separate
+-- titles list is gone (a title shows as the reward that earns it).
 local KIND_HEADINGS = {
-	Essential = "Milestones",
-	Frequency = "Family unlocks",
-	SetComplete = "Family sets",
-	Collection = "Full collection",
-	MutatedTier = "Mutated rarities",
+	Essential = "Codex bonus milestones",
 }
+-- Goal rows: the hex width, a finished row's (deep green, not bright) background, mutated pink.
+local GOAL_HEX = 70
+local FINISHED_ROW = Color3.fromRGB(46, 84, 72)
+local MUTATED_COLOR = Color3.fromRGB(236, 120, 255)
 local REFRESH_SECONDS = 1
 local WHITE = Color3.new(1, 1, 1)
 local BLACK = Color3.new(0, 0, 0)
@@ -166,7 +173,7 @@ local function tierIndex(tierId: string): number
 	return 0
 end
 
-function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
+function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> (), OpenGoals: (string?) -> () }
 	local player = Players.LocalPlayer
 	local bright = UIKit.Bright
 	local mutations = allMutations()
@@ -174,7 +181,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local relicsPage: Frame, rewardsPage: ScrollingFrame, zonesPage: ScrollingFrame
 	local function showPage(id: string)
 		relicsPage.Visible = id == "Relics"
-		rewardsPage.Visible = id == "Rewards"
+		rewardsPage.Visible = id == "Goals"
 		zonesPage.Visible = id == "Zones"
 		if id == "Zones" then
 			ZonesPage.render(zonesPage)
@@ -182,14 +189,19 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 	local panel, content, restyleTabs, tabButtons = UIKit.window(screen, "CodexMenu", "Codex", Vector2.new(940, 580), {
 		{ Id = "Relics", Text = "Relics", Icon = "Codex" },
-		{ Id = "Rewards", Text = "Rewards", Icon = "Gift" },
+		{ Id = "Goals", Text = "Goals", Icon = "Target" },
 		{ Id = "Zones", Text = "Zones", Icon = "Journal" },
 	}, showPage)
+	local refreshGoals: (() -> ())? = nil
 	local function openTab(id: string)
 		if restyleTabs then
 			restyleTabs(id)
 		end
 		showPage(id)
+		-- Goal statuses arrive on their own remote, also while another tab shows: redraw on entry.
+		if id == "Goals" and refreshGoals then
+			refreshGoals()
+		end
 	end
 
 	relicsPage = UIKit.create("Frame", { Name = "RelicsPage", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })
@@ -204,8 +216,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		UIKit.create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 12), PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8), Parent = page })
 	end
 
-	-- Claim count on the Rewards tab (Dec 8, Denis) and on the REWARDS button.
-	local tabBadge = UIKit.countBadge(tabButtons.Rewards :: GuiObject, 26)
+	-- Claim count on the Goals tab (Dec 8, Denis) and on the GOALS button.
+	local tabBadge = UIKit.countBadge(tabButtons.Goals :: GuiObject, 26)
 	local railBadge: Frame? = nil
 	local function refreshBadges()
 		local count = player:GetAttribute("CodexClaimable") or 0
@@ -508,13 +520,13 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	}, 0)
 	local rewardsButton = UIKit.chunkyButton({
 		Name = "RewardsButton",
-		Text = "REWARDS",
+		Text = "GOALS",
 		TextSize = 24,
 		LayoutOrder = 6,
 		Size = UDim2.new(1, -16, 0, 50),
 		Parent = rail,
 	}, "Green", function()
-		openTab("Rewards")
+		openTab("Goals")
 	end)
 	railBadge = UIKit.countBadge(rewardsButton, 26)
 	refreshBadges()
@@ -1367,8 +1379,304 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 	end
 
+	-- Collection goal tracks (CollectionGoalsService, GoalsState): every track's status, and
+	-- whether they are still locked (before Rebirth MinRebirths).
+	local goalStatuses: { any } = {}
+	local goalsLocked = true
+	local lastReady: { [string]: any } = {}
+	local goalRows: { [string]: GuiObject } = {}
+	-- Set by OpenGoals: the row to scroll to once the snapshot renders ("" = the top).
+	local pendingFocus: string? = nil
+
+	local function goalColor(track: any, step: number): Color3
+		if track.Kind == "SizeUnique" then
+			return SIZE_COLORS[track.Size] or bright.Gold
+		elseif track.Kind == "MutatedUnique" or track.Kind == "MutatedTier" then
+			return MUTATED_COLOR
+		elseif track.Kind == "TierUnique" then
+			return UIKit.tierColor(track.Tier)
+		elseif track.Kind == "SizeTier" then
+			return UIKit.tierColor((track.Tiers or {})[step] or "Legendary")
+		end
+		return bright.Gold
+	end
+	local function goalIcon(track: any): string
+		if track.Kind == "SizeUnique" or track.Kind == "SizeTier" then
+			return if track.Size == "Titanic" then "Diamond" else "Crown"
+		elseif track.Kind == "MutatedUnique" or track.Kind == "MutatedTier" then
+			return "AuraPurple"
+		end
+		return "Collection"
+	end
+	local function lanternColor(id: string): Color3
+		for _, lantern in Config.Lanterns.List do
+			if lantern.Id == id then
+				return Color3.fromRGB(lantern.Color[1], lantern.Color[2], lantern.Color[3])
+			end
+		end
+		return WHITE
+	end
+	local function lanternName(id: string): string
+		for _, lantern in Config.Lanterns.List do
+			if lantern.Id == id then
+				return lantern.Name
+			end
+		end
+		return id
+	end
+
+	-- One goal as a row: a hex with the track's icon and its steps, the name, the current goal with
+	-- its count and bar, and what it gives (the next step's reward, and the end reward in gold).
+	type RowSpec = {
+		Id: string,
+		Name: string,
+		Color: Color3,
+		Icon: string,
+		Done: number,
+		Steps: number,
+		Text: string,
+		Have: number,
+		Goal: number,
+		Next: string?,
+		Final: string?,
+		FinalLantern: string?,
+		Finished: boolean,
+		FinalEarned: boolean?,
+		Locked: string?,
+		OnClaim: (() -> ())?,
+		Families: boolean?,
+	}
+	local function goalRow(spec: RowSpec)
+		local row = UIKit.create("Frame", {
+			Name = spec.Id,
+			LayoutOrder = nextOrder(),
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = if spec.Finished then FINISHED_ROW else bright.Inset,
+			Parent = rewardsPage,
+		}, {
+			UIKit.corner(14),
+			UIKit.padding(10),
+		})
+		UIKit.ink(row, 3, true)
+		goalRows[spec.Id] = row
+		local hex = UIKit.hexTile({
+			Name = "Hex",
+			Size = UDim2.fromOffset(GOAL_HEX, math.round(GOAL_HEX * UIKit.HEX_RATIO)),
+			Parent = row,
+		}, if spec.Finished then DONE_COLOR elseif spec.Locked then bright.Unknown else spec.Color)
+		local picture = Icons.image(hex, spec.Icon, 40)
+		if picture then
+			picture.AnchorPoint = Vector2.new(0.5, 0.5)
+			picture.Position = UDim2.fromScale(0.5, 0.42)
+		end
+		UIKit.inkLabel({
+			Name = "Steps",
+			Text = if spec.Finished then "✓" else `{spec.Done}/{spec.Steps}`,
+			TextSize = 16,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, 2),
+			Size = UDim2.new(1, 0, 0, 18),
+			Parent = hex,
+		}, 2.5)
+		local body = UIKit.create("Frame", {
+			Name = "Body",
+			BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(GOAL_HEX + 12, 0),
+			Size = UDim2.new(1, -(GOAL_HEX + 12) - (if spec.OnClaim then 112 else 0), 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Parent = row,
+		}, {
+			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+		})
+		local head = UIKit.create("Frame", { LayoutOrder = 1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), Parent = body })
+		UIKit.inkLabel({ Text = spec.Name, TextSize = 21, Size = UDim2.new(1, -80, 1, 0), Parent = head }, 3)
+		if not spec.Finished and not spec.Locked and spec.Goal > 1 then
+			UIKit.inkLabel({
+				Text = `{spec.Have}/{spec.Goal}`,
+				TextSize = 19,
+				TextColor3 = bright.Gold,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.fromScale(1, 0),
+				Size = UDim2.new(0, 80, 1, 0),
+				Parent = head,
+			}, 2.5)
+		end
+		UIKit.bodyLabel({
+			LayoutOrder = 2,
+			Text = if spec.Finished then "Complete!" elseif spec.Locked then spec.Locked else spec.Text,
+			TextSize = 16,
+			TextWrapped = true,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			TextColor3 = if spec.Finished then bright.Green else bright.Text,
+			Size = UDim2.new(1, 0, 0, 20),
+			Parent = body,
+		})
+		if not spec.Finished and not spec.Locked then
+			UIKit.brightBar(
+				{ LayoutOrder = 3, Size = UDim2.new(1, -4, 0, 12), Parent = body },
+				if spec.Goal > 0 then math.clamp(spec.Have / spec.Goal, 0, 1) else 0,
+				spec.Color
+			)
+		end
+		-- What it gives: the next step's reward, then the end reward in gold (a lantern with its colour).
+		local parts = {}
+		if spec.Next and not spec.Finished then
+			table.insert(parts, `Next: {spec.Next}`)
+		end
+		if spec.Final then
+			-- A lantern's name in its own colour, a title in gold.
+			local tint = if spec.FinalLantern then lanternColor(spec.FinalLantern) else Color3.fromRGB(242, 196, 106)
+			table.insert(
+				parts,
+				`{if spec.Finished or spec.FinalEarned then "Earned" else "Track end"}: <font color="#{tint:ToHex()}"><b>{spec.Final}</b></font>`
+			)
+		end
+		if #parts > 0 then
+			local rewards = UIKit.create("Frame", {
+				LayoutOrder = 4,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 20),
+				Parent = body,
+			})
+			local x = 0
+			UIKit.bodyLabel({
+				Text = table.concat(parts, "   ·   "),
+				RichText = true,
+				TextSize = 15,
+				TextColor3 = bright.TextSoft,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(x, 0),
+				Size = UDim2.new(1, -x, 1, 0),
+				Parent = rewards,
+			})
+		end
+		if spec.Families then
+			-- The four families: tap one to see its relics (the old family-set stamps).
+			local chips = UIKit.create("Frame", {
+				LayoutOrder = 5,
+				BackgroundTransparency = 1,
+				Size = UDim2.new(1, 0, 0, 40),
+				Parent = body,
+			}, {
+				UIKit.create("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 8),
+				}),
+			})
+			for index, set in CodexBook.Sets do
+				local icon = FAMILY_ICONS[set.Family]
+				if icon and #set.Attainable > 0 then
+					local have = 0
+					for _, id in set.Attainable do
+						if lastState.Discovered[id] ~= nil then
+							have += 1
+						end
+					end
+					local chip = UIKit.create("TextButton", {
+						Name = set.Family,
+						LayoutOrder = index,
+						Text = "",
+						AutoButtonColor = false,
+						BackgroundColor3 = if have >= #set.Attainable then DONE_COLOR else bright.Purple,
+						Size = UDim2.fromOffset(150, 38),
+						Parent = chips,
+					}, { UIKit.corner(10) })
+					UIKit.ink(chip, 2, true)
+					local chipIcon = Icons.image(chip, icon, 26)
+					if chipIcon then
+						chipIcon.AnchorPoint = Vector2.new(0, 0.5)
+						chipIcon.Position = UDim2.new(0, 6, 0.5, 0)
+					end
+					UIKit.inkLabel({
+						Text = `{set.Family} {have}/{#set.Attainable}`,
+						TextSize = 15,
+						Position = UDim2.fromOffset(36, 0),
+						Size = UDim2.new(1, -40, 1, 0),
+						Parent = chip,
+					}, 2)
+					chip.Activated:Connect(function()
+						openFamily(set.Family)
+					end)
+				end
+			end
+		end
+		if spec.OnClaim then
+			local claimButton = UIKit.chunkyButton({
+				Name = "Claim",
+				Text = "CLAIM",
+				TextSize = 20,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromScale(1, 0.5),
+				Size = UDim2.fromOffset(100, 46),
+				Parent = row,
+			}, "Gold", spec.OnClaim)
+			Motion.shineLoop(claimButton, 2.2)
+		end
+		return row
+	end
+
+	-- A Codex milestone ladder (Collection, MutatedTier, SetComplete) as one goal row: the next
+	-- unclaimed milestone is the current goal, and a ready one shows CLAIM.
+	local function milestoneRow(id: string, name: string, icon: string, color: Color3, list: { Codex.Milestone }, state: Codex.State, claimed: { [string]: any }, ready: { [string]: any }, families: boolean?)
+		local done, current, claimable = 0, nil, nil
+		for _, milestone in list do
+			if claimed[milestone.Id] ~= nil or milestone.Need == 0 then
+				done += 1
+			elseif ready[milestone.Id] ~= nil then
+				claimable = claimable or milestone
+			elseif not current then
+				current = milestone
+			end
+		end
+		local finished = done >= #list
+		local target = claimable or current or list[#list]
+		local have = Codex.progress(target, state)
+		local titles = {}
+		for _, milestone in list do
+			if milestone.Title and not table.find(titles, milestone.Title) then
+				table.insert(titles, milestone.Title)
+			end
+		end
+		local text = if families then "Find every Common-Legendary relic of one family" else Codex.goalText(CodexBook, target)
+		-- The end title is earned once any milestone giving it is claimed (Families share one).
+		local finalTitle = titles[#titles]
+		local finalEarned = false
+		for _, milestone in list do
+			if milestone.Title == finalTitle and claimed[milestone.Id] ~= nil then
+				finalEarned = true
+			end
+		end
+		goalRow({
+			Id = id,
+			Name = name,
+			Color = color,
+			Icon = icon,
+			Done = done,
+			Steps = #list,
+			Text = if claimable then "Ready! Claim your reward" else text,
+			Have = math.min(have, target.Need),
+			Goal = target.Need,
+			Next = if target.Title and #titles > 1 then `the {target.Title} title` else nil,
+			Final = if finalTitle then `the {finalTitle} title` else nil,
+			FinalEarned = finalEarned,
+			Finished = finished,
+			OnClaim = if claimable
+				then function()
+					claim(claimable.Id)
+				end
+				else nil,
+			Families = families,
+		})
+	end
+
 	local function renderRewards(state: Codex.State, claimed: { [string]: any }, ready: { [string]: any })
 		order = 0
+		lastReady = ready
+		table.clear(goalRows)
 		clear(rewardsPage)
 		local claimable = 0
 		for id in ready do
@@ -1399,42 +1707,109 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			end)
 			Motion.shineLoop(claimAll, 2.2)
 		end
-		for _, kind in KIND_ORDER do
-			local list = {}
-			for _, milestone in CodexBook.Milestones do
-				if milestone.Kind == kind then
-					table.insert(list, milestone)
-				end
-			end
-			if #list > 0 then
-				milestoneTrack(KIND_HEADINGS[kind], list, state, claimed, ready)
+		-- The Common-Legendary ladder: the Codex's luck and income (its stamps, as before).
+		local essential = {}
+		for _, milestone in CodexBook.Milestones do
+			if milestone.Kind == "Essential" then
+				table.insert(essential, milestone)
 			end
 		end
-		local titles = Codex.titles(CodexBook, claimed)
-		local titleCard = UIKit.create("Frame", {
-			Name = "Titles",
+		milestoneTrack(KIND_HEADINGS.Essential, essential, state, claimed, ready)
+
+		UIKit.inkLabel({
 			LayoutOrder = nextOrder(),
-			Size = UDim2.fromScale(1, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundColor3 = bright.Inset,
+			Text = if goalsLocked
+				then `Goals  <font size="16" color="#BDB2E0">start paying at Rebirth {Config.CollectionGoals.MinRebirths}</font>`
+				else `Goals  <font size="16" color="#BDB2E0">every step gives a potion, every track ends in a title or lantern</font>`,
+			RichText = true,
+			TextSize = 24,
+			Size = UDim2.new(1, 0, 0, 34),
 			Parent = rewardsPage,
-		}, {
-			UIKit.corner(16),
-			UIKit.padding(12),
-			UIKit.create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
-		})
-		UIKit.ink(titleCard, 3, true)
-		UIKit.inkLabel({ LayoutOrder = 1, Text = "Titles", TextSize = 22, Size = UDim2.new(1, 0, 0, 28), Parent = titleCard }, 3)
-		UIKit.bodyLabel({
-			LayoutOrder = 2,
-			Text = if #titles > 0 then table.concat(titles, ", ") else "None yet. Complete family sets to earn them.",
-			TextSize = 16,
-			TextWrapped = true,
-			TextColor3 = if #titles > 0 then bright.Text else bright.TextSoft,
-			AutomaticSize = Enum.AutomaticSize.Y,
-			Size = UDim2.new(1, 0, 0, 20),
-			Parent = titleCard,
-		})
+		}, 3)
+		local byTrack: { [string]: any } = {}
+		for _, status in goalStatuses do
+			byTrack[status.TrackId] = status
+		end
+		for _, track in Config.CollectionGoals.Tracks :: { any } do
+			local status = byTrack[track.Id]
+			if status then
+				local final = track.Final or {}
+				local finalText = if final.Title
+					then `the {final.Title} title`
+					elseif final.Lantern then `the {lanternName(final.Lantern)} lantern`
+					else nil
+				goalRow({
+					Id = track.Id,
+					Name = track.Name or track.Id,
+					Color = goalColor(track, status.Done + 1),
+					Icon = goalIcon(track),
+					Done = status.Done,
+					Steps = status.Steps,
+					Text = status.Text,
+					Have = status.Have,
+					Goal = status.Goal,
+					Next = if status.Done + 1 >= status.Steps then "3 potions" else "a potion",
+					Final = finalText,
+					FinalLantern = final.Lantern,
+					Finished = status.Finished,
+					Locked = if goalsLocked then `{status.Text} (from Rebirth {Config.CollectionGoals.MinRebirths})` else nil,
+				})
+			end
+		end
+		-- The Codex's title ladders, as rows like the goals.
+		local byKind: { [string]: { Codex.Milestone } } = {}
+		for _, milestone in CodexBook.Milestones do
+			byKind[milestone.Kind] = byKind[milestone.Kind] or {}
+			table.insert(byKind[milestone.Kind], milestone)
+		end
+		if byKind.Collection then
+			milestoneRow("FullCollection", "Full collection", "Codex", bright.Gold, byKind.Collection, state, claimed, ready)
+		end
+		if byKind.MutatedTier then
+			milestoneRow("RareMutations", "Rare mutations", "AuraPurple", MUTATED_COLOR, byKind.MutatedTier, state, claimed, ready)
+		end
+		if byKind.SetComplete then
+			milestoneRow("Families", "Families", "Favorite", bright.Purple, byKind.SetComplete, state, claimed, ready, true)
+		end
+	end
+
+	-- Scrolls the Goals tab to a track's row and flashes it.
+	local function focusGoal(trackId: string?)
+		if not trackId then
+			rewardsPage.CanvasPosition = Vector2.zero
+			return
+		end
+		-- After a layout pass, and the row as it is then (a redraw may have replaced it).
+		task.delay(0.05, function()
+			local row = goalRows[trackId]
+			if not row or not row.Parent then
+				return
+			end
+			local offset = row.AbsolutePosition.Y - rewardsPage.AbsolutePosition.Y + rewardsPage.CanvasPosition.Y
+			rewardsPage.CanvasPosition = Vector2.new(0, math.max(offset - 12, 0))
+			Motion.flash(row, bright.Gold, 0.4)
+		end)
+	end
+	local goalsRemote = Remotes:WaitForChild("GoalsState") :: RemoteEvent
+	goalsRemote.OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" or type(payload.All) ~= "table" then
+			return
+		end
+		goalStatuses = payload.All
+		goalsLocked = payload.Locked == true
+		if panel.Visible and rewardsPage.Visible and refreshGoals then
+			refreshGoals()
+		end
+	end)
+	refreshGoals = function()
+		local scroll = rewardsPage.CanvasPosition
+		renderRewards(lastState, lastClaimed, lastReady)
+		rewardsPage.CanvasPosition = scroll
+		if pendingFocus ~= nil and pendingFocus ~= "" and goalRows[pendingFocus] then
+			local target = pendingFocus
+			pendingFocus = nil
+			focusGoal(target)
+		end
 	end
 
 	local function render(snapshot: any)
@@ -1447,6 +1822,12 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		refreshRail()
 		renderGrid()
 		renderRewards(state, lastClaimed, snapshot.Ready or {})
+		-- Keep a track focus pending until its row exists (statuses come on their own remote).
+		if pendingFocus ~= nil and (pendingFocus == "" or goalRows[pendingFocus]) then
+			local target = pendingFocus
+			pendingFocus = nil
+			focusGoal(if target == "" then nil else target)
+		end
 	end
 
 	local claiming = false
@@ -1541,6 +1922,16 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 				familyFilter = nil
 				load()
 			end
+		end,
+		-- Opens on the Goals tab at a track's row (the HUD's collection goals; nil = the top).
+		OpenGoals = function(trackId: string?)
+			openTab("Goals")
+			pendingFocus = trackId or ""
+			if not panel.Visible then
+				familyFilter = nil
+				UIKit.toggle(panel)
+			end
+			load()
 		end,
 		SetVisible = function(visible: boolean)
 			if not visible then

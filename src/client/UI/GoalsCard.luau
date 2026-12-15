@@ -4,6 +4,9 @@
 -- flashes gold, the step's bar fills, and a "DONE" strip shows the potions it paid, then the next
 -- step slides in. Phones show only the closest goal. Hidden before Rebirth MinRebirths (the
 -- server sends no goals) and under menus.
+-- Dec 15 (Denis: "the goals on the left are abreviated but when you click on it it opens codex"):
+-- each row shows the track's short line ("10 Huges", "Huge Mythic") and a tap on a row (or the
+-- header) opens Codex > Goals at that track.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -80,7 +83,7 @@ local function gem(parent: Instance, color: Color3): Frame
 	return holder
 end
 
-function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
+function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui, onOpen: ((trackId: string?) -> ())?)
 	local colors = UIKit.Colors
 	local card = UIKit.create("Frame", {
 		Name = "GoalsCard",
@@ -115,7 +118,7 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 	end
 	UIKit.label({
 		Name = "Title",
-		Text = "COLLECTION GOALS",
+		Text = "COLLECTION GOALS  ›",
 		FontFace = UIKit.TitleFont,
 		TextColor3 = colors.Gold,
 		TextSize = 13,
@@ -125,6 +128,22 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 	})
 
 	local rows: { Frame } = {}
+	local goals: { any } = {}
+	local headerHit = UIKit.create("TextButton", {
+		Name = "Open",
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 5,
+		Parent = header,
+	})
+	headerHit.Activated:Connect(function()
+		if onOpen then
+			Sounds.Play("Click")
+			onOpen(nil)
+		end
+	end)
 	local function makeRow(index: number): Frame
 		local row = UIKit.create("Frame", {
 			Name = `Goal{index}`,
@@ -172,6 +191,23 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 			BorderSizePixel = 0,
 			Parent = track,
 		}, { UIKit.corner(999) })
+		-- The whole row is a button: it opens this track on the Codex Goals tab.
+		local hit = UIKit.create("TextButton", {
+			Name = "Open",
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 5,
+			Parent = row,
+		})
+		hit.Activated:Connect(function()
+			local goal = goals[index]
+			if onOpen and goal then
+				Sounds.Play("Click")
+				onOpen(goal.TrackId)
+			end
+		end)
 		return row
 	end
 	for index = 1, Config.CollectionGoals.Shown do
@@ -242,7 +278,6 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 	})
 	done.Parent = anchor
 
-	local goals: { any } = {}
 	local compact = UIKit.isCompact()
 	local celebrating = false
 	local queue: { any } = {}
@@ -258,7 +293,7 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 				local text = row:FindFirstChild("Text") :: TextLabel
 				local countLabel = row:FindFirstChild("Count") :: TextLabel
 				local fill = (row:FindFirstChild("Bar") :: Frame):FindFirstChild("Fill") :: Frame
-				text.Text = goal.Text
+				text.Text = goal.Short or goal.Text
 				countLabel.Text = if goal.Goal == 1 then "" else `{goal.Have}/{goal.Goal}`
 				local old = row:FindFirstChild("Gem")
 				if old then
@@ -320,7 +355,8 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui)
 		end
 		local caption = UIKit.label({
 			Name = "Caption",
-			Text = step.Reward or "",
+			-- A finished track names its title or lantern; the potions are the icons before it.
+			Text = if type(step.Extra) == "string" and slot > 0 then step.Extra else step.Reward or "",
 			TextSize = 13,
 			TextColor3 = colors.Jade,
 			LayoutOrder = 99,

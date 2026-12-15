@@ -237,6 +237,13 @@ local hud = HUD.Start(screen, {
 	OnShrine = openers.Shrine,
 	OnRebirth = openers.Rebirth,
 	OnCodex = openers.Codex,
+	-- The collection goals card: Codex > Goals at the tapped track (Dec 15).
+	OnGoals = function(trackId: string?)
+		HudUnlocks.Guard("Codex", function()
+			closeAllExcept(codexPanel)
+			codexPanel.OpenGoals(trackId)
+		end)()
+	end,
 	OnSettings = openers.Settings,
 	OnSeals = toggleOnly(sealPanel),
 })

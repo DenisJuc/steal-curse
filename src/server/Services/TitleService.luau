@@ -10,6 +10,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CollectionGoals = require(ReplicatedStorage.Shared.CollectionGoals)
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local CodexBook = require(ReplicatedStorage.Shared.CodexBook)
 local CodexConfig = require(ReplicatedStorage.Shared.CodexConfig)
@@ -87,6 +88,25 @@ local areaNames: { [string]: string } = {}
 for _, area in Config.Areas do
 	table.insert(areaOrder, area.Id)
 	areaNames[area.Id] = area.Name
+end
+
+-- Collection goal tracks that end in a title or lantern (Dec 15, Config.CollectionGoals Final):
+-- for each, the track and how many of its steps are done.
+local function goalFinals(data: any): { { Track: any, Done: number, Steps: number } }
+	local list = {}
+	local done = if type(data.CollectionGoals) == "table" then data.CollectionGoals else {}
+	for _, track in Config.CollectionGoals.Tracks :: { any } do
+		if track.Final then
+			local steps = CollectionGoals.stepCount(track)
+			local at = math.clamp(math.floor(tonumber(done[track.Id]) or 0), 0, steps)
+			table.insert(list, { Track = track, Done = at, Steps = steps })
+		end
+	end
+	return list
+end
+
+local function goalSource(track: any): string
+	return `Codex goal: finish {track.Name or track.Id} (Codex > Goals)`
 end
 
 -- Every title with its source and progress (Wardrobe), earned ones first.
@@ -175,6 +195,19 @@ local function catalogOf(data: any): { Titles.Entry }
 			table.insert(special, { Title = title, Source = source, Have = 1, Need = 1, Unit = "", Earned = true })
 		end
 	end
+	local goals = {}
+	for _, entry in goalFinals(data) do
+		if entry.Track.Final.Title then
+			table.insert(goals, {
+				Title = entry.Track.Final.Title,
+				Source = goalSource(entry.Track),
+				Have = entry.Done,
+				Need = entry.Steps,
+				Unit = "steps",
+				Earned = entry.Steps > 0 and entry.Done >= entry.Steps,
+			})
+		end
+	end
 	local starter = Config.Shop.Starter
 	local bought = data.ItemRewards[starter.Name] ~= nil
 	local pack = {
@@ -199,7 +232,7 @@ local function catalogOf(data: any): { Titles.Entry }
 			Earned = earned,
 		})
 	end
-	return Titles.catalog({ special, purify, mastery, codex, pack, gifts, feats })
+	return Titles.catalog({ special, purify, mastery, codex, goals, pack, gifts, feats })
 end
 
 -- How every lantern colour is earned, with progress, for the Wardrobe:
@@ -243,6 +276,12 @@ local function lanternsOf(data: any): { [string]: { Source: string, Have: number
 				Need = feat.Need,
 				Unit = Feats.unit(feat),
 			}
+		end
+	end
+	for _, entry in goalFinals(data) do
+		local lantern = entry.Track.Final.Lantern
+		if lantern then
+			info[lantern] = { Source = goalSource(entry.Track), Have = entry.Done, Need = entry.Steps, Unit = "steps" }
 		end
 	end
 	local starter = Config.Shop.Starter
@@ -308,6 +347,12 @@ local function earnedOf(data: any): { string }
 		purified,
 		ZoneMastery.titles(levels, areaOrder, Config.Mastery :: any),
 		Codex.titles(CodexBook, data.CodexMilestones),
+		(
+			CollectionGoals.finalRewards(
+				Config.CollectionGoals :: any,
+				if type(data.CollectionGoals) == "table" then data.CollectionGoals else {}
+			)
+		),
 		if data.ItemRewards[starter.Name] ~= nil then { starter.RewardTitle } else {},
 		fromGifts,
 		-- Feats last: easy ones (Reborn, Charm Weaver) shouldn't push a bought or gifted title off

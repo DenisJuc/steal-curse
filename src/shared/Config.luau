@@ -1173,6 +1173,10 @@ Config.Lanterns = {
 		{ Id = "GiantGold", Name = "Giant's Gold", Color = { 255, 190, 60 } },
 		{ Id = "Colossus", Name = "Colossus", Color = { 255, 80, 150 } },
 		{ Id = "Abyss", Name = "Abyss", Color = { 90, 110, 255 } },
+		-- Collection goal tracks (Config.CollectionGoals Final, Dec 15): finish the Ethereals or the
+		-- Celestials track.
+		{ Id = "Ether", Name = "Ether", Color = { 150, 255, 235 } },
+		{ Id = "Starfall", Name = "Starfall", Color = { 120, 190, 255 } },
 	},
 }
 
@@ -1721,15 +1725,55 @@ Config.CollectionGoals = {
 		Step = { Potion = true },
 		Final = { Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
 	},
+	-- Dec 15 (Denis: the Codex rewards "needs a rework maybe we put the new goals in there so that
+	-- the goals on the left are abreviated but when you click on it it opens codex -> rewards"):
+	-- every track is a row on the Codex Goals tab. Name heads the row, Short is the HUD's short line
+	-- ({goal}, {tier}), and Final is what finishing the whole track gives on top of the potions: a
+	-- title or a lantern colour (cosmetic, no perk until Denis sizes one).
 	Tracks = {
-		{ Id = "Huges", Kind = "SizeUnique", Size = "Huge", Steps = { 5, 10, 15, 20, 30, 40, 55, 70, 90 }, Text = "Find {goal} different Huge relics" },
-		{ Id = "Titanics", Kind = "SizeUnique", Size = "Titanic", Steps = { 1, 3, 5, 8, 12, 18, 25 }, Text = "Find {goal} different Titanic relics", TextOne = "Find a Titanic relic" },
-		{ Id = "Mutated", Kind = "MutatedUnique", Steps = { 5, 10, 15, 25, 35, 50, 70 }, Text = "Find {goal} different mutated relics" },
-		{ Id = "Mythics", Kind = "TierUnique", Tier = "Mythic", Steps = { 2, 4, 6, 8, 10, 12 }, Text = "Find {goal} of the {total} Mythics" },
-		{ Id = "Ethereals", Kind = "TierUnique", Tier = "Ethereal", Steps = { 1, 2, 3, 4, 6, 9 }, Text = "Find {goal} of the {total} Ethereals", TextOne = "Find an Ethereal relic" },
-		{ Id = "Celestials", Kind = "TierUnique", Tier = "Celestial", Steps = { 1, 2, 4, 6, 8, 11 }, Text = "Find {goal} of the {total} Celestials", TextOne = "Find a Celestial relic" },
-		{ Id = "HugeTiers", Kind = "SizeTier", Size = "Huge", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a Huge {tier}" },
-		{ Id = "MutatedTiers", Kind = "MutatedTier", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" }, Text = "Find a mutated {tier}" },
+		{
+			Id = "Huges", Kind = "SizeUnique", Size = "Huge", Steps = { 5, 10, 15, 20, 30, 40, 55, 70, 90 },
+			Text = "Find {goal} different Huge relics", Name = "Huge relics", Short = "{goal} Huges",
+			Final = { Title = "Giant Collector" },
+		},
+		{
+			Id = "Titanics", Kind = "SizeUnique", Size = "Titanic", Steps = { 1, 3, 5, 8, 12, 18, 25 },
+			Text = "Find {goal} different Titanic relics", TextOne = "Find a Titanic relic",
+			Name = "Titanic relics", Short = "{goal} Titanics", ShortOne = "A Titanic",
+			Final = { Title = "Titan Keeper" },
+		},
+		{
+			Id = "Mutated", Kind = "MutatedUnique", Steps = { 5, 10, 15, 25, 35, 50, 70 },
+			Text = "Find {goal} different mutated relics", Name = "Mutated relics", Short = "{goal} mutated",
+			Final = { Title = "Mutation Collector" },
+		},
+		{
+			Id = "Mythics", Kind = "TierUnique", Tier = "Mythic", Steps = { 2, 4, 6, 8, 10, 12 },
+			Text = "Find {goal} of the {total} Mythics", Name = "Mythics", Short = "{goal} Mythics",
+			Final = { Title = "Mythbound" },
+		},
+		{
+			Id = "Ethereals", Kind = "TierUnique", Tier = "Ethereal", Steps = { 1, 2, 3, 4, 6, 9 },
+			Text = "Find {goal} of the {total} Ethereals", TextOne = "Find an Ethereal relic",
+			Name = "Ethereals", Short = "{goal} Ethereals", ShortOne = "An Ethereal",
+			Final = { Lantern = "Ether" },
+		},
+		{
+			Id = "Celestials", Kind = "TierUnique", Tier = "Celestial", Steps = { 1, 2, 4, 6, 8, 11 },
+			Text = "Find {goal} of the {total} Celestials", TextOne = "Find a Celestial relic",
+			Name = "Celestials", Short = "{goal} Celestials", ShortOne = "A Celestial",
+			Final = { Lantern = "Starfall" },
+		},
+		{
+			Id = "HugeTiers", Kind = "SizeTier", Size = "Huge", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" },
+			Text = "Find a Huge {tier}", Name = "Huge rarities", Short = "Huge {tier}",
+			Final = { Title = "Colossal Seer" },
+		},
+		{
+			Id = "MutatedTiers", Kind = "MutatedTier", Tiers = { "Legendary", "Mythic", "Ethereal", "Celestial" },
+			Text = "Find a mutated {tier}", Name = "Mutated rarities", Short = "Mutated {tier}",
+			Final = { Title = "Star Twister" },
+		},
 	},
 }
 
