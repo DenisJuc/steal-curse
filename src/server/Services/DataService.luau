@@ -18,6 +18,7 @@ local ProfileStore = require(ServerStorage:WaitForChild("ServerPackages"):WaitFo
 local DataTemplate = require(script.Parent.Parent.Data.DataTemplate)
 local GameEvents = require(script.Parent.GameEvents)
 local Migrations = require(script.Parent.Parent.Data.Migrations)
+local CarriedSaves = require(script.Parent.Parent.Data.CarriedSaves)
 
 local DataService = {}
 
@@ -34,12 +35,23 @@ type SaveState = {
 local backingStore = ProfileStore.New(Config.Save.StoreName, DataTemplate.Template)
 local studioIsolated = RunService:IsStudio()
 local store = if studioIsolated then backingStore.Mock else backingStore
+-- After a launch wipe, the testers in Data/CarriedSaves keep their playtest store (Config.Launch).
+local carryName = Config.Save.CarryStoreName
+local carryBacking = if carryName and carryName ~= Config.Save.StoreName
+	then ProfileStore.New(carryName, DataTemplate.Template)
+	else nil
+local carryStore = if carryBacking then (if studioIsolated then carryBacking.Mock else carryBacking) else nil
 local profiles: { [Player]: any } = {}
 local saveStates: { [Player]: SaveState } = {}
 local loadedCallbacks: { (Player) -> () } = {}
 
 local function profileKey(player: Player): string
 	return `Player_{player.UserId}`
+end
+
+-- True for a carried tester: their save is the playtest one, not the launch store.
+function DataService.IsCarried(player: Player): boolean
+	return carryStore ~= nil and CarriedSaves.has(player.UserId)
 end
 
 local function runLoadedCallbacks(player: Player)
@@ -61,7 +73,8 @@ local function load(player: Player)
 	if profiles[player] then
 		return
 	end
-	local profile = store:StartSessionAsync(profileKey(player), {
+	local from = if DataService.IsCarried(player) then carryStore :: any else store
+	local profile = from:StartSessionAsync(profileKey(player), {
 		Cancel = function()
 			return player.Parent ~= Players
 		end,
@@ -121,6 +134,9 @@ function DataService.Init()
 		)
 	else
 		print(`[DataService] Live ProfileStore — store="{Config.Save.StoreName}"`)
+	end
+	if carryStore then
+		print(`[DataService] carried testers keep store="{carryName}"`)
 	end
 	Players.PlayerAdded:Connect(load)
 	Players.PlayerRemoving:Connect(release)

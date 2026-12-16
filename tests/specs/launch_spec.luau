@@ -43,14 +43,26 @@ return {
 		end,
 	},
 	{
+		Name = "launch switch: carried testers keep the playtest store only when the wipe opens a new one",
+		Run = function()
+			expect.equal(Config.launchProfile(true, true, true).CarryStoreName, "PlayerData_v4", "friends keep v4")
+			expect.equal(Config.launchProfile(true, true, false).CarryStoreName, nil, "carry off: everyone fresh")
+			expect.equal(Config.launchProfile(false, true, true).CarryStoreName, nil, "tester phase: one store")
+			expect.equal(Config.launchProfile(true, false, true).CarryStoreName, nil, "no wipe: one store")
+			local launch = Config.launchProfile(true, true, true)
+			expect.truthy(launch.CarryStoreName ~= launch.StoreName, "carried store differs from the launch store")
+		end,
+	},
+	{
 		Name = "launch switch: every tester system reads the switch",
 		Run = function()
-			local profile = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves)
+			local profile = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves, Config.Launch.CarryTesters)
 			expect.equal(Config.Feedback.Enabled, profile.TesterSystems, "Notes button")
 			expect.equal(Config.PlaytestLog.Enabled, profile.TesterSystems, "session recorder")
 			expect.equal(Config.TesterGrants.Enabled, profile.TesterSystems, "tester grant codes")
 			expect.equal(Config.Save.StoreName, profile.StoreName, "save store")
 			expect.equal(Config.Save.LeaderboardVersion, profile.LeaderboardVersion, "leaderboards")
+			expect.equal(Config.Save.CarryStoreName, profile.CarryStoreName, "carried testers' store")
 		end,
 	},
 	{

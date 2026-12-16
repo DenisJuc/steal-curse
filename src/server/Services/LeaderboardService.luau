@@ -186,6 +186,10 @@ local function writeScores(player: Player)
 	if not live then
 		return
 	end
+	-- Carried testers (Config.Launch) stay off the public boards, which start empty at launch.
+	if DataService.IsCarried(player) and not Config.Launch.CarriedOnBoards then
+		return
+	end
 	local now = scores(player)
 	if not now then
 		return

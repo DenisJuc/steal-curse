@@ -38,7 +38,9 @@ local lastProduct: { [Player]: number } = {}
 
 -- Gives the passes saved from tester codes, while tester grants are on.
 local function applyTesterPasses(player: Player, data: any, purchased: boolean)
-	if not Config.TesterGrants.Enabled then
+	-- After launch only the carried testers keep theirs (Config.Launch.CarriedKeepPasses).
+	local carried = Config.Launch.CarriedKeepPasses and DataService.IsCarried(player)
+	if not Config.TesterGrants.Enabled and not carried then
 		return
 	end
 	for key in data.ItemRewards do

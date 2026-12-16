@@ -14,19 +14,29 @@ Config.GameName = "Seal a Curse"
 Config.Launch = {
 	Live = false,
 	WipeSaves = true,
+	-- Dec 15 (Denis: "my friends don't want me to reset them"): the testers listed in
+	-- src/server/Data/CarriedSaves.luau keep their playtest save (PlayerData_v4) through the wipe,
+	-- everyone else starts on the fresh store. They play together in a free private server.
+	CarryTesters = true,
+	-- Their tester-code passes keep counting for them (only theirs: the codes still close).
+	CarriedKeepPasses = true,
+	-- Their scores stay off the public boards (Best Find, hub boards), which start empty for new players.
+	CarriedOnBoards = false,
 }
 
 -- What the switch decides, as a pure function so the spec can check both settings.
-function Config.launchProfile(live: boolean, wipeSaves: boolean)
+-- CarryStoreName: the playtest store the carried testers keep, only when the wipe opens a new one.
+function Config.launchProfile(live: boolean, wipeSaves: boolean, carryTesters: boolean?)
 	local wipe = live and wipeSaves
 	return {
 		TesterSystems = not live,
 		StoreName = if wipe then "PlayerData_v5" else "PlayerData_v4",
 		LeaderboardVersion = if wipe then 4 else 3,
+		CarryStoreName = if wipe and carryTesters then "PlayerData_v4" else nil,
 	}
 end
 
-local LAUNCH = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves)
+local LAUNCH = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves, Config.Launch.CarryTesters)
 
 -- Relic auras on pedestals and the floating relic (Effects/PedestalAuras). Off Nov 11 - Dec 3 while
 -- every relic got a hand-reviewed effect from the purchased VFX packs (RelicVfxPicks, approved Dec 3).
@@ -336,6 +346,8 @@ Config.Save = {
 	-- Set by the launch switch (Config.Launch): v5 / boards v4 once Live with WipeSaves.
 	StoreName = LAUNCH.StoreName,
 	LeaderboardVersion = LAUNCH.LeaderboardVersion,
+	-- The store the carried testers keep loading after a launch wipe (nil = none: everyone on StoreName).
+	CarryStoreName = LAUNCH.CarryStoreName,
 	MinSecondsBetweenSaves = 7,
 	-- A find at or above this tier requests an immediate (throttled) save.
 	PriorityTier = "Mythic",
