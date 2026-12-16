@@ -154,7 +154,7 @@ Money Phase 1 doesn't use moves to Phase 2. Don't start with more than $150: the
 
 ## Before launch: things that make paid players stay
 
-- [ ] **Paid luck needs a policy check (important).** Roblox treats luck boosts sold for Robux as paid random items: our Luck Potion, Server Luck, the zone events and the x2 Luck pass. That means checking `PolicyService` (`ArePaidRandomItemsRestricted`) for each player and showing the odds before the purchase. The game doesn't do this yet. Fix it before the public launch, or stop selling paid luck until it's done. Also declare it in the content questionnaire.
+- [x] **Paid luck policy check: done (Dec 15).** The shop greys out luck items ("Not in your region") for players where `PolicyService` says paid random items are restricted, and the server refuses those purchases. Every luck item has a Details button with the odds as percentages, now vs with the item, for each rarity, each relic, mutations and sizes. **Still to do (Denis):** declare paid random items in the content questionnaire, and check it once in Studio with Test > Player Emulator (paid random items restricted).
 - [ ] Store page: icon, 3+ thumbnails with current odds, description that mentions code LAUNCH.
 - [ ] Test LAUNCH and SEALED on a fresh account after the launch.
 - [ ] Optional: tag ad joins via the campaign's launch data (`SAC_AD_HEP`, `SAC_AD_WINTER`) so you can tell ad players apart later.

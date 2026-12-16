@@ -1376,6 +1376,38 @@ Config.ZoneEvents = {
 	},
 }
 
+-- Paid random items policy (Dec 15, Denis: "grey out for restricted and add details too"). Roblox
+-- counts luck boosts sold for Robux as paid random items, so every shop item below that changes what
+-- a roll gives: its card has a Details button (the odds of each rarity as percentages, now and with
+-- it; LuckOdds + OddsPopup), and players whose region restricts paid random items
+-- (PolicyService ArePaidRandomItemsRestricted, the PaidRandomRestricted attribute) see it greyed out
+-- and the server refuses the prompt (ShopService RequestPurchase). Kind: Luck (Source = the
+-- MultiplierService luck source it raises, Factor = by how much), Mutation (Factor on the mutation
+-- chance), Rolls (more rolls, the odds of each roll unchanged). Potions = Luck Potions inside (the
+-- boost starts when one is drunk, not on purchase).
+local function eventField(id: string, field: string): number
+	for _, event in Config.ZoneEvents.Events do
+		if event.Id == id then
+			return (event :: any)[field]
+		end
+	end
+	error(`Config.PaidRandom: no zone event {id}`)
+end
+Config.PaidRandom = {
+	RestrictedText = "Not in your region",
+	Items = {
+		DoubleLuck = { Kind = "Luck", Source = "Pass", Factor = Config.Shop.DoubleLuckFactor, Text = "x2 Luck on every roll, forever." },
+		StarterPack = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 3, Text = "Has 3 Luck Potions: each is x2 Luck for 10 minutes once you drink it." },
+		PotionBundle = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 1, Text = "Has 1 Luck Potion: x2 Luck for 10 minutes once you drink it." },
+		LuckPotion = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 1, Text = "x2 Luck for 10 minutes once you drink it." },
+		ServerLuck = { Kind = "Luck", Source = "ServerLuck", Factor = Config.Shop.ServerLuckFactor, Text = "x2 Luck for everyone in this server for 15 minutes." },
+		EventBloodMoon = { Kind = "Luck", Source = "Event", Event = "BloodMoon", Factor = eventField("BloodMoon", "Luck"), Text = "Blood Moon: Luck x1.5 for everyone for 5 minutes." },
+		EventStarFall = { Kind = "Mutation", Event = "StarFall", Factor = eventField("StarFall", "Mutation"), Text = "Star Fall: mutation chance x2 for everyone for 5 minutes." },
+		EventSpiritStorm = { Kind = "Rolls", Event = "SpiritStorm", Text = "Spirit Storm: x2 rolls per capture (up to 20) for 5 minutes. Each roll keeps the odds below." },
+		FasterSeal = { Kind = "Rolls", Text = "33% more rolls, forever. Each roll keeps the odds below." },
+	},
+}
+
 -- World layout (GDD 4.1, Slice 11): a shrine town in the center (hub plaza + plot ring) inside one
 -- continuous wild ring. The ring is split by angle into the Areas below; within BlendDegrees of a
 -- border the two neighbours mix (props, terrain and ambience). No walls between areas.

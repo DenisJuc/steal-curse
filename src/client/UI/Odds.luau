@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
@@ -45,19 +46,37 @@ local function refreshBaseCache()
 	Odds.Base = makeContext(1)
 end
 
+-- Is this zone event running right now (ZoneEventEnds_<Id> is set while it runs)?
+function Odds.eventRunning(id: string): boolean
+	local ends = workspace:GetAttribute(`ZoneEventEnds_{id}`)
+	return type(ends) == "number" and ends > workspace:GetServerTimeNow()
+end
+
 function Odds.current(): RollMath.Context
 	local player = Players.LocalPlayer
 	local function attribute<T>(name: string, fallback: T): T
 		local value = player:GetAttribute(name)
 		return if value ~= nil then value :: any else fallback
 	end
-	return makeContext(
+	local ctx = makeContext(
 		attribute("FullLuck", 1),
 		attribute("RarityFocus", "MaxLuck"),
 		"All",
 		0,
 		attribute("MutationRank", 0)
 	)
+	-- Running events' mutation factor (Star Fall), as RollService.BuildContext applies it, so the
+	-- odds shown while one runs are the odds the server rolls with (paid random items policy).
+	local mutation = 1
+	for _, event in Config.ZoneEvents.Events do
+		if Odds.eventRunning(event.Id) then
+			mutation *= event.Mutation or 1
+		end
+	end
+	if mutation ~= 1 then
+		ctx.MutationChance = math.min(1, ctx.MutationChance * mutation)
+	end
+	return ctx
 end
 
 function Odds.baseItem(relicId: string): number

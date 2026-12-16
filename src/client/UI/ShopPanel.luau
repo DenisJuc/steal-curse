@@ -17,14 +17,20 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local LuckOdds = require(ReplicatedStorage.Shared.LuckOdds)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local HudTile = require(script.Parent.HudTile)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
+local OddsPopup = require(script.Parent.OddsPopup)
 local RelicViewport = require(script.Parent.RelicViewport)
 local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
+-- Paid random items (Config.PaidRandom) are bought through the server, which checks the region
+-- policy first (PaidRandomPolicy); everything else prompts Roblox from here.
+local RequestPurchase = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestPurchase") :: RemoteEvent
+local RESTRICTED = "PaidRandomRestricted"
 
 local ShopPanel = {}
 
@@ -77,6 +83,7 @@ end
 function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local panel, content = UIKit.window(screen, "ShopMenu", "Shop", Vector2.new(980, 680))
 	local list = UIKit.brightScroll(content, GAP)
+	local oddsPopup = OddsPopup.make(panel)
 	local layout = list:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	UIKit.create("UIPadding", {
@@ -467,6 +474,18 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		local function owned(): boolean
 			return isPass and player:GetAttribute(`Pass{entry.Name}`) == true
 		end
+		-- Greyed out where the region restricts paid random items (and until the server knows).
+		local regulated = LuckOdds.isRegulated(entry.Name)
+		-- Not yet known: the region answer, or the luck the odds are shown for (Details).
+		local function pending(): boolean
+			return regulated and (player:GetAttribute(RESTRICTED) == nil or not OddsPopup.ready())
+		end
+		local function restricted(): boolean
+			return regulated and (player:GetAttribute(RESTRICTED) ~= false or not OddsPopup.ready())
+		end
+		local function canBuy(): boolean
+			return id > 0 and not owned() and not restricted()
+		end
 		-- Hovering a card lifts its price pill: it grows, turns a brighter green, gets a shine and
 		-- the Robux mark wiggles; pressing squishes it (Dec 9, Denis: no hover on the Robux price).
 		local pillScale = UIKit.create("UIScale", { Name = "Hover", Parent = pill })
@@ -474,7 +493,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		local hovering = false
 		local lift = if wide then 1.1 else 1.07
 		local function setHover(on: boolean)
-			local buyable = id > 0 and not owned()
+			local buyable = canBuy()
 			hovering = on and buyable
 			TweenService:Create(pillScale, hoverIn, { Scale = if hovering then lift else 1 }):Play()
 			UIKit.skinChunky(pill, if not buyable then "Gray" elseif hovering then UIKit.Bright.Green:Lerp(WHITE, 0.22) else "Green")
@@ -491,10 +510,15 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 				amount.Text = "Owned"
 			elseif id <= 0 then
 				amount.Text = "Soon"
+			elseif pending() then
+				amount.Text = "..."
+			elseif restricted() then
+				amount.Text = Config.PaidRandom.RestrictedText
 			else
 				amount.Text = if price then commas(price) elseif lookedUp then "Buy" else "..."
 			end
-			local buyable = id > 0 and not owned()
+			amount.TextSize = if amount.Text == Config.PaidRandom.RestrictedText then math.round(textSize * 0.62) else textSize
+			local buyable = canBuy()
 			if robux then
 				robux.Visible = buyable
 			end
@@ -522,10 +546,12 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			end
 		end)
 		frame.Activated:Connect(function()
-			if id <= 0 or owned() then
+			if not canBuy() then
 				return
 			end
-			if isPass then
+			if regulated then
+				RequestPurchase:FireServer(entry.Name)
+			elseif isPass then
 				MarketplaceService:PromptGamePassPurchase(player, id)
 			else
 				MarketplaceService:PromptProductPurchase(player, id)
@@ -533,6 +559,26 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		end)
 		if isPass then
 			player:GetAttributeChangedSignal(`Pass{entry.Name}`):Connect(refresh)
+		end
+		if regulated then
+			for _, attribute in { RESTRICTED, "FullLuck", "RaritySampler", "LuckSources" } do
+				player:GetAttributeChangedSignal(attribute):Connect(refresh)
+			end
+			-- Details: the odds as percentages, now and with it (OddsPopup), before buying.
+			local details = UIKit.chunkyButton({
+				Name = "Details",
+				Text = "Details",
+				TextSize = if wide then 20 else 17,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(-4, 4),
+				Size = UDim2.fromOffset(if wide then 104 else 88, if wide then 34 else 30),
+				Corner = 10,
+				ZIndex = 9,
+				Parent = frame,
+			}, "Blue", function()
+				oddsPopup.Show(entry.Name, entry.Title or entry.Name)
+			end)
+			details.Rotation = -6
 		end
 		if id > 0 then
 			task.spawn(function()

@@ -16,6 +16,7 @@ local suites = {
 	{ Name = "model_review", Tests = require("./specs/model_review_spec") },
 	{ Name = "relic_vfx_picks", Tests = require("./specs/relic_vfx_picks_spec") },
 	{ Name = "distribution", Tests = require("./specs/distribution_spec") },
+	{ Name = "luck_odds", Tests = require("./specs/luck_odds_spec") },
 	{ Name = "data", Tests = require("./specs/data_spec") },
 	{ Name = "login_calendar", Tests = require("./specs/login_calendar_spec") },
 	{ Name = "gift_rewards", Tests = require("./specs/gift_rewards_spec") },
