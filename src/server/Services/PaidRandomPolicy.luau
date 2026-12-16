@@ -21,7 +21,16 @@ local ATTRIBUTE = "PaidRandomRestricted"
 local ATTEMPTS = 3
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
-local RequestPurchase = Remotes:WaitForChild("RequestPurchase") :: RemoteEvent
+-- Never wait for it: a place synced before this remote was added (Rojo not restarted) would hang
+-- the whole server boot here, before the map is built (Dec 15: Denis fell forever in Studio).
+local RequestPurchase = Remotes:FindFirstChild("RequestPurchase") :: RemoteEvent?
+if not RequestPurchase then
+	local created = Instance.new("RemoteEvent")
+	created.Name = "RequestPurchase"
+	created.Parent = Remotes
+	RequestPurchase = created
+end
+assert(RequestPurchase and RequestPurchase:IsA("RemoteEvent"), "[PaidRandomPolicy] RequestPurchase must be a RemoteEvent")
 
 local function check(player: Player)
 	player:SetAttribute(ATTRIBUTE, true)
