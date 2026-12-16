@@ -1,7 +1,7 @@
 # Ad campaign plan: launch, Dec 18 2026
 
 Made Dec 15 from Roblox's Ads Manager and Kids & Select docs, then reworked twice with GPT 6.3.
-All times are **UTC**. US Eastern is UTC−5 in December, so 17:00 UTC is 12:00 noon Eastern.
+All times are **your time (US Eastern, EST)**. Ads Manager and Roblox docs often show UTC, which is 5 hours ahead (12:00 noon Eastern = 17:00 UTC).
 **†** marks a guess or a rule of thumb, not a Roblox number.
 
 ## The one thing that changes everything
@@ -29,16 +29,16 @@ So the ads run in **two phases**:
 
 ## Timeline
 
-| When (UTC) | What you do |
+| When (Eastern) | What you do |
 |---|---|
-| **Tue Dec 15 – Wed Dec 16** | Open Ads Manager (needs 13+ and a verified email). Choose the UTC time zone if it asks. Check your payment options. **Upload the 4 thumbnails** from `store/ad_creatives/` to the asset library now, because image review can take up to 48 h. |
+| **Tue Dec 15 – Wed Dec 16** | Open Ads Manager (needs 13+ and a verified email). If it asks for a time zone, choose Eastern so the dates match this plan. Check your payment options. **Upload the 4 thumbnails** from `store/ad_creatives/` to the asset library now, because image review can take up to 48 h. |
 | Wed Dec 16 | In Creator Hub → your game → **Publish Settings → Manage Audience**: check that every other step is done: verification, 2-step verification, content rating, and the 1,000 Robux publishing fee *or* 2 months of Premium. Note the HEP count. Make sure **Exclude from Recommendations** is off. |
-| Thu Dec 17, 23:00 | Check that the thumbnails passed review. If any was rejected, leave it out. |
-| **Fri Dec 18, 17:00** | Launch: `Config.Launch.Live = true`, publish, **Restart Servers for Updates**. |
-| Fri 17:00–18:30 | Play on an account that isn't a tester: new save, roll, pedestal, codes, one purchase screen. |
-| **Fri 18:30** | Start free outreach (below). If the game is healthy, **create the Phase 1 campaign** and schedule it to start **Sun Dec 20 at 00:00** (Sat 7 pm Eastern). That leaves time for the ~24 h campaign review. |
-| Sat Dec 19, 18:00 | Last moment to cancel (6 h before the start) if something is broken. After that, use the Off switch. |
-| Sun Dec 20 → | Phase 1 runs. Look at the HEP counter at 14:00, 18:00 and 23:00. |
+| Thu Dec 17, 6 pm | Check that the thumbnails passed review. If any was rejected, leave it out. |
+| **Fri Dec 18, 12:00 noon** | Launch: `Config.Launch.Live = true`, publish, **Restart Servers for Updates**. |
+| Fri 12:00–1:30 pm | Play on an account that isn't a tester: new save, roll, pedestal, codes, one purchase screen. |
+| **Fri 1:30 pm** | Tell your friends (below). If the game is healthy, **create the Phase 1 campaign** and schedule it to start **Sat Dec 19 at 7 pm**. That leaves time for the ~24 h campaign review. |
+| Sat Dec 19, 1 pm | Last moment to cancel (6 h before the start) if something is broken. After that, use the Off switch. |
+| Sat Dec 19, 7 pm → | Phase 1 runs. Look at the HEP counter morning, afternoon and evening (about 9 am, 1 pm, 6 pm). |
 | Wed Dec 23 | First fair look at ad numbers (plays show up to 48 h late). |
 | **Counter hits 100** | Roblox should stop Phase 1 on its own; check that it did, and switch it Off if not. Wait until the dashboard says the game is eligible for Select, then create the Phase 2 campaign. It starts about 24 h later, after review. |
 | Dec 24–26 | If nobody can check on it over Christmas, pause before you go. |
@@ -49,24 +49,25 @@ If the launch slips, move everything by the same amount. Never start ads before 
 
 ## Phase 1: get to 100 highly engaged players
 
-### Free first (start Friday evening)
+### Free help (Friday afternoon)
 
 - **Friends 16+** who play Roblox and bought something on it lately: ask them to play for real for a while. Only people 16+ count.
 - **The 7 testers** count only if they're 16+ and meet the rules. Assume they're **not** counted until the dashboard number moves.
-- Post a short clip (a big roll reveal, the shrine, a seal) on **TikTok / YouTube Shorts**, in Discord servers that allow self-promotion, and in your Roblox community or group.
+- Post the launch in the game's **Roblox group** (a shout) and invite your friends list from inside the game.
+- No social media accounts? That's fine: a new account rarely gets views at first. Then the **paid campaign is the main way** to 100, and friends only add a few.
 - Message you can paste:
   > I just launched Seal a Curse, an anime RNG game: roll relics, build your shrine, hunt and seal spirits. Right now it's open to age-checked 16+ players. I'd love to hear what you think of the first 5 minutes!
 - **Don't** pay anyone, give rewards for "qualifying", or use alt accounts. That can get the game flagged.
 
-### Paid (schedule it Friday; cancel before Sat 18:00 if free outreach already got you close)
+### Paid (schedule it Friday; cancel before Sat 1 pm if friends already got you close)
 
 | Setting | Value |
 |---|---|
-| Name | `SAC_HEP_Dec20` |
+| Name | `SAC_HEP_Dec19` |
 | Goal | **Qualify for Kids and Select** |
 | Audience | Leave it to Roblox (this goal picks its own players) |
 | Budget | **Lifetime $10**, top up once to $20 if it's working |
-| Schedule | Start Sun Dec 20 00:00, run 3 days |
+| Schedule | Start Sat Dec 19, 7 pm, run 3 days |
 | Thumbnails | **A + B** (one of them alone if the budget is tiny) |
 | Auto-reload credits | **Off** |
 
