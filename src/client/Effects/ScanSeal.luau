@@ -306,16 +306,26 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 			end
 			offset = Vector3.new(0, BODY_HEIGHT / 2 - GROUND_OFFSET - standing, 0)
 		end
-		local follow = RunService.Heartbeat:Connect(function()
-			if root and root.Parent and anchor.Parent then
-				anchor.CFrame = CFrame.new(root.Position + offset)
+		local follow: RBXScriptConnection
+		local ended = false
+		local function finish()
+			if ended then
+				return
 			end
-		end)
-		task.delay(flare, function()
+			ended = true
 			follow:Disconnect()
 			handle:Destroy()
 			anchor:Destroy()
+		end
+		follow = RunService.Heartbeat:Connect(function()
+			-- Opening the Wardrobe ends an aura already playing (GPT rev22), not only new ones.
+			if DressingRoom.IsOpen() then
+				finish()
+			elseif root and root.Parent and anchor.Parent then
+				anchor.CFrame = CFrame.new(root.Position + offset)
+			end
 		end)
+		task.delay(flare, finish)
 	end
 
 	-- The circle follows the player too, along the ground: it eases to the ground under the
@@ -329,7 +339,7 @@ function ScanSeal.Play(relicId: string, sizeId: string?, _mutation: string?)
 	local connection: RBXScriptConnection
 	connection = RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock() - start
-		if t >= CLEANUP_AT or not circle.Parent then
+		if t >= CLEANUP_AT or not circle.Parent or DressingRoom.IsOpen() then
 			connection:Disconnect()
 			folder:Destroy()
 			return

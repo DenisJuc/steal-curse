@@ -223,6 +223,25 @@ function BuffTimers.Start(screen: ScreenGui)
 				lastSecond[buff.Id] = second
 			end
 		end
+		-- The top row on touch sits where the find feed starts: tell it how far down the visible
+		-- pills reach so new finds start under them (GPT rev22).
+		local reserve = 0
+		if topRow() then
+			local active = 0
+			for _, slot in slots do
+				if slot.Visible then
+					active += 1
+				end
+			end
+			if active > 0 then
+				local scale = if holder.Size.Y.Offset > 0 then holder.AbsoluteSize.Y / holder.Size.Y.Offset else 1
+				local rows = math.ceil(active / COMPACT_PER_ROW)
+				reserve = math.ceil(holder.Position.Y.Offset + rows * (PILL_HEIGHT + 6) * scale)
+			end
+		end
+		if screen:GetAttribute("BuffRowBottom") ~= reserve then
+			screen:SetAttribute("BuffRowBottom", reserve)
+		end
 	end)
 end
 

@@ -437,7 +437,9 @@ function SignalService.Init(points: { SpawnPoint })
 			local now = workspace:GetServerTimeNow()
 			local CollectionService = require(script.Parent.CollectionService)
 			for player, state in states do
-				if state.RegenAt and state.RegenFrom and state.RegenFrom + regenOf(state) < state.RegenAt - 0.01 then
+				-- Both ways (GPT rev22): a spawn perk worn for a moment and taken off again must not leave the
+				-- shorter countdown behind, so the timer always follows what is worn now.
+				if state.RegenAt and state.RegenFrom and math.abs(state.RegenFrom + regenOf(state) - state.RegenAt) > 0.01 then
 					state.RegenAt = state.RegenFrom + regenOf(state)
 					push(player, state)
 				end

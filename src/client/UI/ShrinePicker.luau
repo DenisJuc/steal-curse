@@ -819,6 +819,13 @@ function ShrinePicker.Altar(screen: ScreenGui, onOpen: () -> ()): Picker
 			if character then
 				table.insert(skip, character)
 			end
+			-- Other players walking through the view are never hidden (GPT rev22: their parts stayed
+			-- see-through here until the picker closed).
+			for _, other in Players:GetPlayers() do
+				if other.Character and other.Character ~= character then
+					table.insert(skip, other.Character)
+				end
+			end
 			for _ = 1, 8 do
 				params.FilterDescendantsInstances = skip
 				local hit = workspace:Raycast(eye, focus - eye, params)

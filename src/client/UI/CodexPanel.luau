@@ -179,6 +179,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	local mutations = allMutations()
 
 	local relicsPage: Frame, rewardsPage: ScrollingFrame, zonesPage: ScrollingFrame
+	local refreshGoals: (() -> ())? = nil
 	local function showPage(id: string)
 		relicsPage.Visible = id == "Relics"
 		rewardsPage.Visible = id == "Goals"
@@ -186,22 +187,22 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		if id == "Zones" then
 			ZonesPage.render(zonesPage)
 		end
+		-- Goal statuses arrive on their own remote, also while another tab shows: redraw on entry,
+		-- from a tab click too (GPT rev22: only openTab did it).
+		if id == "Goals" and refreshGoals then
+			refreshGoals()
+		end
 	end
 	local panel, content, restyleTabs, tabButtons = UIKit.window(screen, "CodexMenu", "Codex", Vector2.new(940, 580), {
 		{ Id = "Relics", Text = "Relics", Icon = "Codex" },
 		{ Id = "Goals", Text = "Goals", Icon = "Target" },
 		{ Id = "Zones", Text = "Zones", Icon = "Journal" },
 	}, showPage)
-	local refreshGoals: (() -> ())? = nil
 	local function openTab(id: string)
 		if restyleTabs then
 			restyleTabs(id)
 		end
 		showPage(id)
-		-- Goal statuses arrive on their own remote, also while another tab shows: redraw on entry.
-		if id == "Goals" and refreshGoals then
-			refreshGoals()
-		end
 	end
 
 	relicsPage = UIKit.create("Frame", { Name = "RelicsPage", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })

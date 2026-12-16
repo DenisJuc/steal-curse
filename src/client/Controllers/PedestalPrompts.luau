@@ -44,8 +44,9 @@ function PedestalPrompts.Start()
 			prompt.Enabled = false
 			return
 		end
-		-- A floating backpack copy of a relic already shown can only stack on that pedestal.
-		if relic == "" and floatSlot == 0 and group ~= "" then
+		-- A floating backpack copy of a relic already shown can only stack on that pedestal: no Place
+		-- on an empty one and no Swap on another (the server refuses both; GPT rev22).
+		if floatSlot == 0 and group ~= "" and pedestal:GetAttribute("RelicGroup") ~= group then
 			for other in prompts do
 				if other:GetAttribute("RelicGroup") == group then
 					prompt.Enabled = false
@@ -129,6 +130,8 @@ function PedestalPrompts.Start()
 		for _, pedestal in if pedestals then pedestals:GetChildren() else {} do
 			attach(pedestal)
 		end
+		-- Once all are known: an empty pedestal attached before the one showing its relic.
+		refreshAll()
 	end
 
 	player:GetAttributeChangedSignal("FloatingRelic"):Connect(refreshAll)

@@ -1330,7 +1330,8 @@ Config.ZoneEvents = {
 			Name = "Spirit Storm",
 			Area = "HauntedForest",
 			-- Dec 15 (Denis): say it is the hunt that pays double, not the AFK rolls.
-			Effect = "x2 rolls per capture",
+			-- "up to 20": BonusCap (GPT rev22: late hunters on 12 do not get 24).
+			Effect = "x2 rolls per capture (up to 20)",
 			Luck = 1,
 			Bonus = 2,
 			-- Dec 14 (Denis: raise the cap, sized with GPT 6.2): captures may give up to this many bonus

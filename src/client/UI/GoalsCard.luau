@@ -417,7 +417,10 @@ function GoalsCard.Start(column: Instance, order: number, screen: ScreenGui, onO
 
 	UIKit.watchCompact(function(isCompact: boolean)
 		compact = isCompact
-		render()
+		-- A rotation mid-celebration must not hide the strip early (GPT rev22); it redraws after.
+		if not celebrating then
+			render()
+		end
 	end)
 	UIKit.watchMenus(screen, function(open: boolean)
 		menuOpen = open

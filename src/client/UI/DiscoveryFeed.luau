@@ -218,10 +218,13 @@ function DiscoveryFeed.Start(screen: ScreenGui)
 	UIKit.hideUnderMenus(screen, list)
 	-- Starts under the next-unlock chip while it shows (NextUnlockChip).
 	local function follow()
-		local top = UIKit.topStack(screen)
+		local buffs = screen:GetAttribute("BuffRowBottom")
+		local top = math.max(UIKit.topStack(screen), if type(buffs) == "number" then buffs else 0)
 		list.Position = UDim2.new(0.5, 0, 0, if top > 0 then top else 8)
 	end
 	UIKit.watchTopStack(screen, follow)
+	-- Under the potion timers' top row on touch (BuffTimers).
+	screen:GetAttributeChangedSignal("BuffRowBottom"):Connect(follow)
 	follow()
 	UIKit.watchCompact(function(compact: boolean)
 		maxLines = if compact then Config.Feed.CompactMaxLines else Config.Feed.MaxLines
