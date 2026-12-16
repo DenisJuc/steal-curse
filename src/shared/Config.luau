@@ -668,8 +668,9 @@ Config.Shop = {
 Config.Codes = {
 	LAUNCH = { Slip = "Epic", Title = "Day One", Lantern = "Hanabi", Potions = { LuckPotion = 1 } },
 	SEALED = { Slip = "Rare", Mystery = "Gift" },
-	-- Thank-you for the early testers, whose saves the launch wipe resets (Dec 7).
-	EARLYSPIRIT = { Slip = "Legendary", Title = "Early Spirit", Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
+	-- Thank-you for the early testers (Dec 7). Off for now (Dec 15, Denis: "dont add the earlyspirit
+	-- code yet, we'll put that later on"): Retired answers "Unknown code". Set Retired = false to open it.
+	EARLYSPIRIT = { Retired = true, Slip = "Legendary", Title = "Early Spirit", Potions = { LuckPotion = 3, HastePotion = 2, FortunePotion = 2 } },
 	-- The testers' code is server-only: src/server/Data/SecretCodes.luau.
 }
 
