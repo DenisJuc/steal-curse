@@ -28,6 +28,7 @@ local BuildUtil = require(script.Parent.Parent.World.BuildUtil)
 local ChampionMonuments = require(script.Parent.Parent.World.ChampionMonuments)
 local HubBuilder = require(script.Parent.Parent.World.HubBuilder)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local CarriedSaves = require(script.Parent.Parent.Data.CarriedSaves)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
 
@@ -415,6 +416,26 @@ function LeaderboardService.Init()
 	if live then
 		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, `BestFind_v{Config.Save.LeaderboardVersion or 1}`)
 		bestFinds = if ok then result else nil
+		-- Dec 18: carried testers who played before their writes were blocked are taken back off the
+		-- public boards (and their saved find), on every server start while they stay off the boards.
+		if Config.Save.CarryStoreName and not Config.Launch.CarriedOnBoards then
+			task.spawn(function()
+				for _, userId in CarriedSaves.ids() do
+					local key = tostring(userId)
+					for _, board in boards do
+						if board.Store then
+							pcall(board.Store.RemoveAsync, board.Store, key)
+						end
+					end
+					if bestFinds then
+						pcall(bestFinds.RemoveAsync, bestFinds, key)
+					end
+				end
+				for _, board in boards do
+					readBoard(board)
+				end
+			end)
+		end
 	end
 
 	Players.PlayerAdded:Connect(setupStats)

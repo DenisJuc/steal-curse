@@ -7,7 +7,7 @@
 local CarriedSaves = {}
 
 local IDS: { [number]: boolean } = {
-	[153530464] = true,
+	-- [153530464] deniss04 (Denis): off the list at launch, Dec 18 ("reset my progress"): fresh save.
 	[108374710] = true,
 	[233125725] = true,
 	[4155921089] = true,
@@ -15,6 +15,15 @@ local IDS: { [number]: boolean } = {
 	[47597629] = true,
 	[94090208] = true,
 }
+
+-- Every carried id, for scrubbing them off the public boards (LeaderboardService).
+function CarriedSaves.ids(): { number }
+	local list = {}
+	for id in IDS do
+		table.insert(list, id)
+	end
+	return list
+end
 
 function CarriedSaves.has(userId: number): boolean
 	return IDS[userId] == true
