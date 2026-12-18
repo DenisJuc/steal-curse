@@ -12,7 +12,7 @@ Config.GameName = "Seal a Curse"
 -- passes, potions and relics from tester codes don't carry into the public game (testers keep the
 -- EARLYSPIRIT thank-you code). tests/specs/launch_spec.luau checks both sides of the switch.
 Config.Launch = {
-	Live = false,
+	Live = true,
 	WipeSaves = true,
 	-- Dec 15 (Denis: "my friends don't want me to reset them"): the testers listed in
 	-- src/server/Data/CarriedSaves.luau keep their playtest save (PlayerData_v4) through the wipe,
