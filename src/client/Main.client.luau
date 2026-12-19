@@ -369,9 +369,14 @@ local afk = AfkController.Start()
 if RunService:IsStudio() then
 	StudioCommands.Start({ SkipToHopWarning = afk.SkipToHopWarning })
 	-- TEMP: SFX volume mixer (bottom-right "SFX" button). Remove with SoundMixer.luau when done.
-	SoundMixer.Start(screen)
+	if not Config.Debug.ShowcaseStart then
+		SoundMixer.Start(screen)
+	end
 	-- After TravelBar/HUD exist; never block gameplay if analytics UI fails.
 	task.defer(function()
+		if Config.Debug.ShowcaseStart then
+			return
+		end
 		local ok, err = pcall(PlaytestAnalyticsPanel.Start, screen)
 		if not ok then
 			warn(`[PlaytestAnalytics] HUD skipped: {err}`)

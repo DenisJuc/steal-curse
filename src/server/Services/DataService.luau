@@ -112,6 +112,18 @@ local function load(player: Player)
 		return
 	end
 
+	-- Studio video setup (Config.Debug.ShowcaseStart): a veteran-looking save before anything reads
+	-- it, so no intro, no tutorial and no unlock banners (DebugCommands /showcase does the rest).
+	if studioIsolated and Config.Debug.ShowcaseStart then
+		local data = profile.Data
+		data.IntroDone = true
+		data.TotalScans = math.max(data.TotalScans or 0, 100)
+		data.BeginnerLuck = { Rolls = 10, Done = true }
+		data.Settings.AutoRoll = false
+		data.Settings.Client.Hints = "Off"
+		data.Settings.Client.AfkReports = "Off"
+		data.Settings.Client.PotionTip = "Seen"
+	end
 	profiles[player] = profile
 	saveStates[player] = { LastRequestedAt = -math.huge, Pending = false }
 	DataService.MirrorAttributes(player)

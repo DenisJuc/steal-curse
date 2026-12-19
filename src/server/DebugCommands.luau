@@ -1901,6 +1901,14 @@ function DebugCommands.Init(map: Map)
 		RollService.QueueShowcase(player, SHOWCASE_ROLLS)
 		reply(player, "Showcase ready: turn Auto Roll OFF, then your next 2 ROLL presses are the Huge Golden Frieren's Staff and the Five-Leaf Grimoire. /showcase again to re-queue.")
 	end
+	if Config.Debug.ShowcaseStart then
+		DataService.OnPlayerLoaded(function(player)
+			local ok, err = pcall(handlers.showcase, player, {})
+			if not ok then
+				warn(`[DebugCommands] showcase start failed: {err}`)
+			end
+		end)
+	end
 	for name, handler in handlers do
 		local command = Instance.new("TextChatCommand")
 		command.Name = "Debug_" .. name

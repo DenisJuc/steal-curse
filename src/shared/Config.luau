@@ -333,6 +333,9 @@ Config.Inventory = {
 Config.Debug = {
 	MaxRollsPerCommand = 1000,
 	MaxSimulatedRolls = 1000000,
+	-- Studio only (Dec 19 video): every Play starts on a showcase save (no intro, tutorials, tips,
+	-- SFX mixer or analytics panel; /showcase runs by itself). Set false when the video is done.
+	ShowcaseStart = true,
 }
 
 -- Persistence (ProfileStore). Never one DataStore write per scan: ProfileStore autosaves every 5 min and
