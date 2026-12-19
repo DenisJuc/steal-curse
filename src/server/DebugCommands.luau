@@ -59,6 +59,9 @@
 --   /lostone [gift|false]   the Lost One near you (forced to give a gift / be the False Watcher)
 --   /falsewatcher [now]     a False Watcher on its last hop (walk up to it); now = it lunges at once
 --   /facepitch <deg|auto>   tip the jumpscare mask back this many degrees (tuning a new model)
+--   /showcase [again]  video setup (Dec 19): Rebirth 5, Codex part-filled, CE for upgrades, signals
+--                      full, and your next 2 rolls queued: Huge Golden Frieren's Staff, then the
+--                      Five-Leaf Grimoire. /showcase again only re-queues the 2 rolls (retakes).
 --   /rewardpreview         Studio: grant ordinary dupes + new/mut/Huge/Titanic for feed/reveal check
 
 local Players = game:GetService("Players")
@@ -1876,7 +1879,29 @@ function DebugCommands.Init(map: Map)
 	folder.Name = "RelicDebugCommands"
 	folder.Parent = TextChatService
 
-	for name, handler in buildHandlers(map) do
+	local handlers = buildHandlers(map)
+	handlers.showcase = function(player, args)
+		local SHOWCASE_ROLLS = {
+			{ Id = "FrierenStaff", Mutation = "Golden", Size = "Huge" },
+			{ Id = "PentaLeafGrimoire" },
+		}
+		if args[1] ~= "again" then
+			local data = DataService.Get(player)
+			if not data then
+				return
+			end
+			handlers.rebirths(player, { "5" })
+			handlers.codexfill(player, { "60" })
+			if data.Discovered.FrierenStaff == nil then
+				data.Discovered.FrierenStaff = os.time()
+			end
+			handlers.ce(player, { "set", "1e13" })
+			handlers.regen(player)
+		end
+		RollService.QueueShowcase(player, SHOWCASE_ROLLS)
+		reply(player, "Showcase ready: turn Auto Roll OFF, then your next 2 ROLL presses are the Huge Golden Frieren's Staff and the Five-Leaf Grimoire. /showcase again to re-queue.")
+	end
+	for name, handler in handlers do
 		local command = Instance.new("TextChatCommand")
 		command.Name = "Debug_" .. name
 		command.PrimaryAlias = "/" .. name

@@ -31,6 +31,9 @@ export type RollResult = {
 
 local rngs: { [Player]: Random } = {}
 local debugLuck: { [Player]: number } = {}
+-- Studio only (DebugCommands /showcase, Dec 19): the player's next own rolls come out as these, in
+-- order, for recording the game-page video. Never filled outside Studio.
+local showcaseQueue: { [Player]: { RollResult } } = {}
 
 local function rngFor(player: Player): Random
 	local rng = rngs[player]
@@ -77,6 +80,7 @@ function RollService.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		rngs[player] = nil
 		debugLuck[player] = nil
+		showcaseQueue[player] = nil
 	end)
 end
 
@@ -222,7 +226,15 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 			beginner = data.BeginnerLuck
 		end
 	end
+	local queue = if options and options.Reward then nil else showcaseQueue[player]
 	for index = 1, count do
+		-- Studio showcase: a queued roll replaces this one as is (no guarantees, no size rules).
+		local queued = if queue then table.remove(queue, 1) else nil
+		if queued then
+			discovered[queued.Id] = true
+			results[index] = { Id = queued.Id, Mutation = queued.Mutation, Size = queued.Size }
+			continue
+		end
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
 		-- Beginner's luck: no Rare+ by roll ByRoll -> this roll is at least Rare (once per account).
 		if beginner then
@@ -275,6 +287,14 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 		CollectionService.ConsumeMutationFocus(player)
 	end
 	return results
+end
+
+-- Studio only: queue the next own rolls (DebugCommands /showcase). Ignored in a live server.
+function RollService.QueueShowcase(player: Player, rolls: { RollResult })
+	if not game:GetService("RunService"):IsStudio() then
+		return
+	end
+	showcaseQueue[player] = table.clone(rolls)
 end
 
 function RollService.Roll(player: Player): RollResult
