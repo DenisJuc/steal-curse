@@ -859,11 +859,12 @@ Config.Hunt = {
 -- Codex fill (Dec 9, Denis: "you always find the ones you were missing and in the end it evens out
 -- in the Codex"). See CodexFill. Rarity odds never change; both rules act inside the rolled rarity.
 -- Beginner's luck (BeginnerLuck module, Dec 19): a new player's first Rare+ comes by roll ByRoll at
--- the latest (about a minute at the base 4 s scan), once per account.
+-- the latest (40 s at the base 4 s scan; GPT 6.3: 15 missed players who leave in the first minute),
+-- once per account. Only the player's own rolls count (not bounty or offering rewards).
 Config.BeginnerLuck = {
 	Enabled = true,
 	FloorTier = "Rare",
-	ByRoll = 15,
+	ByRoll = 10,
 }
 
 Config.CodexFill = {

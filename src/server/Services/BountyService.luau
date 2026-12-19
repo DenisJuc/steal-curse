@@ -100,7 +100,7 @@ local function pay(player: Player, reward: Bounties.Reward, reason: string)
 		ItemService.Grant(player, potions, reason)
 	end
 	if reward.Rolls and reward.Rolls > 0 then
-		local rolls = RollService.RollMany(player, reward.Rolls)
+		local rolls = RollService.RollMany(player, reward.Rolls, { Reward = true })
 		local entries = table.create(#rolls)
 		for index, roll in rolls do
 			entries[index] = { Id = roll.Id, Mutation = roll.Mutation, Size = roll.Size, Source = "Bounty" }

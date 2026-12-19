@@ -93,6 +93,9 @@ export type RollOptions = {
 	-- Hunt captures: undiscovered relics weigh Config.Hunt.UndiscoveredWeight inside the rolled tier
 	-- (every other roll uses Config.CodexFill.UndiscoveredWeight).
 	FavourUndiscovered: boolean?,
+	-- Reward rolls (bounties, offerings): not the player's own, so beginner's luck neither counts
+	-- them nor spends itself on them (the funnel's First Rare+ counts only Scan, Capture, Bonus).
+	Reward: boolean?,
 }
 
 function RollService.BuildContext(player: Player, options: RollOptions?): RollMath.Context
@@ -211,7 +214,7 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 	end
 	local beginner: BeginnerLuck.State? = nil
 	local floorIndex = RollMath.tierIndexOf(ctx.Tiers, Config.BeginnerLuck.FloorTier)
-	if data and Config.BeginnerLuck.Enabled and floorIndex then
+	if data and Config.BeginnerLuck.Enabled and floorIndex and not (options and options.Reward) then
 		if type(data.BeginnerLuck) ~= "table" then
 			data.BeginnerLuck = { Rolls = 0, Done = false }
 		end

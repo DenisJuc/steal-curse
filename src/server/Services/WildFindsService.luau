@@ -119,7 +119,7 @@ local function payGift(player: Player, state: State, reason: string): (string, s
 		table.insert(lines, `+{Format.ce(amount)} CE`)
 	end
 	if reward.Rolls and reward.Rolls > 0 then
-		local rolls = RollService.RollMany(player, reward.Rolls)
+		local rolls = RollService.RollMany(player, reward.Rolls, { Reward = true })
 		local entries = table.create(#rolls)
 		for index, roll in rolls do
 			entries[index] = { Id = roll.Id, Mutation = roll.Mutation, Size = roll.Size, Source = "Offering" }
