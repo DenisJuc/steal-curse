@@ -9,6 +9,7 @@ local suites = {
 	{ Name = "income_window", Tests = require("./specs/income_window_spec") },
 	{ Name = "hunt", Tests = require("./specs/hunt_spec") },
 	{ Name = "codex_fill", Tests = require("./specs/codex_fill_spec") },
+	{ Name = "beginner luck", Tests = require("./specs/beginner_luck_spec") },
 	{ Name = "codex_pages", Tests = require("./specs/codex_pages_spec") },
 	{ Name = "best_find", Tests = require("./specs/best_find_spec") },
 	{ Name = "collection_goals", Tests = require("./specs/collection_goals_spec") },

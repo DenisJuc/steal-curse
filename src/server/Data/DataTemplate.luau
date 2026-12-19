@@ -86,6 +86,8 @@ export type Data = {
 	CodexMilestones: { [string]: number },
 	-- Repeats in a row per rarity since its last new relic (CodexFill guarantee).
 	CodexPity: { [string]: number },
+	-- Beginner's luck (BeginnerLuck): rolls counted until the first Rare+, Done once it came.
+	BeginnerLuck: { Rolls: number, Done: boolean },
 	-- Favorite relic + mutation keys (AutoSell.favoriteKey); protects future copies from auto-sell.
 	Favorites: { [string]: boolean },
 	RareHistory: { RareFind },
@@ -235,6 +237,7 @@ DataTemplate.Template = {
 	CodexReady = {},
 	CodexMilestones = {},
 	CodexPity = {},
+	BeginnerLuck = { Rolls = 0, Done = false },
 	Favorites = {},
 	RareHistory = {},
 	AfkLog = {

@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local BeginnerLuck = require(ReplicatedStorage.Shared.BeginnerLuck)
 local CodexFill = require(ReplicatedStorage.Shared.CodexFill)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
@@ -208,8 +209,28 @@ function RollService.RollMany(player: Player, count: number, options: RollOption
 		end
 		return ids
 	end
+	local beginner: BeginnerLuck.State? = nil
+	local floorIndex = RollMath.tierIndexOf(ctx.Tiers, Config.BeginnerLuck.FloorTier)
+	if data and Config.BeginnerLuck.Enabled and floorIndex then
+		if type(data.BeginnerLuck) ~= "table" then
+			data.BeginnerLuck = { Rolls = 0, Done = false }
+		end
+		if not data.BeginnerLuck.Done then
+			beginner = data.BeginnerLuck
+		end
+	end
 	for index = 1, count do
 		local relic, mutation = RollMath.roll(ctx, nextNumber)
+		-- Beginner's luck: no Rare+ by roll ByRoll -> this roll is at least Rare (once per account).
+		if beginner then
+			local reached = (RollMath.tierIndexOf(ctx.Tiers, relic.Tier) or 1) >= (floorIndex :: number)
+			if BeginnerLuck.step(beginner, reached, Config.BeginnerLuck.ByRoll) then
+				relic, mutation = RollMath.rollAtLeast(ctx, Config.BeginnerLuck.FloorTier, nextNumber)
+			end
+			if beginner.Done then
+				beginner = nil
+			end
+		end
 		local ids = tierIds(relic.Tier)
 		-- Guarantee: too many repeats in a rarity with gaps -> this find is one of the missing.
 		if pity then
