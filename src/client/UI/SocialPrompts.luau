@@ -64,6 +64,10 @@ end
 
 function SocialPrompts.Start()
 	SocialPrompt.OnClientEvent:Connect(function(kind: unknown)
+		-- No favorite / notification popups while recording the Studio showcase video.
+		if Config.Debug.ShowcaseStart and game:GetService("RunService"):IsStudio() then
+			return
+		end
 		if kind == "Favorite" then
 			promptFavorite()
 		elseif kind == "Notify" then
