@@ -258,6 +258,19 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
+		-- The Backpack opens on the last tab used: on Items, point at the Relics tab first (Dec 21).
+		-- Done at once (no bubble) when the Relics page is already up.
+		Target = "RelicsMenu/RelicsTab",
+		Side = "Below",
+		Text = "Tap Relics.",
+		Done = function(player)
+			local ui = player:FindFirstChildOfClass("PlayerGui")
+			local page = ui and ui:FindFirstChild("RelicsPage", true)
+			return menuShown("RelicsMenu") and page ~= nil and (page :: GuiObject).Visible
+		end,
+		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." },
+	},
+	{
 		-- Left of the button: above it the bubble covered the relic cards it talks about.
 		Target = "RelicsMenu/EquipBest",
 		Side = "Left",
@@ -266,7 +279,7 @@ local STEPS: { Step } = {
 		Done = function()
 			return pressed
 		end,
-		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." },
+		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Open your Backpack and press Equip Best." },
 	},
 	{
 		Target = TOP,
