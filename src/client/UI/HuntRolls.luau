@@ -9,7 +9,6 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
-local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local ReelStrip = require(ReplicatedStorage.Shared.ReelStrip)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local Settings = require(script.Parent.Parent.Settings)
