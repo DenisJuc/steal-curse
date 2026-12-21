@@ -475,6 +475,80 @@ end
 local GUIDE_SECONDS = 180
 local GUIDE_ARRIVED = 30
 local zoneGuide: (() -> Vector3?)? = nil
+
+-- Dec 21 (Denis: players don't read banners; a tester followed the arrows without knowing why):
+-- where the arrows end, a tall beam of light in the band's colour and a "NEW ZONE" sign with the
+-- zone's name, seen from afar, so the arrows explain themselves. Removed with the arrows.
+local MARKER_HEIGHT = 70
+local function zoneMarker(area: string, band: string, target: Vector3, root: Instance): Model
+	local bandInfo = Config.HuntStreak.Bands[band]
+	local color = if bandInfo
+		then Color3.fromRGB(bandInfo.Color[1], bandInfo.Color[2], bandInfo.Color[3])
+		else Color3.fromRGB(255, 214, 120)
+	local model = Instance.new("Model")
+	model.Name = "NewZoneMarker"
+	local function column(width: number, transparency: number): Part
+		local part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Material = Enum.Material.Neon
+		part.Color = color
+		part.Transparency = transparency
+		part.Shape = Enum.PartType.Cylinder
+		part.Size = Vector3.new(MARKER_HEIGHT, width, width)
+		part.CFrame = CFrame.new(target + Vector3.new(0, MARKER_HEIGHT / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		part.Parent = model
+		return part
+	end
+	column(1.6, 0.15)
+	local glow = column(5, 0.8)
+	-- A gentle pulse on the outer glow so it reads as "go here", not as scenery.
+	TweenService:Create(
+		glow,
+		TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Transparency = 0.92, Size = Vector3.new(MARKER_HEIGHT, 7, 7) }
+	):Play()
+
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.new(1, 1, 1)
+	anchor.CFrame = CFrame.new(target + Vector3.new(0, 14, 0))
+	anchor.Parent = model
+	local board = Instance.new("BillboardGui")
+	board.Name = "NewZoneSign"
+	board.Size = UDim2.fromOffset(260, 74)
+	board.AlwaysOnTop = true
+	board.LightInfluence = 0
+	board.MaxDistance = 2000
+	board.Adornee = anchor
+	board.Parent = anchor
+	local function label(text: string, y: number, height: number, textColor: Color3, size: number)
+		local line = Instance.new("TextLabel")
+		line.BackgroundTransparency = 1
+		line.Position = UDim2.fromOffset(0, y)
+		line.Size = UDim2.new(1, 0, 0, height)
+		line.Font = Enum.Font.FredokaOne
+		line.Text = text
+		line.TextColor3 = textColor
+		line.TextSize = size
+		line.TextStrokeColor3 = Color3.fromRGB(30, 18, 50)
+		line.TextStrokeTransparency = 0.2
+		line.Parent = board
+	end
+	label("NEW ZONE", 0, 28, Color3.fromRGB(255, 214, 120), 26)
+	local bandName = if bandInfo then bandInfo.Name else band
+	label(`{areaNames[area] or area} \u{00B7} {bandName}`, 30, 40, color, 30)
+	model.Parent = root
+	return model
+end
+
 local function guideTo(area: string, band: string, root: Instance)
 	-- A newer zone replaces an older zone's arrows; a tutorial's arrows are left alone.
 	if GroundGuide.IsActive() and GroundGuide.Current() ~= zoneGuide then
@@ -494,6 +568,7 @@ local function guideTo(area: string, band: string, root: Instance)
 	end
 	zoneGuide = getter
 	GroundGuide.SetTarget(getter)
+	local marker = zoneMarker(area, band, target, root)
 	local player = Players.LocalPlayer
 	task.spawn(function()
 		local deadline = os.clock() + GUIDE_SECONDS
@@ -514,6 +589,7 @@ local function guideTo(area: string, band: string, root: Instance)
 		if GroundGuide.Current() == getter then
 			GroundGuide.SetTarget(nil)
 		end
+		marker:Destroy()
 	end)
 end
 

@@ -1,6 +1,6 @@
 -- First-run tutorial (GDD 15.1 onboarding), in the style of the big RNG games: each step points
 -- an arrow at one thing and waits until the player has actually done it (press ROLL, turn on
--- Auto Roll, open the Backpack, Equip Best, open Pedestals, buy an upgrade), then a few short
+-- Auto Roll, Equip Best, collect CE, upgrade a pedestal, Upgrades; trimmed Dec 21), then a few short
 -- tips with a Next button. Shown while the "Hints" setting is On. It only covers what a new player
 -- has (ROLL, Auto Roll, Backpack, Upgrades): steps for a feature still locked by the roll-only start
 -- (Gate = a HudUnlocks gate) wait until that feature unlocks at its milestone, then show once
@@ -128,7 +128,6 @@ local function number(player: Player, name: string): number
 end
 
 -- Values captured when a step starts, for steps that wait for a change.
-local startScans = 0
 local startCE = 0
 -- Set when the step's target button (Press steps) was pressed since the step started.
 local pressed = false
@@ -232,23 +231,16 @@ end
 local spent = false
 
 local STEPS: { Step } = {
-	{
-		Target = "RollButton",
-		Side = "Above",
-		LiftReel = true,
-		Text = "Draw another relic!",
-		Done = function(player)
-			return number(player, "TotalScans") >= startScans + 1
-		end,
-	},
+	-- Dec 21 trim (Denis: "the tutorial is too long/boring"): one roll step instead of two (the
+	-- beginner's-luck Rare lands by roll 3, Config.BeginnerLuck), the Backpack step folded into Equip
+	-- Best's fallback, "tap outside to close" and the open-Pedestals step dropped.
 	{
 		Target = "RollButton",
 		Side = "Above",
 		LiftReel = true,
 		Text = function(player)
 			local left = math.max(1, ROLLS_TO_LEARN - number(player, "TotalScans"))
-			local rolls = if left == 1 then "1 more time" else `{left} more times`
-			return `Nice! Roll {rolls}. The bar at the top shows what opens next.`
+			return if left == 1 then "Draw a relic! 1 more roll." else `Draw a relic! Roll {left} times.`
 		end,
 		Done = function(player)
 			return number(player, "TotalScans") >= ROLLS_TO_LEARN
@@ -266,17 +258,6 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		-- Left of the button: above it the bubble covered the roll card (the last find).
-		Target = "BackpackButton",
-		Side = "Left",
-		Text = "Your relics earn CE on pedestals. Open your Backpack.",
-		Done = function(player)
-			local ui = player:FindFirstChildOfClass("PlayerGui")
-			local menu = ui and ui:FindFirstChild("RelicsMenu", true)
-			return menu ~= nil and (menu :: GuiObject).Visible
-		end,
-	},
-	{
 		-- Left of the button: above it the bubble covered the relic cards it talks about.
 		Target = "RelicsMenu/EquipBest",
 		Side = "Left",
@@ -285,15 +266,7 @@ local STEPS: { Step } = {
 		Done = function()
 			return pressed
 		end,
-		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Open your Backpack and press Equip Best." },
-	},
-	{
-		Target = "RelicsMenu/EquipBest",
-		Side = "Left",
-		Text = "Nice! Tap outside to close.",
-		Done = function()
-			return not menuShown("RelicsMenu")
-		end,
+		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." },
 	},
 	{
 		Target = TOP,
@@ -312,17 +285,6 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		Target = "ShrineButton",
-		Gate = "Pedestals",
-		Side = "Right",
-		Text = "Spend your CE on Pedestals.",
-		Done = function(player)
-			local ui = player:FindFirstChildOfClass("PlayerGui")
-			local menu = ui and ui:FindFirstChild("ShrineMenu", true)
-			return menu ~= nil and (menu :: GuiObject).Visible
-		end,
-	},
-	{
 		Target = "ShrineMenu/Upgrade",
 		Gate = "Pedestals",
 		Side = "Below",
@@ -330,7 +292,7 @@ local STEPS: { Step } = {
 		Done = function()
 			return spent
 		end,
-		Fallback = { Target = "ShrineButton", Side = "Right", Text = "Save up CE, then upgrade a pedestal." },
+		Fallback = { Target = "ShrineButton", Side = "Right", Text = "Spend your CE: open Pedestals and upgrade one." },
 	},
 	{
 		Target = "UpgradesButton",
@@ -721,7 +683,6 @@ function Onboarding.Start(screen: ScreenGui)
 		spent = false
 		sealed = false
 		pressed = false
-		startScans = number(player, "TotalScans")
 		startCE = number(player, "CE")
 		GroundGuide.SetTarget(step.Guide)
 		if not step.LiftReel then

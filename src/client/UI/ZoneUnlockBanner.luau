@@ -14,13 +14,21 @@ local UIKit = require(script.Parent.UIKit)
 local ZoneUnlockBanner = {}
 
 local HOLD = 3.4
-local SIZE = Vector2.new(600, 236)
+local SIZE = Vector2.new(600, 272)
 local GOLD = BannerArt.Gold
 local GOLD_DARK = BannerArt.GoldDark
 local VIOLET = BannerArt.Violet
 local PAPER = Color3.fromRGB(236, 226, 204)
 local BAND_DEPTH = { Edge = 1, Deep = 2, Heart = 3 }
 local BAND_NAMES = { Edge = "EDGE", Deep = "DEEP", Heart = "HEART" }
+-- Dec 21 (Denis: players skim banners): the ribbon says what happened ("NEW ZONE OPEN") and one
+-- line says why go, pointing at the beam of light where the arrows end (ZoneGateView). Streak
+-- figures are Config.HuntStreak.Gains relative to the Edge (0.1 / 0.2 / 0.3 per seal).
+local WHY = {
+	Edge = "A new place to hunt \u{00B7} follow the light",
+	Deep = "2x hunt streak per seal \u{00B7} follow the light",
+	Heart = "3x hunt streak per seal \u{00B7} follow the light",
+}
 local tween = BannerArt.tween
 
 local screenGui: ScreenGui? = nil
@@ -131,13 +139,13 @@ local function play(zones: { { Name: string, Band: string } })
 	local seal = { ofudaHalf(gate, -1), ofudaHalf(gate, 1) }
 
 	local single = #zones == 1
-	local ribbon = BannerArt.ribbon(root, 170, SIZE.X - 70, if single then string.upper(zones[1].Name) else `{#zones} NEW ZONES`)
+	local ribbon = BannerArt.ribbon(root, 170, SIZE.X - 70, if single then "NEW ZONE OPEN" else `{#zones} NEW ZONES OPEN`)
 
 	-- Under the ribbon: the band's name and its depth pips, or the list of zones.
 	local pill = BannerArt.pill(root, 204)
 	local pips = {}
 	if single then
-		BannerArt.pillLabel(pill, BAND_NAMES[zones[1].Band] or string.upper(zones[1].Band), 0)
+		BannerArt.pillLabel(pill, `{string.upper(zones[1].Name)} \u{00B7} {BAND_NAMES[zones[1].Band] or string.upper(zones[1].Band)}`, 0)
 		UIKit.create("Frame", { Size = UDim2.fromOffset(6, 1), BackgroundTransparency = 1, LayoutOrder = 1, Parent = pill })
 		local depth = BAND_DEPTH[zones[1].Band] or 1
 		for i = 1, 3 do
@@ -154,6 +162,15 @@ local function play(zones: { { Name: string, Band: string } })
 		end
 		BannerArt.pillLabel(pill, table.concat(names, "  \u{00B7}  "), 0).TextSize = 17
 	end
+
+	-- Why go there, and where: the beam of light the ground arrows lead to.
+	local why = BannerArt.pill(root, 240)
+	BannerArt.pillLabel(
+		why,
+		if single then WHY[zones[1].Band] or WHY.Edge else "Follow the light to a new zone",
+		0,
+		Color3.fromRGB(244, 238, 255)
+	).TextSize = 16
 
 	Sounds.Play("Shine")
 	-- The seal tears: the two paper halves fly apart, a flash fills the gate, sparks burst out.
@@ -189,6 +206,9 @@ local function play(zones: { { Name: string, Band: string } })
 		ribbon.Unfurl()
 		task.delay(0.18, function()
 			BannerArt.showPill(pill)
+		end)
+		task.delay(0.45, function()
+			BannerArt.showPill(why)
 		end)
 		for index, slot in pips do
 			BannerArt.popPip(slot, 0.3 + index * 0.12)
