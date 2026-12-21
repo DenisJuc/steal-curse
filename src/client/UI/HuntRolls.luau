@@ -1,7 +1,7 @@
 -- End-of-hunt rolls: once the capture animation is over, the hunt's finds roll as a row of
 -- omikuji papers (no boxes) in the middle of the screen. Each paper unrolls, flickers through
--- relics and gets its tier seal stamped; the captured relic goes first and the rarest finds land
--- last. Every find gets a paper, 5 papers per wave (Skip ends it). Purely cosmetic: everything was granted and saved by the server before this starts.
+-- relics and gets its tier seal stamped; the captured relic goes first, then the bonus finds in a
+-- random order (Dec 21). Every find gets a paper, 5 papers per wave (Skip ends it). Purely cosmetic: everything was granted and saved by the server before this starts.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -86,16 +86,6 @@ local finishing: (() -> ())? = nil
 
 local function ink(color: Color3): Color3
 	return color:Lerp(BLACK, 0.35)
-end
-
-local function tierIndex(relicId: string): number
-	local relic = RelicConfig.ById[relicId]
-	return if relic then RarityConfig.IndexById[relic.Tier] or 0 else 0
-end
-
--- Sort key: tier first, mutated above plain within a tier.
-local function rarityKey(result: any): number
-	return tierIndex(result.Id) * 2 + (if result.Mutation then 1 else 0)
 end
 
 local function showRelic(holder: Frame, slot: number, relicId: string)
@@ -519,9 +509,12 @@ function HuntRolls.Play(results: { any }, header: Header?, onDone: () -> ())
 			table.insert(if result.Source == "Capture" then captured else bonus, result)
 		end
 	end
-	table.sort(bonus, function(a, b)
-		return rarityKey(a) < rarityKey(b)
-	end)
+	-- Dec 21 (Denis: sorted rows were "really bad", players learn the good ones come last): the
+	-- same finds in a random order, so every paper can be the big one.
+	for i = #bonus, 2, -1 do
+		local j = math.random(1, i)
+		bonus[i], bonus[j] = bonus[j], bonus[i]
+	end
 	local queue = table.clone(captured)
 	table.move(bonus, 1, #bonus, #queue + 1, queue)
 
