@@ -26,6 +26,8 @@ export type Header = {
 	BonusMultiplier: number?,
 	Tags: { string }?,
 	CollectionEssence: number?,
+	-- Replaces "Sealed!  +N bonus finds" (reward rolls from bounties and offering boxes, Dec 21).
+	Title: string?,
 }
 
 local PAPER_SIZE = Vector2.new(124, 172)
@@ -480,6 +482,11 @@ local function setQuiet(root: Frame, on: boolean)
 end
 
 -- Stops the rolls now (a newer hunt, or Spirit Sight).
+-- True while a batch is rolling on the papers (a reward batch waits for a hunt's to end).
+function HuntRolls.IsPlaying(): boolean
+	return finishing ~= nil
+end
+
 function HuntRolls.Finish()
 	local callback = finishing
 	finishing = nil
@@ -521,7 +528,9 @@ function HuntRolls.Play(results: { any }, header: Header?, onDone: () -> ())
 	local count = header and header.BonusCount or #results - #captured
 	local boost = header and header.BonusMultiplier
 	local essence = header and header.CollectionEssence
-	current.Header.Text = if type(essence) == "number" and essence > 0
+	current.Header.Text = if header and header.Title
+		then header.Title
+		elseif type(essence) == "number" and essence > 0
 		then `Sealed!  +{count} bonus finds · +{essence} Essence`
 		else `Sealed!  +{count} bonus finds`
 		.. (if boost and boost > 1 then `  (x{Format.multiplier(boost)})` else "")

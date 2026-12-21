@@ -19,6 +19,7 @@ local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local Settings = require(script.Parent.Parent.Settings)
 local RollKit = require(script.Parent.RollStyles.RollKit)
 local UIKit = require(script.Parent.UIKit)
+local HuntRolls = require(script.Parent.HuntRolls)
 
 local DiscoveryResult = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DiscoveryResult") :: RemoteEvent
 
@@ -194,8 +195,60 @@ local function releaseSlip(ticket: number)
 	end
 end
 
+-- Dec 21 (Denis: free rolls "should roll like when u hunt", not just land in the Backpack): a
+-- bounty's or offering box's reward rolls play on the hunt's papers (HuntRolls), one batch at a
+-- time and never over a hunt's own, then reach the feed and reveals like a hunt's finds.
+local REWARD_TITLES = { Bounty = "Bounty reward", Offering = "Offering" }
+local rewardBusy = false
+local mainScreen: ScreenGui? = nil
+-- A menu is open (the Bounties board where the reward was claimed): the papers wait until it closes.
+local function menuOpen(): boolean
+	for _, child in if mainScreen then mainScreen:GetChildren() else {} do
+		if child:IsA("GuiObject") and child.Visible and child:GetAttribute("Modal") then
+			return true
+		end
+	end
+	return false
+end
+local rewardWaiting: { { any } } = {}
+local function rewardTitle(results: { any }): string?
+	for _, result in results do
+		if type(result) == "table" and REWARD_TITLES[result.Source] then
+			return `{REWARD_TITLES[result.Source]}!  +{#results} rolls`
+		end
+	end
+	return nil
+end
+local playReward: (results: { any }) -> ()
+function playReward(results: { any })
+	if rewardBusy then
+		table.insert(rewardWaiting, results)
+		return
+	end
+	rewardBusy = true
+	task.spawn(function()
+		-- Never cut a hunt's papers short, nor roll behind an open menu (at most ~20 s, then roll).
+		local deadline = os.clock() + 60
+		while (HuntRolls.IsPlaying() or menuOpen()) and os.clock() < deadline do
+			task.wait(0.25)
+		end
+		HuntRolls.Play(results, { Title = rewardTitle(results) }, function()
+			dispatch(results, true)
+			rewardBusy = false
+			local nextBatch = table.remove(rewardWaiting, 1)
+			if nextBatch then
+				playReward(nextBatch)
+			end
+		end)
+	end)
+end
+
 function onResults(results: any)
 	if type(results) ~= "table" then
+		return
+	end
+	if rewardTitle(results) then
+		playReward(results)
 		return
 	end
 	if isHunt(results) then
@@ -332,6 +385,7 @@ end
 
 -- `anchor` is the bottom bar: the roll sits centered just above it, following its size changes.
 function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
+	mainScreen = screen
 	local holder = UIKit.create("Frame", {
 		Name = "RollReel",
 		AnchorPoint = Vector2.new(0.5, 1),
