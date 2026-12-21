@@ -335,7 +335,7 @@ Config.Debug = {
 	MaxSimulatedRolls = 1000000,
 	-- Studio only (Dec 19 video): every Play starts on a showcase save (no intro, tutorials, tips,
 	-- SFX mixer or analytics panel; /showcase runs by itself). Set false when the video is done.
-	ShowcaseStart = true,
+	ShowcaseStart = false,
 }
 
 -- Persistence (ProfileStore). Never one DataStore write per scan: ProfileStore autosaves every 5 min and
@@ -862,12 +862,12 @@ Config.Hunt = {
 -- Codex fill (Dec 9, Denis: "you always find the ones you were missing and in the end it evens out
 -- in the Codex"). See CodexFill. Rarity odds never change; both rules act inside the rolled rarity.
 -- Beginner's luck (BeginnerLuck module, Dec 19): a new player's first Rare+ comes by roll ByRoll at
--- the latest (40 s at the base 4 s scan; GPT 6.3: 15 missed players who leave in the first minute),
--- once per account. Only the player's own rolls count (not bounty or offering rewards).
+-- the latest, once per account. Dec 21: 10 -> 3 (funnel: 45% still left between First Roll and
+-- First Rare+, before roll 10), so the first big card lands ~12 s into rolling. Only the player's own rolls count (not bounty or offering rewards).
 Config.BeginnerLuck = {
 	Enabled = true,
 	FloorTier = "Rare",
-	ByRoll = 10,
+	ByRoll = 3,
 }
 
 Config.CodexFill = {

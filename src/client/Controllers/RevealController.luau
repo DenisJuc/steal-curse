@@ -51,6 +51,8 @@ local GLOW_TRANSPARENCY = 0.72
 local FLASH_FLOOR = 0.78
 -- From this tier up every find gets the overlay and the full-width band.
 local BAND_INDEX = RarityConfig.IndexById.Legendary or 5
+-- Dec 21 (tester: "blasted with common notifications" in the first rolls): only Rare+ gets the centre card.
+local CARD_INDEX = RarityConfig.IndexById.Rare or 3
 -- Room above and below the card for the rarity name and the odds.
 local BAND_MARGIN = 92
 local BAND_STEP_HEIGHT = 34
@@ -907,7 +909,9 @@ local function onResults(results: { any }, hunt: boolean)
 		-- get their line in the top feed (DiscoveryFeed) and nothing in the middle of the screen.
 		-- A Fortune Slip always gets its card: it is a gift the player chose to open.
 		local slip = result.Source == "Fortune Slip"
-		local big = result.First == true or result.Upgrade == true or slip
+		-- Dec 21: new Commons/Uncommons get the feed line and the small projection only, so the first
+		-- card a new player sees is their first Rare (beginner's luck).
+		local big = (index >= CARD_INDEX and (result.First == true or result.Upgrade == true)) or slip
 		local category: Presentation.Category = "Small"
 		if big then
 			category = Presentation.category(index, MEDIUM_INDEX, LARGE_INDEX, true)
