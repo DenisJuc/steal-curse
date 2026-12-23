@@ -45,6 +45,24 @@ type Board = { Key: string, Title: string, Store: OrderedDataStore?, Rows: { Tex
 type Entry = { UserId: number, Name: string, Value: number, Find: BestFind.Find? }
 
 local live = not RunService:IsStudio()
+
+-- Accounts never ranked on the public boards or monuments (their save is untouched): the owner
+-- (Dec 23, Denis: "take me out of the leaderboards") and, while Config.Launch.CarriedOnBoards is
+-- off, the carried testers. Studio still ranks everyone, so the boards can be tested.
+local HIDDEN: { [number]: boolean } = { [153530464] = true }
+if Config.Save.CarryStoreName and not Config.Launch.CarriedOnBoards then
+	for _, userId in CarriedSaves.ids() do
+		HIDDEN[userId] = true
+	end
+end
+local hiddenCount = 0
+for _ in HIDDEN do
+	hiddenCount += 1
+end
+local function isHidden(userId: number): boolean
+	return live and HIDDEN[userId] == true
+end
+
 -- Studio ranks only this server, so it can refresh often.
 local READ_SECONDS = if live then 120 else 15
 local boards: { Board } = {}
@@ -187,8 +205,7 @@ local function writeScores(player: Player)
 	if not live then
 		return
 	end
-	-- Carried testers (Config.Launch) stay off the public boards, which start empty at launch.
-	if DataService.IsCarried(player) and not Config.Launch.CarriedOnBoards then
+	if isHidden(player.UserId) then
 		return
 	end
 	local now = scores(player)
@@ -239,12 +256,13 @@ end
 local function readBoard(board: Board)
 	local store = board.Store
 	if live and store then
-		local ok, pages = pcall(store.GetSortedAsync, store, false, ROWS)
+		-- A few extra, so a hidden account still in the store never leaves a gap in the top 10.
+		local ok, pages = pcall(store.GetSortedAsync, store, false, ROWS + hiddenCount)
 		if ok then
 			local entries: { Entry } = {}
 			for _, item in pages:GetCurrentPage() do
 				local userId = tonumber(item.key)
-				if userId then
+				if userId and not isHidden(userId) then
 					table.insert(entries, { UserId = userId, Name = nameOf(userId), Value = item.value })
 				end
 			end
@@ -261,7 +279,7 @@ local function readBoard(board: Board)
 	for _, player in Players:GetPlayers() do
 		local now = scores(player)
 		local value = if now then (now :: any)[board.Key] :: number else 0
-		if now and value > 0 then
+		if now and value > 0 and not isHidden(player.UserId) then
 			table.insert(entries, {
 				UserId = player.UserId,
 				Name = player.DisplayName,
@@ -416,26 +434,21 @@ function LeaderboardService.Init()
 	if live then
 		local ok, result = pcall(DataStoreService.GetDataStore, DataStoreService, `BestFind_v{Config.Save.LeaderboardVersion or 1}`)
 		bestFinds = if ok then result else nil
-		-- Dec 18: carried testers who played before their writes were blocked are taken back off the
-		-- public boards (and their saved find), on every server start while they stay off the boards.
-		if Config.Save.CarryStoreName and not Config.Launch.CarriedOnBoards then
-			task.spawn(function()
-				for _, userId in CarriedSaves.ids() do
-					local key = tostring(userId)
-					for _, board in boards do
-						if board.Store then
-							pcall(board.Store.RemoveAsync, board.Store, key)
-						end
-					end
-					if bestFinds then
-						pcall(bestFinds.RemoveAsync, bestFinds, key)
-					end
-				end
+		-- Scores a hidden account saved before it was hidden are taken back off the boards (and its
+		-- saved find), on every server start.
+		task.spawn(function()
+			for userId in HIDDEN do
+				local key = tostring(userId)
 				for _, board in boards do
-					readBoard(board)
+					if board.Store then
+						pcall(board.Store.RemoveAsync, board.Store, key)
+					end
 				end
-			end)
-		end
+				if bestFinds then
+					pcall(bestFinds.RemoveAsync, bestFinds, key)
+				end
+			end
+		end)
 	end
 
 	Players.PlayerAdded:Connect(setupStats)
