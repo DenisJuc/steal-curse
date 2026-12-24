@@ -22,10 +22,33 @@ local ItemsTab = {}
 
 local ICON_SIZE = 128
 local STRIP_HEIGHT = 40
--- Icon block: glow + title, headline, minutes and blurb (see the card builder).
-local BODY_HEIGHT = ICON_SIZE + 52 + 126
--- Time bar and Use button along the card's bottom.
-local BOTTOM_HEIGHT = 80
+local TIME_BAR = 24
+-- A page lower than this (before the menu's scale) goes without the strip.
+local SHORT_PAGE = 260
+-- The icon block: potion, title, headline, minutes and blurb. Bottom = the time bar and Use button
+-- under it. Phones (Dec 24, Denis's iPhone: the count badge was under the header and the time bar on
+-- the text): a smaller potion and no blurb (the headline says it), so it fits the shorter card.
+type Layout = { Icon: number, IconY: number, Rays: number, BadgeY: number, TextY: number, Body: number, Bottom: number, Blurb: boolean }
+local WIDE: Layout = {
+	Icon = ICON_SIZE,
+	IconY = 14 + (ICON_SIZE + 26) / 2,
+	Rays = 110,
+	BadgeY = 26,
+	TextY = ICON_SIZE + 52,
+	Body = ICON_SIZE + 52 + 126,
+	Bottom = 80,
+	Blurb = true,
+}
+local PHONE: Layout = {
+	Icon = 84,
+	IconY = 46,
+	Rays = 50,
+	BadgeY = 20,
+	TextY = 94,
+	Body = 172,
+	Bottom = 92,
+	Blurb = false,
+}
 local IDLE_TEXT = "Potions drop from spirit hunts, Gifts, Bounties and Codex rewards."
 
 type Card = {
@@ -103,6 +126,19 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		}),
 	})
 	UIKit.ink(strip, 3, true)
+	-- The shortest phones (360 px tall) have no room for both: the cards take the strip's space, and
+	-- a potion's own time bar says what Use did.
+	local function fitStrip()
+		local scale = strip.AbsoluteSize.Y / STRIP_HEIGHT
+		if scale <= 0 then
+			return
+		end
+		local short = page.AbsoluteSize.Y / scale < SHORT_PAGE
+		strip.Visible = not short
+		grid.Size = UDim2.new(1, 0, 1, if short then 0 else -(STRIP_HEIGHT + 10))
+	end
+	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitStrip)
+	task.defer(fitStrip)
 	local stripIcon = Icons.image(strip, "Info", 24)
 	if stripIcon then
 		stripIcon.LayoutOrder = 1
@@ -185,29 +221,28 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 
 		-- Icon and text sit in one block centred in the space above the bar and button, so a card
 		-- has no empty middle on tall screens (Dec 5 review).
+		local layout = WIDE
 		local body = UIKit.create("Frame", {
 			Name = "Body",
 			BackgroundTransparency = 1,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, -BOTTOM_HEIGHT / 2),
-			Size = UDim2.new(1, 0, 0, BODY_HEIGHT),
 			Parent = frame,
 		})
 		-- Grow the block with the card (up to 1.35x) so tall screens get a bigger potion, not a gap.
 		local bodyScale = UIKit.create("UIScale", { Parent = body })
+		local track: Frame
 		local function fitBody()
-			-- AbsoluteSize includes the menu's own UIScale; measure it from the body to stay in offsets.
-			local outer = body.AbsoluteSize.Y / math.max(BODY_HEIGHT * bodyScale.Scale, 1)
+			-- AbsoluteSize includes the menu's own UIScale; the time bar (a fixed height, outside the
+			-- body) gives it, so the measure never depends on the size set here before.
+			local outer = track.AbsoluteSize.Y / TIME_BAR
 			if outer <= 0 then
 				return
 			end
-			local room = frame.AbsoluteSize.Y / outer - BOTTOM_HEIGHT - 16
-			local scale = math.clamp(room / BODY_HEIGHT, 0.75, 1.35)
+			local room = frame.AbsoluteSize.Y / outer - layout.Bottom - (if layout.Blurb then 16 else 4)
+			local scale = math.clamp(room / layout.Body, if layout.Blurb then 0.75 else 0.6, 1.35)
 			bodyScale.Scale = scale
-			body.Size = UDim2.new(1 / scale, 0, 0, BODY_HEIGHT)
+			body.Size = UDim2.new(1 / scale, 0, 0, layout.Body)
 		end
-		frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBody)
-		task.defer(fitBody)
 		-- The potion, big, on a slowly turning sunburst.
 		local glow = UIKit.create("ImageLabel", {
 			Name = "Glow",
@@ -215,22 +250,18 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			ImageTransparency = 0.15,
 			BackgroundTransparency = 1,
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, 14 + (ICON_SIZE + 26) / 2),
-			Size = UDim2.fromOffset(ICON_SIZE + 110, ICON_SIZE + 110),
 			Parent = body,
 		})
 		table.insert(spinners, glow)
 		local icon: GuiObject? = Icons.image(body, `Potion{item.Effect}`, ICON_SIZE)
 		if icon then
 			icon.AnchorPoint = Vector2.new(0.5, 0.5)
-			icon.Position = UDim2.new(0.5, 0, 0, 14 + (ICON_SIZE + 26) / 2)
 			icon.ZIndex = glow.ZIndex + 1
 		end
 		-- Count badge on the glow's top right.
 		local badge = UIKit.create("Frame", {
 			Name = "Badge",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, ICON_SIZE / 2 + 6, 0, 26),
 			Size = UDim2.fromOffset(0, 30),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundColor3 = bright.Red,
@@ -251,39 +282,35 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			Parent = badge,
 		}, 2.5)
 
-		local y = ICON_SIZE + 52
-		UIKit.inkLabel({
+		local title = UIKit.inkLabel({
 			Name = "Title",
 			Text = item.Name,
 			TextSize = 26,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, y - 4),
 			Size = UDim2.new(1, 0, 0, 30),
 			Parent = body,
 		}, 3.5)
-		UIKit.inkLabel({
+		local effect = UIKit.inkLabel({
 			Name = "Headline",
 			Text = headline(item),
 			TextSize = 30,
 			TextColor3 = Color3.fromRGB(255, 232, 64),
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, y + 28),
 			Size = UDim2.new(1, 0, 0, 32),
 			Parent = body,
 		}, 3.5)
-		UIKit.label({
+		local minutes = UIKit.label({
 			Name = "Minutes",
 			Text = `for {math.round(item.DurationSeconds / 60)} minutes`,
 			FontFace = UIKit.TitleFont,
 			TextSize = 16,
 			TextColor3 = bright.Text,
 			TextXAlignment = Enum.TextXAlignment.Center,
-			Position = UDim2.fromOffset(0, y + 58),
 			Size = UDim2.new(1, 0, 0, 18),
 			Parent = body,
 		})
 
-		UIKit.label({
+		local blurb = UIKit.label({
 			Name = "Description",
 			Text = BLURBS[item.Effect] or item.Description,
 			TextSize = 16,
@@ -291,21 +318,41 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 			TextColor3 = bright.Text,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
-			Position = UDim2.fromOffset(16, y + 86),
 			Size = UDim2.new(1, -32, 0, 40),
 			Parent = body,
 		})
+		UIKit.watchCompact(function(compact: boolean)
+			layout = if compact then PHONE else WIDE
+			local y = layout.TextY
+			body.Position = UDim2.new(0.5, 0, 0.5, -layout.Bottom / 2)
+			body.Size = UDim2.new(1, 0, 0, layout.Body)
+			bodyScale.Scale = 1
+			glow.Position = UDim2.new(0.5, 0, 0, layout.IconY)
+			glow.Size = UDim2.fromOffset(layout.Icon + layout.Rays, layout.Icon + layout.Rays)
+			if icon then
+				icon.Position = UDim2.new(0.5, 0, 0, layout.IconY)
+				icon.Size = UDim2.fromOffset(layout.Icon, layout.Icon)
+			end
+			badge.Position = UDim2.new(0.5, layout.Icon / 2 + 6, 0, layout.BadgeY)
+			title.Position = UDim2.fromOffset(0, y - 4)
+			effect.Position = UDim2.fromOffset(0, y + 28)
+			minutes.Position = UDim2.fromOffset(0, y + 58)
+			blurb.Position = UDim2.fromOffset(16, y + 86)
+			blurb.Visible = layout.Blurb
+			task.defer(fitBody)
+		end)
 
 		-- Time left bar.
-		local track = UIKit.create("Frame", {
+		track = UIKit.create("Frame", {
 			Name = "TimeBar",
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -66),
-			Size = UDim2.new(1, -28, 0, 24),
+			Size = UDim2.new(1, -28, 0, TIME_BAR),
 			BackgroundColor3 = Color3.fromRGB(60, 52, 80),
 			Parent = frame,
 		}, { UIKit.corner(12) })
 		UIKit.ink(track, 2.5, true)
+		frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitBody)
 		local fill = UIKit.create("Frame", {
 			Name = "Fill",
 			Size = UDim2.fromScale(0, 1),

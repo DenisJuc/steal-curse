@@ -7,6 +7,7 @@
 -- and sprinting there costs no stamina (purple wind trails your feet; a hint shows the first time).
 
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -128,6 +129,9 @@ function SprintController.Start(screen: ScreenGui, anchor: GuiObject?)
 	local runButton: TextButton
 	UIKit.watchMenus(screen, function(open: boolean)
 		menuOpen = open
+		-- Roblox's jump button and thumbstick step aside too (Dec 24, Denis's iPhone: the jump button
+		-- sat on the potions' Use and on the Showcases' buttons).
+		GuiService.TouchControlsEnabled = not open
 		if open and runButton then
 			runButton.Visible = false
 		end

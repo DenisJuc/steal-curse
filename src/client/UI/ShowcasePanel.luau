@@ -30,6 +30,9 @@ local TOP = 44
 local LIST_WIDTH = 220
 local TILE_HEIGHT = 58
 local PREVIEW_HEIGHT = 270
+-- Phones: the preview takes this much of the detail's width and everything else sits beside it.
+-- Under it (Dec 24, Denis's iPhone) the name, bonus and Upgrade button fell off the screen.
+local PHONE_PREVIEW = 0.4
 local PIP = 34
 local SPIN_SPEED = 0.35
 -- The strength rail left of the list (dim at the top, gold at the bottom).
@@ -191,7 +194,8 @@ function ShowcasePanel.Start(
 			return
 		end
 		local tiles = #ShowcaseConfig.Showcases * (TILE_HEIGHT + 6) - 1
-		local tall = math.min(tiles, list.AbsoluteSize.Y / scale) - 20 - 26
+		-- When the list scrolls, STRONG (30 px under the rail) has to stay above its bottom edge.
+		local tall = math.min(tiles - 46, list.AbsoluteSize.Y / scale - 64)
 		rail.Size = UDim2.fromOffset(8, math.max(40, math.floor(tall)))
 	end
 	list:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRail)
@@ -271,38 +275,46 @@ function ShowcasePanel.Start(
 		pips[level] = pip
 	end
 
+	-- Name, bonus and buttons: under the preview, or beside it on phones. Scrolls if it ever runs out
+	-- of room; its padding leaves space for the buttons' ink borders.
+	local info = UIKit.create("ScrollingFrame", {
+		Name = "Info",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		Parent = side,
+	}, {
+		UIKit.create("UIPadding", {
+			PaddingLeft = UDim.new(0, 5),
+			PaddingTop = UDim.new(0, 5),
+			PaddingBottom = UDim.new(0, 3),
+		}),
+	})
 	local nameLabel = UIKit.label({
 		Name = "Name",
 		FontFace = UIKit.TitleFont,
-		TextSize = 24,
-		Position = UDim2.fromOffset(2, PREVIEW_HEIGHT + 8),
-		Size = UDim2.new(1, -4, 0, 28),
-		Parent = side,
+		Parent = info,
 	})
 	local descLabel = UIKit.label({
 		Name = "Description",
-		TextSize = 15,
 		TextColor3 = colors.SubText,
 		TextWrapped = true,
-		Position = UDim2.fromOffset(2, PREVIEW_HEIGHT + 38),
-		Size = UDim2.new(1, -4, 0, 36),
-		Parent = side,
+		Parent = info,
 	})
 	local bonusLabel = UIKit.label({
 		Name = "Bonus",
-		TextSize = 17,
 		RichText = true,
 		TextWrapped = true,
-		Position = UDim2.fromOffset(2, PREVIEW_HEIGHT + 76),
-		Size = UDim2.new(1, -4, 0, 24),
-		Parent = side,
+		Parent = info,
 	})
 	local actions = UIKit.create("Frame", {
 		Name = "Actions",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, PREVIEW_HEIGHT + 106),
 		Size = UDim2.new(1, 0, 0, 44),
-		Parent = side,
+		Parent = info,
 	}, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -313,9 +325,9 @@ function ShowcasePanel.Start(
 	local extras = UIKit.create("Frame", {
 		Name = "Extras",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, PREVIEW_HEIGHT + 158),
-		Size = UDim2.new(1, 0, 1, -(PREVIEW_HEIGHT + 158)),
-		Parent = side,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Size = UDim2.fromScale(1, 0),
+		Parent = info,
 	}, {
 		UIKit.create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -324,11 +336,53 @@ function ShowcasePanel.Start(
 			Padding = UDim.new(0, 6),
 		}),
 	})
+	local phone = false
+	UIKit.watchCompact(function(compact: boolean)
+		phone = compact
+		stage.Size = if compact then UDim2.fromScale(PHONE_PREVIEW, 1) else UDim2.new(1, 0, 0, PREVIEW_HEIGHT)
+		lockedVeil.TextSize = if compact then 16 else 22
+		info.Position = if compact then UDim2.new(PHONE_PREVIEW, 7, 0, -5) else UDim2.fromOffset(-5, PREVIEW_HEIGHT + 3)
+		info.Size = if compact
+			then UDim2.new(1 - PHONE_PREVIEW, -10, 1, 5)
+			else UDim2.new(1, 10, 1, -(PREVIEW_HEIGHT + 3))
+		nameLabel.TextSize = if compact then 21 else 24
+		descLabel.TextSize = if compact then 14 else 15
+		bonusLabel.TextSize = if compact then 15 else 17
+		-- { top, height } of each row.
+		local rows = if compact
+			then { { 0, 24 }, { 26, 36 }, { 64, 38 }, { 108, 44 }, { 160, 0 } }
+			else { { 0, 28 }, { 30, 36 }, { 68, 24 }, { 98, 44 }, { 150, 0 } }
+		for index, row in { nameLabel, descLabel, bonusLabel, actions, extras } :: { GuiObject } do
+			row.Position = UDim2.fromOffset(0, rows[index][1])
+			-- A scrolling frame's padding moves its rows but does not narrow them: 5 px each side for
+			-- the ink borders plus the scroll bar.
+			row.Size = UDim2.new(1, -14, 0, rows[index][2])
+		end
+		if render then
+			render()
+		end
+	end)
 
 	-- The turning preview model.
 	local shownKey = ""
 	local shown: Model? = nil
 	local spin = 0
+	-- Puts the camera where the whole model fits: a preview taller than wide (phones) needs it
+	-- further back, as the field of view is the vertical one.
+	local function frameShown()
+		local model = shown
+		if not model then
+			return
+		end
+		local box, size = model:GetBoundingBox()
+		local view = viewport.AbsoluteSize
+		local narrow = if view.X > 0 and view.Y > 0 then math.min(1, view.X / view.Y) else 1
+		local radius = math.max(size.X, size.Z) * 0.5
+		local distance = radius / (math.tan(math.rad(camera.FieldOfView / 2)) * narrow) * 1.12
+		local center = Vector3.new(0, box.Position.Y - size.Y * 0.08, 0)
+		camera.CFrame = CFrame.lookAt(center + Vector3.new(0, radius * 0.45, -distance), center)
+	end
+	viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(frameShown)
 	local function showPreview(id: string, level: number)
 		local key = `{id}_{level}`
 		if key == shownKey and shown then
@@ -349,11 +403,7 @@ function ShowcasePanel.Start(
 		model.Parent = viewport
 		model:SetAttribute("Home", model:GetPivot())
 		shown = model
-		local box, size = model:GetBoundingBox()
-		local radius = math.max(size.X, size.Z) * 0.5
-		local distance = radius / math.tan(math.rad(camera.FieldOfView / 2)) * 1.12
-		local center = Vector3.new(0, box.Position.Y - size.Y * 0.08, 0)
-		camera.CFrame = CFrame.lookAt(center + Vector3.new(0, radius * 0.45, -distance), center)
+		frameShown()
 	end
 	RunService.RenderStepped:Connect(function(dt)
 		local model = shown
@@ -448,17 +498,18 @@ function ShowcasePanel.Start(
 			-- Room for the thumbnail is always kept; the server builds the preview models after the
 			-- client starts, so render() adds it once the model exists.
 			local left = THUMB + 12
-			UIKit.label({
+			local name = UIKit.label({
 				Name = "Title",
 				Text = showcase.Name,
 				TextSize = 17,
+				TextScaled = true,
 				TextColor3 = colors.Text,
 				TextStrokeTransparency = 0.55,
-				TextTruncate = Enum.TextTruncate.AtEnd,
 				Position = UDim2.fromOffset(left, 6),
 				Size = UDim2.new(1, -left - 6, 0, 22),
 				Parent = tile,
 			})
+			UIKit.create("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 11, Parent = name })
 			UIKit.label({
 				Name = "Status",
 				Text = "",
@@ -579,8 +630,8 @@ function ShowcasePanel.Start(
 			if cost then
 				local upgrade = UIKit.priceButton({
 					LayoutOrder = 1,
-					Size = UDim2.fromOffset(200, 44),
-					TextSize = 17,
+					Size = if phone then UDim2.new(0.6, -4, 0, 44) else UDim2.fromOffset(200, 44),
+					TextSize = if phone then 15 else 17,
 					Parent = actions,
 				}, "Upgrade", cost, function()
 					send("Upgrade", showcaseId)
@@ -590,8 +641,8 @@ function ShowcasePanel.Start(
 			local activeButton = UIKit.button({
 				LayoutOrder = 2,
 				Text = if isActive then "Active" else "Set active",
-				TextSize = 18,
-				Size = UDim2.fromOffset(150, 44),
+				TextSize = if phone then 16 else 18,
+				Size = if phone then UDim2.new(if cost then 0.4 else 1, -4, 0, 44) else UDim2.fromOffset(150, 44),
 				Parent = actions,
 			}, function()
 				if not isActive then
@@ -604,8 +655,8 @@ function ShowcasePanel.Start(
 			if unlock.Kind == "CE" and unlock.Price then
 				local buy = UIKit.priceButton({
 					LayoutOrder = 1,
-					Size = UDim2.fromOffset(200, 44),
-					TextSize = 17,
+					Size = if phone then UDim2.new(0.6, -4, 0, 44) else UDim2.fromOffset(200, 44),
+					TextSize = if phone then 15 else 17,
 					Parent = actions,
 				}, "Unlock", unlock.Price, function()
 					send("Unlock", showcaseId)
@@ -635,8 +686,10 @@ function ShowcasePanel.Start(
 				LayoutOrder = index,
 				Text = if unlocked then accessory.Name else `{accessory.Name} · find {relicName(accessory.RelicId)}`,
 				TextSize = 13,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, 30),
+				-- One per row on phones, cut with "..." rather than off the edge.
+				AutomaticSize = if phone then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+				Size = if phone then UDim2.new(1, 0, 0, 30) else UDim2.fromOffset(0, 30),
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				Parent = extras,
 			}, function()
 				send("ToggleAccessory", accessory.Id)

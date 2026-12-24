@@ -1267,13 +1267,13 @@ end
 -- Its rectangle in `screen`'s offsets, measured from Roblox's own TouchGui so it follows every
 -- device size; nil when no jump button is on screen (no touch controls, or they are hidden).
 -- Pieces in the bottom-right corner keep clear of it.
--- With `keepHidden`, a jump button Roblox hid for a moment (jump power 0 during a hunt) still counts,
+-- With `keepHidden`, a jump button hidden for a moment (jump power 0 in a hunt, an open menu) still counts,
 -- so stacks placed around it do not jump to another spot and back.
 function UIKit.jumpRect(screen: ScreenGui, keepHidden: boolean?): Rect?
 	local player = Players.LocalPlayer
 	local playerGui = player and player:FindFirstChildOfClass("PlayerGui")
 	local touchGui = playerGui and playerGui:FindFirstChild("TouchGui")
-	if not (touchGui and touchGui:IsA("ScreenGui") and touchGui.Enabled) then
+	if not (touchGui and touchGui:IsA("ScreenGui") and (touchGui.Enabled or keepHidden)) then
 		return nil
 	end
 	local frame = touchGui:FindFirstChild("TouchControlFrame")
