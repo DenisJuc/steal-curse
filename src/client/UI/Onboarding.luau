@@ -1,6 +1,6 @@
 -- First-run tutorial (GDD 15.1 onboarding), in the style of the big RNG games: each step points
 -- an arrow at one thing and waits until the player has actually done it (press ROLL, turn on
--- Auto Roll, Equip Best, collect CE, upgrade a pedestal, Upgrades; trimmed Dec 21), then a few short
+-- Auto Roll, Equip Best, collect CE, upgrade a pedestal, buy Luck; trimmed Dec 21), then a few short
 -- tips with a Next button. Shown while the "Hints" setting is On. It only covers what a new player
 -- has (ROLL, Auto Roll, Backpack, Upgrades): steps for a feature still locked by the roll-only start
 -- (Gate = a HudUnlocks gate) wait until that feature unlocks at its milestone, then show once
@@ -27,7 +27,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 
+local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
 local ZoneGates = require(ReplicatedStorage.Shared.ZoneGates)
 local Ambience = require(script.Parent.Parent.Effects.Ambience)
@@ -52,6 +55,10 @@ type Side = "Right" | "Below" | "Above" | "Left"
 -- Target: a descendant name under the screen, or "Menu/Name" for a name inside that menu.
 -- Done: polled while the step shows; nil means the step waits for Next (or STEP_SECONDS).
 -- Fallback: shown instead while Target is hidden (e.g. its menu is closed).
+-- After: runs once when Done passes (not on Skip).
+-- Where: picks target, side and text every frame instead of Target / Fallback, for a step that
+-- follows the player through several screens (nil hides the bubble).
+type Prompt = { Target: string, Side: Side, Text: string }
 type Step = {
 	Target: string,
 	Side: Side,
@@ -59,6 +66,8 @@ type Step = {
 	Text: string | (Player) -> string,
 	Done: ((Player) -> boolean)?,
 	Fallback: { Target: string, Side: Side, Text: string | (Player) -> string }?,
+	After: (() -> ())?,
+	Where: ((Player) -> Prompt?)?,
 	Skip: boolean?,
 	-- HudUnlocks gate: shown only once this feature is unlocked (at its unlock, or in a replay).
 	Gate: string?,
@@ -230,6 +239,64 @@ end
 -- Set when CE goes down (something was bought) since the step started.
 local spent = false
 
+-- Dec 24 (funnel: 27 of 63 new players with a Rare never bought anything): the Backpack stayed open
+-- after Equip Best with no tip showing. It closes by itself once the button's gain has played.
+local EQUIP_CLOSE_SECONDS = 0.9
+local function closeBackpack()
+	local ui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local menu = ui and ui:FindFirstChild("RelicsMenu", true)
+	if not (menu and menu:IsA("GuiObject")) then
+		return
+	end
+	-- Closed by the player meanwhile: a Backpack they open again is theirs to close.
+	local touched = false
+	local connection = menu:GetPropertyChangedSignal("Visible"):Connect(function()
+		touched = true
+	end)
+	task.delay(EQUIP_CLOSE_SECONDS, function()
+		connection:Disconnect()
+		if not touched and menu.Visible then
+			menu.Visible = false
+		end
+	end)
+end
+
+-- The first Luck rank's price, and whether the player can pay it now.
+local function firstLuck(player: Player): (number, boolean)
+	local cost = SkillConfig.cost(
+		SkillConfig.ById.CoreLuck,
+		0,
+		BalanceTrials.coreLuckCostOverride(),
+		number(player, "Rebirths")
+	) or 0
+	return cost, number(player, "CE") + 1e-9 >= cost
+end
+
+-- The first Luck purchase, from the HUD to the price (Dec 24: the tip used to end when Upgrades
+-- opened, before anything was bought). Picks up again wherever the player wanders to.
+local function luckPrompt(player: Player): Prompt?
+	local cost, affordable = firstLuck(player)
+	if not menuShown("SkillsMenu") then
+		if affordable then
+			return { Target = "UpgradesButton", Side = "Above", Text = "Spend your CE: open Upgrades." }
+		end
+		return { Target = TOP, Side = "Below", Text = `Collect {Format.number(cost)} CE from your glowing pads to buy Luck.` }
+	elseif not affordable then
+		return {
+			Target = "SkillsMenu/Close",
+			Side = "Left",
+			Text = `Luck costs {Format.number(cost)} CE. Close this and collect more from your pads.`,
+		}
+	elseif hudShown("CoreLuck_1") then
+		return { Target = "SkillsMenu/CoreLuck_Price", Side = "Right", Text = "Tap the price to buy Luck: rarer relics." }
+	elseif hudShown("Hubs") then
+		return { Target = "SkillsMenu/Resonance", Side = "Below", Text = "Tap Resonance: your Luck is in here." }
+	end
+	-- Another branch's map. Not its "< Hubs" button: on a computer Roblox's open chat window lies over
+	-- that corner and takes the click. Upgrades always reopens on the hubs.
+	return { Target = "SkillsMenu/Close", Side = "Left", Text = "Luck is in Resonance: close this, then open Upgrades again." }
+end
+
 local STEPS: { Step } = {
 	-- Dec 21 trim (Denis: "the tutorial is too long/boring"): one roll step instead of two (the
 	-- beginner's-luck Rare lands by roll 3, Config.BeginnerLuck), the Backpack step folded into Equip
@@ -279,6 +346,7 @@ local STEPS: { Step } = {
 		Done = function()
 			return pressed
 		end,
+		After = closeBackpack,
 		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Open your Backpack and press Equip Best." },
 	},
 	{
@@ -308,15 +376,17 @@ local STEPS: { Step } = {
 		Fallback = { Target = "ShrineButton", Side = "Right", Text = "Spend your CE: open Pedestals and upgrade one." },
 	},
 	{
+		-- Done once something is bought (any upgrade counts), not when the menu opens.
 		Target = "UpgradesButton",
 		Side = "Above",
-		Text = if Config.SkillTreeUI
-			then "Open Resonance, then tap the glowing Luck tile: rarer relics."
-			else "Core Luck finds rarer relics. Tap it, then Buy.",
+		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
+		Where = if Config.SkillTreeUI then luckPrompt else nil,
+		Guide = function()
+			local _, affordable = firstLuck(Players.LocalPlayer)
+			return if affordable or menuShown("SkillsMenu") then nil else collectPad()
+		end,
 		Done = function(player)
-			local ui = player:FindFirstChildOfClass("PlayerGui")
-			local menu = ui and ui:FindFirstChild("SkillsMenu", true)
-			return menu ~= nil and (menu :: GuiObject).Visible
+			return spent or number(player, "Skill_CoreLuck") >= 1 or (not Config.SkillTreeUI and menuShown("SkillsMenu"))
 		end,
 	},
 	{
@@ -789,22 +859,30 @@ function Onboarding.Start(screen: ScreenGui)
 			checkElapsed = 0
 			if step.Done(player) then
 				Motion.pop(bubble, 0, 0.3)
+				if step.After then
+					step.After()
+				end
 				showStep(index + 1)
 				return
 			end
 		end
 		-- HudUnlocks shows a still-locked HUD entry as soon as the tutorial points at it.
-		if player:GetAttribute("TutorialTarget") ~= step.Target then
-			player:SetAttribute("TutorialTarget", step.Target)
+		local prompt = if step.Where then step.Where(player) else nil
+		local targetName = if prompt then prompt.Target else step.Target
+		if player:GetAttribute("TutorialTarget") ~= targetName then
+			player:SetAttribute("TutorialTarget", targetName)
 		end
-		local target = find(step.Target)
+		local target = if step.Where and not prompt then nil else find(targetName)
 		local side, text = step.Side, (if type(step.Text) == "function" then (step.Text :: any)(player) else step.Text) :: string
+		if prompt then
+			side, text = prompt.Side, prompt.Text
+		end
 		if not target and step.Fallback then
 			target = find(step.Fallback.Target)
 			local fallbackText = step.Fallback.Text
 			side, text = step.Fallback.Side, (if type(fallbackText) == "function" then (fallbackText :: any)(player) else fallbackText) :: string
 		end
-		local inMenu = string.find(step.Target, "/", 1, true) ~= nil and target ~= nil and find(step.Target) ~= nil
+		local inMenu = string.find(targetName, "/", 1, true) ~= nil and target ~= nil and find(targetName) ~= nil
 		-- A rare find's reveal, or the bonus rolls after a seal, has the screen: the tip waits behind
 		-- it (the hunt tutorial too: nothing to point at while the seal's results are up).
 		local reveal = screen:FindFirstChild("RevealCard")
@@ -848,7 +926,7 @@ function Onboarding.Start(screen: ScreenGui)
 			elseif side == "Above" then Vector2.new(position.X + size.X / 2, position.Y - gap)
 			else Vector2.new(position.X - gap, position.Y + size.Y / 2)
 		-- Stay above a frame the player must see (the roll reel shows what each roll found).
-		local clear = step.Clear and target == find(step.Target) and screen:FindFirstChild(step.Clear, true)
+		local clear = step.Clear and target == find(targetName) and screen:FindFirstChild(step.Clear, true)
 		if side == "Above" and clear and clear:IsA("GuiObject") then
 			point = Vector2.new(point.X, math.min(point.Y, clear.AbsolutePosition.Y - (GAP + 22)))
 		elseif side == "Left" and clear and clear:IsA("GuiObject") then
