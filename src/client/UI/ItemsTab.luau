@@ -322,7 +322,8 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		}, 2)
 
 		local useButton, useLabel = UIKit.chunkyButton({
-			Name = "Use",
+			-- Unique per potion: the tutorial points at one of them.
+			Name = `Use_{item.Id}`,
 			Text = "Use",
 			TextSize = 24,
 			AnchorPoint = Vector2.new(0.5, 1),

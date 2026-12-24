@@ -55,7 +55,7 @@ type Side = "Right" | "Below" | "Above" | "Left"
 -- Target: a descendant name under the screen, or "Menu/Name" for a name inside that menu.
 -- Done: polled while the step shows; nil means the step waits for Next (or STEP_SECONDS).
 -- Fallback: shown instead while Target is hidden (e.g. its menu is closed).
--- After: runs once when Done passes (not on Skip).
+-- After: runs once when Done passes (not on Skip), with the step that comes next (nil at the end).
 -- Where: picks target, side and text every frame instead of Target / Fallback, for a step that
 -- follows the player through several screens (nil hides the bubble).
 type Prompt = { Target: string, Side: Side, Text: string }
@@ -66,7 +66,7 @@ type Step = {
 	Text: string | (Player) -> string,
 	Done: ((Player) -> boolean)?,
 	Fallback: { Target: string, Side: Side, Text: string | (Player) -> string }?,
-	After: (() -> ())?,
+	After: ((next: any) -> ())?,
 	Where: ((Player) -> Prompt?)?,
 	Skip: boolean?,
 	-- HudUnlocks gate: shown only once this feature is unlocked (at its unlock, or in a replay).
@@ -238,11 +238,15 @@ local function nearestSpirit(): Vector3?
 end
 -- Set when CE goes down (something was bought) since the step started.
 local spent = false
+-- Set when a potion was drunk (one of the counts went down) since the step started.
+local drank = false
 
 -- Dec 24 (funnel: 27 of 63 new players with a Rare never bought anything): the Backpack stayed open
--- after Equip Best with no tip showing. It closes by itself once the button's gain has played.
+-- after Equip Best with no tip showing. It closes by itself once the button's gain has played, and
+-- after the first potion once its card has flashed and named the time left.
 local EQUIP_CLOSE_SECONDS = 0.9
-local function closeBackpack()
+local DRINK_CLOSE_SECONDS = 1.6
+local function closeBackpack(delaySeconds: number)
 	local ui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	local menu = ui and ui:FindFirstChild("RelicsMenu", true)
 	if not (menu and menu:IsA("GuiObject")) then
@@ -253,7 +257,7 @@ local function closeBackpack()
 	local connection = menu:GetPropertyChangedSignal("Visible"):Connect(function()
 		touched = true
 	end)
-	task.delay(EQUIP_CLOSE_SECONDS, function()
+	task.delay(delaySeconds, function()
 		connection:Disconnect()
 		if not touched and menu.Visible then
 			menu.Visible = false
@@ -292,9 +296,50 @@ local function luckPrompt(player: Player): Prompt?
 	elseif hudShown("Hubs") then
 		return { Target = "SkillsMenu/Resonance", Side = "Below", Text = "Tap Resonance: your Luck is in here." }
 	end
-	-- Another branch's map. Not its "< Hubs" button: on a computer Roblox's open chat window lies over
-	-- that corner and takes the click. Upgrades always reopens on the hubs.
-	return { Target = "SkillsMenu/Close", Side = "Left", Text = "Luck is in Resonance: close this, then open Upgrades again." }
+	-- Another branch's map.
+	return { Target = "SkillsMenu/Back", Side = "Below", Text = "Go back, then tap Resonance." }
+end
+
+-- Whether the Backpack is showing this page ("RelicsPage" / "ItemsPage"); it opens on the last one used.
+local function backpackPage(name: string): boolean
+	return menuShown("RelicsMenu") and menuShown(name)
+end
+
+-- Equip Best, from the HUD to the button.
+local function equipPrompt(): Prompt?
+	if not menuShown("RelicsMenu") then
+		return { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." }
+	elseif not backpackPage("RelicsPage") then
+		return { Target = "RelicsMenu/RelicsTab", Side = "Below", Text = "Tap Relics." }
+	end
+	-- Left of the button: above it the bubble covered the relic cards it talks about.
+	return { Target = "RelicsMenu/EquipBest", Side = "Left", Text = "Put your best relics on pedestals." }
+end
+
+-- The potion to drink first: Luck when you hold one, else the first you hold. A potion already at
+-- the time cap can't be used, so it never counts.
+local function potionToDrink(player: Player): ItemConfig.Item?
+	for _, item in ItemConfig.Items do
+		local ends = player:GetAttribute(`BuffEnds_{item.Id}`)
+		local left = if type(ends) == "number" then ends - workspace:GetServerTimeNow() else 0
+		if number(player, `Item_{item.Id}`) > 0 and left < ItemConfig.MaxBuffSeconds - 1 then
+			return item
+		end
+	end
+	return nil
+end
+
+-- The first potion, from the HUD to its Use button (Dec 24, Denis: "make him use a potion").
+local function potionPrompt(player: Player): Prompt?
+	local item = potionToDrink(player)
+	if not item then
+		return nil
+	elseif not menuShown("RelicsMenu") then
+		return { Target = "BackpackButton", Side = "Left", Text = "You got a potion! Open your Backpack to drink it." }
+	elseif not backpackPage("ItemsPage") then
+		return { Target = "RelicsMenu/ItemsTab", Side = "Below", Text = "Potions live in Items." }
+	end
+	return { Target = `RelicsMenu/Use_{item.Id}`, Side = "Above", Text = `Tap Use to drink your {item.Name}.` }
 end
 
 local STEPS: { Step } = {
@@ -325,29 +370,19 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		-- The Backpack opens on the last tab used: on Items, point at the Relics tab first (Dec 21).
-		-- Done at once (no bubble) when the Relics page is already up.
-		Target = "RelicsMenu/RelicsTab",
-		Side = "Below",
-		Text = "Tap Relics.",
-		Done = function(player)
-			local ui = player:FindFirstChildOfClass("PlayerGui")
-			local page = ui and ui:FindFirstChild("RelicsPage", true)
-			return menuShown("RelicsMenu") and page ~= nil and (page :: GuiObject).Visible
-		end,
-		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." },
-	},
-	{
-		-- Left of the button: above it the bubble covered the relic cards it talks about.
+		-- One step from opening the Backpack to the button, so closing it or changing tab on the way
+		-- brings the right pointer back.
 		Target = "RelicsMenu/EquipBest",
 		Side = "Left",
 		Text = "Put your best relics on pedestals.",
+		Where = equipPrompt,
 		Press = true,
 		Done = function()
 			return pressed
 		end,
-		After = closeBackpack,
-		Fallback = { Target = "BackpackButton", Side = "Left", Text = "Open your Backpack and press Equip Best." },
+		After = function()
+			closeBackpack(EQUIP_CLOSE_SECONDS)
+		end,
 	},
 	{
 		Target = TOP,
@@ -412,25 +447,21 @@ local STEPS: { Step } = {
 		Text = "Spirits stay hidden until Spirit Sight unlocks. For now, find Lost Ones and chiming offering boxes.",
 	},
 	-- The first potion you hold (Settings "PotionTip", once ever; Dec 14 tester: "maybe indicate
-	-- that potions exist and where they are to use it").
+	-- that potions exist and where they are to use it"). Done once one is drunk.
 	{
 		Target = "BackpackButton",
 		Trigger = "Potions",
 		Side = "Left",
 		Text = "You got a potion! Open your Backpack to drink it.",
-		Done = function()
-			return menuShown("RelicsMenu")
-		end,
-	},
-	{
-		Target = "RelicsMenu/ItemsTab",
-		Trigger = "Potions",
-		Side = "Below",
-		Text = "Potions live in Items. Drink one for a boost.",
+		Where = potionPrompt,
 		Done = function(player)
-			local ui = player:FindFirstChildOfClass("PlayerGui")
-			local page = ui and ui:FindFirstChild("ItemsPage", true)
-			return not menuShown("RelicsMenu") or (page ~= nil and (page :: GuiObject).Visible)
+			return drank or potionToDrink(player) == nil
+		end,
+		-- Stays open when the next step is in the Backpack too.
+		After = function(next)
+			if drank and not (next and string.find(next.Target, "RelicsMenu/", 1, true)) then
+				closeBackpack(DRINK_CLOSE_SECONDS)
+			end
 		end,
 	},
 }
@@ -641,6 +672,17 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 		lastCE = ce
 	end)
+	for _, item in ItemConfig.Items do
+		local name = `Item_{item.Id}`
+		local last = number(player, name)
+		player:GetAttributeChangedSignal(name):Connect(function()
+			local count = number(player, name)
+			if count < last then
+				drank = true
+			end
+			last = count
+		end)
+	end
 	local bindResult = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("BindResult") :: RemoteEvent
 	bindResult.OnClientEvent:Connect(function(result)
 		if type(result) == "table" and result.Ok then
@@ -764,6 +806,7 @@ function Onboarding.Start(screen: ScreenGui)
 		local myToken = token
 		local step = activeSteps[stepIndex]
 		spent = false
+		drank = false
 		sealed = false
 		pressed = false
 		startCE = number(player, "CE")
@@ -860,7 +903,7 @@ function Onboarding.Start(screen: ScreenGui)
 			if step.Done(player) then
 				Motion.pop(bubble, 0, 0.3)
 				if step.After then
-					step.After()
+					step.After(activeSteps[index + 1])
 				end
 				showStep(index + 1)
 				return
@@ -894,8 +937,9 @@ function Onboarding.Start(screen: ScreenGui)
 			screen:SetAttribute("ReelLift", nil)
 			return
 		end
-		-- Press steps: listen to the target button itself (once per button instance).
-		if step.Press and target:IsA("GuiButton") and pressHooked ~= target then
+		-- Press steps: listen to the step's own button (once per button instance), not to a button on
+		-- the way to it: opening the Backpack is not pressing Equip Best.
+		if step.Press and targetName == step.Target and target:IsA("GuiButton") and pressHooked ~= target then
 			pressHooked = target
 			if pressConnection then
 				pressConnection:Disconnect()
@@ -1121,7 +1165,9 @@ function Onboarding.Start(screen: ScreenGui)
 				table.insert(tips, step)
 			end
 		end
-		if running and activeSteps[index] then
+		-- The hunt tutorial hides the Backpack and the rest of the HUD, so a tip cut in there could
+		-- never be finished (a potion can drop from its own capture): it waits for the end instead.
+		if running and mode ~= "hunt" and activeSteps[index] then
 			for offset, step in tips do
 				table.insert(activeSteps, index + offset - 1, step)
 			end
