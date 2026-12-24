@@ -905,9 +905,14 @@ function UIKit.watchMenus(screen: Instance, callback: (boolean) -> ())
 	for _, child in screen:GetChildren() do
 		watch(child)
 	end
+	-- A window that arrives open or is removed while open counts too: the touch controls hang on this.
 	screen.ChildAdded:Connect(function(child)
-		task.defer(watch, child)
+		task.defer(function()
+			watch(child)
+			update()
+		end)
 	end)
+	screen.ChildRemoved:Connect(update)
 	update()
 end
 

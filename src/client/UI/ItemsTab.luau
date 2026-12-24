@@ -127,14 +127,18 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 	})
 	UIKit.ink(strip, 3, true)
 	-- The shortest phones (360 px tall) have no room for both: the cards take the strip's space, and
-	-- a potion's own time bar says what Use did.
+	-- a potion's own time bar says what Use did. There the strip only comes up for a few seconds, over
+	-- the cards, to say what happened (a refused Use has no other sign).
+	local speaking = false
 	local function fitStrip()
 		local scale = strip.AbsoluteSize.Y / STRIP_HEIGHT
 		if scale <= 0 then
 			return
 		end
 		local short = page.AbsoluteSize.Y / scale < SHORT_PAGE
-		strip.Visible = not short
+		strip.Visible = not short or speaking
+		strip.ZIndex = if short then 5 else 1
+		strip.Position = UDim2.fromScale(0.5, if short then 0.6 else 1)
 		grid.Size = UDim2.new(1, 0, 1, if short then 0 else -(STRIP_HEIGHT + 10))
 	end
 	page:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitStrip)
@@ -159,11 +163,15 @@ function ItemsTab.Build(page: Frame): { Refresh: () -> () }
 		local ticket = statusTicket
 		status.Text = text
 		status.TextColor3 = color
+		speaking = true
+		fitStrip()
 		Motion.pop(strip, 0, 0.3)
 		task.delay(5, function()
 			if statusTicket == ticket then
 				status.Text = IDLE_TEXT
 				status.TextColor3 = bright.TextSoft
+				speaking = false
+				fitStrip()
 			end
 		end)
 	end
