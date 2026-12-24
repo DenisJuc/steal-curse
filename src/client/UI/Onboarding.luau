@@ -236,7 +236,7 @@ local function nearestSpirit(): Vector3?
 	local _, position = HuntController.GetNearestSignalAny()
 	return position
 end
--- Set when CE goes down (something was bought) since the step started.
+-- Set when CE goes down (something was bought) since the step first showed.
 local spent = false
 -- Set when a potion was drunk (one of the counts went down) since the step started.
 local drank = false
@@ -446,7 +446,7 @@ local STEPS: { Step } = {
 		Side = "Below",
 		Text = "Spirits stay hidden until Spirit Sight unlocks. For now, find Lost Ones and chiming offering boxes.",
 	},
-	-- The first potion you hold (Settings "PotionTip", once ever; Dec 14 tester: "maybe indicate
+	-- The first potion you hold (Settings "PotionTip", until one is drunk; Dec 14 tester: "maybe indicate
 	-- that potions exist and where they are to use it"). Done once one is drunk.
 	{
 		Target = "BackpackButton",
@@ -664,11 +664,16 @@ function Onboarding.Start(screen: ScreenGui)
 		Parent = bubble,
 	})
 
+	-- When something was last bought, and when each step first showed: a step that comes back after a
+	-- tip or the hunt tutorial still counts what was bought meanwhile, instead of asking again.
+	local spentAt = -math.huge
+	local firstShown: { [Step]: number } = {}
 	local lastCE = number(player, "CE")
 	player:GetAttributeChangedSignal("CE"):Connect(function()
 		local ce = number(player, "CE")
 		if ce < lastCE - 0.5 then
 			spent = true
+			spentAt = os.clock()
 		end
 		lastCE = ce
 	end)
@@ -679,6 +684,8 @@ function Onboarding.Start(screen: ScreenGui)
 			local count = number(player, name)
 			if count < last then
 				drank = true
+				-- Only now is the potion tip never needed again (leaving before it keeps it for next time).
+				Settings.Set("PotionTip", "Seen")
 			end
 			last = count
 		end)
@@ -805,7 +812,8 @@ function Onboarding.Start(screen: ScreenGui)
 		token += 1
 		local myToken = token
 		local step = activeSteps[stepIndex]
-		spent = false
+		firstShown[step] = firstShown[step] or os.clock()
+		spent = spentAt > firstShown[step]
 		drank = false
 		sealed = false
 		pressed = false
@@ -845,6 +853,7 @@ function Onboarding.Start(screen: ScreenGui)
 			return
 		end
 		activeSteps = mainSteps()
+		table.clear(firstShown)
 		-- Returning to the tips skips action steps the player has already done.
 		local first = 1
 		while first <= #activeSteps and activeSteps[first].Done and (activeSteps[first].Done :: any)(player) do
@@ -1159,6 +1168,11 @@ function Onboarding.Start(screen: ScreenGui)
 			return
 		end
 		triggered[trigger] = true
+		-- In another menu the tip could not show, and it would take away the step's own pointer there
+		-- (the first Luck purchase): it waits until that menu closes.
+		while menuOpen() and not menuShown("RelicsMenu") do
+			task.wait(0.5)
+		end
 		local tips = {}
 		for _, step in STEPS do
 			if step.Trigger == trigger then
@@ -1201,7 +1215,7 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 	end)
 
-	-- The potion tip: once ever, the first time a potion is in the Backpack.
+	-- The potion tip: the first time a potion is in the Backpack, until one has been drunk.
 	task.spawn(function()
 		local waited = 0
 		while player:GetAttribute("Setting_PotionTip") == nil and waited < 20 do
@@ -1211,13 +1225,8 @@ function Onboarding.Start(screen: ScreenGui)
 			if Settings.Get("PotionTip") ~= "Due" or Settings.Get("Hints") == "Off" or not HudUnlocks.IsReady() then
 				return
 			end
-			for _, item in ItemConfig.Items do
-				local count = player:GetAttribute(`Item_{item.Id}`)
-				if type(count) == "number" and count > 0 then
-					Settings.Set("PotionTip", "Seen")
-					fire("Potions")
-					return
-				end
+			if potionToDrink(player) then
+				fire("Potions")
 			end
 		end
 		for _, item in ItemConfig.Items do
