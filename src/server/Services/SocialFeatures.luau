@@ -249,6 +249,7 @@ local function sendDue()
 	local now = os.time()
 	local ok, items = pcall(map.GetRangeAsync, map, Enum.SortDirection.Ascending, 20, nil, { sortKey = now })
 	if not ok or type(items) ~= "table" then
+		warn(`[SocialFeatures] reading due notices failed: {items}`)
 		return
 	end
 	for _, item in items do
@@ -334,9 +335,8 @@ function SocialFeatures.Init()
 		task.spawn(onInviteJoin, player, wasNew)
 	end)
 
-	-- Connected before DataService releases the save (Main inits this first).
+	DataService.OnPlayerLeaving(queueNotices)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		queueNotices(player)
 		notifyPrompted[player] = nil
 		pendingFavorite[player] = nil
 	end)

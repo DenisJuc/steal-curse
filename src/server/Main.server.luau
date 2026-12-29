@@ -86,7 +86,6 @@ FeedbackService.Init()
 ShopService.Init()
 PaidRandomPolicy.Init()
 FriendService.Init()
--- Before DataService.Init: its PlayerRemoving reads the save before it is released.
 SocialFeatures.Init()
 PlaytimeService.Init()
 ShowcaseService.Init()

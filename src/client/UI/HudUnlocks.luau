@@ -3,10 +3,11 @@
 -- appears with one short banner. Purely client-side display: no new save fields. It reads stats
 -- the server already saves and mirrors (TotalScans, DiscoveredCount, Rebirths, Skill_CoreLuck)
 -- so veterans (75+ lifetime rolls or a rebirth) see everything as before, with no banners.
--- Spirit Sight (gate "Hunt") opens once the intro hunt has ended (the "IntroDone" attribute) AND the
--- roll tutorial at home is done (Hints no longer "On": finished, skipped or turned off), so a new
--- player learns roll, Backpack and collect at home before being sent to the wild. 50 rolls opens it
--- regardless.
+-- Spirit Sight (gate "Hunt") opens once the base loop has been played at home: the intro hunt has
+-- ended (the "IntroDone" attribute), the roll tutorial is done (Hints no longer "On": finished,
+-- skipped or turned off), the free first upgrade is taken and the player has bought something
+-- themselves, or has HUNT_ANYWAY rolls (Dec 29: the shorter tutorial, or Skip, would otherwise send
+-- them to the wild within seconds). 50 rolls, or a spirit already sealed, opens it regardless.
 -- Finishing or skipping the tutorial does NOT unlock everything: a new player keeps the
 -- roll-only start and earns each entry at its milestone.
 -- An entry the tutorial points at (the "TutorialTarget" attribute Onboarding sets locally)
@@ -15,8 +16,10 @@
 -- wanted is remembered and put back when it unlocks.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local FirstUpgrade = require(ReplicatedStorage.Shared.FirstUpgrade)
 local Toasts = require(script.Parent.Toasts)
 
 local HudUnlocks = {}
@@ -25,7 +28,16 @@ local HudUnlocks = {}
 -- next-unlock chip (top center) and locked world prompts. Before Start everything counts as unlocked.
 local started = false
 local unlockedState: { [string]: boolean } = {}
-local latest = { Scans = 0, Discovered = 0, CoreLuck = 0, IntroDone = false, RollTutorialDone = false }
+local latest: Stats = {
+	Scans = 0,
+	Discovered = 0,
+	CoreLuck = 0,
+	Captures = 0,
+	IntroDone = false,
+	RollTutorialDone = false,
+	GiftTaken = false,
+	Bought = false,
+}
 local changedEvent = Instance.new("BindableEvent")
 HudUnlocks.Changed = changedEvent.Event
 -- (gateId, announced): announced = opened by its milestone now (not on join / unlock-all).
@@ -34,8 +46,20 @@ HudUnlocks.Unlocked = unlockedEvent.Event
 
 -- Everything unlocks at this many lifetime rolls (~5 minutes of Auto Roll at 4 s a roll).
 local ALL_SCANS = 75
+-- Spirit Sight stops waiting for the first purchase at this many rolls.
+local HUNT_ANYWAY = 30
 
-type Stats = { Scans: number, Discovered: number, CoreLuck: number, IntroDone: boolean, RollTutorialDone: boolean }
+type Stats = {
+	Scans: number,
+	Discovered: number,
+	CoreLuck: number,
+	Captures: number,
+	IntroDone: boolean,
+	RollTutorialDone: boolean,
+	-- The free first upgrade is behind the player, and something was bought with their own CE.
+	GiftTaken: boolean,
+	Bought: boolean,
+}
 
 type Gate = {
 	Id: string,
@@ -110,10 +134,11 @@ local GATES: { Gate } = {
 		Text = "Hunt spirits in the wild",
 		Names = { "SpiritSightSlot", "HubSlot", "ShrinesSlot" },
 		Targets = { "SpiritSight" },
-		-- Open after the intro hunt AND the roll tutorial at home (Dec 5: the base loop first, then
-		-- the wild). 50 rolls stays the route when the intro is turned off.
+		-- The base loop first, then the wild (Dec 5; see the header). 50 rolls stays the route when
+		-- the intro is turned off.
 		When = function(s)
-			return (s.IntroDone and s.RollTutorialDone) or s.Scans >= 50
+			local loopPlayed = s.GiftTaken and (s.Bought or s.Scans >= HUNT_ANYWAY)
+			return (s.IntroDone and s.RollTutorialDone and loopPlayed) or s.Captures > 0 or s.Scans >= 50
 		end,
 	},
 	{
@@ -156,7 +181,9 @@ end
 
 -- True once the server has sent this player's saved stats.
 local function loaded(player: Player): boolean
-	return player:GetAttribute("TotalScans") ~= nil and player:GetAttribute("Setting_Hints") ~= nil
+	return player:GetAttribute("TotalScans") ~= nil
+		and player:GetAttribute("Setting_Hints") ~= nil
+		and FirstUpgrade.ofPlayer(player) ~= nil
 end
 
 local function isVeteran(player: Player): boolean
@@ -386,8 +413,12 @@ function HudUnlocks.Start(screen: ScreenGui)
 			Scans = number(player, "TotalScans"),
 			Discovered = number(player, "DiscoveredCount"),
 			CoreLuck = number(player, "Skill_CoreLuck"),
+			Captures = number(player, "TotalCaptures"),
 			IntroDone = player:GetAttribute("IntroDone") == true,
 			RollTutorialDone = rollTutorialDone(player),
+			GiftTaken = FirstUpgrade.ofPlayer(player) == "Done",
+			-- Counted from the ranks, not from the "spend" tip: that one can be skipped.
+			Bought = FirstUpgrade.rankSum(player) >= 2,
 		}
 		latest = stats
 		local target = player:GetAttribute("TutorialTarget")

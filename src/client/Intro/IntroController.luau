@@ -617,6 +617,19 @@ function IntroController.Run(screen: ScreenGui)
 		say("Your first relic, on your pedestal. It earns coins while you hunt.", 2.6)
 		task.wait(2.7)
 	end
+	-- The normal camera keeps the last shot's direction, and the wake-up shot looks at the sky: a
+	-- player who skipped the intro early came home staring straight up (Dec 29).
+	local function levelCamera()
+		local root = rootPart()
+		if not root then
+			return
+		end
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		look = if look.Magnitude > 0.1 then look.Unit else Vector3.new(0, 0, -1)
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(root.Position - look * 12 + Vector3.new(0, 6, 0), root.Position + Vector3.new(0, 1.5, 0))
+	end
+
 	local function endIntro(how: string)
 		if ended then
 			return
@@ -629,6 +642,8 @@ function IntroController.Run(screen: ScreenGui)
 		task.wait(0.3)
 		if how == "Finish" then
 			showPedestal()
+		else
+			levelCamera()
 		end
 		cleanup()
 		hideGlade()

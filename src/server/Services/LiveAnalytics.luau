@@ -8,7 +8,10 @@
 --   Progression        Rebirth completes, with the new rebirth count as the level.
 --   Custom             RareFind (Epic+ discoveries) with tier, size and source as custom fields;
 --                      CodeRedeemed (a public Config.Codes code) with the code as a custom field;
---                      IntroOutcome (Sealed or Skipped); FriendJoinedByInvite (logged for the inviter).
+--                      IntroOutcome (Sealed or Skipped); FriendJoinedByInvite (logged for the inviter);
+--                      FreeUpgradeTaken (the gift after the third roll) with the Hints setting: On =
+--                      still in the tutorial, Unlocks or Off = skipped or past it. The funnel's
+--                      "First Upgrade" stays the first one the player pays for.
 --   Economy            CE gained (LifetimeCE delta) and spent, summed every FLUSH_SECONDS and on leave,
 --                      so the event budget stays tiny however fast players scan.
 -- Nothing is sent from Studio (funnel steps are printed there instead).
@@ -137,9 +140,15 @@ function LiveAnalytics.Init()
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	DataService.OnPlayerLeaving(function(player: Player)
 		flushEconomy(player)
 		sessions[player] = nil
+	end)
+	-- A save another server took over has no leaving callback (after it, so the last flush is never lost).
+	Players.PlayerRemoving:Connect(function(player: Player)
+		task.delay(1, function()
+			sessions[player] = nil
+		end)
 	end)
 
 	GameEvents.On("IntroFinished", function(player: Player, sealed: boolean)
@@ -189,6 +198,15 @@ function LiveAnalytics.Init()
 		end
 	end)
 
+	GameEvents.On("FreeUpgrade", function(player: Player)
+		local data = DataService.Get(player)
+		call("free upgrade", function()
+			AnalyticsService:LogCustomEvent(player, "FreeUpgradeTaken", 1, {
+				[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = if data then tostring(data.Settings.Client.Hints) else "Unknown",
+			})
+		end)
+	end)
+
 	GameEvents.On("BindStarted", function(player: Player)
 		step(player, "FirstBind")
 	end)
@@ -220,7 +238,8 @@ function LiveAnalytics.Init()
 		local data = DataService.Get(player)
 		local level = if data then data.Rebirths else 0
 		call("progression", function()
-			AnalyticsService:LogProgressionCompleteEvent(player, "Rebirth", level)
+			-- The level's name is not optional: without one Roblox rejects the event.
+			AnalyticsService:LogProgressionCompleteEvent(player, "Rebirth", level, `Rebirth {level}`)
 		end)
 	end)
 

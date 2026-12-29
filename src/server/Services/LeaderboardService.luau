@@ -458,8 +458,11 @@ function LeaderboardService.Init()
 		end
 	end
 	DataService.OnPlayerLoaded(refreshStats)
-	Players.PlayerRemoving:Connect(function(player: Player)
+	DataService.OnPlayerLeaving(function(player: Player)
 		writeScores(player)
+		written[player] = nil
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
 		written[player] = nil
 	end)
 

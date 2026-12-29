@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
+local FirstUpgradeButton = require(script.Parent.FirstUpgradeButton)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local OmikujiBox = require(script.Parent.OmikujiBox)
@@ -386,12 +387,16 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 		rollLabel.Text = Format.seconds(remaining)
 	end)
 
+	-- A new player's free first upgrade pops up above the ROLL box.
+	local setGiftAllowed = FirstUpgradeButton.Start(screen, middle)
+
 	return {
 		Frame = bar,
 		-- Spirit Sight hides Backpack and Upgrades; the ROLL button stays.
 		SetSideVisible = function(visible: boolean)
 			backpackSlot.Visible = visible
 			upgradesSlot.Visible = visible
+			setGiftAllowed(visible)
 		end,
 	}
 end

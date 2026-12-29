@@ -355,6 +355,11 @@ function RollReel.NoteManualRoll()
 	manualAt = os.clock()
 end
 
+-- True while a roll is playing (its result has not landed yet).
+function RollReel.IsRolling(): boolean
+	return spinning
+end
+
 -- Runs `callback(results, hunt)` for every DiscoveryResult batch, after its roll (if any) has
 -- landed. `hunt` is true for a hunt's batch that already rolled on the hunt papers.
 function RollReel.OnResults(callback: ({ any }, boolean) -> ())
@@ -430,12 +435,14 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 		RunService.RenderStepped:Connect(function()
 			local offset = anchor.AbsolutePosition - screen.AbsolutePosition
 			-- "ReelLift" (screen pixels): extra room the tutorial asks for when its bubble sits right
-			-- above ROLL, so the result card shows above the bubble instead of under it.
-			local lift = screen:GetAttribute("ReelLift")
-			holder.Position = UDim2.fromOffset(
-				offset.X + anchor.AbsoluteSize.X / 2,
-				offset.Y - LIFT - (if type(lift) == "number" then lift else 0)
-			)
+			-- above ROLL, so the result card shows above the bubble instead of under it. "GiftLift":
+			-- the same for the free first upgrade's button (FirstUpgradeButton).
+			local lift = 0
+			for _, name in { "ReelLift", "GiftLift" } do
+				local extra = screen:GetAttribute(name)
+				lift += if type(extra) == "number" then extra else 0
+			end
+			holder.Position = UDim2.fromOffset(offset.X + anchor.AbsoluteSize.X / 2, offset.Y - LIFT - lift)
 		end)
 	end
 

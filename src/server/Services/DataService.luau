@@ -44,6 +44,7 @@ local carryStore = if carryBacking then (if studioIsolated then carryBacking.Moc
 local profiles: { [Player]: any } = {}
 local saveStates: { [Player]: SaveState } = {}
 local loadedCallbacks: { (Player) -> () } = {}
+local leavingCallbacks: { (Player) -> () } = {}
 
 local function profileKey(player: Player): string
 	return `Player_{player.UserId}`
@@ -123,6 +124,8 @@ local function load(player: Player)
 		data.Settings.Client.Hints = "Off"
 		data.Settings.Client.AfkReports = "Off"
 		data.Settings.Client.PotionTip = "Seen"
+		data.Settings.Client.EquipTip = "Seen"
+		data.Settings.Client.SpendTip = "Seen"
 	end
 	profiles[player] = profile
 	saveStates[player] = { LastRequestedAt = -math.huge, Pending = false }
@@ -132,6 +135,12 @@ end
 
 local function release(player: Player)
 	local profile = profiles[player]
+	if profile then
+		-- Each runs up to its first yield before the save is gone (see OnPlayerLeaving).
+		for _, callback in leavingCallbacks do
+			task.spawn(callback, player)
+		end
+	end
 	profiles[player] = nil
 	saveStates[player] = nil
 	if profile then
@@ -229,6 +238,14 @@ function DataService.OnPlayerLoaded(callback: (Player) -> ())
 	for player in profiles do
 		task.spawn(callback, player)
 	end
+end
+
+-- Runs as a player leaves, while their save can still be read (Dec 29: handlers that listened to
+-- PlayerRemoving themselves ran after the save was released, so no comeback reminder was ever
+-- queued and the last leaderboard score was lost). Read the save before the first yield; changes
+-- made here are not guaranteed to be saved.
+function DataService.OnPlayerLeaving(callback: (Player) -> ())
+	table.insert(leavingCallbacks, callback)
 end
 
 -- Asks for a save soon. Requests inside the throttle window merge into one save at its end.

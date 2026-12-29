@@ -2,6 +2,7 @@
 -- rank cap and every intermediate cost before spending (bulk buy = several single ranks in a
 -- row, stopping at the first one the player can't afford). Remote: SkillAction ("Get", or
 -- "Buy", nodeId, 1 | 10 | "Max") returns { Ranks, Message } so the menu redraws from server truth.
+-- The one free rank: "ClaimFirst", a new player's gift after the third roll (Shared/FirstUpgrade).
 -- Effects are read where they apply (ScanService, BindService, EconomyService, client Spirit
 -- Sight); this service registers the Income/Sell bonuses, sets the character's walk speed (Swift
 -- Step) and mirrors ranks as Skill_<Id>.
@@ -10,12 +11,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
+local FirstUpgrade = require(ReplicatedStorage.Shared.FirstUpgrade)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.GameEvents)
 local MultiplierService = require(script.Parent.MultiplierService)
+local PedestalService = require(script.Parent.PedestalService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
 local ScanService = require(script.Parent.ScanService)
 
@@ -179,6 +182,36 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 	return nil
 end
 
+-- The first Luck rank, free, once. True when it was given.
+local function claimFirst(player: Player): boolean
+	local data = DataService.Get(player)
+	local nodeId = FirstUpgrade.NodeId
+	if
+		not data
+		or FirstUpgrade.state(data.TotalScans or 0, data.Rebirths or 0, data.Skills) ~= "Ready"
+		or not BalanceTrials.skillNodeEnabled(nodeId)
+	then
+		return false
+	end
+	-- One last time (it stops once the rank is in): the board is at its best when the player takes over.
+	PedestalService.AutoEquip(player)
+	data.Skills[nodeId] = 1
+	applied(player, nodeId)
+	PedestalService.Refresh(player)
+	DataService.RequestSave(player)
+	require(script.Parent.PlaytestAnalyticsService).RecordPurchase(player, {
+		System = "Skill",
+		Item = nodeId,
+		RankBefore = 0,
+		RankAfter = 1,
+		Price = 0,
+		Ok = true,
+		Kind = "Unlock",
+	})
+	GameEvents.Fire("FreeUpgrade", player)
+	return true
+end
+
 local function onAction(player: Player, action: any, ...: any)
 	if not DataService.Get(player) then
 		return nil
@@ -192,6 +225,8 @@ local function onAction(player: Player, action: any, ...: any)
 		local before = if type(nodeId) == "string" then data.Skills[nodeId] or 0 else 0
 		message = buy(player, ...)
 		ok = type(nodeId) == "string" and (data.Skills[nodeId] or 0) > before
+	elseif action == "ClaimFirst" then
+		ok = claimFirst(player)
 	elseif action ~= "Get" then
 		return nil
 	end

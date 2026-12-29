@@ -223,6 +223,7 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 	-- Finds that now head a pedestal, or would with Equip Best: the client gives only these (and
 	-- new relics) the centre reveal card; the rest get their line in the top feed (Dec 9, Denis).
 	local _, _, mains = PedestalService.WouldPlace(player)
+	PedestalService.MirrorBetter(player, mains)
 	local afk = data.AfkLog
 	for _, result in results do
 		result.Upgrade = mains[result.Uid] == true and not sold[result.Uid]

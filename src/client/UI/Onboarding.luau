@@ -1,13 +1,15 @@
 -- First-run tutorial (GDD 15.1 onboarding), in the style of the big RNG games: each step points
--- an arrow at one thing and waits until the player has actually done it (press ROLL, turn on
--- Auto Roll, Equip Best, collect CE, upgrade a pedestal, buy Luck; trimmed Dec 21), then a few short
--- tips with a Next button. Shown while the "Hints" setting is On. It only covers what a new player
--- has (ROLL, Auto Roll, Backpack, Upgrades): steps for a feature still locked by the roll-only start
+-- an arrow at one thing and waits until the player has actually done it. Three steps since Dec 29
+-- (39% of the ad players never bought an upgrade, 58% pressed Skip): roll three times, take the free
+-- first upgrade (UI/FirstUpgradeButton), turn on Auto Roll. The rest of the old tutorial comes later,
+-- one tip at a time and only when it is useful (Trigger "Equip" and "Spend"): Equip Best once a
+-- better relic waits in the Backpack, then collecting and the first upgrade with the player's own CE.
+-- Shown while the "Hints" setting is On. Tips for a feature still locked by the roll-only start
 -- (Gate = a HudUnlocks gate) wait until that feature unlocks at its milestone, then show once
--- right after its unlock banner. Finishing sets Hints to "Unlocks" (those later tips still come);
--- Skip sets it Off (only the banners). Turning it back On in Settings replays it. New players
--- start with Auto Roll off (DataTemplate), so the first rolls are theirs.
-
+-- right after its unlock banner. Finishing the three steps, or skipping them, sets Hints to
+-- "Unlocks" (the later tips still come); Skip on an unlock tip sets it Off (only the banners).
+-- Turning it back On in Settings replays the whole loop (Replay steps included). New players start
+-- with Auto Roll off (DataTemplate), so the first rolls are theirs.
 --
 -- Layout: the bubble grows to fit its text (never cut off). The first roll steps sit right above
 -- ROLL and lift the roll reel above the bubble (screen attribute "ReelLift"), so each roll's result
@@ -15,8 +17,8 @@
 -- top and lay glowing arrows on the ground (Effects/GroundGuide). Before Spirit Sight, a player's
 -- first walk into the wild gets one tip: no hunting yet, look for Lost Ones and offering boxes.
 --
--- Spirit hunt tutorial: when Spirit Sight unlocks (once the intro hunt and then this roll tutorial
--- at home are done, or at 50 rolls when the intro is off; never on join) everything stops
+-- Spirit hunt tutorial: when Spirit Sight unlocks (once the base loop has been played at home, see
+-- HudUnlocks, or at 50 rolls when the intro is off; never on join) everything stops
 -- for it: menus close, the HUD except travel and the hunt buttons is hidden (rolling carries on in
 -- the background) and it walks through: go to the wild (ground arrows), fast travel exists, F for
 -- Spirit Sight, Q to pulse, arrows to the nearest spirit, hold to bind. It plays even with Hints
@@ -29,6 +31,7 @@ local TextService = game:GetService("TextService")
 
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
+local FirstUpgrade = require(ReplicatedStorage.Shared.FirstUpgrade)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
@@ -47,6 +50,7 @@ local HudUnlocks = require(script.Parent.HudUnlocks)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
+local RollReel = require(script.Parent.RollReel)
 local UIKit = require(script.Parent.UIKit)
 
 local Onboarding = {}
@@ -69,6 +73,8 @@ type Step = {
 	After: ((next: any) -> ())?,
 	Where: ((Player) -> Prompt?)?,
 	Skip: boolean?,
+	-- Only in a replay from Settings: the first run has the free upgrade and later tips instead.
+	Replay: boolean?,
 	-- HudUnlocks gate: shown only once this feature is unlocked (at its unlock, or in a replay).
 	Gate: string?,
 	-- A descendant name the bubble must stay clear of: placed above it for Side Above (e.g. the
@@ -88,7 +94,6 @@ type Step = {
 
 local STEP_SECONDS = 9
 local GAP = 16
-local ROLLS_TO_LEARN = 3
 local BUBBLE_WIDTH = 320
 -- Short tips get a narrower bubble (Dec 5 review: a 320 px box for four words dwarfed the button
 -- it pointed at). Wide enough for the step count and Skip.
@@ -104,9 +109,22 @@ local ROW_COMPACT_HEIGHT = 60
 local TEXT_SIZE = 18
 -- Wild weight (Ambience) that counts as being out in the wild.
 local WILD_AT = 0.6
+-- Peace after the tutorial, and between the later tips.
+local TIP_GAP_SECONDS = 10
+-- The hunt tutorial takes over the screen, so it leaves this long after the last menu closed: about
+-- two rolls to enjoy the purchase that opened it (Dec 29 review).
+local HUNT_CALM_SECONDS = 8
+-- The later tips of the first run (step Trigger -> the setting that remembers it was done).
+local LATER_TIPS = { Equip = "EquipTip", Spend = "SpendTip" }
 
 -- Invisible anchor at the top center: world steps point their bubble down from here.
 local TOP = "TutorialTopAnchor"
+-- On a phone those sit this far down, between the roll card and the right-hand tiles (two tiles and
+-- their margin, screen pixels), above the pads.
+local BESIDE_REEL_TOP = 40
+local BESIDE_REEL_GAP = 8
+local RIGHT_TILES_WIDTH = 98
+local BESIDE_REEL_MIN_WIDTH = 215
 local ZONE_CONTEXT: ZoneGates.Context = {
 	Areas = Config.Areas,
 	World = Config.World,
@@ -265,26 +283,38 @@ local function closeBackpack(delaySeconds: number)
 	end)
 end
 
--- The first Luck rank's price, and whether the player can pay it now.
-local function firstLuck(player: Player): (number, boolean)
+-- The next Luck rank's price, and whether the player can pay it now.
+local function nextLuck(player: Player): (number, boolean)
 	local cost = SkillConfig.cost(
 		SkillConfig.ById.CoreLuck,
-		0,
+		number(player, "Skill_CoreLuck"),
 		BalanceTrials.coreLuckCostOverride(),
 		number(player, "Rebirths")
 	) or 0
 	return cost, number(player, "CE") + 1e-9 >= cost
 end
 
--- The first Luck purchase, from the HUD to the price (Dec 24: the tip used to end when Upgrades
--- opened, before anything was bought). Picks up again wherever the player wanders to.
+-- Whether the pads are too far to walk to (the wild, the hub): the tip then says to tap Home first.
+local function farFromPads(): boolean
+	local position, pad = rootPosition(), collectPad()
+	return position ~= nil and pad ~= nil and (position - pad).Magnitude > FAR_FROM_PAD
+end
+
+-- The first Luck rank the player pays for, from the pads to the price (Dec 24: the tip used to end
+-- when Upgrades opened, before anything was bought). Picks up again wherever the player wanders to.
 local function luckPrompt(player: Player): Prompt?
-	local cost, affordable = firstLuck(player)
+	local cost, affordable = nextLuck(player)
 	if not menuShown("SkillsMenu") then
 		if affordable then
 			return { Target = "UpgradesButton", Side = "Above", Text = "Spend your CE: open Upgrades." }
 		end
-		return { Target = TOP, Side = "Below", Text = `Collect {Format.number(cost)} CE from your glowing pads to buy Luck.` }
+		return {
+			Target = TOP,
+			Side = "Below",
+			Text = if farFromPads()
+				then "Your coins (CE) are ready! Tap Home, then walk over your glowing pads."
+				else "Your coins (CE) are ready! Walk over your glowing pads.",
+		}
 	elseif not affordable then
 		return {
 			Target = "SkillsMenu/Close",
@@ -300,20 +330,49 @@ local function luckPrompt(player: Player): Prompt?
 	return { Target = "SkillsMenu/Back", Side = "Below", Text = "Go back, then tap Resonance." }
 end
 
+-- Arrows to the pads while the next Luck rank still has to be collected.
+local function guideToLuck(): Vector3?
+	local _, affordable = nextLuck(Players.LocalPlayer)
+	return if affordable or menuShown("SkillsMenu") then nil else collectPad()
+end
+
+-- Something was bought with the player's own CE (the first Luck rank may have been the gift).
+local function boughtOwn(player: Player): boolean
+	return spent or FirstUpgrade.rankSum(player) >= 2 or (not Config.SkillTreeUI and menuShown("SkillsMenu"))
+end
+
 -- Whether the Backpack is showing this page ("RelicsPage" / "ItemsPage"); it opens on the last one used.
 local function backpackPage(name: string): boolean
 	return menuShown("RelicsMenu") and menuShown(name)
 end
 
--- Equip Best, from the HUD to the button.
-local function equipPrompt(): Prompt?
+-- Equip Best, from the HUD (`open` says why to open the Backpack) to the button.
+local function equipPrompt(open: string): Prompt?
 	if not menuShown("RelicsMenu") then
-		return { Target = "BackpackButton", Side = "Left", Text = "Relics earn CE on pedestals. Open your Backpack." }
+		return { Target = "BackpackButton", Side = "Left", Text = open }
 	elseif not backpackPage("RelicsPage") then
 		return { Target = "RelicsMenu/RelicsTab", Side = "Below", Text = "Tap Relics." }
 	end
 	-- Left of the button: above it the bubble covered the relic cards it talks about.
-	return { Target = "RelicsMenu/EquipBest", Side = "Left", Text = "Put your best relics on pedestals." }
+	return { Target = "RelicsMenu/EquipBest", Side = "Left", Text = "Tap Equip Best! Better relics earn more CE." }
+end
+
+-- The Backpack closes behind Equip Best, unless the next step is in there too.
+local function afterEquip(next: any)
+	if pressed and not (next and string.find(next.Target, "RelicsMenu/", 1, true)) then
+		closeBackpack(EQUIP_CLOSE_SECONDS)
+	end
+end
+
+-- The first step's rolls are in and the last one has landed (its animation starts a moment after
+-- the count goes up). True at once for a player who joined with them behind them.
+local landedAfter = 0
+local function firstRollsLanded(player: Player): boolean
+	if number(player, "TotalScans") < FirstUpgrade.Rolls then
+		landedAfter = os.clock() + 0.4
+		return false
+	end
+	return os.clock() >= landedAfter and not RollReel.IsRolling()
 end
 
 -- The potion to drink first: Luck when you hold one, else the first you hold. A potion already at
@@ -343,19 +402,28 @@ local function potionPrompt(player: Player): Prompt?
 end
 
 local STEPS: { Step } = {
-	-- Dec 21 trim (Denis: "the tutorial is too long/boring"): one roll step instead of two (the
-	-- beginner's-luck Rare lands by roll 3, Config.BeginnerLuck), the Backpack step folded into Equip
-	-- Best's fallback, "tap outside to close" and the open-Pedestals step dropped.
+	-- The first run: these three (Dec 21 trim, Denis: "the tutorial is too long/boring"; Dec 29).
+	-- The beginner's-luck Rare lands by the third roll (Config.BeginnerLuck).
 	{
 		Target = "RollButton",
 		Side = "Above",
 		LiftReel = true,
 		Text = function(player)
-			local left = math.max(1, ROLLS_TO_LEARN - number(player, "TotalScans"))
+			local left = FirstUpgrade.Rolls - number(player, "TotalScans")
+			if left <= 0 then
+				return "Here it comes..."
+			end
 			return if left == 1 then "Draw a relic! 1 more roll." else `Draw a relic! Roll {left} times.`
 		end,
+		Done = firstRollsLanded,
+	},
+	{
+		-- Pops up above ROLL by itself once that roll has landed (UI/FirstUpgradeButton).
+		Target = "FreeUpgrade",
+		Side = "Left",
+		Text = `{FirstUpgrade.Rolls} rolls done! Tap your free upgrade.`,
 		Done = function(player)
-			return number(player, "TotalScans") >= ROLLS_TO_LEARN
+			return FirstUpgrade.ofPlayer(player) == "Done"
 		end,
 	},
 	{
@@ -373,24 +441,25 @@ local STEPS: { Step } = {
 		-- One step from opening the Backpack to the button, so closing it or changing tab on the way
 		-- brings the right pointer back.
 		Target = "RelicsMenu/EquipBest",
+		Replay = true,
 		Side = "Left",
 		Text = "Put your best relics on pedestals.",
-		Where = equipPrompt,
+		Where = function()
+			return equipPrompt("Relics earn CE on pedestals. Open your Backpack.")
+		end,
 		Press = true,
 		Done = function()
 			return pressed
 		end,
-		After = function()
-			closeBackpack(EQUIP_CLOSE_SECONDS)
-		end,
+		After = afterEquip,
 	},
 	{
 		Target = TOP,
+		Replay = true,
 		Side = "Below",
 		-- The spirit tutorial ends in the wild, far from home: walking the arrows back is a trek.
 		Text = function()
-			local position, pad = rootPosition(), collectPad()
-			if position and pad and (position - pad).Magnitude > FAR_FROM_PAD then
+			if farFromPads() then
 				return "Your pedestals fill up with coins (CE). Tap Home, then walk over the glowing pad to collect them!"
 			end
 			return "Your pedestals fill up with coins (CE). Follow the arrows and walk over the glowing pad to collect them!"
@@ -402,6 +471,7 @@ local STEPS: { Step } = {
 	},
 	{
 		Target = "ShrineMenu/Upgrade",
+		Replay = true,
 		Gate = "Pedestals",
 		Side = "Below",
 		Text = "Upgrade a pedestal to earn more CE.",
@@ -413,15 +483,38 @@ local STEPS: { Step } = {
 	{
 		-- Done once something is bought (any upgrade counts), not when the menu opens.
 		Target = "UpgradesButton",
+		Replay = true,
 		Side = "Above",
 		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
 		Where = if Config.SkillTreeUI then luckPrompt else nil,
-		Guide = function()
-			local _, affordable = firstLuck(Players.LocalPlayer)
-			return if affordable or menuShown("SkillsMenu") then nil else collectPad()
+		Guide = guideToLuck,
+		Done = boughtOwn,
+	},
+	-- The later tips of the first run (see `laterTips`): each comes once, when it is useful.
+	{
+		-- The free placing ends with the free upgrade: from the first better find on it is this button.
+		Target = "RelicsMenu/EquipBest",
+		Trigger = "Equip",
+		Side = "Left",
+		Text = "Put your best relics on pedestals.",
+		Where = function()
+			return equipPrompt("You found a better relic! Open your Backpack to place it.")
 		end,
+		Press = true,
 		Done = function(player)
-			return spent or number(player, "Skill_CoreLuck") >= 1 or (not Config.SkillTreeUI and menuShown("SkillsMenu"))
+			return pressed or player:GetAttribute("BetterWaiting") ~= true
+		end,
+		After = afterEquip,
+	},
+	{
+		Target = "UpgradesButton",
+		Trigger = "Spend",
+		Side = "Above",
+		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
+		Where = if Config.SkillTreeUI then luckPrompt else nil,
+		Guide = guideToLuck,
+		Done = function(player)
+			return Settings.Get("SpendTip") ~= "Due" or boughtOwn(player)
 		end,
 	},
 	{
@@ -583,6 +676,37 @@ local ARROWS: { [Side]: { Text: string, Anchor: Vector2, Position: UDim2 } } = {
 	Left = { Text = "▶", Anchor = Vector2.new(0, 0.5), Position = UDim2.new(1, 2, 0.5, 0) },
 }
 
+-- The side of `target` where the bubble hides least of it once it is kept on screen: `wanted`,
+-- unless that would cover the very thing the tip points at (a wide menu leaves no room beside it;
+-- Dec 29: the Equip Best tip hid its own button on phones, tablets and laptops).
+local function openSide(target: GuiObject, wanted: Side, bubbleSize: Vector2, screenSize: Vector2): Side
+	local position, size = target.AbsolutePosition, target.AbsoluteSize
+	local gap = GAP + 22
+	local function hidden(side: Side): number
+		local point = if side == "Right" then Vector2.new(position.X + size.X + gap, position.Y + size.Y / 2)
+			elseif side == "Below" then Vector2.new(position.X + size.X / 2, position.Y + size.Y + gap)
+			elseif side == "Above" then Vector2.new(position.X + size.X / 2, position.Y - gap)
+			else Vector2.new(position.X - gap, position.Y + size.Y / 2)
+		local corner = point - ANCHORS[side] * bubbleSize
+		local x = math.clamp(corner.X, 8, math.max(8, screenSize.X - bubbleSize.X - 8))
+		local y = math.clamp(corner.Y, 8, math.max(8, screenSize.Y - bubbleSize.Y - 8))
+		local w = math.min(x + bubbleSize.X, position.X + size.X) - math.max(x, position.X)
+		local h = math.min(y + bubbleSize.Y, position.Y + size.Y) - math.max(y, position.Y)
+		return math.max(0, w) * math.max(0, h)
+	end
+	local best, least = wanted, hidden(wanted)
+	for _, other in { "Above", "Below", "Right", "Left" } :: { Side } do
+		if least <= 0 then
+			break
+		end
+		local area = hidden(other)
+		if area < least then
+			best, least = other, area
+		end
+	end
+	return best
+end
+
 function Onboarding.Start(screen: ScreenGui)
 	local player = Players.LocalPlayer
 	local colors = UIKit.Colors
@@ -590,11 +714,14 @@ function Onboarding.Start(screen: ScreenGui)
 	local activeSteps: { Step } = {}
 	-- Steps for features unlocked from here on wait their turn (one tip at a time).
 	local waitingTips: { Step } = {}
+	-- Hints was turned back on in Settings: the whole loop, not just the first run's three steps.
+	local replay = false
 	local function mainSteps(): { Step }
 		local list = {}
 		for _, step in STEPS do
 			if
 				not step.Skip
+				and (replay or not step.Replay)
 				and not step.Trigger
 				and not step.Hunt
 				and (not step.Gate or HudUnlocks.IsUnlocked(step.Gate))
@@ -674,6 +801,9 @@ function Onboarding.Start(screen: ScreenGui)
 		if ce < lastCE - 0.5 then
 			spent = true
 			spentAt = os.clock()
+			if Settings.Get("SpendTip") == "Due" then
+				Settings.Set("SpendTip", "Seen")
+			end
 		end
 		lastCE = ce
 	end)
@@ -700,15 +830,17 @@ function Onboarding.Start(screen: ScreenGui)
 	-- Grow the bubble to its text so long tips are never cut off (offsets are pre-UIScale, like
 	-- the bubble's own size, so the scaler keeps them in step).
 	local fittedText = ""
+	local fittedWidth = BUBBLE_WIDTH
 	local rowHeight = ROW_HEIGHT
-	local function setText(text: string)
-		if text == fittedText then
+	local function setText(text: string, maxWidth: number?)
+		local widest = maxWidth or BUBBLE_WIDTH
+		if text == fittedText and widest == fittedWidth then
 			return
 		end
-		fittedText = text
+		fittedText, fittedWidth = text, widest
 		textLabel.Text = text
 		local line = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(10000, 1000))
-		local width = math.clamp(math.ceil(line.X) + 24, BUBBLE_MIN_WIDTH, BUBBLE_WIDTH)
+		local width = math.clamp(math.ceil(line.X) + 24, math.min(BUBBLE_MIN_WIDTH, widest), widest)
 		local bounds = TextService:GetTextSize(text, TEXT_SIZE, textLabel.Font, Vector2.new(width - 20, 1000))
 		local minHeight = BUBBLE_MIN_HEIGHT + rowHeight - ROW_HEIGHT
 		bubble.Size =
@@ -721,11 +853,28 @@ function Onboarding.Start(screen: ScreenGui)
 	-- "main" (tutorial and unlock tips) or "hunt" (the spirit hunt tutorial).
 	local mode = "main"
 	local endHunt: () -> ()
+	-- Spirit Sight has just unlocked: its tutorial starts any moment, so no other tip does.
+	local huntDue = false
+	-- When the last tutorial, tip or hunt tutorial ended (the later tips keep their distance).
+	local quietSince = os.clock()
+
+	local triggered: { [string]: boolean } = {}
+	-- The first purchase with the player's own CE matters more than the unlock tips (Codex, Gifts):
+	-- those wait while its tip is still to come (see the later tips below).
+	local function spendTipNext(): boolean
+		return not triggered.Spend
+			and Settings.Get("SpendTip") == "Due"
+			and Settings.Get("Hints") == "Unlocks"
+			and number(player, "Rebirths") == 0
+			and FirstUpgrade.ofPlayer(player) == "Done"
+			and FirstUpgrade.rankSum(player) <= 1
+	end
 
 	local startTips: () -> ()
 	-- Done with the steps: the tutorial leaves unlock tips on; tips just wait for the next unlock.
 	local function finish()
 		running = false
+		quietSince = os.clock()
 		token += 1
 		bubble.Visible = false
 		screen:SetAttribute("ReelLift", nil)
@@ -736,11 +885,25 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 		task.defer(startTips)
 	end
-	-- Skip: no more tutorial or tips (the unlock banners still play).
+	local showStep: (number) -> ()
+	-- Skip. In the first run it only leaves these steps: the free upgrade and the later tips still
+	-- come (Dec 29: 58% press it, and got no help after that). On the Equip Best or first purchase
+	-- tip it skips just that one, for good. Anywhere else (an unlock tip, a replay) it turns every
+	-- tip off (the unlock banners still play).
 	local function skip()
+		local step = activeSteps[index]
+		local own = step and step.Trigger and LATER_TIPS[step.Trigger]
+		if own then
+			Settings.Set(own, "Seen")
+			showStep(index + 1)
+			return
+		end
+		local firstRun = Settings.Get("Hints") == "On" and not replay
 		table.clear(waitingTips)
 		finish()
-		Settings.Set("Hints", "Off")
+		if not firstRun then
+			Settings.Set("Hints", "Off")
+		end
 	end
 
 	local nextButton = UIKit.button({
@@ -798,7 +961,6 @@ function Onboarding.Start(screen: ScreenGui)
 		end
 	end)
 
-	local showStep: (number) -> ()
 	function showStep(stepIndex: number)
 		if stepIndex > #activeSteps then
 			if mode == "hunt" then
@@ -823,6 +985,8 @@ function Onboarding.Start(screen: ScreenGui)
 			screen:SetAttribute("ReelLift", nil)
 		end
 		stepLabel.Text = `{stepIndex}/{#activeSteps}`
+		-- Skip on a later tip leaves just that one.
+		skipButton.Text = if step.Trigger and LATER_TIPS[step.Trigger] then "Skip tip" else "Skip"
 		-- Action steps wait for the action (Skip leaves the tutorial); tips have Next.
 		nextButton.Visible = step.Done == nil
 		placeButtons()
@@ -957,8 +1121,23 @@ function Onboarding.Start(screen: ScreenGui)
 				pressed = true
 			end)
 		end
-		setText(text)
-		bubble.AnchorPoint = ANCHORS[side]
+		-- On a phone the middle of the screen is ROLL's: at home a world step goes beside the roll card.
+		local reel = screen:FindFirstChild("RollReel")
+		local besideReel = target.Name == TOP and mode ~= "hunt" and UIKit.isCompact() and reel and reel:IsA("GuiObject")
+		local besideX = 0
+		if besideReel then
+			local card = reel :: GuiObject
+			besideX = card.AbsolutePosition.X + card.AbsoluteSize.X + BESIDE_REEL_GAP
+			local room = screen.AbsoluteSize.X - RIGHT_TILES_WIDTH - besideX
+			local pixels = math.max(bubble.AbsoluteSize.X / math.max(bubble.Size.X.Offset, 1), 0.01)
+			setText(text, math.clamp(math.floor(room / pixels), BESIDE_REEL_MIN_WIDTH, BUBBLE_WIDTH))
+		else
+			setText(text)
+		end
+		if target.Name ~= TOP then
+			side = openSide(target, side, bubble.AbsoluteSize, screen.AbsoluteSize)
+		end
+		bubble.AnchorPoint = if besideReel then Vector2.zero else ANCHORS[side]
 		local shape = ARROWS[side]
 		arrow.Text = shape.Text
 		-- Top-anchored world steps point at nothing on screen: no arrow.
@@ -978,6 +1157,9 @@ function Onboarding.Start(screen: ScreenGui)
 			elseif side == "Below" then Vector2.new(position.X + size.X / 2, position.Y + size.Y + gap)
 			elseif side == "Above" then Vector2.new(position.X + size.X / 2, position.Y - gap)
 			else Vector2.new(position.X - gap, position.Y + size.Y / 2)
+		if besideReel then
+			point = Vector2.new(besideX, BESIDE_REEL_TOP)
+		end
 		-- Stay above a frame the player must see (the roll reel shows what each roll found).
 		local clear = step.Clear and target == find(targetName) and screen:FindFirstChild(step.Clear, true)
 		if side == "Above" and clear and clear:IsA("GuiObject") then
@@ -995,7 +1177,7 @@ function Onboarding.Start(screen: ScreenGui)
 		local shiftY = math.clamp(top, 8, math.max(8, screenSize.Y - bubbleSize.Y - 8)) - top
 		-- Top-anchored world steps: never cover your own luck tag (the label above your head that
 		-- names your seal). If the bubble would, it slides sideways clear of it.
-		if target.Name == TOP then
+		if target.Name == TOP and not besideReel then
 			local tag = ownTagRect()
 			if tag then
 				local x0, y0 = left + shiftX, top + shiftY
@@ -1025,7 +1207,6 @@ function Onboarding.Start(screen: ScreenGui)
 		bubble.Visible = true
 		-- Roll steps lift the reel so its bottom clears the bubble's top. Any other bubble that would
 		-- sit on the roll card (the last find) lifts it the same way, so a tip never hides a roll.
-		local reel = screen:FindFirstChild("RollReel")
 		if reel and reel:IsA("GuiObject") then
 			local current = screen:GetAttribute("ReelLift")
 			local lifted = if type(current) == "number" then current else 0
@@ -1048,7 +1229,7 @@ function Onboarding.Start(screen: ScreenGui)
 
 	-- Unlock tips: shown one feature at a time, after the main tutorial, only while Hints is not Off.
 	function startTips()
-		if running or #waitingTips == 0 or Settings.Get("Hints") == "Off" then
+		if running or huntDue or #waitingTips == 0 or Settings.Get("Hints") == "Off" or spendTipNext() then
 			return
 		end
 		running = true
@@ -1097,6 +1278,8 @@ function Onboarding.Start(screen: ScreenGui)
 			return
 		end
 		mode = "main"
+		huntDue = false
+		quietSince = os.clock()
 		player:SetAttribute("HuntTutorial", nil)
 		for _, connection in huntConnections do
 			connection:Disconnect()
@@ -1129,17 +1312,12 @@ function Onboarding.Start(screen: ScreenGui)
 			-- Not over an open menu: the last home step opens Upgrades to tap the Luck tile, and
 			-- finishing that step is what opens Spirit Sight, so the menu would shut 2.5 s after it
 			-- opened (Dec 11 walkthrough). Wait until the player closes it.
+			huntDue = true
 			task.delay(2.5, function()
-				while mode ~= "hunt" do
-					local open = false
-					for _, child in screen:GetChildren() do
-						if child:IsA("GuiObject") and child.Visible and child:GetAttribute("Modal") then
-							open = true
-							break
-						end
-					end
-					if not open then
-						break
+				local calmSince = os.clock()
+				while mode ~= "hunt" and os.clock() - calmSince < HUNT_CALM_SECONDS do
+					if menuOpen() then
+						calmSince = os.clock()
 					end
 					task.wait(0.5)
 				end
@@ -1152,7 +1330,7 @@ function Onboarding.Start(screen: ScreenGui)
 			return
 		end
 		for _, step in STEPS do
-			if step.Gate == gateId and not step.Skip and not step.Hunt then
+			if step.Gate == gateId and not step.Skip and not step.Hunt and not step.Replay then
 				table.insert(waitingTips, step)
 			end
 		end
@@ -1162,7 +1340,6 @@ function Onboarding.Start(screen: ScreenGui)
 
 	-- Event tips (Trigger): they matter now, so they cut in front of the step showing, which
 	-- comes back once the tip is read.
-	local triggered: { [string]: boolean } = {}
 	local function fire(trigger: string)
 		if triggered[trigger] or Settings.Get("Hints") == "Off" then
 			return
@@ -1186,11 +1363,15 @@ function Onboarding.Start(screen: ScreenGui)
 				table.insert(activeSteps, index + offset - 1, step)
 			end
 			showStep(index)
-		else
+		elseif running then
 			for _, step in tips do
 				table.insert(waitingTips, step)
 			end
-			startTips()
+		else
+			-- By itself, before the unlock tips still waiting (`finish` starts those).
+			running = true
+			activeSteps = tips
+			showStep(1)
 		end
 	end
 	-- First walk into the wild while Spirit Sight is still locked (once a session). Never during the
@@ -1242,14 +1423,62 @@ function Onboarding.Start(screen: ScreenGui)
 		check()
 	end)
 
+	-- The rest of the old tutorial, one tip at a time (Dec 29), for a player who has the free upgrade:
+	-- first Equip Best, once a better relic waits in the Backpack; then the pads and the Upgrades
+	-- menu, once there is enough CE for the next Luck rank. Each until it has been done once (the
+	-- "EquipTip" and "SpendTip" settings), and never on top of something else.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			if
+				player:GetAttribute("LoadingDone") ~= true
+				or not HudUnlocks.IsReady()
+				or FirstUpgrade.ofPlayer(player) ~= "Done"
+			then
+				quietSince = os.clock()
+				continue
+			end
+			local equipDue, spendDue = Settings.Get("EquipTip") == "Due", Settings.Get("SpendTip") == "Due"
+			if number(player, "Rebirths") > 0 or not (equipDue or spendDue) then
+				break
+			end
+			if
+				running
+				or huntDue
+				or mode == "hunt"
+				or os.clock() - quietSince < TIP_GAP_SECONDS
+				or Settings.Get("Hints") ~= "Unlocks"
+			then
+				continue
+			end
+			if equipDue and not triggered.Equip and player:GetAttribute("BetterWaiting") == true then
+				fire("Equip")
+			elseif spendDue and not triggered.Spend and FirstUpgrade.rankSum(player) <= 1 then
+				local cost = nextLuck(player)
+				if number(player, "CE") + number(player, "StoredCE") >= cost then
+					fire("Spend")
+				end
+			end
+		end
+	end)
+
 	-- Wait for the saved value before deciding, so returning players never see a flash of tips.
 	task.spawn(function()
 		local waited = 0
 		while player:GetAttribute("Setting_Hints") == nil and waited < 20 do
 			waited += task.wait(0.5)
 		end
+		local first = true
 		Settings.Watch("Hints", function(value)
+			-- The first value is the saved one; "On" after that is a replay from Settings.
+			replay = not first
+			first = false
 			if value == "On" then
+				if replay and mode ~= "hunt" then
+					-- Whatever tip is up makes room: the replay covers it.
+					running = false
+					table.clear(waitingTips)
+				end
 				begin()
 			elseif value == "Off" and running and mode ~= "hunt" then
 				running = false

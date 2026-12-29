@@ -146,7 +146,8 @@ ClientSettings.Schema = {
 		Key = "Hints",
 		Label = "Beginner hints",
 		-- On: the first-minute tutorial (replays when turned on). Unlocks ("Tips"): after it, one
-		-- pointer when each feature unlocks. Off: nothing (Skip sets this).
+		-- pointer when each feature unlocks (Skip in the first minute sets this too). Off: nothing
+		-- (Skip on one of those pointers, or in a replay).
 		Help = "On replays the first-minute tips. Tips points out each new feature as it unlocks.",
 		Options = { "On", "Unlocks", "Off" },
 		Default = "On",
@@ -157,6 +158,24 @@ ClientSettings.Schema = {
 		Key = "PotionTip",
 		Label = "Potion tip",
 		Help = "Points to your potions the first time you have one.",
+		Options = { "Due", "Seen" },
+		Default = "Due",
+		Hidden = true,
+	},
+	-- The two tips that took over from the long tutorial (Dec 29, Onboarding): Due until the player
+	-- has pressed Equip Best / bought something.
+	{
+		Key = "EquipTip",
+		Label = "Equip Best tip",
+		Help = "Points to Equip Best the first time a better relic waits in the Backpack.",
+		Options = { "Due", "Seen" },
+		Default = "Due",
+		Hidden = true,
+	},
+	{
+		Key = "SpendTip",
+		Label = "First purchase tip",
+		Help = "Leads to the coins on your pads and the first upgrade you buy yourself.",
 		Options = { "Due", "Seen" },
 		Default = "Due",
 		Hidden = true,

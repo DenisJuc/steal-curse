@@ -1,8 +1,9 @@
 -- Awards Roblox badges (shared/Badges decides which are earned). Does nothing for a badge whose
 -- Config.Badges id is still 0, so it is safe to ship before the badges exist. Checks on join and
 -- after finds, captures, Codex claims, Rebirths, Showcase unlocks and hunt streak changes.
--- Awarded badges are remembered per session only: AwardBadge on a badge the player already owns
--- is harmless, and asking Roblox at most once per badge per session keeps the calls low.
+-- Awarded badges are remembered per session only, so Roblox is asked at most once per badge per
+-- session. Owned badges are looked up first: awarding one again fails with an error, and that was
+-- 224 of the 259 lines in the live error report of Dec 29.
 
 local BadgeServiceRoblox = game:GetService("BadgeService")
 local Players = game:GetService("Players")
@@ -46,7 +47,9 @@ local function award(player: Player, key: string)
 		return
 	end
 	marks[key] = true
-	local ok, result = pcall(BadgeServiceRoblox.AwardBadge, BadgeServiceRoblox, player.UserId, id)
+	local ok, result = pcall(function()
+		return BadgeServiceRoblox:UserHasBadgeAsync(player.UserId, id) or BadgeServiceRoblox:AwardBadge(player.UserId, id)
+	end)
 	if not ok then
 		if RunService:IsStudio() then
 			-- Studio cannot award badges; say so once and leave it marked.

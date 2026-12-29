@@ -32,6 +32,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
+local FirstUpgrade = require(ReplicatedStorage.Shared.FirstUpgrade)
 local Format = require(ReplicatedStorage.Shared.Format)
 local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
@@ -651,6 +652,7 @@ function PedestalService.EquipBest(player: Player): (number, number, { number })
 			setDisplay(player, slot, if uid then byUid[uid] else nil, extras)
 		end
 	end
+	player:SetAttribute("BetterWaiting", false)
 	return EconomyService.GetIncomePerSec(player) - before, changed, changedSlots
 end
 
@@ -723,12 +725,32 @@ function PedestalService.AutoEquipOn(player: Player): boolean
 	return data ~= nil and data.Settings.AutoEquip == true and GamePassService.Owns(player, "AutoEquip")
 end
 
--- Equip Best when Auto-equip is on. Returns the CE/sec gained (0 when off).
+-- Equip Best by itself: when Auto-equip is on, and for a new player until the free first upgrade is
+-- taken (Dec 29: 43% of new players never put their best relic on show, and earned about 4x less).
+-- Returns the CE/sec gained (0 when off).
 function PedestalService.AutoEquip(player: Player): number
-	if not PedestalService.AutoEquipOn(player) then
+	local data = DataService.Get(player)
+	if not data then
+		return 0
+	end
+	local gift = FirstUpgrade.state(data.TotalScans or 0, data.Rebirths or 0, data.Skills)
+	if not PedestalService.AutoEquipOn(player) and not FirstUpgrade.autoPlaces(gift, data.Pedestals) then
 		return 0
 	end
 	return (PedestalService.EquipBest(player))
+end
+
+-- "BetterWaiting": a relic in the Backpack would earn more than one on show (`mains`, from
+-- WouldPlace). The Equip Best tip waits for it (Onboarding).
+function PedestalService.MirrorBetter(player: Player, mains: { [number]: boolean })
+	local waiting = false
+	for uid in mains do
+		if not PedestalService.IsDisplayed(player, uid) then
+			waiting = true
+			break
+		end
+	end
+	player:SetAttribute("BetterWaiting", waiting)
 end
 
 local function validSlot(player: Player, data: any, slot: any): number?
@@ -1049,8 +1071,12 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 		end
 	end,
 
-	EquipBest = function(player, _data)
+	EquipBest = function(player, data)
 		local gained, changed, slots = PedestalService.EquipBest(player)
+		-- Found the button: its tip is never needed again.
+		if data.Settings.Client.EquipTip == "Due" then
+			require(script.Parent.SettingsService).SetClient(player, "EquipTip", "Seen")
+		end
 		-- No toast either way (Dec 5, Denis: "i dont like those toasts at all"). The client's
 		-- EquipFlourish lights up each changed pedestal and the button; with nothing to change the
 		-- button just nods. Kind "EquipBest" text: "<slot,slot,...>|<gain>".
