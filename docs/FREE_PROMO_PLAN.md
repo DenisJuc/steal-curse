@@ -26,7 +26,7 @@ The paid plan is in `AD_CAMPAIGN_PLAN.md`; this is the free side.
       Their etiquette: link the game, say *why* it's fun, and don't post your own game again if
       you already did recently (once a week at most).
 - [ ] **r/RobloxDevelopers**: a **real post** with the video. No format required. Title like
-      "I made an anime RNG game where you seal curses: here's a 1 in 5.5 quadrillion roll".
+      "I made an anime RNG game where you seal curses: here's a 1 in 191 billion roll".
       Put the game link in the post and the codes LAUNCH and SEALED.
 - [ ] Discord: one post per server, in the self-promo channel only.
 - [ ] Friends: send the link + codes; ask each to bring 2–3 people who are 16+.
@@ -40,7 +40,7 @@ The paid plan is in `AD_CAMPAIGN_PLAN.md`; this is the free side.
 Hit these points in your own words:
 - What it is in one line: anime-relic RNG game; roll, find relics, put them on pedestals to earn,
   rebirth for more luck, hunt spirits in the wild.
-- One hook: the rarest relic is 1 in 5.5 quadrillion; big reveals for rare rolls.
+- One hook: the rarest relic is 1 in 348 billion (Yoriichi's Nichirin Blade); big reveals for rare rolls.
 - It just came out; you made it yourself; you want honest feedback.
 - Codes: LAUNCH and SEALED.
 - For r/robloxgamedev, what feedback you want: "is the first 10 minutes fun, is anything

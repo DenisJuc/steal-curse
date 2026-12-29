@@ -13,7 +13,7 @@ The docs say **Seal a Curse**; the hub crystal in game still reads `Config.GameN
 ```
 Draw cursed relics from the omikuji box, seal them on your pedestals and grow your shrine!
 
-🎴 ROLL for 100 cursed relics across 8 rarities, from Common to Cosmic (1 in a quadrillion!)
+🎴 ROLL for 100+ cursed relics across 9 rarities, from Common to Cosmic (up to 1 in 348 billion!)
 🏯 SEAL them on pedestals to earn Cursed Energy, even while you're away
 👁 HUNT spirits in the Haunted Forest, the Abandoned Village and the Ancient Ruins with Spirit Sight
 ✨ Find Huge and Titanic relics and rare mutations

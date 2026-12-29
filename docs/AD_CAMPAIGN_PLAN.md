@@ -146,7 +146,7 @@ Money Phase 1 doesn't use moves to Phase 2. Don't start with more than $150: the
 | `C_roll_a_cosmic.png` | ROLL A COSMIC! | Phase 2 |
 | `D_hunt_spirits.png` | HUNT SPIRITS! | backup |
 
-- All are from real gameplay with no odds number on them. The old "1 in 191,767,202,991" grimoire picture is out of date: the Five-Leaf Grimoire is now about **1 in 5.5 quadrillion**. Don't upload it. The store thumbnail `store/thumbnails/01_reveal.png` also shows old odds ("1 in 192T"), so swap or retake it.
+- All are from real gameplay with no odds number on them. Pictures with a number (Dec 29): the "1 in 5,500,000,000,000,000" grimoire picture (`store/thumbnails/01_reveal_v2.png`) is **wrong**: it was worked out with the old Ladder rules, which the live game does not use. The live odds at 1x luck are Five-Leaf Grimoire **1 in 191,767,221,026** and Red Stone of Aja **1 in 58,077,361,464**. Use `01_reveal_v3.jpg` and `06_keyart_rainbow_odds.jpg`. To work out odds outside Studio, first set `BalanceTrials.AllowNonStudioActive = true` and `Active = StudioTrialId`.
 - **No famous anime characters** in ads: they risk rejection. C's grimoire is an in-game relic, but it looks like an existing anime book. Approval doesn't mean it's allowed, so if you're unsure, run D instead of C.
 - Change one thumbnail at a time, and give a new one 2–3 days before judging it.
 
