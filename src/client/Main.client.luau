@@ -388,7 +388,7 @@ AfkOrbit.Start(screen, {
 })
 
 if RunService:IsStudio() then
-	StudioCommands.Start({ SkipToHopWarning = afk.SkipToHopWarning })
+	StudioCommands.Start({ SkipToHopWarning = afk.SkipToHopWarning, PreviewAfk = afk.Preview })
 	-- TEMP: SFX volume mixer (bottom-right "SFX" button). Remove with SoundMixer.luau when done.
 	if not Config.Debug.ShowcaseStart then
 		SoundMixer.Start(screen)

@@ -40,6 +40,8 @@
 --                      Roblox's favorite / notifications prompt
 --   /afksim [minutes]  simulate an AFK stretch with anti-AFK hops (scans + shrine CE), then show
 --                      Welcome Back as if you just came back (default 30)
+--   /afkshow [showcase]   watch the AFK camera at a Showcase without waiting a minute (unlocks it
+--                      first if needed), e.g. /afkshow crimsonthrone
 --   /pedlevel <slot> <level>   set a pedestal level directly
 --   /rebirths <n>      set your Rebirth count (income and luck multipliers) without resetting anything
 --   /gamepass <name> [on|off]   pretend you own (or don't own) a game pass, e.g. /gamepass autoequip
@@ -525,6 +527,31 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				ShowcaseService.SetLevel(player, showcase.Id, 1)
 			end
 			reply(player, "Every Showcase is yours at level 1. Upgrade them in the Showcases menu (/ce 3000000000 covers every level), or jump a level with /showcaselevel.")
+		end,
+
+		afkshow = function(player, args)
+			local id = if args[1] then findShowcase(args[1]) else nil
+			local data = DataService.Get(player)
+			if (args[1] and not id) or not data then
+				reply(player, `Usage: /afkshow [{showcaseIds()}]`)
+				return
+			end
+			local wanted = id or (if data.Showcases.Active ~= "" then data.Showcases.Active else ShowcaseConfig.Showcases[1].Id)
+			if not data.Showcases.Owned[wanted] then
+				ShowcaseService.Grant(player, wanted)
+			end
+			-- A seated character has to stand up before it can pose again.
+			local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid and humanoid.Sit then
+				humanoid.Sit = false
+				task.wait(0.6)
+			end
+			if not ShowcaseService.PoseOn(player, wanted) then
+				reply(player, "Couldn't start the pose: stand still at your base and try again.")
+				return
+			end
+			-- The client starts the camera from here (StudioCommands).
+			player:SetAttribute("AfkPreview", os.clock())
 		end,
 
 		showcaselevel = function(player, args)

@@ -2,6 +2,7 @@
 --   /help          prints every debug command into the chat window
 --   /forgecomplete acts like an exploiter: sends Complete without a real hold, and prints the server's answer
 --   /afkhop        jump the idle timer to just before the anti-AFK hop (banner, then the hop)
+--   /afkshow       (server command) puts you in your Showcase pose; the AFK camera starts from here
 --   /hints         replay the beginner hints
 --   /sealpose      play the bind's seal pose for 5 s, then the post-capture finale; reports joint types
 --   /rollstyle     switch the roll animation style (Flicker, Flame, Omikuji)
@@ -21,6 +22,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RelicVfxPicks = require(ReplicatedStorage.Shared.RelicVfxPicks)
+local RevealController = require(script.Parent.Controllers.RevealController)
 local RelicAura = require(script.Parent.Effects.RelicAura)
 local SealPose = require(script.Parent.Effects.SealPose)
 local HuntController = require(script.Parent.Hunt.HuntController)
@@ -71,6 +73,7 @@ local HELP = {
 	"/offline &lt;seconds&gt; - pay offline earnings as if you were away (shows Welcome Back)",
 	"/afksim [minutes] - simulate AFKing that long, then show Welcome Back",
 	"/afkhop - skip to the anti-AFK warning; touch nothing for 15 s to see the hop",
+	"/afkshow [showcase] - watch the AFK camera at your Showcase, e.g. /afkshow crimsonthrone; then hands off",
 	"/pedlevel &lt;slot&gt; &lt;level&gt; - set a pedestal level",
 	"/give &lt;relicId&gt; [mutation|none] [count] - grant exact copies (auto-sell applies)",
 	"/codexfill [n] - mark the first n relics as discovered",
@@ -371,7 +374,10 @@ local function printOdds()
 	say(text)
 end
 
-function StudioCommands.Start(hooks: { SkipToHopWarning: () -> () })
+-- Time to let go of the mouse after typing /afkshow.
+local AFK_PREVIEW_SECONDS = 3
+
+function StudioCommands.Start(hooks: { SkipToHopWarning: () -> (), PreviewAfk: () -> () })
 	task.spawn(watchVfxReview)
 	register("/help", function()
 		say(table.concat(HELP, "\n"))
@@ -381,6 +387,22 @@ function StudioCommands.Start(hooks: { SkipToHopWarning: () -> () })
 	register("/afkhop", function()
 		hooks.SkipToHopWarning()
 		say("[afkhop] Idle timer moved to the anti-AFK warning. Don't touch anything.")
+	end)
+	-- /afkshow: the server has just put the player in the pose.
+	Players.LocalPlayer:GetAttributeChangedSignal("AfkPreview"):Connect(function()
+		-- The camera waits for the tutorial and for "Camera effects".
+		Settings.Set("Hints", "Off")
+		Settings.Set("Camera", "On")
+		say(
+			`[afkshow] Hands off the mouse and keyboard: the camera starts in {AFK_PREVIEW_SECONDS} s. `
+				.. "Touch anything to stop; stay still for 5 s and it starts again."
+		)
+		-- Cards waiting for a tap (Studio owns every pass, so the Starter Pack's is one) would cover it.
+		for _ = 1, AFK_PREVIEW_SECONDS * 2 do
+			task.wait(0.5)
+			RevealController.Skip()
+		end
+		hooks.PreviewAfk()
 	end)
 	register("/hints", function()
 		Settings.Set("Hints", "On")

@@ -109,6 +109,23 @@ function ShowcaseService.IsPosing(player: Player): boolean
 	return posing[player] ~= nil
 end
 
+-- Studio's /afkshow: shows Showcase `id` (or the current one) and poses on it. False when not owned.
+function ShowcaseService.PoseOn(player: Player, id: string?): boolean
+	local data = DataService.Get(player)
+	local wanted = id or (data and data.Showcases.Active)
+	if not data or not wanted or not data.Showcases.Owned[wanted] then
+		return false
+	end
+	if data.Showcases.Active ~= wanted then
+		endPose(player)
+		data.Showcases.Active = wanted
+		mirror(player, data)
+		ShowcaseService.Render(player)
+	end
+	pose(player)
+	return posing[player] ~= nil
+end
+
 -- Back on the podium after an anti-AFK server move (AfkService). There is no telling what comes
 -- first there: the character loading, being sent home (which ends a pose), or the podium being
 -- built. So it keeps putting the pose back for a while, as long as `away` says nobody is there.

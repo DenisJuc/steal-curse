@@ -26,6 +26,8 @@ local AWAY_SECONDS = 5
 export type Controller = {
 	-- Studio test: jump the idle timer to the anti-AFK warning.
 	SkipToHopWarning: () -> (),
+	-- Studio test (/afkshow): count as AFK right now, and after only a few idle seconds from here on.
+	Preview: () -> (),
 	-- Counted as AFK and still nobody at the controls; false from the first input on.
 	IsAway: () -> boolean,
 }
@@ -35,6 +37,7 @@ function AfkController.Start(): Controller
 	local lastInput = os.clock()
 	local awaySent, returnSent, warned = false, false, false
 	local nextHopAttempt = 0
+	local markAfter = Config.Afk.MarkAfterSeconds
 
 	local function onInput()
 		lastInput = os.clock()
@@ -63,7 +66,7 @@ function AfkController.Start(): Controller
 		while true do
 			task.wait(CHECK_SECONDS)
 			local idle = os.clock() - lastInput
-			if idle >= Config.Afk.MarkAfterSeconds and not awaySent then
+			if idle >= markAfter and not awaySent then
 				awaySent = true
 				SetAfk:FireServer(true)
 			end
@@ -89,6 +92,10 @@ function AfkController.Start(): Controller
 		SkipToHopWarning = function()
 			lastInput = os.clock() - (Config.Afk.HopAfterSeconds - Config.Afk.HopWarningSeconds)
 			nextHopAttempt = 0
+		end,
+		Preview = function()
+			markAfter = AWAY_SECONDS
+			lastInput = os.clock() - AWAY_SECONDS
 		end,
 		IsAway = function()
 			return player:GetAttribute("Afk") == true and not returnSent and os.clock() - lastInput >= AWAY_SECONDS
