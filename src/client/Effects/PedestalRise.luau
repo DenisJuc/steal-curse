@@ -2,7 +2,8 @@
 -- show only the dais and its ring (PedestalVisuals); when a pedestal's "Owned" attribute turns on,
 -- this client sinks the stand under the floor and lifts it back with a slight overshoot, with a
 -- dust ring, a flash of light and the Upgrade sound. Purely local CFrame changes: the parts end
--- exactly where the server put them, so nothing drifts.
+-- exactly where the server put them, so nothing drifts. The Starter Pack's stand (StarterStand)
+-- comes up the same way.
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -15,6 +16,7 @@ local PedestalRise = {}
 
 local DEPTH = 4.6
 local SECONDS = 0.85
+PedestalRise.Seconds = SECONDS
 local MAX_DISTANCE = 160
 local STAND_PARTS = { "Base", "Top", "Glow" }
 local DUST = Color3.fromRGB(205, 190, 170)
@@ -132,6 +134,9 @@ local function rise(pedestal: Model)
 		end
 	end)
 end
+
+-- For a stand built on this client: a model with a "Base" cylinder and a "Look".
+PedestalRise.Rise = rise
 
 local function watchPedestal(pedestal: Instance)
 	if not pedestal:IsA("Model") then

@@ -3,13 +3,14 @@
 -- discoveries, lanterns), then fly into the Backpack button. Spirit Gifts and offering boxes call
 -- RewardPop.Show with the box's tier colour; potions granted elsewhere (Codex rewards, first finds,
 -- found while binding) arrive on the ItemPop remote and show without the box.
--- One pop at a time; the rest wait their turn.
+-- One pop at a time; the rest wait their turn, and all of them wait for a big find's card to close.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local RevealController = require(script.Parent.Parent.Controllers.RevealController)
 local IconAssets = require(script.Parent.IconAssets)
 local UIKit = require(script.Parent.UIKit)
 
@@ -21,6 +22,8 @@ local RewardPop = {}
 -- "x10" and nobody knew what it was).
 export type Entry = { Icon: string, Count: string?, Label: string? }
 
+-- The longest a pop waits for a big find's card.
+local CARD_SECONDS = 60
 local CHIP = 76
 local GAP = 12
 local GOLD = Color3.fromRGB(255, 205, 120)
@@ -280,6 +283,11 @@ function RewardPop.Show(entries: { Entry }, color: Color3?, box: boolean?)
 	task.spawn(function()
 		while #queue > 0 do
 			local nextPop = table.remove(queue, 1) :: any
+			local stopAt = os.clock() + CARD_SECONDS
+			while RevealController.IsShowingLarge() and os.clock() < stopAt do
+				-- Long enough for the next card in line to come up.
+				task.wait(0.4)
+			end
 			local ok, problem = pcall(play, nextPop.Entries, nextPop.Color, nextPop.Box)
 			if not ok then
 				warn("[RewardPop]", problem)

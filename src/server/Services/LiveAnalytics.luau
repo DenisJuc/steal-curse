@@ -12,20 +12,28 @@
 --                      FreeUpgradeTaken (the gift after the third roll) with the Hints setting: On =
 --                      still in the tutorial, Unlocks or Off = skipped or past it. The funnel's
 --                      "First Upgrade" stays the first one the player pays for.
+--   Shop               funnel per opening of the Shop (Shared/ShopFunnel: opened, tapped an item,
+--                      bought) with where it was opened from and how far along the player is; and a
+--                      ShopItem custom event per purchase window: the item, Bought or Closed, from where.
 --   Economy            CE gained (LifetimeCE delta) and spent, summed every FLUSH_SECONDS and on leave,
 --                      so the event budget stays tiny however fast players scan.
 -- Nothing is sent from Studio (funnel steps are printed there instead).
 
 local AnalyticsService = game:GetService("AnalyticsService")
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local OnboardingFunnel = require(ReplicatedStorage.Shared.OnboardingFunnel)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local ShopFunnel = require(ReplicatedStorage.Shared.ShopFunnel)
 local DataService = require(script.Parent.DataService)
 local GameEvents = require(script.Parent.GameEvents)
+local RemoteGuard = require(script.Parent.RemoteGuard)
 
 local LiveAnalytics = {}
 
@@ -76,6 +84,101 @@ local function step(player: Player, key: string)
 			break
 		end
 	end
+end
+
+-- Each player's latest opening of the Shop (never saved).
+local shopTries: { [Player]: ShopFunnel.Try } = {}
+
+local function shopStep(player: Player, key: string)
+	local try = shopTries[player]
+	if not try or not ShopFunnel.isOpen(try, os.clock()) then
+		return
+	end
+	local data = DataService.Get(player)
+	local stage = ShopFunnel.stage(if data then data.Rebirths else 0)
+	for _, number in ShopFunnel.reach(try, key) do
+		local name = ShopFunnel.Steps[number].Name
+		if not enabled then
+			print(`[LiveAnalytics] shop step {number} {name} ({try.Source}, {stage})`)
+		end
+		call("shop funnel", function()
+			AnalyticsService:LogFunnelStepEvent(player, ShopFunnel.Id, try.Id, number, name, {
+				[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = try.Source,
+				[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = stage,
+			})
+		end)
+	end
+end
+
+local function shopItem(player: Player, item: string, result: string)
+	local try = shopTries[player]
+	local source = if try and ShopFunnel.isOpen(try, os.clock()) then try.Source else ShopFunnel.Elsewhere
+	if not enabled then
+		print(`[LiveAnalytics] shop item {item}: {result} ({source})`)
+	end
+	call("shop item", function()
+		AnalyticsService:LogCustomEvent(player, "ShopItem", 1, {
+			[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = item,
+			[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = result,
+			[Enum.AnalyticsCustomFieldKeys.CustomField03.Name] = source,
+		})
+	end)
+end
+
+local function nameOf(ids: { [string]: number }, id: number): string?
+	for name, each in ids do
+		if each == id and id > 0 then
+			return name
+		end
+	end
+	return nil
+end
+
+local function watchShop()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	-- Made here if a place synced before it existed (never wait for a new remote at boot).
+	local opened = remotes:FindFirstChild("ShopOpened") :: RemoteEvent?
+	if not opened then
+		local created = Instance.new("RemoteEvent")
+		created.Name = "ShopOpened"
+		created.Parent = remotes
+		opened = created
+	end
+	RemoteGuard.Event(opened :: RemoteEvent, function(player: Player, source: unknown)
+		if ShopFunnel.isReopen(shopTries[player], os.clock()) then
+			return
+		end
+		local try = ShopFunnel.open(HttpService:GenerateGUID(false), source, os.clock())
+		if try and sessions[player] then
+			shopTries[player] = try
+			shopStep(player, "Opened")
+		end
+	end, "ShopOpened")
+
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, purchased: boolean)
+		local name = nameOf(Config.GamePasses, passId)
+		if name then
+			shopStep(player, if purchased then "Bought" else "Tapped")
+			shopItem(player, name, if purchased then "Bought" else "Closed")
+		end
+	end)
+	-- A bought product counts when its receipt is granted, not when the window says so.
+	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, purchased: boolean)
+		local player = Players:GetPlayerByUserId(userId)
+		local name = nameOf(Config.DevProducts, productId)
+		if player and name then
+			shopStep(player, "Tapped")
+			if not purchased then
+				shopItem(player, name, "Closed")
+			end
+		end
+	end)
+	GameEvents.On("ProductGranted", function(player: Player, name: string, free: boolean)
+		if not free then
+			shopStep(player, "Bought")
+			shopItem(player, name, "Bought")
+		end
+	end)
 end
 
 local function flushEconomy(player: Player)
@@ -144,10 +247,12 @@ function LiveAnalytics.Init()
 		flushEconomy(player)
 		sessions[player] = nil
 	end)
+	watchShop()
 	-- A save another server took over has no leaving callback (after it, so the last flush is never lost).
 	Players.PlayerRemoving:Connect(function(player: Player)
 		task.delay(1, function()
 			sessions[player] = nil
+			shopTries[player] = nil
 		end)
 	end)
 

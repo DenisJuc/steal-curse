@@ -97,6 +97,11 @@ function Odds.effectiveOneIn(relicId: string): number
 	return 1 / p
 end
 
+-- "1 in 25K", or "Exclusive" for a relic that never rolls.
+local function chanceText(relicId: string): string
+	return if RelicConfig.isExclusive(relicId) then "Exclusive" else Format.odds(Odds.item(relicId))
+end
+
 -- Codex / Index line: tier (base rarity) + effective 1-in-N at current luck.
 function Odds.indexLine(relicId: string): string
 	local relic = RelicConfig.ById[relicId]
@@ -118,7 +123,7 @@ function Odds.describe(relicId: string, mutation: string?): string
 		return ""
 	end
 	local tier = RarityConfig.Get(relic.Tier)
-	local text = `{if tier then tier.Name else relic.Tier}  |  {Format.odds(Odds.item(relicId))}`
+	local text = `{if tier then tier.Name else relic.Tier}  |  {chanceText(relicId)}`
 	if mutation then
 		text ..= `  |  {mutation}`
 	end

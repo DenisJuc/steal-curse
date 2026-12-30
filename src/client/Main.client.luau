@@ -52,6 +52,8 @@ local GamepadController = require(script.Parent.Controllers.GamepadController)
 local KioskController = require(script.Parent.Controllers.KioskController)
 local PedestalPrompts = require(script.Parent.Controllers.PedestalPrompts)
 local SprintController = require(script.Parent.Controllers.SprintController)
+local StarterStand = require(script.Parent.Controllers.StarterStand)
+local AfkOrbit = require(script.Parent.Effects.AfkOrbit)
 local Ambience = require(script.Parent.Effects.Ambience)
 local SealBurst = require(script.Parent.Effects.SealBurst)
 local ScanSeal = require(script.Parent.Effects.ScanSeal)
@@ -279,6 +281,13 @@ if feedbackPanel then
 end
 KioskController.Start(openers)
 PedestalPrompts.Start()
+StarterStand.Start(function()
+	-- Spirit Sight and its tip keep the menus away.
+	if managementVisible then
+		closeAllExcept(shopPanel)
+		shopPanel.Open("Stand")
+	end
+end)
 rollUi = rollBar
 RollReel.Start(screen, rollBar.Frame)
 HuntRolls.Start(screen)
@@ -367,6 +376,16 @@ Onboarding.Start(screen)
 HudUnlocks.Start(screen)
 NextUnlockChip.Start(screen)
 local afk = AfkController.Start()
+AfkOrbit.Start(screen, {
+	IsAway = afk.IsAway,
+	HudShown = function()
+		return managementVisible
+	end,
+	SetHud = function(visible: boolean)
+		hud.SetVisible(visible)
+		travelBar.SetVisible(visible)
+	end,
+})
 
 if RunService:IsStudio() then
 	StudioCommands.Start({ SkipToHopWarning = afk.SkipToHopWarning })

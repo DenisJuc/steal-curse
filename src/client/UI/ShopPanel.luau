@@ -7,7 +7,8 @@
 -- pulse; a light sweep crosses each card now and then. Prices come from Roblox (shown with the
 -- Robux mark); an item whose id is still 0 shows "Soon" and can't be bought (the Starter Pack is
 -- hidden instead, outside Studio). Owned passes show "Owned" (Pass<Name> attributes from
--- GamePassService). Opened by the Shop tile on the right of the HUD.
+-- GamePassService). Opened by the Shop tile on the right of the HUD, and by the Starter Pack's stand
+-- beside the pedestals (Controllers/StarterStand). Each opening is counted (LiveAnalytics).
 
 local ContentProvider = game:GetService("ContentProvider")
 local MarketplaceService = game:GetService("MarketplaceService")
@@ -30,6 +31,7 @@ local player = Players.LocalPlayer
 -- Paid random items (Config.PaidRandom) are bought through the server, which checks the region
 -- policy first (PaidRandomPolicy); everything else prompts Roblox from here.
 local RequestPurchase = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("RequestPurchase") :: RemoteEvent
+local ShopOpened = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ShopOpened") :: RemoteEvent
 local RESTRICTED = "PaidRandomRestricted"
 
 local ShopPanel = {}
@@ -58,6 +60,7 @@ type Entry = {
 	Event: string?,
 	Contents: { { Icon: string, Text: string } }?,
 	Relic: { Id: string, Mutation: string? }?,
+	NeedsPass: string?,
 }
 
 local function rgb(values: { number }?): Color3
@@ -80,7 +83,14 @@ local function shifted(color: Color3, hue: number): Color3
 	return Color3.fromHSV((h + hue) % 1, s, v)
 end
 
-function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (), SetVisible: (boolean) -> () }
+export type Shop = {
+	Toggle: () -> (),
+	-- `source`: ShopFunnel.Sources.
+	Open: (source: string) -> (),
+	SetVisible: (boolean) -> (),
+}
+
+function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 	local panel, content = UIKit.window(screen, "ShopMenu", "Shop", Vector2.new(980, 680))
 	local list = UIKit.brightScroll(content, GAP)
 	local oddsPopup = OddsPopup.make(panel)
@@ -150,7 +160,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 	end
 
 	-- Heading with the same icon on both sides ("Passes" between two crowns).
-	local function heading(text: string, iconKey: string)
+	local function heading(text: string, iconKey: string): Frame
 		local row = UIKit.create("Frame", {
 			Name = `{text}Heading`,
 			LayoutOrder = nextOrder(),
@@ -183,6 +193,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			LayoutOrder = 2,
 			Parent = row,
 		})
+		return row
 	end
 
 	-- Rows of up to three tiles, each row centred (so a short last row sits in the middle).
@@ -362,7 +373,7 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 			end
 		end
 
-		-- What's inside, as icons with a small count (Starter Pack), left of the price pill.
+		-- What's inside, as icons with a small count (Starter Pack, bundle), left of the price pill.
 		if wide and entry.Contents then
 			local strip = UIKit.create("Frame", {
 				Name = "Contents",
@@ -614,11 +625,26 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 		card(passRow(index), index, entry, true, "Tile")
 	end
 
-	heading("Potions", "PotionLuck")
-	local productRow = tileRows()
-	for index, entry in Config.Shop.Products do
-		card(productRow(index), index, entry, false, "Tile")
+	-- Potions: wide cards. The bundle shows once the Starter Pack is owned (NeedsPass), and the
+	-- heading with it.
+	local potionHeading = heading("Potions", "PotionLuck")
+	local potionCards: { { Card: GuiObject, Pass: string? } } = {}
+	local function showPotions()
+		local any = false
+		for _, each in potionCards do
+			local passId = if each.Pass then Config.GamePasses[each.Pass] or 0 else 0
+			each.Card.Visible = passId <= 0 or player:GetAttribute(`Pass{each.Pass}`) == true
+			any = any or each.Card.Visible
+		end
+		potionHeading.Visible = any
 	end
+	for _, entry: Entry in Config.Shop.Products do
+		table.insert(potionCards, { Card = card(list, nextOrder(), entry, false, "Wide"), Pass = entry.NeedsPass })
+		if entry.NeedsPass then
+			player:GetAttributeChangedSignal(`Pass{entry.NeedsPass}`):Connect(showPotions)
+		end
+	end
+	showPotions()
 
 	heading("For the whole server", "Luck")
 	card(list, nextOrder(), Config.Shop.ServerLuck, false, "Wide")
@@ -647,7 +673,17 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): { Toggle: () -> (
 
 	return {
 		Toggle = function()
-			UIKit.toggle(panel)
+			if UIKit.toggle(panel) then
+				ShopOpened:FireServer("Button")
+			end
+		end,
+		-- Always at the top, where the Starter Pack is; a shop that is already open stays open.
+		Open = function(source: string)
+			list.CanvasPosition = Vector2.zero
+			if not panel.Visible or panel:GetAttribute("Closing") == true then
+				UIKit.toggle(panel)
+				ShopOpened:FireServer(source)
+			end
 		end,
 		SetVisible = function(visible: boolean)
 			if not visible then

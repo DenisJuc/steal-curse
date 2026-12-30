@@ -93,7 +93,8 @@ function DiscoveryPipeline.ApplyEntry(
 	data.NextUid += 1
 	table.insert(data.Inventory, item)
 
-	local first = data.Discovered[entry.Id] == nil
+	-- An exclusive relic is not one of the Codex's 109: its variant's own page records it (below).
+	local first = data.Discovered[entry.Id] == nil and not RelicConfig.isExclusive(entry.Id)
 	if first then
 		data.Discovered[entry.Id] = now
 	end
@@ -138,7 +139,7 @@ function DiscoveryPipeline.ApplyEntry(
 	local index = tierIndex(entry.Id)
 	local mutatedRare = entry.Mutation ~= nil and index >= PRIORITY_MUTATED_INDEX
 	local sizedRare = size ~= nil
-	if index >= HISTORY_INDEX or mutatedRare or sizedRare then
+	if (index >= HISTORY_INDEX or mutatedRare or sizedRare) and not RelicConfig.isExclusive(entry.Id) then
 		table.insert(data.RareHistory, 1, {
 			Id = entry.Id,
 			Mutation = entry.Mutation,
@@ -194,7 +195,10 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 			NewVariant = newVariant,
 			NewSize = newSize,
 		})
-		GameEvents.Fire("Discovery", player, item, first)
+		-- An exclusive relic is given, not found: no bounty, first-Rare gift or find count for it.
+		if not RelicConfig.isExclusive(item.Id) then
+			GameEvents.Fire("Discovery", player, item, first)
+		end
 		-- SoftCap_P4 MutationLedger: first mutated sighting of this relic id this life (not lifetime Codex).
 		if entry.Mutation and not MutationConfig.isExclusive(entry.Mutation) then
 			local CollectionService = require(script.Parent.Services.CollectionService)
@@ -246,6 +250,8 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 	end
 	if equipped then
 		PedestalService.Refresh(player)
+	else
+		PedestalService.RefreshFollowed(player)
 	end
 	DataService.MirrorAttributes(player)
 	if needsSave then
@@ -257,7 +263,14 @@ function DiscoveryPipeline.GrantBatch(player: Player, entries: { Entry }): { Res
 end
 
 -- One chat line (and a banner for everyone else) for the rarest qualifying find of a batch (never more per batch).
-function DiscoveryPipeline.AnnounceBest(player: Player, results: { Result })
+-- An exclusive relic was bought or given: never announced as a find.
+function DiscoveryPipeline.AnnounceBest(player: Player, given: { Result })
+	local results = {}
+	for _, result in given do
+		if not RelicConfig.isExclusive(result.Id) then
+			table.insert(results, result)
+		end
+	end
 	-- The Rare Finds chat tab (this server and every other one) has its own, wider rule.
 	require(script.Parent.Services.RareFeedService).PostBatch(player, results :: any)
 	if not Config.Announce.Enabled then

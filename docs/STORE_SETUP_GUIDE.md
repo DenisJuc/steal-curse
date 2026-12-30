@@ -22,9 +22,9 @@ Create. Then open the pass → **Sales** → turn on **Item for Sale** → set t
 | `DoubleLuck` | 2x Luck | Double luck on every roll, forever. Counts toward opening new zones. | 299 |
 | `FasterSeal` | Faster Rolls | 33% more rolls, forever | 199 |
 | `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 249 |
-| `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 99 |
-| `StarterPack` | Starter Pack | Moonlit Gojo's Blindfold (x3 income, only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 79 |
-| `GoldenPedestal` | Golden Pedestal | A 7th pedestal that always matches your best pedestal's level. More relics on display, more Cursed Energy. | 199 |
+| `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 49 |
+| `StarterPack` | Starter Pack | Moonlit Gojo's Blindfold (always earns as much as your best relic, only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 99 |
+| `GoldenPedestal` | Golden Pedestal | A 7th pedestal at your best pedestal's level. The relic on it earns +50%. | 199 |
 
 The Starter Pack (Dec 8) is pass 2113253397 (`Config.GamePasses.StarterPack`). Its image is
 `store/icons/passes/StarterPack.png` (made by `python tools/starter_pack_icon.py`). It's a pass, so Roblox sells it only once; the game gives the
@@ -45,8 +45,8 @@ Product**. Image (optional), name, description, price → Save.
 
 | Config key | Name | Description | Suggested price |
 |---|---|---|---|
-| `LuckPotion` | Luck Potion | x2 Luck for 10 minutes | 39 |
-| `PotionBundle` | Potion Bundle | Luck, Haste and Fortune potions | 79 |
+| `LuckPotion` | Luck Potion | x2 Luck for 10 minutes. Not shown in the shop since Dec 29 (the bundle replaces it); keep the product so old receipts still work. | 19 |
+| `PotionBundle` | Potion Bundle | 3 Luck, 3 Haste and 3 Fortune potions. Shown once the player owns the Starter Pack. | 99 |
 | `ServerLuck` | Server Luck x2 | x2 Luck for everyone in the server for 15 minutes | 149 |
 | `EventBloodMoon` | Blood Moon | x1.5 Luck for everyone in the server for 5 minutes. Buying again adds 5 minutes. | 49 |
 | `EventSpiritStorm` | Spirit Storm | x2 bonus rolls from every seal and lightning across the wild, for everyone, 5 minutes. Buying again adds 5 minutes. | 49 |

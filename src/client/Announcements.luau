@@ -10,6 +10,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
+local RevealController = require(script.Parent.Controllers.RevealController)
 local Banner = require(script.Parent.UI.Banner)
 local Odds = require(script.Parent.UI.Odds)
 local RewardPop = require(script.Parent.UI.RewardPop)
@@ -22,6 +23,9 @@ local ServerLuckBought = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild(
 local EventSummoned = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EventSummoned") :: RemoteEvent
 local PurchaseThanks = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PurchaseThanks") :: RemoteEvent
 
+-- How long a bought Starter Pack's potions wait for its relic's card to come up.
+local STARTER_CARD_SECONDS = 6
+
 local Announcements = {}
 
 local function rgb(c: { number }): Color3
@@ -29,7 +33,8 @@ local function rgb(c: { number }): Color3
 end
 
 -- What a pass or product just gave you (ShopService PurchaseThanks; Dec 14 tester: nothing said a
--- bought pass or a pass code had worked). Passes: a banner with the pass's icon and what it does.
+-- bought pass or a pass code had worked). Passes: a banner with the pass's icon and what it does;
+-- the Starter Pack: its relic's card, then the rest of it as icons.
 -- Potions: their chips fly into the Backpack. Server Luck and events have their own announcements.
 local function thanks(kind: unknown, name: unknown)
 	if type(name) ~= "string" then
@@ -39,8 +44,15 @@ local function thanks(kind: unknown, name: unknown)
 	if kind == "Pass" then
 		if name == shop.Starter.Name then
 			local starter = shop.Starter
-			Banner.Show(starter.Title, "Yours: the Moonlit relic, its lantern, potions and the Shrine Keeper title", rgb(starter.Color), 2, starter.Icon)
-			RewardPop.Show(RewardPop.entries({ Potions = starter.Potions, Lantern = starter.Lantern, Title = starter.RewardTitle }), UIKit.Colors.Gold, false)
+			-- Its relic's card says EXCLUSIVE and STARTER PACK: that is the announcement. The rest flies
+			-- in once that card is closed (RewardPop waits while one is up).
+			task.spawn(function()
+				local stopAt = os.clock() + STARTER_CARD_SECONDS
+				while not RevealController.IsShowingLarge() and os.clock() < stopAt do
+					task.wait(0.1)
+				end
+				RewardPop.Show(RewardPop.entries({ Potions = starter.Potions, Lantern = starter.Lantern, Title = starter.RewardTitle }), UIKit.Colors.Gold, false)
+			end)
 			return
 		end
 		for _, entry in shop.Passes do

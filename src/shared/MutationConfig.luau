@@ -15,6 +15,9 @@ export type Mutation = {
 	Exclusive: string?,
 	-- Optional one-line effect for menus, replacing the default "xN income" wording (effectText).
 	Effect: string?,
+	-- Exclusive variants only: the relic never earns less than this share of its owner's best other
+	-- relic (1 = always as much as it). Its own income stays the floor. See PedestalService.IncomeFor.
+	MatchBest: number?,
 	-- Exclusive variants only: the pedestal / floating aura (Effects/PedestalAuras), worn instead of
 	-- the relic's own RelicVfxPicks effect so every relic in that variant has the same signature look.
 	Aura: { AuraLayer }?,
@@ -58,6 +61,9 @@ MutationConfig.Mutations = {
 MutationConfig.Exclusive = {
 	{
 		Id = "Moonlit", Name = "Moonlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#BE96F0", Exclusive = "Starter Pack",
+		-- Dec 29 (Denis approved): x3 on a Common was outgrown in about 15 minutes, so nobody had a
+		-- reason to buy the pack. Now its relic keeps up with the best relic the player owns.
+		MatchBest = 1, Effect = "always earns as much as your best relic",
 		-- Dec 9 (Denis: "put a better aura on him"): a violet vortex under the relic with its floating
 		-- orb and rising streaks, and a small swirl of crescents around the relic, both pulled to the
 		-- Moonlit violet. The swirl stays small and thin (Boost / Density) so the relic still shows.
@@ -110,6 +116,22 @@ function MutationConfig.effectText(mutationId: string?): string?
 		return `{mutation.Name}: {mutation.Effect}`
 	end
 	return `{mutation.Name}: x{string.format("%g", mutation.IncomeMultiplier)} income from this relic`
+end
+
+-- The share of the owner's best other relic this variant keeps up with, or nil (every rolled one).
+function MutationConfig.matchShare(mutationId: string?): number?
+	local mutation = mutationId and MutationConfig.ById[mutationId]
+	return if mutation then mutation.MatchBest else nil
+end
+
+-- A variant's income as a tag for small labels: "x1.5", or "= BEST" for one that keeps up with the
+-- best relic (its own multiplier would undersell it).
+function MutationConfig.incomeTag(mutationId: string?): string
+	local mutation = mutationId and MutationConfig.ById[mutationId]
+	if not mutation then
+		return ""
+	end
+	return if mutation.MatchBest then "= BEST" else `x{string.format("%g", mutation.IncomeMultiplier)}`
 end
 
 function MutationConfig.ChanceAt(rank: number): number

@@ -238,6 +238,12 @@ export type EquipCandidate = { Key: number, Income: number, Shown: boolean?, Gro
 -- on that pedestal and each earns Share of its own income.
 export type StackRule = { Max: number, Share: number }
 
+-- Income of a relic that keeps up with its owner's best one (the Starter Pack's, MutationConfig
+-- MatchBest): `share` of the best other relic's income, never less than its own. No share = `own`.
+function Economy.matchedIncome(own: number, bestOther: number, share: number?): number
+	return if share then math.max(own, bestOther * share) else own
+end
+
 -- Relic income of a pedestal: its main relic plus `share` of every stacked copy.
 function Economy.stackIncome(main: number, extras: { number }, share: number): number
 	local total = main

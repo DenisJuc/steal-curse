@@ -59,6 +59,11 @@ local BAND_STEP_HEIGHT = 34
 -- A banded reveal ignores clicks this long after it appears, so a click meant for the roll button
 -- doesn't close a Legendary before the player sees it.
 local BAND_CLOSE_GUARD = 0.6
+-- With nobody there (the AFK camera), a card that waits for a tap makes room again after this long.
+local AWAY_CARD_SECONDS = 15
+
+-- Where a bought Starter Pack's relic says it is from (ShopService).
+local STARTER_SOURCE = "Starter Pack"
 
 local SOURCE_TEXT: { [string]: string } = {
 	Scan = "Found by your Spirit Resonator",
@@ -118,12 +123,24 @@ local showing = false
 local showingLarge = false
 local closeAllowedAt = 0
 local holdUntil = 0
+-- The AFK camera is running; `missed` holds the cards that left untapped meanwhile.
+local away = false
+local missed = Presentation.newQueue(Config.Reveal.MaxQueued)
 local model: BasePart? = nil
 local modelBase = CFrame.new()
 
 local function tierIndex(relicId: string): number
 	local relic = RelicConfig.ById[relicId]
 	return if relic then RarityConfig.IndexById[relic.Tier] or 1 else 1
+end
+
+-- How big a find is shown: by its rarity, but the relic of a bought Starter Pack always gets the big
+-- card (it is all the thanks a buyer sees), whatever its rarity.
+local function shownIndex(result: any): number
+	if result.Source == STARTER_SOURCE then
+		return RarityConfig.IndexById.Mythic or 1
+	end
+	return tierIndex(result.Id)
 end
 
 local function build(screen: ScreenGui): Ui
@@ -605,8 +622,13 @@ local function play(entry: Presentation.Entry, dropped: number)
 	end
 	-- Dec 9 (Denis: "why is a Mythic in white"): the card is always in its rarity's colour. The
 	-- size is in the name and tier line, the mutation only colours its own line.
-	local accent = UIKit.tierColor(relic.Tier)
+	-- An exclusive relic, and the Starter Pack's whichever it is, says EXCLUSIVE and where it came from
+	-- instead, in its variant's colour.
+	local variant = mutation and MutationConfig.ById[mutation]
+	local exclusive = relic.Exclusive or (if variant and variant.MatchBest then variant.Exclusive else nil)
+	local accent = exclusive and MutationVFX.Color(mutation :: any) or UIKit.tierColor(relic.Tier)
 	local tier = RarityConfig.Get(relic.Tier)
+	local tierName = if exclusive then "Exclusive" elseif tier then tier.Name else relic.Tier
 	local low = Settings.LowEffects() or instant
 	local prefix = if result.First
 		then "NEW! "
@@ -622,7 +644,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 	RollReel.HideResult()
 	RollReel.SetCovered(true)
 	setModel(relic.Id, sizeId)
-	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {if tier then tier.Name else relic.Tier}` else (if tier then tier.Name else relic.Tier))
+	ui.TierLabel.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} · {tierName}` else tierName)
 	if result.Source == "Fortune Slip" then
 		ui.TierLabel.Text = `FORTUNE SLIP · {ui.TierLabel.Text}`
 	end
@@ -632,7 +654,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 	ui.NameLabel.Text = string.upper(prefix .. Odds.displayName(relic.Id, mutation, sizeId))
 	ui.NameLabel.TextColor3 = Color3.new(1, 1, 1)
 	ui.NameShine.Color = ColorSequence.new(Color3.fromRGB(255, 250, 240), accent:Lerp(Color3.new(1, 1, 1), 0.45))
-	ui.OddsLabel.Text = spaced(string.upper((string.gsub(Odds.describe(relic.Id, nil), "|", "·"))))
+	ui.OddsLabel.Text = spaced(string.upper(exclusive or (string.gsub(Odds.describe(relic.Id, nil), "|", "·"))))
 	ui.OddsLabel.TextColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.4)
 	ui.MutationLabel.Visible = false
 	layoutLines(false)
@@ -651,8 +673,9 @@ local function play(entry: Presentation.Entry, dropped: number)
 	if mutation then
 		local mutationInfo = MutationConfig.ById[mutation]
 		mutationColor = MutationVFX.Color(mutation) or accent
-		ui.MutationLabel.Text = `+ {string.upper(mutation)} MUTATION`
-			.. (if mutationInfo then `  (x{mutationInfo.IncomeMultiplier} income)` else "")
+		ui.MutationLabel.Text = if mutationInfo and mutationInfo.MatchBest
+			then "Always earns as much as your best relic!"
+			else `+ {string.upper(mutation)} MUTATION{if mutationInfo then `  (x{mutationInfo.IncomeMultiplier} income)` else ""}`
 		ui.MutationLabel.TextColor3 = mutationColor
 		ui.MutationLabel.Visible = true
 		layoutLines(true)
@@ -660,7 +683,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 			MutationVFX.Apply(model, mutation, { Highlight = false, Particles = false })
 		end
 	end
-	local worth = RewardPresentation.worthKeeping(result, relic.Tier)
+	local worth = if exclusive then "" else RewardPresentation.worthKeeping(result, relic.Tier)
 	local note = worth
 	if note == "" then
 		note = SOURCE_TEXT[result.Source] or ""
@@ -694,7 +717,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 	end
 
 	-- Legendary and up: the full-width band, bigger and bolder per tier, and the dim.
-	local index = tierIndex(relic.Id)
+	local index = shownIndex(result)
 	local banded = index >= BAND_INDEX
 	-- A Fortune Slip's find also stays until it is tapped away (Dec 11: it used to be rolled over).
 	local slip = result.Source == "Fortune Slip"
@@ -729,8 +752,7 @@ local function play(entry: Presentation.Entry, dropped: number)
 		if hint then
 			hint.Position = UDim2.new(0, 0, 1, -margin / 2)
 		end
-		local tierName = string.upper(if tier then tier.Name else relic.Tier)
-		ui.BandTitle.Text = if sizeId then `{string.upper(SizeConfig.Label[sizeId])} {tierName}` else tierName
+		ui.BandTitle.Text = string.upper(if sizeId then `{SizeConfig.Label[sizeId]} {tierName}` else tierName)
 		-- The rarity name a little softened toward the theme's light text: bold, not blinding.
 		ui.BandTitle.TextColor3 = accent:Lerp(UIKit.Bright.Text, 0.3)
 		ui.BandTitle.TextSize = math.max(24, math.floor((60 + step * 8) * shrink))
@@ -827,7 +849,13 @@ local function play(entry: Presentation.Entry, dropped: number)
 		UIKit.tween(camera, 0.5, { FieldOfView = baseFov })
 	end
 	-- Legendary and up (and a Fortune Slip's find) stay on screen until the player clicks or taps.
+	local leaveAt = math.huge
 	while waitForClick and not skipRequested do
+		leaveAt = if away then math.min(leaveAt, os.clock() + AWAY_CARD_SECONDS) else math.huge
+		if os.clock() >= leaveAt then
+			Presentation.push(missed, entry)
+			break
+		end
 		task.wait(0.03)
 	end
 	showingLarge = false
@@ -901,7 +929,7 @@ local function onResults(results: { any }, hunt: boolean)
 		if type(result) ~= "table" or type(result.Id) ~= "string" then
 			continue
 		end
-		local index = tierIndex(result.Id)
+		local index = shownIndex(result)
 		local sizeId = SizeConfig.normalize(result.Size)
 		-- Dec 9 (Denis: "mutations shouldn't cover the whole screen unless it's actually better than
 		-- what you have"): the centre card is only for a relic never found before or a find that now
@@ -911,7 +939,8 @@ local function onResults(results: { any }, hunt: boolean)
 		local slip = result.Source == "Fortune Slip"
 		-- Dec 21: new Commons/Uncommons get the feed line and the small projection only, so the first
 		-- card a new player sees is their first Rare (beginner's luck).
-		local big = (index >= CARD_INDEX and (result.First == true or result.Upgrade == true)) or slip
+		local bought = result.Source == STARTER_SOURCE
+		local big = (index >= CARD_INDEX and (result.First == true or result.Upgrade == true)) or slip or bought
 		local category: Presentation.Category = "Small"
 		if big then
 			category = Presentation.category(index, MEDIUM_INDEX, LARGE_INDEX, true)
@@ -926,7 +955,7 @@ local function onResults(results: { any }, hunt: boolean)
 			-- The hunt papers already showed every find.
 			continue
 		end
-		if not slip then
+		if not slip and not bought then
 			category = Presentation.applyMode(category, mode)
 		end
 		-- Reveal animation Off: only Legendary+ keep a card; the rest are in the feed already.
@@ -973,6 +1002,22 @@ end
 
 function RevealController.Release()
 	holdUntil = 0
+end
+
+-- While the AFK camera runs, cards that wait for a tap leave by themselves; the best of them come back
+-- when the player does.
+function RevealController.SetAway(on: boolean)
+	away = on
+	if on then
+		return
+	end
+	local kept = missed
+	missed = Presentation.newQueue(Config.Reveal.MaxQueued)
+	for _, entry in kept.Items do
+		Presentation.push(queue, entry)
+	end
+	queue.Dropped += kept.Dropped
+	runQueue()
 end
 
 -- Ends the reveal on screen right away (Skip button, any click or tap, Enter, gamepad B). A banded

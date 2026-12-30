@@ -19,10 +19,15 @@ local AfkController = {}
 
 local CHECK_SECONDS = 1
 local HOP_RETRY_SECONDS = 60
+-- After an anti-AFK move the server already counts the player as AFK: this long without input here
+-- before they count as away on this side.
+local AWAY_SECONDS = 5
 
 export type Controller = {
 	-- Studio test: jump the idle timer to the anti-AFK warning.
 	SkipToHopWarning: () -> (),
+	-- Counted as AFK and still nobody at the controls; false from the first input on.
+	IsAway: () -> boolean,
 }
 
 function AfkController.Start(): Controller
@@ -84,6 +89,9 @@ function AfkController.Start(): Controller
 		SkipToHopWarning = function()
 			lastInput = os.clock() - (Config.Afk.HopAfterSeconds - Config.Afk.HopWarningSeconds)
 			nextHopAttempt = 0
+		end,
+		IsAway = function()
+			return player:GetAttribute("Afk") == true and not returnSent and os.clock() - lastInput >= AWAY_SECONDS
 		end,
 	}
 end

@@ -25,6 +25,10 @@ export type Relic = {
 	Description: string,
 	-- Multiplies the income priced from its odds (Economy.relicBaseIncome).
 	IncomeBonus: number?,
+	-- Exclusive relics only: where it comes from (shown instead of odds), and the relic whose base income
+	-- it has.
+	Exclusive: string?,
+	IncomeLike: string?,
 }
 
 RelicConfig.Families = { "Demonic", "Spiritual", "Arcane", "Astral" }
@@ -169,9 +173,27 @@ RelicConfig.Relics = {
 	{ Id = "AncientSunriseBlade", Name = "Yoriichi's Nichirin Blade", Tier = "Cosmic", Weight = 22, Family = "Spiritual", ObjectType = "Weapon", Vfx = "Holy", Description = "The blade that taught demons to fear the morning." },
 } :: { Relic }
 
+-- Relics that never roll, only given (Dec 29, Denis: the Starter Pack's relic "should be something
+-- that's exclusive", not another Gojo's Blindfold). Kept out of Relics, so roll odds, the 109-relic
+-- Codex and every goal that counts relics never see them, but in ById, so names, models, pedestals,
+-- selling and menus treat them like any other relic.
+-- stylua: ignore
+RelicConfig.Exclusive = {
+	{ Id = "UpperMoonBlade", Name = "Kokushibo's Blade", Tier = "Mythic", Weight = 0, Family = "Demonic", ObjectType = "Weapon", Vfx = "Void", Exclusive = "Starter Pack", IncomeLike = "BlackenedRope", Description = "Grown from his own flesh. Every swing leaves crescent moons behind." },
+} :: { Relic }
+
 RelicConfig.ById = {} :: { [string]: Relic }
 for _, relic in RelicConfig.Relics do
 	RelicConfig.ById[relic.Id] = relic
+end
+for _, relic in RelicConfig.Exclusive do
+	RelicConfig.ById[relic.Id] = relic
+end
+
+-- A relic that never rolls (RelicConfig.Exclusive).
+function RelicConfig.isExclusive(relicId: string?): boolean
+	local relic = relicId and RelicConfig.ById[relicId]
+	return relic ~= nil and relic.Exclusive ~= nil
 end
 
 return RelicConfig

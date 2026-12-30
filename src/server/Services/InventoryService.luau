@@ -77,7 +77,7 @@ local function weakBelow(player: Player, data: any): number
 	local lowest = math.huge
 	for _, item in data.Inventory do
 		if placed[item.Uid] then
-			lowest = math.min(lowest, PedestalService.RelicIncome(item))
+			lowest = math.min(lowest, PedestalService.IncomeFor(player, item))
 		end
 	end
 	return if lowest == math.huge then 0 else lowest
@@ -125,7 +125,7 @@ function InventoryService.Groups(player: Player): { Group }
 				Sellable = 0,
 				Favorite = data.Favorites[key] == true,
 				Floating = false,
-				IncomePerSec = PedestalService.RelicIncome(item),
+				IncomePerSec = PedestalService.IncomeFor(player, item),
 				SellValue = SellService.SellValue(player, item),
 			}
 			byKey[key] = group

@@ -875,8 +875,16 @@ function UIKit.show(window: GuiObject)
 	window.Visible = true
 end
 
--- True while any menu window on `screen` is open (closing ones don't count).
+-- The AFK camera's shot (Effects/AfkOrbit): what steps aside under a menu steps aside for it too.
+function UIKit.setCinema(screen: Instance, on: boolean)
+	screen:SetAttribute("Cinema", if on then true else nil)
+end
+
+-- True while any menu window on `screen` is open (closing ones don't count), or the AFK camera runs.
 function UIKit.anyMenuOpen(screen: Instance): boolean
+	if screen:GetAttribute("Cinema") then
+		return true
+	end
 	for _, child in screen:GetChildren() do
 		if child:IsA("GuiObject") and child:GetAttribute("Modal") and child.Visible and not child:GetAttribute("Closing") then
 			return true
@@ -913,6 +921,7 @@ function UIKit.watchMenus(screen: Instance, callback: (boolean) -> ())
 		end)
 	end)
 	screen.ChildRemoved:Connect(update)
+	screen:GetAttributeChangedSignal("Cinema"):Connect(update)
 	update()
 end
 

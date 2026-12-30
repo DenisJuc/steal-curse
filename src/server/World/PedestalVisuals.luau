@@ -493,7 +493,7 @@ local function updateBadges(top: BasePart, state: SlotState)
 	if mutation then
 		mutationPill.BackgroundColor3 = Color3.fromHex(mutation.Color)
 		local text = mutationPill:FindFirstChild("Text") :: TextLabel
-		text.Text = `{string.upper(mutation.Name)} {multiplierText(mutation.IncomeMultiplier)}`
+		text.Text = `{string.upper(mutation.Name)} {MutationConfig.incomeTag(mutation.Id)}`
 	end
 end
 
@@ -523,7 +523,7 @@ local function updateInfo(top: BasePart, state: SlotState)
 		stats.Visible = false
 		name.Text, name.TextColor3 = "Golden Pedestal", GOLD
 		level.Visible = false
-		tag.Text = "Game pass: a 7th pedestal"
+		tag.Text = `Game pass: its relic earns +{math.round((Config.Shop.GoldenIncomeFactor - 1) * 100)}%`
 		return
 	end
 	if not state.Owned then

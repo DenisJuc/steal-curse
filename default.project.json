@@ -103,6 +103,9 @@
         "RequestPurchase": {
           "$className": "RemoteEvent"
         },
+        "ShopOpened": {
+          "$className": "RemoteEvent"
+        },
         "EventSummoned": {
           "$className": "RemoteEvent"
         },

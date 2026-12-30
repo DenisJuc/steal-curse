@@ -17,6 +17,14 @@ local oneIn: { [string]: number } = {}
 local base: { [string]: number } = {}
 local source = "Ladder"
 
+-- Exclusive relics never roll: they earn what the relic they are priced like earns.
+local function addExclusive()
+	for _, relic in RelicConfig.Exclusive do
+		oneIn[relic.Id] = math.huge
+		base[relic.Id] = if relic.IncomeLike then base[relic.IncomeLike] or 0 else 0
+	end
+end
+
 local function rebuildLadder()
 	local liveRules: RollMath.Rules = {
 		Tiers = RarityConfig.Tiers,
@@ -34,6 +42,7 @@ local function rebuildLadder()
 		oneIn[relic.Id] = if p > 0 then 1 / p else math.huge
 		base[relic.Id] = Economy.relicBaseIncome(Config.Economy, oneIn[relic.Id], (relic :: any).IncomeBonus)
 	end
+	addExclusive()
 	source = "Ladder"
 end
 
@@ -55,6 +64,7 @@ local function rebuildSoftCap()
 		local incomeOneIn = if type(pi) == "number" and pi > 0 then 1 / pi else math.huge
 		base[relic.Id] = Economy.relicBaseIncome(Config.Economy, incomeOneIn, (relic :: any).IncomeBonus)
 	end
+	addExclusive()
 	source = "SoftCap"
 end
 

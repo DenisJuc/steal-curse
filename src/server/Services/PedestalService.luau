@@ -20,8 +20,13 @@
 -- IncomeCollected tells their client to play the coin burst. Visitors can't collect.
 --
 -- Golden Pedestal (game pass "GoldenPedestal", Dec 9): a 7th slot (Config.Plots.GoldenSlot) at the
--- level of the player's best pedestal, with no upgrades of its own. Saved apart from the bought slots
+-- level of the player's best pedestal, with no upgrades of its own; what it shows earns
+-- Config.Shop.GoldenIncomeFactor times as much (Dec 29). Saved apart from the bought slots
 -- (data.GoldenPedestal) so slots 4-6 still unlock in order; boardOf() lists it with them.
+--
+-- The Starter Pack's relic (MutationConfig MatchBest, Dec 29) earns as much as the best other relic
+-- its owner has, on show or in the backpack: incomeFor() is what a relic earns for one player,
+-- relicIncome() what it is worth by itself (its sell value).
 --
 -- Client intents arrive on ShrineAction (action name + arguments); every argument is validated and
 -- every handler is synchronous, so rapid clicks are processed one at a time against current CE.
@@ -60,11 +65,33 @@ local settings = Config.Economy
 local displayed: { [Player]: { [number]: any } } = {}
 -- slot -> extra copies stacked on that slot's relic (same tables as in data.Inventory).
 local stacked: { [Player]: { [number]: { any } } } = {}
+-- The best relic's income the shrine was last drawn with, while a relic that follows it is on show.
+local followed: { [Player]: number } = {}
 
 local function relicIncome(item: any): number
 	return RelicIncome.of(item.Id, item.Mutation, item.Size)
 end
 PedestalService.RelicIncome = relicIncome
+
+-- The most any of the player's relics earns by itself, leaving out the ones that follow the best.
+local function bestIncome(player: Player): number
+	local data = DataService.Get(player)
+	local best = 0
+	for _, item in if data then data.Inventory else {} do
+		if not MutationConfig.matchShare(item.Mutation) then
+			best = math.max(best, relicIncome(item))
+		end
+	end
+	return best
+end
+
+-- What a relic earns for this player, before its pedestal: its own income, or the best relic's for
+-- the Starter Pack's. (Looks through the backpack only for that one relic.)
+local function incomeFor(player: Player, item: any): number
+	local share = MutationConfig.matchShare(item.Mutation)
+	return Economy.matchedIncome(relicIncome(item), if share then bestIncome(player) else 0, share)
+end
+PedestalService.IncomeFor = incomeFor
 
 local GOLDEN = Config.Plots.GoldenSlot
 
@@ -125,6 +152,7 @@ local function stackShare(): number
 	return settings.PedestalStackShare or 0
 end
 
+-- Copies of one relic (same variant and size), so what each is worth by itself decides.
 local function byIncomeDesc(a: any, b: any): boolean
 	local ia, ib = relicIncome(a), relicIncome(b)
 	if ia ~= ib then
@@ -142,13 +170,15 @@ end
 local function stackBase(player: Player, slot: number, item: any): number
 	local extras = {}
 	for _, extra in extrasOf(player, slot) do
-		table.insert(extras, relicIncome(extra))
+		table.insert(extras, incomeFor(player, extra))
 	end
-	return Economy.stackIncome(relicIncome(item), extras, stackShare())
+	return Economy.stackIncome(incomeFor(player, item), extras, stackShare())
 end
 
-local function multiplier(pedestal: any): number
-	return Economy.pedestalMultiplier(settings, pedestal.Level)
+-- What a slot multiplies its relic by: its level, and the Golden Pedestal's own bonus.
+local function slotMultiplier(slot: number, pedestal: any): number
+	local mult = Economy.pedestalMultiplier(settings, pedestal.Level)
+	return if slot == GOLDEN then mult * Config.Shop.GoldenIncomeFactor else mult
 end
 
 local function fail(player: Player, text: string)
@@ -222,7 +252,7 @@ local function contributionsBySlot(player: Player): { [number]: number }
 		local item = cache[slot]
 		if item then
 			-- Mastery is Studio Phase 3+ only (×1 live).
-			list[slot] = stackBase(player, slot, item) * multiplier(pedestal) * mastery
+			list[slot] = stackBase(player, slot, item) * slotMultiplier(slot, pedestal) * mastery
 		end
 	end
 	return list
@@ -314,7 +344,7 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 			continue
 		elseif pedestal then
 			local item = cache[slot]
-			local mult = multiplier(pedestal)
+			local mult = slotMultiplier(slot, pedestal)
 			table.insert(slots, {
 				Slot = slot,
 				Owned = true,
@@ -361,12 +391,23 @@ function PedestalService.Snapshot(player: Player): { [string]: any }?
 	}
 end
 
+-- The best relic's income while a relic that follows it (the Starter Pack's) is on show, else nil.
+local function followedBest(player: Player): number?
+	for _, item in displayed[player] or {} do
+		if MutationConfig.matchShare(item.Mutation) then
+			return bestIncome(player)
+		end
+	end
+	return nil
+end
+
 -- Sends the new state to the owner, updates the physical shrine and the income attribute.
 function PedestalService.Refresh(player: Player)
 	local snapshot = PedestalService.Snapshot(player)
 	if not snapshot then
 		return
 	end
+	followed[player] = followedBest(player) :: any
 	local refreshed = DataService.Get(player)
 	if refreshed then
 		mirrorStored(player, refreshed)
@@ -378,6 +419,14 @@ function PedestalService.Refresh(player: Player)
 	-- The next-goal line reads pedestal occupancy — refresh Collection attributes.
 	if BalanceTrials.collectionEnabled() then
 		GameEvents.Fire("CollectionChanged", player)
+	end
+end
+
+-- After relics came in or were sold: redraws the shrine when the best relic changed and the Starter
+-- Pack's relic (which earns as much as it) is on show, even if nothing moved on the pedestals.
+function PedestalService.RefreshFollowed(player: Player)
+	if followed[player] ~= followedBest(player) then
+		PedestalService.Refresh(player)
 	end
 end
 
@@ -534,7 +583,7 @@ local function planBoard(player: Player, data: any)
 	local cache = displayed[player] or {}
 	local views, lockedUids, lockedGroups, topUps = {}, {}, {}, {}
 	for slot, pedestal in boardOf(player, data) do
-		views[slot] = { Locked = pedestal.Locked, Multiplier = multiplier(pedestal), Prefer = slot == GOLDEN }
+		views[slot] = { Locked = pedestal.Locked, Multiplier = slotMultiplier(slot, pedestal), Prefer = slot == GOLDEN }
 		local main = cache[slot]
 		if pedestal.Locked and main then
 			lockedUids[main.Uid] = true
@@ -558,7 +607,7 @@ local function planBoard(player: Player, data: any)
 		byUid[item.Uid] = item
 		table.insert(candidates, {
 			Key = item.Uid,
-			Income = relicIncome(item),
+			Income = incomeFor(player, item),
 			Shown = PedestalService.IsDisplayed(player, item.Uid),
 			Group = groupOf(item),
 		})
@@ -683,7 +732,7 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 			inInventory[item.Uid]
 			and not PedestalService.IsDisplayed(player, item.Uid)
 		then
-			table.insert(candidates, { Item = item, Income = relicIncome(item) })
+			table.insert(candidates, { Item = item, Income = incomeFor(player, item) })
 		end
 	end
 	if #candidates == 0 then
@@ -694,7 +743,7 @@ function PedestalService.FillEmpty(player: Player, newItems: { any }): number
 	end)
 	-- Best relic on the best empty pedestal.
 	table.sort(empty, function(a, b)
-		local ma, mb = multiplier(board[a]), multiplier(board[b])
+		local ma, mb = slotMultiplier(a, board[a]), slotMultiplier(b, board[b])
 		if ma ~= mb then
 			return ma > mb
 		end
@@ -971,10 +1020,10 @@ local ACTIONS: { [string]: (Player, any, ...any) -> () } = {
 			views[slot] = {
 				Locked = pedestal.Locked,
 				Income = if current then stackBase(player, slot, current) else 0,
-				Multiplier = multiplier(pedestal),
+				Multiplier = slotMultiplier(slot, pedestal),
 			}
 		end
-		local slot = Economy.bestDisplaySlot(views, relicIncome(item))
+		local slot = Economy.bestDisplaySlot(views, incomeFor(player, item))
 		if not slot then
 			fail(player, "Your unlocked pedestals already hold better relics. Use Choose in the Shrine to place it anyway.")
 			return
@@ -1189,6 +1238,7 @@ function PedestalService.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		displayed[player] = nil
 		stacked[player] = nil
+		followed[player] = nil
 		keptEmpty[player] = nil
 		lastCollect[player] = nil
 	end)

@@ -58,6 +58,7 @@ function SellService.SellWhere(player: Player, shouldSell: (any) -> boolean): (n
 		CollectionService.GrantEssenceFromSale(player, relicId)
 	end
 	DataService.MirrorAttributes(player)
+	PedestalService.RefreshFollowed(player)
 	return sold, earned, values
 end
 

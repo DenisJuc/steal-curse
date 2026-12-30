@@ -63,6 +63,9 @@ end
 type Pose = { Character: Model, Since: number, At: Vector3, Seated: boolean }
 local posing: { [Player]: Pose } = {}
 
+-- How long after an anti-AFK server move the pose is still being put back (ResumePose).
+local RESUME_SECONDS = 60
+
 local function endPose(player: Player)
 	local pose = posing[player]
 	posing[player] = nil
@@ -100,6 +103,25 @@ local function pose(player: Player)
 	end
 	character:SetAttribute("ShowcasePose", showcase.Id)
 	posing[player] = { Character = character, Since = os.clock(), At = root.Position, Seated = seat ~= nil }
+end
+
+function ShowcaseService.IsPosing(player: Player): boolean
+	return posing[player] ~= nil
+end
+
+-- Back on the podium after an anti-AFK server move (AfkService). There is no telling what comes
+-- first there: the character loading, being sent home (which ends a pose), or the podium being
+-- built. So it keeps putting the pose back for a while, as long as `away` says nobody is there.
+function ShowcaseService.ResumePose(player: Player, away: () -> boolean)
+	local stopAt = os.clock() + RESUME_SECONDS
+	task.spawn(function()
+		while player.Parent and away() and os.clock() < stopAt do
+			if not posing[player] then
+				pose(player)
+			end
+			task.wait(1)
+		end
+	end)
 end
 
 -- Rebuilds the podium look from the player's data (only when something visible changed).

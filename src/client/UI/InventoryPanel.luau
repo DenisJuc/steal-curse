@@ -990,7 +990,9 @@ function InventoryPanel.Start(
 		detailName.TextColor3 = color
 		local relic = RelicConfig.ById[group.Id]
 		local tier = relic and RarityConfig.Get(relic.Tier)
-		local tierParts = { if tier then tier.Name else "?" }
+		-- A relic that never rolls has no rarity: "Exclusive", and below where it is from instead of odds.
+		local from = relic and relic.Exclusive
+		local tierParts = { if from then "Exclusive" elseif tier then tier.Name else "?" }
 		if sizeId then
 			table.insert(tierParts, `{string.upper(SizeConfig.Label[sizeId])} x{SizeConfig.incomeMult(sizeId, relic and relic.Tier)}`)
 		end
@@ -1011,7 +1013,7 @@ function InventoryPanel.Start(
 			)
 		end
 		-- Exclusive variants (the Starter Pack's Moonlit relic) never roll: say so instead of "never".
-		local oddsText = if yours > 0 then Format.odds(yours) else "Exclusive"
+		local oddsText = from or (if yours > 0 then Format.odds(yours) else "Exclusive")
 		table.insert(lines, `You have <b>{held(group)}</b>  ·  {oddsText}`)
 		if placed > 0 then
 			local where = if group.Count == 0
@@ -1331,7 +1333,7 @@ function InventoryPanel.Start(
 		if mutation then
 			UIKit.inkLabel({
 				Name = "MutationTag",
-				Text = `{string.upper(mutation.Name)} x{string.format("%g", mutation.IncomeMultiplier)}`,
+				Text = `{string.upper(mutation.Name)} {MutationConfig.incomeTag(mutation.Id)}`,
 				TextSize = 12,
 				TextScaled = true,
 				TextColor3 = UIKit.mutationColor(mutation.Id),

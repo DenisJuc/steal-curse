@@ -434,6 +434,11 @@ function RollReel.Start(screen: ScreenGui, anchor: GuiObject?)
 	if anchor then
 		RunService.RenderStepped:Connect(function()
 			local offset = anchor.AbsolutePosition - screen.AbsolutePosition
+			-- The AFK camera's shot: the bar is away, so the roll drops to the bottom edge, clear of you.
+			if screen:GetAttribute("Cinema") then
+				holder.Position = UDim2.fromOffset(offset.X + anchor.AbsoluteSize.X / 2, screen.AbsoluteSize.Y - LIFT)
+				return
+			end
 			-- "ReelLift" (screen pixels): extra room the tutorial asks for when its bubble sits right
 			-- above ROLL, so the result card shows above the bubble instead of under it. "GiftLift":
 			-- the same for the free first upgrade's button (FirstUpgradeButton).

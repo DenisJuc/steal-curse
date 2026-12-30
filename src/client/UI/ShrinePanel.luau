@@ -613,10 +613,10 @@ function ShrinePanel.Start(
 		end
 
 		if slot.Golden then
-			-- No upgrades: the Golden Pedestal follows the best pedestal's level.
+			-- No upgrades: the Golden Pedestal follows the best pedestal's level, and adds its bonus.
 			sideLabel(`x{Format.multiplier(slot.Multiplier)} income boost`, 14, 16, colors.Gold)
 			local tag = UIKit.label({
-				Text = "GOLDEN · BEST LEVEL",
+				Text = `BEST LEVEL +{math.round((Config.Shop.GoldenIncomeFactor - 1) * 100)}%`,
 				TextSize = 16,
 				TextColor3 = colors.Panel,
 				TextXAlignment = Enum.TextXAlignment.Center,
@@ -739,7 +739,7 @@ function ShrinePanel.Start(
 			Parent = frame,
 		})
 		UIKit.label({
-			Text = "A 7th pedestal, always at your best level",
+			Text = `Always at your best level, and its relic earns +{math.round((Config.Shop.GoldenIncomeFactor - 1) * 100)}%`,
 			TextSize = 15,
 			TextColor3 = colors.SubText,
 			-- Two lines when it needs them (it was cut off at "best leve...").

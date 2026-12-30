@@ -6,7 +6,8 @@
 --   * when the player comes back after one or more anti-AFK hops: the AFK summary.
 -- Coming back in the same server without a hop shows nothing: the game just kept playing.
 -- Anti-AFK: Roblox disconnects players idle for 20 minutes, so the client asks for a hop before
--- that and the server teleports the player to a fresh server of this place.
+-- that and the server teleports the player to a fresh server of this place. Whoever was posing on
+-- their Showcase is put back into the pose there (Dec 29).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +23,7 @@ local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local GameEvents = require(script.Parent.GameEvents)
 local RemoteGuard = require(script.Parent.RemoteGuard)
+local ShowcaseService = require(script.Parent.ShowcaseService)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SetAfk = Remotes:WaitForChild("SetAfk") :: RemoteEvent
@@ -134,8 +136,17 @@ local function onSetAfk(player: Player, away: any)
 	end
 end
 
+-- The new server's half of keeping the pose: until the player is back.
+local function resumePose(player: Player)
+	ShowcaseService.ResumePose(player, function()
+		local data = DataService.Get(player)
+		return data ~= nil and data.AfkLog.Active
+	end)
+end
+
 -- Anti-AFK: moves an idle player to a fresh server of this place. Studio can't teleport, so there
--- it only counts the hop and says what would happen.
+-- it only counts the hop, says what would happen, and gives a posing player a new character at home
+-- the way the next server would, so putting the pose back can be watched.
 function AfkService.Hop(player: Player)
 	local data = DataService.Get(player)
 	if not data or hopping[player] then
@@ -152,6 +163,7 @@ function AfkService.Hop(player: Player)
 		AfkService.Start(player)
 	end
 	data.AfkLog.Hops += 1
+	local posing = ShowcaseService.IsPosing(player)
 
 	if RunService:IsStudio() then
 		markedAt[player] = os.clock()
@@ -160,13 +172,17 @@ function AfkService.Hop(player: Player)
 			`[Studio] Anti-AFK would move you to a new server now (hop {data.AfkLog.Hops}). Teleports don't work in Studio.`,
 			"Debug"
 		)
+		if posing then
+			player:LoadCharacter()
+			resumePose(player)
+		end
 		return
 	end
 
 	hopping[player] = true
 	DataService.RequestSave(player)
 	local options = Instance.new("TeleportOptions")
-	options:SetTeleportData({ AfkHop = true })
+	options:SetTeleportData({ AfkHop = true, Posing = posing })
 	local ok, err = pcall(function()
 		TeleportService:TeleportAsync(game.PlaceId, { player }, options)
 	end)
@@ -207,6 +223,9 @@ local function onLoaded(player: Player)
 			data.AfkLog.CE += offline.Amount
 		end
 		mirror(player)
+		if teleportData.Posing == true then
+			resumePose(player)
+		end
 		return
 	end
 	AfkService.Welcome(player, offline, true)

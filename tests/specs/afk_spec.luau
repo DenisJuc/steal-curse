@@ -1,7 +1,9 @@
--- Welcome Back AFK summary (GDD 9.4): when it shows and what the "Unlocked" list contains.
+-- Welcome Back AFK summary (GDD 9.4): when it shows and what the "Unlocked" list contains. And the
+-- circle the AFK camera flies around a posing player (OrbitPath).
 
 local AfkSummary = require("../../src/shared/AfkSummary")
 local DataTemplate = require("../../src/server/Data/DataTemplate")
+local OrbitPath = require("../../src/shared/OrbitPath")
 local expect = require("../lib/expect")
 
 local TIERS = { Common1 = 1, Common2 = 1, Epic1 = 4, Mythic1 = 6 }
@@ -70,6 +72,55 @@ return {
 			local list, more = AfkSummary.unlocks(source, 100, tierOf, 5)
 			expect.equal(#list, 5, "capped")
 			expect.equal(more, 7, "rest counted")
+		end,
+	},
+	{
+		Name = "AFK camera: never further out than the free space, and no jumps next to a wall",
+		Run = function()
+			-- 72 places: open all round, a wall close by over a quarter turn and one lone post.
+			local free = table.create(72, 15)
+			for index = 60, 72 do
+				free[index] = 7
+			end
+			for index = 1, 5 do
+				free[index] = 7
+			end
+			free[40] = 9
+			local path = OrbitPath.smooth(free, 6)
+			expect.equal(#path, #free, "one distance per place")
+			for index, distance in path do
+				expect.truthy(distance <= free[index] + 1e-9, `place {index} stays inside its free space`)
+				expect.truthy(distance >= 7 - 1e-9, `place {index} is no closer than the tightest spot`)
+				local after = path[index % #path + 1]
+				expect.truthy(math.abs(after - distance) < 1.7, `place {index} to the next: a glide, not a jump`)
+			end
+			expect.near(path[22], 15, 1e-9, "far from any wall: all the way out")
+			local open = OrbitPath.smooth(table.create(10, 12), 3)
+			for _, distance in open do
+				expect.near(distance, 12, 1e-9, "open all round: a true circle")
+			end
+		end,
+	},
+	{
+		Name = "AFK camera: the distance between two places, all the way round and past the end",
+		Run = function()
+			local path = { 10, 20, 30, 20 }
+			expect.near(OrbitPath.at(path, 0), 10, 1e-6, "first place")
+			expect.near(OrbitPath.at(path, math.pi / 2), 20, 1e-6, "second place")
+			expect.near(OrbitPath.at(path, math.pi / 4), 15, 1e-6, "half way between them")
+			expect.near(OrbitPath.at(path, math.pi * 7 / 4), 15, 1e-6, "the last one leads back to the first")
+			expect.near(OrbitPath.at(path, math.pi * 2), 10, 1e-6, "a full turn")
+			expect.near(OrbitPath.at(path, -math.pi / 2), 20, 1e-6, "turning the other way")
+		end,
+	},
+	{
+		Name = "AFK camera: stays clear of a relic's aura",
+		Run = function()
+			-- A relic 15 studs away at angle 0, with 7.5 studs kept clear around it.
+			expect.near(OrbitPath.reachBefore(0, 15, 7.5, 0), 7.5, 1e-6, "straight at it")
+			expect.equal(OrbitPath.reachBefore(0, 15, 7.5, math.pi), math.huge, "away from it")
+			expect.equal(OrbitPath.reachBefore(0, 15, 7.5, math.pi / 2), math.huge, "past its side")
+			expect.equal(OrbitPath.reachBefore(0, 3, 7.5, 0), 0, "already inside")
 		end,
 	},
 }

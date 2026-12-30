@@ -283,6 +283,8 @@ Config.RemoteLimits = {
 	WildFind = { Rate = 4, Burst = 8 },
 	Cleanse = { Rate = 4, Burst = 8 },
 	Feedback = { Rate = 0.2, Burst = 3 },
+	-- Only counted (LiveAnalytics), so a stream of them is worth nothing.
+	ShopOpened = { Rate = 0.2, Burst = 4 },
 }
 
 -- Tester notes (Dec 5, for the friends playtest): a "Notes" pill under the CE counter opens a box
@@ -606,7 +608,11 @@ Config.Shop = {
 	DoubleLuckFactor = 2,
 	FasterSealFactor = 0.75,
 	MoreIncomeBonus = 0.5,
-	PotionBundle = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 },
+	-- What the Golden Pedestal shows earns this many times as much, on top of its best level (Dec 29,
+	-- Denis approved: a 7th slot alone was worth half of what the cheaper Starter Pack is).
+	GoldenIncomeFactor = 1.5,
+	-- Dec 29: three of each (was one), 99 Robux. The single Luck Potion left the shop.
+	PotionBundle = { LuckPotion = 3, HastePotion = 3, FortunePotion = 3 },
 	-- Server Luck: x2 luck for everyone in the server; buying again while active adds time.
 	ServerLuckFactor = 2,
 	ServerLuckSeconds = 900,
@@ -618,11 +624,12 @@ Config.Shop = {
 	Starter = {
 		Name = "StarterPack",
 		Title = "STARTER PACK",
-		Text = "Moonlit Gojo's Blindfold: x3 income, never drops anywhere else",
+		Text = "Moonlit Gojo's Blindfold: always earns as much as your best relic!",
 		Icon = "Gift",
 		Color = { 255, 196, 70 },
 		Tag = "ONCE ONLY",
-		-- The exclusive relic: a Moonlit variant (MutationConfig.Exclusive), x3 income, never rolled.
+		-- The exclusive relic: a Moonlit variant (MutationConfig.Exclusive), never rolled. It earns as
+		-- much as the best relic its owner has (MatchBest, Dec 29), and at least x3 of its own.
 		-- Shown as the card's big picture; given once, favourited so selling never takes it.
 		Relic = { Id = "BlackenedRope", Mutation = "Moonlit" },
 		Potions = { LuckPotion = 3, HastePotion = 3, FortunePotion = 3 },
@@ -651,11 +658,25 @@ Config.Shop = {
 		{ Name = "FasterSeal", Title = "Faster Rolls", Text = "33% more rolls, forever", Icon = "PotionHaste", Color = { 120, 200, 255 } },
 		{ Name = "MoreIncome", Title = "+50% Income", Text = "More CE from every pedestal", Icon = "CursedEnergy", Color = { 200, 120, 255 } },
 		{ Name = "AutoEquip", Title = "Auto Equip", Text = "Your best relics placed for you", Icon = "Pedestals", Color = { 255, 170, 90 } },
-		{ Name = "GoldenPedestal", Title = "Golden Pedestal", Text = "A 7th pedestal at your best level", Icon = "Pedestals", Color = { 255, 206, 90 }, Tag = "7TH SLOT" },
+		{ Name = "GoldenPedestal", Title = "Golden Pedestal", Text = "A 7th pedestal, its relic earns +50%", Icon = "Pedestals", Color = { 255, 206, 90 }, Tag = "7TH SLOT" },
 	},
+	-- NeedsPass: on the shelf only once that pass is owned. The Starter Pack has the same nine potions
+	-- and its relic for less, so the bundle waits until the pack is bought (Dec 29, Denis approved).
 	Products = {
-		{ Name = "PotionBundle", Title = "Potion Bundle", Text = "Luck + Haste + Fortune", Icon = "PotionFortune", Color = { 255, 196, 80 }, Tag = "3 IN 1" },
-		{ Name = "LuckPotion", Title = "Luck Potion", Text = "x2 Luck for 10 minutes", Icon = "PotionLuck", Color = { 120, 235, 140 } },
+		{
+			Name = "PotionBundle",
+			Title = "Potion Bundle",
+			Text = "3 Luck, 3 Haste and 3 Fortune Potions",
+			Icon = "PotionFortune",
+			Color = { 255, 196, 80 },
+			Tag = "9 POTIONS",
+			NeedsPass = "StarterPack",
+			Contents = {
+				{ Icon = "PotionLuck", Text = "x3" },
+				{ Icon = "PotionHaste", Text = "x3" },
+				{ Icon = "PotionFortune", Text = "x3" },
+			},
+		},
 	},
 }
 
@@ -1411,7 +1432,8 @@ Config.PaidRandom = {
 	Items = {
 		DoubleLuck = { Kind = "Luck", Source = "Pass", Factor = Config.Shop.DoubleLuckFactor, Text = "x2 Luck on every roll, forever." },
 		StarterPack = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 3, Text = "Has 3 Luck Potions: each is x2 Luck for 10 minutes once you drink it." },
-		PotionBundle = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 1, Text = "Has 1 Luck Potion: x2 Luck for 10 minutes once you drink it." },
+		PotionBundle = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 3, Text = "Has 3 Luck Potions: each is x2 Luck for 10 minutes once you drink it." },
+		-- Not on the shelf since Dec 29; still granted (late receipts, the testers' code).
 		LuckPotion = { Kind = "Luck", Source = "Potion", Factor = 2, Potions = 1, Text = "x2 Luck for 10 minutes once you drink it." },
 		ServerLuck = { Kind = "Luck", Source = "ServerLuck", Factor = Config.Shop.ServerLuckFactor, Text = "x2 Luck for everyone in this server for 15 minutes." },
 		EventBloodMoon = { Kind = "Luck", Source = "Event", Event = "BloodMoon", Factor = eventField("BloodMoon", "Luck"), Text = "Blood Moon: Luck x1.5 for everyone for 5 minutes." },

@@ -446,7 +446,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		}, { UIKit.create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 		UIKit.skinChunky(pill, color)
 		UIKit.inkLabel({
-			Text = multiplierText(mutation.IncomeMultiplier),
+			Text = if mutation.MatchBest then "BEST" else multiplierText(mutation.IncomeMultiplier),
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Size = UDim2.fromScale(1, 1),
@@ -633,6 +633,20 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		return seen ~= nil and seen[sizeFilter] ~= nil
 	end
 
+	-- The relics the grid goes through: the Codex's, or an exclusive variant's own (which can be a relic
+	-- that never rolls, so it isn't one of the Codex's).
+	local function listedIds(): { string }
+		local relics = if pickedExclusive() then EXCLUSIVE_RELICS[mutationFilter :: string] else nil
+		if not relics then
+			return CodexBook.AllIds
+		end
+		local ids = {}
+		for id in relics do
+			table.insert(ids, id)
+		end
+		return ids
+	end
+
 	local function inFamily(relicId: string): boolean
 		-- An exclusive variant's page lists only the relics that come in it (Dec 11, Denis: "why
 		-- do we have moonlit and sunlit if we can only get one item from it").
@@ -661,7 +675,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	-- Found and total of the relics the grid shows.
 	local function foundCount(): (number, number)
 		local found, total = 0, 0
-		for _, relicId in CodexBook.AllIds do
+		for _, relicId in listedIds() do
 			if inFamily(relicId) then
 				total += 1
 				if known(relicId) then
@@ -678,7 +692,9 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 	end
 
 	local function mutationLine(mutation: any): string
-		local multiplier = `Earns <b>{multiplierText(mutation.IncomeMultiplier)}</b> CE`
+		local multiplier = if mutation.MatchBest
+			then "Always earns as much as <b>your best relic</b>"
+			else `Earns <b>{multiplierText(mutation.IncomeMultiplier)}</b> CE`
 		if mutation.Exclusive then
 			return `{multiplier}. {mutation.Exclusive} only.`
 		end
@@ -887,7 +903,8 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 		selectedRelic = relicId
 		local relic = RelicConfig.ById[relicId]
-		local isKnown = lastState.Discovered[relicId] ~= nil
+		local exclusive = pickedExclusive()
+		local isKnown = if RelicConfig.isExclusive(relicId) then known(relicId) else lastState.Discovered[relicId] ~= nil
 		-- On a size or mutation filter the relic can be known but not yet found in that form.
 		local formKnown = known(relicId)
 		local tierColor = UIKit.tierColor(relic.Tier)
@@ -907,9 +924,14 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		render.Parent = detailHex
 		detailRender = render
 		detailName.Text = if isKnown then relic.Name else "???"
-		detailTier.Text = if tier then tier.Name else relic.Tier
+		detailTier.Text = if RelicConfig.isExclusive(relicId) then "Exclusive" elseif tier then tier.Name else relic.Tier
 		detailTier.TextColor3 = tierColor
-		local lines = { `<b>{Format.odds(Odds.item(relicId))}</b> at your luck` }
+		-- An exclusive variant: where it comes from instead of odds.
+		local lines = {
+			if exclusive
+				then `Only from the <b>{exclusive.Exclusive}</b>`
+				else `<b>{Format.odds(Odds.item(relicId))}</b> at your luck`,
+		}
 		local variant = rolledVariant()
 		if variant and variantLocked(variant) then
 			table.insert(lines, `{variant.Name} unlocks at Mutation Resonance {variant.UnlockRank}`)
@@ -923,7 +945,12 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			table.insert(lines, `<font color="#{bright.Red:ToHex()}"><b>Not found as {form} yet</b></font>`)
 		end
 		if isKnown then
-			table.insert(lines, `Earns <b>{Format.rate(RelicIncome.base(relicId))}</b>`)
+			table.insert(
+				lines,
+				if exclusive and exclusive.MatchBest
+					then `<b>{string.upper(string.sub(exclusive.Effect, 1, 1))}{string.sub(exclusive.Effect, 2)}</b>`
+					else `Earns <b>{Format.rate(RelicIncome.of(relicId, if exclusive then exclusive.Id else nil))}</b>`
+			)
 			local sizes = lastSizes[relicId] or {}
 			local bySize = lastVariants[relicId] or {}
 			local found = {}
@@ -1087,7 +1114,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		local listOrder = 0
 		for _, tier in RarityConfig.Tiers do
 			local ids = {}
-			for _, relicId in CodexBook.AllIds do
+			for _, relicId in listedIds() do
 				local relic = RelicConfig.ById[relicId]
 				if relic and relic.Tier == tier.Id and inFamily(relicId) then
 					table.insert(ids, relicId)
@@ -1121,7 +1148,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 			local tierColor = UIKit.tierColor(tier.Id)
 			local row = UIKit.create("Frame", { Name = `{tier.Id}Heading`, LayoutOrder = listOrder, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Parent = grid })
 			UIKit.inkLabel({
-				Text = tier.Name,
+				Text = if RelicConfig.isExclusive(ids[1]) then "Exclusive" else tier.Name,
 				TextSize = 22,
 				TextColor3 = tierColor,
 				AutomaticSize = Enum.AutomaticSize.X,
