@@ -14,8 +14,9 @@ export type Node = {
 	Costs: { number }?,
 	CostBase: number?,
 	CostGrowth: number?,
+	-- What it does for the player, in one sentence (the "i" on its card in the Upgrades menu).
 	Summary: string,
-	-- Tree layout (SkillTreePanel): column 1-3 and row of the node in its branch's tree.
+	-- Column 1-3 and row of the node in its branch's old tree (the cards don't use it).
 	Pos: { number },
 	-- The node above it on the path: it unlocks once that node has rank 1 (nil = branch root).
 	Requires: string?,
@@ -29,10 +30,12 @@ export type Node = {
 	RankCosts: { [number]: number }?,
 }
 
+-- The tabs of the Upgrades menu. Dec 30 (Denis approved with the card menu): every upgrade and tab has
+-- a plain name that says what it does ("Income", was "Energy Conduction"); ids stay, saves use them.
 SkillConfig.Branches = {
-	{ Id = "Resonance", Name = "Resonance", Blurb = "Luck, scan speed, frequency and mutations" },
-	{ Id = "Sanctuary", Name = "Sanctuary", Blurb = "Shrine income, selling and offline time" },
-	{ Id = "BindingArts", Name = "Binding Arts", Blurb = "Hunting: Spirit Sight, binding, bonus finds, more spirits and walk speed" },
+	{ Id = "Resonance", Name = "Luck", Blurb = "Luck, scan speed, mutations and sizes" },
+	{ Id = "Sanctuary", Name = "Income", Blurb = "Shrine income, selling and offline time" },
+	{ Id = "BindingArts", Name = "Hunting", Blurb = "Spirit Sight, sealing, bonus finds, more spirits and walk speed" },
 }
 
 SkillConfig.Nodes = {
@@ -41,13 +44,13 @@ SkillConfig.Nodes = {
 		Pos = { 2, 1 },
 		Icon = "Luck",
 		Branch = "Resonance",
-		Name = "Core Luck",
+		Name = "Luck",
 		MaxRank = 100,
 		-- Costs grow faster than luck (x10 luck costs about x100 CE), so luck can't run away.
 		CostBase = 100,
 		CostGrowth = 1.6,
 		-- Live luck is 10^(rank / 12) (BalanceTrials LuckDivisor 12): about x1.21 a rank.
-		Summary = "Multiplies your luck: about x1.21 a rank (x10 every 12 ranks).",
+		Summary = "Find rarer relics on every roll.",
 	},
 	{
 		Id = "ScanSpeed",
@@ -59,7 +62,7 @@ SkillConfig.Nodes = {
 		MaxRank = 12,
 		CostBase = 250,
 		CostGrowth = 2.2,
-		Summary = "Your Spirit Resonator scans faster: 4 s down to 1 s.",
+		Summary = "Roll faster: less waiting between two rolls.",
 	},
 	-- Frequency Focus (family pull) was removed Dec 8: no menu picks a Signal Frequency any more, so
 	-- it did nothing. Mutation Resonance took its place next to Core Luck.
@@ -69,18 +72,18 @@ SkillConfig.Nodes = {
 		Requires = "CoreLuck",
 		Icon = "AuraPurple",
 		Branch = "Resonance",
-		Name = "Mutation Resonance",
+		Name = "Mutations",
 		MaxRank = 5,
 		-- GDD 6.6: "set via balance config". Rank 1 around the first Rebirth, rank 5 late.
 		Costs = { 250000, 5000000, 100000000, 2000000000, 40000000000 },
-		Summary = "Unlocks mutations (one more per rank) and raises the mutation chance.",
+		Summary = "Relics can come out mutated and earn more. Every level opens a new mutation.",
 	},
 	{
 		Id = "EnergyConduction",
 		Pos = { 2, 1 },
 		Icon = "Coil",
 		Branch = "Sanctuary",
-		Name = "Energy Conduction",
+		Name = "Income",
 		-- Dec 8 economy step 7: ranks 21-40 open two per Rebirth from Rebirth 5 to 14 (mid-game
 		-- upgrades), 41-60 one per Rebirth from 15 to 34; prices fitted by tests/economyTune7.
 		MaxRank = 60,
@@ -108,7 +111,7 @@ SkillConfig.Nodes = {
 			[51] = 6.9e17, [52] = 9.1e17, [53] = 1.2e18, [54] = 1.6e18, [55] = 2.1e18,
 			[56] = 2.8e18, [57] = 3.6e18, [58] = 4.8e18, [59] = 6.3e18, [60] = 8.4e18,
 		},
-		Summary = "More pedestal income: +2% per rank (up to +120%).",
+		Summary = "Every relic on your pedestals earns more CE.",
 	},
 	{
 		-- Studio Phase 3 trial only (BalanceTrials.pedestalMasteryEnabled). +4%/rank on pedestal income.
@@ -117,7 +120,7 @@ SkillConfig.Nodes = {
 		Requires = "EnergyConduction",
 		Icon = "Pedestals",
 		Branch = "Sanctuary",
-		Name = "Pedestal Mastery",
+		Name = "Pedestals",
 		MaxRank = 5,
 		CostBase = 180000,
 		CostGrowth = 2.8,
@@ -126,7 +129,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[4] = 2.5e8, [5] = 7.9e8,
 		},
-		Summary = "Deeper pedestal craft — +4% pedestal income per rank (2 ranks before Rebirth 1, all 5 by Rebirth 3).",
+		Summary = "Your pedestals earn even more CE.",
 	},
 	{
 		Id = "SpiritMerchant",
@@ -134,7 +137,7 @@ SkillConfig.Nodes = {
 		Requires = "EnergyConduction",
 		Icon = "CoinGold",
 		Branch = "Sanctuary",
-		Name = "Spirit Merchant",
+		Name = "Sell Price",
 		MaxRank = 5,
 		CostBase = 2000,
 		CostGrowth = 2.5,
@@ -142,7 +145,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[3] = 1.8e6, [4] = 1.2e8, [5] = 3.9e8,
 		},
-		Summary = "Relics sell for more: +10% per rank (up to +50%).",
+		Summary = "Relics sell for more CE.",
 	},
 	{
 		Id = "SpiritReservoir",
@@ -150,14 +153,14 @@ SkillConfig.Nodes = {
 		Requires = "SpiritMerchant",
 		Icon = "Chest",
 		Branch = "Sanctuary",
-		Name = "Spirit Reservoir",
+		Name = "Offline Time",
 		MaxRank = 2,
 		Costs = { 1000000, 50000000 },
 		RankRebirths = { [2] = 2 },
 		RankCosts = {
 			[2] = 2.5e8,
 		},
-		Summary = "Offline earnings last longer: 2 h, then 3 h, then 4 h.",
+		Summary = "Keep earning CE for longer after you leave the game.",
 	},
 	{
 		Id = "SpiritSight",
@@ -174,7 +177,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[3] = 2.4e6, [4] = 5.2e8, [5] = 1.1e10,
 		},
-		Summary = "See signals from farther away and pulse more often.",
+		Summary = "See wild spirits from farther away, and look again sooner.",
 	},
 	{
 		Id = "BindingEfficiency",
@@ -182,7 +185,7 @@ SkillConfig.Nodes = {
 		Requires = "SwiftStep",
 		Icon = "Bind",
 		Branch = "BindingArts",
-		Name = "Binding Efficiency",
+		Name = "Faster Seal",
 		MaxRank = 5,
 		CostBase = 3000,
 		CostGrowth = 2.4,
@@ -190,7 +193,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[3] = 1.6e8, [4] = 2.5e9, [5] = 2.8e10,
 		},
-		Summary = "Signals resist less: the hold to bind gets shorter.",
+		Summary = "Hold for less time to seal a wild spirit.",
 	},
 	{
 		Id = "ResonantHarvest",
@@ -198,7 +201,7 @@ SkillConfig.Nodes = {
 		Requires = "SpiritSight",
 		Icon = "LuckyBlock",
 		Branch = "BindingArts",
-		Name = "Resonant Harvest",
+		Name = "Bonus Finds",
 		MaxRank = 5,
 		CostBase = 5000,
 		CostGrowth = 2.6,
@@ -206,14 +209,14 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[2] = 2.4e6, [3] = 5.2e8, [4] = 1.1e10, [5] = 5.7e10,
 		},
-		Summary = "More bonus discoveries per capture: +10% per rank.",
+		Summary = "More bonus relics from every spirit you seal.",
 	},
 	{
 		Id = "SwiftStep",
 		Pos = { 2, 1 },
 		Icon = "Shoe",
 		Branch = "BindingArts",
-		Name = "Swift Step",
+		Name = "Walk Speed",
 		MaxRank = 10,
 		CostBase = 1000,
 		CostGrowth = 1.9,
@@ -221,7 +224,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[5] = 1.8e6, [6] = 1.2e8, [7] = 3.9e8, [8] = 1.9e9, [9] = 7.9e9, [10] = 2.1e10,
 		},
-		Summary = "Walk faster: +4 walk speed per rank (16 up to 56).",
+		Summary = "Walk faster everywhere.",
 	},
 	-- Dec 14 (Denis: "build it, make sure not too op"): sized with GPT 6.2. Spirits come back a
 	-- little faster (120 s to 90 s, +33% captures at most) and more wait for you (5 to 8), spread
@@ -232,7 +235,7 @@ SkillConfig.Nodes = {
 		Requires = "SpiritSight",
 		Icon = "Wild",
 		Branch = "BindingArts",
-		Name = "Spirit Haven",
+		Name = "More Spirits",
 		MaxRank = 3,
 		CostBase = 2.4e6,
 		CostGrowth = 1,
@@ -240,7 +243,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[1] = 2.4e6, [2] = 5.2e8, [3] = 5.7e10,
 		},
-		Summary = "More spirits wait for you in the wild: 5 at once, up to 8.",
+		Summary = "More wild spirits wait for you at once.",
 	},
 	{
 		Id = "SpiritLure",
@@ -256,7 +259,7 @@ SkillConfig.Nodes = {
 		RankCosts = {
 			[1] = 1.6e8, [2] = 2.5e9, [3] = 2.8e10,
 		},
-		Summary = "Spirits come back faster: a new one every 120 s, down to 90 s.",
+		Summary = "New wild spirits come sooner.",
 	},
 	{
 		-- Overnight v0.1 nodes (Config-free, balance in this file): bigger relics show up more often.
@@ -266,7 +269,7 @@ SkillConfig.Nodes = {
 		Icon = "Diamond",
 		Badge = "H",
 		Branch = "Resonance",
-		Name = "Huge Attunement",
+		Name = "Huge Chance",
 		-- Dec 8 economy step 7 (Denis: "end game should be huge/titanics only"): 15 ranks, each
 		-- x1.25 Huge chance (x28 at 15), opening with Rebirths so Huges take over the board.
 		MaxRank = 15,
@@ -279,7 +282,7 @@ SkillConfig.Nodes = {
 			[6] = 4.1e9, [7] = 1.8e10, [8] = 3.8e10, [9] = 2.5e11, [10] = 6.4e11,
 			[11] = 1.9e12, [12] = 8.1e12, [13] = 2.6e13, [14] = 1.4e15, [15] = 1.6e15,
 		},
-		Summary = "Huge relics turn up more often: x1.25 Huge chance per rank.",
+		Summary = "Huge relics turn up more often.",
 	},
 	{
 		Id = "TitanicAttunement",
@@ -288,7 +291,7 @@ SkillConfig.Nodes = {
 		Icon = "Crown",
 		Badge = "T",
 		Branch = "Resonance",
-		Name = "Titanic Attunement",
+		Name = "Titanic Chance",
 		-- Step 7: 12 ranks, each x1.3 Titanic chance (x23 at 12), from Rebirth 3 to 27.
 		MaxRank = 12,
 		Costs = { 500000, 4000000, 30000000 },
@@ -300,7 +303,7 @@ SkillConfig.Nodes = {
 			[7] = 1.3e13, [8] = 1.7e15, [9] = 1.9e15, [10] = 2.7e16, [11] = 2.8e17,
 			[12] = 3.7e17,
 		},
-		Summary = "Titanic relics turn up more often: x1.3 Titanic chance per rank.",
+		Summary = "Titanic relics turn up more often.",
 	},
 	{
 		Id = "Kindred",
@@ -308,14 +311,14 @@ SkillConfig.Nodes = {
 		Requires = "EnergyConduction",
 		Icon = "Favorite",
 		Branch = "Sanctuary",
-		Name = "Kindred Spirits",
+		Name = "Friend Luck",
 		MaxRank = 4,
 		Costs = { 50000, 250000, 1250000, 6000000 },
 		RankRebirths = { [3] = 1, [4] = 3 },
 		RankCosts = {
 			[3] = 1.9e6, [4] = 3.9e8,
 		},
-		Summary = "Friends in your server help more: +1% luck per friend per rank.",
+		Summary = "More luck for every friend in your server.",
 	},
 } :: { Node }
 

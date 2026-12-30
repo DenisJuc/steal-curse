@@ -3,18 +3,22 @@
 -- across the upper middle, the event icon pops, a big title rises letter-spaced in, the area and
 -- effect sit under it, a light streak runs along the band, then everything folds away. Never blocks
 -- clicks. Low effects: no streak, no edge flood. Bought events stack (Dec 5), so two can start at
--- once: banners then take turns instead of drawing over each other.
+-- once: banners then take turns instead of drawing over each other. For whoever bought the event it
+-- waits until their purchase show (UnlockShow) is over.
 
 local TweenService = game:GetService("TweenService")
 
 local Icons = require(script.Parent.Icons)
 local Settings = require(script.Parent.Parent.Settings)
 local UIKit = require(script.Parent.UIKit)
+local UnlockShow = require(script.Parent.UnlockShow)
 
 local EventBanner = {}
 
 local HOLD = 4.2
 local BAND_HEIGHT = 150
+-- The buyer's thanks arrive a moment after the event itself.
+local THANKS_SECONDS = 0.3
 
 local screenGui: ScreenGui? = nil
 
@@ -46,7 +50,13 @@ end
 function EventBanner.Show(title: string, subtitle: string, color: Color3, iconKey: string?)
 	table.insert(queue, { title, subtitle, color, iconKey })
 	if not busy then
-		playNext()
+		busy = true
+		task.delay(THANKS_SECONDS, function()
+			while UnlockShow.IsPlaying() do
+				task.wait(0.1)
+			end
+			playNext()
+		end)
 	end
 end
 

@@ -244,7 +244,7 @@ local ACTIONS: { [string]: (Player, any, ...any) -> string? } = {
 		end
 		local relic = RelicConfig.ById[relicId]
 		local sizeLabel = if sizeId == "Huge" or sizeId == "Titanic" then `{sizeId} ` else ""
-		local name = if mutationId then `{mutationId} {relic.Name}` else relic.Name
+		local name = MutationConfig.prefix(mutationId) .. relic.Name
 		return `Sold {sold} x {sizeLabel}{name} for {Format.number(earned)} CE`
 	end,
 

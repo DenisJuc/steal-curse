@@ -21,6 +21,7 @@ local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local OmikujiBox = require(script.Parent.OmikujiBox)
 local RollReel = require(script.Parent.RollReel)
+local SlipsTab = require(script.Parent.SlipsTab)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -114,6 +115,11 @@ function RollBar.Start(screen: ScreenGui, callbacks: Callbacks): { Frame: Frame,
 
 	local backpack, backpackSlot = sideButton(bar, "BackpackButton", "Backpack", 1)
 	sideIcon(backpack, "Backpack")
+	-- Fortune Slips waiting to be used.
+	local slipBadge = UIKit.countBadge(backpack)
+	SlipsTab.Watch(player, function(total: number)
+		UIKit.setBadge(slipBadge, total)
+	end)
 	backpack.Activated:Connect(callbacks.OnBackpack)
 
 	local middle = UIKit.create("Frame", {

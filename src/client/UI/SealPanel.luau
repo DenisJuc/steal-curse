@@ -392,7 +392,7 @@ function SealPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (bo
 		end
 		UIKit.label({
 			LayoutOrder = 100,
-			Text = "Lasting Luck: Core Luck, Rebirths, passes, the Codex and Showcases. Potions and events don't count.",
+			Text = "Lasting Luck: the Luck upgrade, Rebirths, passes, the Codex and Showcases. Potions and events don't count.",
 			TextSize = 15,
 			TextColor3 = colors.SubText,
 			TextWrapped = true,

@@ -51,7 +51,7 @@ local function effectText(nodeId: string, rank: number): string
 		local trial = BalanceTrials.current()
 		return `x{Format.number(Formulas.coreLuck(rank, if trial then trial.LuckDivisor else nil))} luck`
 	elseif nodeId == "ScanSpeed" then
-		return `scan every {Format.seconds(SkillConfig.scanInterval(rank))}`
+		return `roll every {Format.seconds(SkillConfig.scanInterval(rank))}`
 	elseif nodeId == "MutationResonance" then
 		if rank <= 0 then
 			return "no mutations"
@@ -97,7 +97,7 @@ end
 
 SkillTreePanel.effectText = effectText
 
--- What rank `rank` gives in a few characters, for the tiles of the Upgrades map ("x3.8", "+14%").
+-- What rank `rank` gives in a few characters, for the Upgrades cards ("x3.8", "+14%").
 function SkillTreePanel.valueText(nodeId: string, rank: number): string
 	if nodeId == "CoreLuck" then
 		local trial = BalanceTrials.current()
@@ -113,17 +113,17 @@ function SkillTreePanel.valueText(nodeId: string, rank: number): string
 	elseif nodeId == "SpiritReservoir" then
 		return Format.duration(SkillConfig.offlineCapSeconds(rank))
 	elseif nodeId == "SpiritSight" then
-		return `{Format.number(SkillConfig.sightRange(rank))} studs`
+		return Format.number(SkillConfig.sightRange(rank))
 	elseif nodeId == "BindingEfficiency" then
 		return Format.seconds(SkillConfig.holdSeconds(rank))
 	elseif nodeId == "ResonantHarvest" then
 		return `+{percent(SkillConfig.harvestMultiplier(rank) - 1)}`
 	elseif nodeId == "SpiritHaven" then
-		return `up to {SkillConfig.signalMax(rank)}`
+		return tostring(SkillConfig.signalMax(rank))
 	elseif nodeId == "SpiritLure" then
 		return Format.seconds(SkillConfig.signalRegenSeconds(rank))
 	elseif nodeId == "SwiftStep" then
-		return `speed {Format.number(SkillConfig.walkSpeed(rank))}`
+		return Format.number(SkillConfig.walkSpeed(rank))
 	elseif nodeId == "PedestalMastery" then
 		return `+{percent(rank * SkillConfig.Effects.IncomePerMasteryRank)}`
 	elseif nodeId == "HugeAttunement" then

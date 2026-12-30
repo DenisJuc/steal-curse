@@ -19,12 +19,11 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local LuckOdds = require(ReplicatedStorage.Shared.LuckOdds)
-local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local HudTile = require(script.Parent.HudTile)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local OddsPopup = require(script.Parent.OddsPopup)
-local RelicViewport = require(script.Parent.RelicViewport)
+local PurchaseWindow = require(script.Parent.PurchaseWindow)
 local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
@@ -45,6 +44,8 @@ local ROW_INSET = 24
 local GAP = 14
 local TILE_ICON = 92
 local WIDE_HEX = 156
+-- A Picture stands out over its hex.
+local WIDE_PICTURE = 158
 local RIBBON_COLOR = Color3.fromRGB(255, 232, 64)
 local WHITE = Color3.new(1, 1, 1)
 -- What a card's colour fades toward at the bottom: the window colour.
@@ -59,7 +60,9 @@ type Entry = {
 	Tag: string?,
 	Event: string?,
 	Contents: { { Icon: string, Text: string } }?,
-	Relic: { Id: string, Mutation: string? }?,
+	-- A big picture (IconAssets key) over its hex, and the hex's own colour.
+	Picture: string?,
+	PictureBack: { number }?,
 	NeedsPass: string?,
 }
 
@@ -107,7 +110,6 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 	local spinners: { GuiObject } = {}
 	local wobblers: { { Gui: GuiObject, Phase: number } } = {}
 	local pulsers: { { Scale: UIScale, Phase: number } } = {}
-	local renders: { ViewportFrame } = {}
 	local clock = 0
 	-- Only what can be seen moves: a card scrolled out of the list's view, or hidden (the Starter
 	-- Pack once it is owned), is skipped (Dec 11 review: every card animated every frame).
@@ -144,11 +146,6 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 			local holder = each.Scale.Parent
 			if holder and holder:IsA("GuiObject") and seen(holder) then
 				each.Scale.Scale = 1 + 0.07 * math.sin(clock * 4 + each.Phase)
-			end
-		end
-		for _, render in renders do
-			if seen(render) then
-				RelicViewport.spin(render, dt * 0.8)
 			end
 		end
 	end)
@@ -281,9 +278,6 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 			local hexHeight = math.round(WIDE_HEX * UIKit.HEX_RATIO)
 			local centre = UDim2.new(0, 34 + WIDE_HEX / 2, 0.5, 0)
 			rays(frame, 230, centre)
-			-- The pack's relic sits on a hex of its variant's colour (light, so a dark relic shows).
-			local relicMutation = entry.Relic and entry.Relic.Mutation and MutationConfig.ById[entry.Relic.Mutation]
-			local relicGlow = if relicMutation then Color3.fromHex(relicMutation.Color) else tint
 			local hex = UIKit.hexTile({
 				Name = "PictureHex",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -291,26 +285,13 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 				Size = UDim2.fromOffset(WIDE_HEX, hexHeight),
 				ZIndex = 2,
 				Parent = frame,
-			}, if entry.Relic then relicGlow:Lerp(WHITE, 0.3) else tint:Lerp(WHITE, 0.55))
-			if entry.Relic then
-				-- The pack's exclusive relic turning slowly, tinted its variant's colour.
-				local render = RelicViewport.new(entry.Relic.Id, {
-					ImageColor3 = WHITE:Lerp(relicGlow, 0.25),
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromOffset(hexHeight, hexHeight),
-					ZIndex = 3,
-					Parent = hex,
-				})
-				table.insert(renders, render)
-			else
-				local icon = Icons.image(hex, entry.Icon or "Luck", 96)
-				if icon then
-					icon.AnchorPoint = Vector2.new(0.5, 0.5)
-					icon.Position = UDim2.fromScale(0.5, 0.5)
-					icon.ZIndex = 3
-					table.insert(wobblers, { Gui = icon, Phase = index })
-				end
+			}, if entry.PictureBack then rgb(entry.PictureBack) else tint:Lerp(WHITE, 0.55))
+			local icon = Icons.image(hex, entry.Picture or entry.Icon or "Luck", if entry.Picture then WIDE_PICTURE else 96)
+			if icon then
+				icon.AnchorPoint = Vector2.new(0.5, 0.5)
+				icon.Position = UDim2.fromScale(0.5, 0.5)
+				icon.ZIndex = 3
+				table.insert(wobblers, { Gui = icon, Phase = index })
 			end
 			textLeft = 34 + WIDE_HEX + 26
 			UIKit.inkLabel({
@@ -561,11 +542,13 @@ function ShopPanel.Start(screen: ScreenGui, onOpen: () -> ()): Shop
 				return
 			end
 			if regulated then
-				RequestPurchase:FireServer(entry.Name)
+				PurchaseWindow.FromServer(function()
+					RequestPurchase:FireServer(entry.Name)
+				end)
 			elseif isPass then
-				MarketplaceService:PromptGamePassPurchase(player, id)
+				PurchaseWindow.Pass(id)
 			else
-				MarketplaceService:PromptProductPurchase(player, id)
+				PurchaseWindow.Product(id)
 			end
 		end)
 		if isPass then

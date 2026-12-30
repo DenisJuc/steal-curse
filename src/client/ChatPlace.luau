@@ -1,5 +1,5 @@
 -- Roblox's chat on a computer. It opens at the top left, right over our left column, and takes the
--- clicks: with it open, Pedestals and the Upgrades "< Hubs" button did nothing (Dec 24, test Studio).
+-- clicks: with it open, Pedestals and the Upgrades button did nothing (Dec 24, test Studio).
 -- So it sits at the bottom left, where the HUD has no buttons, and steps aside while a menu is open.
 -- It also waits out a tutorial whose tip would sit under it (the tips left of the Backpack).
 -- Phones keep Roblox's own placement: the thumbstick is at the bottom left, and chat starts closed.

@@ -31,6 +31,7 @@ local RelicProjection = require(script.Parent.Parent.Effects.RelicProjection)
 local Odds = require(script.Parent.Parent.UI.Odds)
 local RollReel = require(script.Parent.Parent.UI.RollReel)
 local UIKit = require(script.Parent.Parent.UI.UIKit)
+local UnlockShow = require(script.Parent.Parent.UI.UnlockShow)
 local Settings = require(script.Parent.Parent.Settings)
 local Sounds = require(script.Parent.Parent.Sounds)
 
@@ -64,12 +65,12 @@ local AWAY_CARD_SECONDS = 15
 
 -- Where a bought Starter Pack's relic says it is from (ShopService).
 local STARTER_SOURCE = "Starter Pack"
+local STARTER_LIGHT = Color3.fromRGB(255, 196, 70)
 
 local SOURCE_TEXT: { [string]: string } = {
 	Scan = "Found by your Spirit Resonator",
 	Capture = "Sealed with Hold to Bind",
 	Bonus = "Bonus discovery from a hunt",
-	["Fortune Slip"] = "From a Fortune Slip gift",
 	["Login Gift"] = "7-day login gift",
 	Debug = "Debug grant",
 }
@@ -121,6 +122,8 @@ local running = false
 local skipRequested = false
 local showing = false
 local showingLarge = false
+-- The Starter Pack's card has been up (what else is in the pack waits for it).
+local packShown = false
 local closeAllowedAt = 0
 local holdUntil = 0
 -- The AFK camera is running; `missed` holds the cards that left untapped meanwhile.
@@ -638,6 +641,13 @@ local function play(entry: Presentation.Entry, dropped: number)
 		then "NEW VARIANT! "
 		else ""
 
+	-- The Starter Pack: its chest bursts open first, then the relic's card.
+	if result.Source == STARTER_SOURCE then
+		if not instant then
+			UnlockShow.OpenChest(STARTER_LIGHT)
+		end
+		packShown = true
+	end
 	skipRequested = false
 	showing = true
 	showingLarge = large
@@ -884,6 +894,20 @@ local function play(entry: Presentation.Entry, dropped: number)
 	end
 end
 
+-- The next card to play. While a Fortune Slip has the screen only its own card may come up: the rest
+-- stay in line until it is closed.
+local function nextEntry(): (any, number)
+	if not RollReel.SlipPlaying() then
+		return Presentation.pop(queue)
+	end
+	for index, item in queue.Items do
+		if item.Result and item.Result.Source == "Fortune Slip" then
+			return table.remove(queue.Items, index), 0
+		end
+	end
+	return nil, 0
+end
+
 local function runQueue()
 	if running then
 		return
@@ -891,12 +915,16 @@ local function runQueue()
 	running = true
 	task.spawn(function()
 		while true do
-			while os.clock() < holdUntil do
+			while os.clock() < holdUntil or UnlockShow.IsPlaying() or UnlockShow.PopUp() do
 				task.wait(0.1)
 			end
-			local entry, dropped = Presentation.pop(queue)
+			local entry, dropped = nextEntry()
 			if not entry then
-				break
+				if #queue.Items == 0 then
+					break
+				end
+				task.wait(0.1)
+				continue
 			end
 			local ok, err = pcall(play, entry, dropped)
 			if not ok then
@@ -987,6 +1015,7 @@ local function onResults(results: { any }, hunt: boolean)
 				Category = category,
 				Score = Presentation.score(index, result.Mutation ~= nil) + SizeConfig.rank(sizeId) * 3,
 				Seq = 0,
+				Keep = slip or bought,
 				Result = result,
 			})
 		end
@@ -1023,13 +1052,22 @@ end
 -- Ends the reveal on screen right away (Skip button, any click or tap, Enter, gamepad B). A banded
 -- (Legendary+) reveal ignores this for its first BAND_CLOSE_GUARD seconds.
 function RevealController.Skip()
-	if showing and os.clock() >= closeAllowedAt then
+	if showing and os.clock() >= closeAllowedAt and not UnlockShow.IsUp() then
 		skipRequested = true
 	end
 end
 
 function RevealController.IsShowingLarge(): boolean
 	return showingLarge
+end
+
+-- Any card is up.
+function RevealController.IsShowing(): boolean
+	return showing
+end
+
+function RevealController.PackShown(): boolean
+	return packShown
 end
 
 function RevealController.Start(screen: ScreenGui)

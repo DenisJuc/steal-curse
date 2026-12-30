@@ -4,12 +4,12 @@
 --   UTC midnight (the server's day: os.time() // 86400).
 --   Playtime (PlaytimeService): today's play time and when it resets, then one tile per step with
 --   its reward and a timer that turns into CLAIM!.
--- Rewards (GiftRewards): potions and CE show their icon; a Fortune Slip is a paper fortune banded in
--- its rarity colour ("Rare+ Fortune Slip"); a Mystery gift is the gift box with a "?" and its odds
+-- Rewards (GiftRewards): potions and CE show their icon; a Fortune Slip its own (ItemConfig.Slips,
+-- already lifted by your Rebirths); a Mystery gift is the gift box with a "?" and its odds
 -- underneath (icon + %); a lantern is drawn in its colour. Extra rewards sit as small icons beside
 -- the picture. Day 7 shows the Sunlit relic (Config.LoginRelic) until it has been given.
--- A claim pops the gift chest with what came out (RewardPop); a Fortune Slip closes the menu so its
--- roll shows.
+-- A claim pops the gift chest with what came out (RewardPop); a Fortune Slip then gets its own show
+-- (SlipUse.Offer: use it now or keep it in the Backpack).
 -- A tab with a gift ready carries a red dot; opening the menu jumps to a tab with a gift ready
 -- (Daily first). The GIFTS button under SHOP counts down to the next playtime gift and shows a red
 -- dot when any gift is ready; the BOUNTIES button next to it opens the bounties menu.
@@ -64,10 +64,9 @@ local STATE_BOTTOM = {
 }
 local SOFT_TEXT = Color3.fromRGB(230, 222, 240)
 
-local INK = Color3.fromRGB(70, 44, 96)
-local PAPER = Color3.fromRGB(244, 232, 200)
 
--- What a picture shows: an icon image, a Fortune Slip of a tier, the mystery box or a lantern.
+-- What a picture shows: an icon image (Slip: it is the Fortune Slip of that tier), the mystery box or
+-- a lantern.
 type Art = { Icon: string?, Slip: string?, Mystery: boolean?, Lantern: string? }
 type Part = { Art: Art, Text: string, Count: number? }
 
@@ -95,6 +94,16 @@ local function slipTier(tier: string): string
 	return GiftRewards.slipTier(tier, player:GetAttribute("Rebirths") or 0, Config.SlipFloors, TIER_IDS)
 end
 
+local function slipName(tier: string): string
+	local slip = ItemConfig.SlipByTier[tier]
+	return if slip then slip.Name else `{tierName(tier)} Slip`
+end
+
+local function slipArt(tier: string): Art
+	local slip = ItemConfig.SlipByTier[tier]
+	return { Icon = if slip then slip.Icon else "SlipRare", Slip = tier }
+end
+
 local function sameArt(a: Art, b: Art): boolean
 	return a.Icon == b.Icon and a.Slip == b.Slip and a.Mystery == b.Mystery and a.Lantern == b.Lantern
 end
@@ -106,7 +115,7 @@ local function artOf(gift: any): Art
 	elseif gift.Mystery then
 		return { Mystery = true }
 	elseif gift.Slip then
-		return { Slip = slipTier(gift.Slip) }
+		return slipArt(slipTier(gift.Slip))
 	end
 	for _, item in ItemConfig.Items do
 		if gift.Potions and gift.Potions[item.Id] then
@@ -139,12 +148,12 @@ local function partsOf(gift: any): { Part }
 	end
 	if gift.Slip then
 		local tier = slipTier(gift.Slip)
-		table.insert(parts, { Art = { Slip = tier }, Text = `{tierName(tier)}+ Fortune Slip` })
+		table.insert(parts, { Art = slipArt(tier), Text = slipName(tier) })
 	end
 	return parts
 end
 
--- A few words for a tile (rich text): "Luck Potion", "Rare+ Fortune Slip", "Night Owl title + lantern".
+-- A few words for a tile (rich text): "Luck Potion", "Rare Slip", "Night Owl title + lantern".
 local function shortReward(gift: any): string
 	if gift.Title then
 		return `{gift.Title} title{if gift.Lantern then " + lantern" else ""}`
@@ -155,7 +164,7 @@ local function shortReward(gift: any): string
 		return "Mystery gift"
 	elseif gift.Slip then
 		local tier = slipTier(gift.Slip)
-		return `<font color="#{tierColor(tier):ToHex()}">{tierName(tier)}+</font> Fortune Slip`
+		return `<font color="#{tierColor(tier):ToHex()}">{slipName(tier)}</font>`
 	end
 	local potions = 0
 	local name = nil
@@ -180,34 +189,6 @@ local function piece(parent: Instance, props: { [string]: any }, corner: number?
 	return UIKit.create("Frame", props, {
 		UIKit.create("UICorner", { CornerRadius = if corner then UDim.new(corner, 0) else UDim.new(0, 3) }),
 	})
-end
-
--- A Fortune Slip: a paper fortune, tilted, banded and outlined in its rarity colour, a gold seal.
-local function drawSlip(parent: GuiObject, tierId: string)
-	local color = tierColor(tierId)
-	local paper = piece(parent, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.5, 0.88),
-		Rotation = -10,
-		BackgroundColor3 = PAPER,
-	})
-	UIKit.create("UIStroke", { Color = color, Thickness = 2, Parent = paper })
-	piece(paper, { Position = UDim2.fromScale(0, 0.1), Size = UDim2.fromScale(1, 0.18), BackgroundColor3 = color }, 0)
-	for line, width in { 0.56, 0.4, 0.48 } do
-		piece(paper, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0.36 + (line - 1) * 0.12),
-			Size = UDim2.fromScale(width, 0.05),
-			BackgroundColor3 = INK,
-		}, 1)
-	end
-	piece(paper, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.84),
-		Size = UDim2.fromScale(0.36, 0.2),
-		BackgroundColor3 = UIKit.Colors.Gold,
-	}, 1)
 end
 
 -- The mystery gift: the gift box with a violet "?" badge.
@@ -288,9 +269,7 @@ local function picture(parent: Instance, art: Art, size: number): CanvasGroup
 		Size = UDim2.fromOffset(size, size),
 		Parent = parent,
 	})
-	if art.Slip then
-		drawSlip(group, art.Slip)
-	elseif art.Mystery then
+	if art.Mystery then
 		drawMystery(group)
 	elseif art.Lantern then
 		drawLantern(group, art.Lantern)
@@ -333,7 +312,7 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 		local item = group.Item and ItemConfig.ById[group.Item]
 		local tier = if group.Kind == "Slip" and group.Tier then slipTier(group.Tier) else group.Tier
 		local art: Art = if group.Kind == "Slip" and tier
-			then { Slip = tier }
+			then slipArt(tier)
 			elseif group.Kind == "CE" then { Icon = "CursedEnergy" }
 			elseif item then { Icon = `Potion{item.Effect}` }
 			else { Icon = "Gift" }
@@ -627,8 +606,8 @@ function GiftPanel.Start(
 		end
 	end
 
-	-- A claim answers { Text, Reward, Rolled } (PlaytimeService), or a reason string. Plays the
-	-- sound and the gift chest with what came out; a Fortune Slip closes the menu so its roll shows.
+	-- A claim answers { Text, Reward } (PlaytimeService), or a reason string. Plays the sound and the
+	-- gift chest with what came out.
 	-- One claim at a time: on a slow connection a second tap used to send another request while the
 	-- first was on its way, and its "Already claimed" popped up beside the reward (Dec 11 review).
 	local claiming = false
@@ -657,9 +636,6 @@ function GiftPanel.Start(
 		end
 		if type(answer.Reward) == "table" then
 			RewardPop.Show(RewardPop.entries(answer.Reward), colors.Gold, true)
-		end
-		if answer.Rolled == true then
-			panel.Visible = false
 		end
 		return true
 	end
@@ -702,203 +678,212 @@ function GiftPanel.Start(
 	local dayTiles: { { Card: Frame, Stroke: UIStroke, Check: Frame, Icons: { GuiObject }, Today: Frame } } = {}
 	-- Day 7's relic (shown until it has been given) and its other rewards (centred once it has).
 	local bigGift: { Relic: Frame, Parts: Frame }? = nil
-	for day, gift in Config.LoginCalendar do
-		local big = day == lastDay
-		local card, stroke = tile(dayGrid, `Day{day}`)
-		local column = if day <= COLUMNS then day else day - COLUMNS
-		local position, size = cell(column, if day <= COLUMNS then 1 else 2, if big then 2 else 1)
-		card.Position, card.Size = position, size
-		Motion.shineLoop(card, 2.2, function()
-			return card:GetAttribute("Ready") == true
-		end)
-		title(card, if big then `DAY {day}  \u{00B7}  BIG GIFT` else `DAY {day}`, 16, 6)
-		local icons: { GuiObject } = {}
-		if big then
-			-- The big gift: the Sunlit relic on the left until it has been given, then the potions
-			-- and CE side by side with their counts, and the Fortune Slip on a line below.
-			local relic = Config.LoginRelic
-			local relicFrame = UIKit.create("Frame", {
-				Name = "Relic",
-				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(8, 26),
-				Size = UDim2.fromOffset(92, 98),
-				Parent = card,
-			})
-			local mutation = relic and MutationConfig.ById[relic.Mutation]
-			local accent = if mutation then Color3.fromHex(mutation.Color) else colors.Gold
-			-- A bright medallion in the variant's colour with an ink rim and a pale inner ring (Dec 9
-			-- with GPT 6.2: the dark brown disc was the one dark spot on the bright Day 7 card).
-			local medallion = piece(relicFrame, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(46, 40),
-				Size = UDim2.fromOffset(78, 78),
-				BackgroundColor3 = Color3.new(1, 1, 1),
-			}, 1)
-			UIKit.create("UIGradient", {
-				Rotation = 90,
-				Color = ColorSequence.new(accent:Lerp(Color3.new(1, 1, 1), 0.62), accent:Lerp(Color3.fromRGB(230, 130, 20), 0.15)),
-				Parent = medallion,
-			})
-			UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3, Parent = medallion })
-			piece(medallion, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.new(1, -10, 1, -10),
-				BackgroundTransparency = 1,
-			}, 1)
-			local innerRing = medallion:FindFirstChildOfClass("Frame") :: Frame
-			UIKit.create("UIStroke", { Color = Color3.fromRGB(255, 244, 207), Thickness = 2, Transparency = 0.15, Parent = innerRing })
-			if relic then
-				local view = RelicViewport.new(relic.Id, {
-					Position = UDim2.fromOffset(4, 0),
-					Size = UDim2.fromOffset(84, 80),
-					ZIndex = 2,
-				})
-				view.Parent = relicFrame
-				table.insert(icons, view)
-			end
-			UIKit.label({
-				Text = if mutation then string.upper(mutation.Name) else "",
-				FontFace = UIKit.TitleFont,
-				TextSize = 15,
-				TextColor3 = accent,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				Position = UDim2.fromOffset(0, 80),
-				Size = UDim2.new(1, 0, 0, 18),
-				Parent = relicFrame,
-			})
-			local partsFrame = UIKit.create("Frame", {
-				Name = "Parts",
-				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(102, 28),
-				Size = UDim2.new(1, -108, 0, 86),
-				Parent = card,
-			})
-			local row = UIKit.create("Frame", {
-				BackgroundTransparency = 1,
-				Size = UDim2.new(1, 0, 0, 56),
-				Parent = partsFrame,
-			}, {
-				UIKit.create("UIListLayout", {
-					FillDirection = Enum.FillDirection.Horizontal,
-					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 6),
-				}),
-			})
-			local slipLine = nil
-			-- Four or more icons share the row's width (Dec 15, Denis: with the day-7 title the
-			-- fourth chip ran off the card).
-			local inRow = 0
-			for _, part in partsOf(gift) do
-				if not part.Art.Slip then
-					inRow += 1
-				end
-			end
-			local crowded = inRow >= 4
-			for order, part in partsOf(gift) do
-				if part.Art.Slip then
-					slipLine = UIKit.create("Frame", {
-						BackgroundTransparency = 1,
-						Position = UDim2.fromOffset(0, 60),
-						Size = UDim2.new(1, 0, 0, 26),
-						Parent = partsFrame,
-					}, {
-						UIKit.create("UIListLayout", {
-							FillDirection = Enum.FillDirection.Horizontal,
-							HorizontalAlignment = Enum.HorizontalAlignment.Center,
-							VerticalAlignment = Enum.VerticalAlignment.Center,
-							SortOrder = Enum.SortOrder.LayoutOrder,
-							Padding = UDim.new(0, 4),
-						}),
-					})
-					local slipIcon = picture(slipLine, part.Art, 26)
-					slipIcon.LayoutOrder = 1
-					table.insert(icons, slipIcon)
-					local slipText = UIKit.label({
-						LayoutOrder = 2,
-						Text = `<font color="#{tierColor(part.Art.Slip):ToHex()}">{tierName(part.Art.Slip)}+</font> Slip`,
-						RichText = true,
-						FontFace = UIKit.TitleFont,
-						TextSize = 15,
-						TextColor3 = SOFT_TEXT,
-						TextStrokeTransparency = 0.4,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, 22),
-						Parent = slipLine,
-					})
-					slipText.Name = "SlipText"
-				else
-					local slot = UIKit.create("Frame", {
-						LayoutOrder = order,
-						BackgroundTransparency = 1,
-						Size = if crowded
-							then UDim2.new(1 / inRow, -math.ceil(6 * (inRow - 1) / inRow), 0, 56)
-							else UDim2.fromOffset(50, 56),
-						Parent = row,
-					})
-					local iconSize = if crowded then 32 else 38
-					local icon = picture(slot, part.Art, iconSize)
-					icon.AnchorPoint = Vector2.new(0.5, 0)
-					icon.Position = UDim2.fromScale(0.5, if crowded then 0.05 else 0)
-					table.insert(icons, icon)
-					local text = UIKit.label({
-						Text = part.Text,
-						FontFace = UIKit.TitleFont,
-						TextScaled = true,
-						TextColor3 = SOFT_TEXT,
-						TextXAlignment = Enum.TextXAlignment.Center,
-						TextStrokeTransparency = 0.4,
-						Position = if crowded then UDim2.fromOffset(0, 38) else UDim2.fromOffset(-8, 38),
-						Size = if crowded then UDim2.new(1, 0, 0, 18) else UDim2.new(1, 16, 0, 18),
-						Parent = slot,
-					})
-					UIKit.create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10, Parent = text })
-				end
-			end
-			bigGift = { Relic = relicFrame, Parts = partsFrame }
-		else
-			local pictures, below = tileArt(card, gift, 26, 54)
-			icons = pictures
-			if not gift.Mystery then
-				local reward = UIKit.label({
-					Text = shortReward(gift),
-					RichText = true,
-					TextColor3 = SOFT_TEXT,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextWrapped = true,
-					TextScaled = true,
-					Position = UDim2.fromOffset(6, below + 4),
-					Size = UDim2.new(1, -12, 0, 28),
+	-- Built again after a Rebirth lifts the slips the days give (Config.SlipFloors).
+	local daysFloor = slipTier(TIER_IDS[1])
+	local function drawDays()
+		dayGrid:ClearAllChildren()
+		table.clear(dayTiles)
+		bigGift = nil
+		daysFloor = slipTier(TIER_IDS[1])
+		for day, gift in Config.LoginCalendar do
+			local big = day == lastDay
+			local card, stroke = tile(dayGrid, `Day{day}`)
+			local column = if day <= COLUMNS then day else day - COLUMNS
+			local position, size = cell(column, if day <= COLUMNS then 1 else 2, if big then 2 else 1)
+			card.Position, card.Size = position, size
+			Motion.shineLoop(card, 2.2, function()
+				return card:GetAttribute("Ready") == true
+			end)
+			title(card, if big then `DAY {day}  \u{00B7}  BIG GIFT` else `DAY {day}`, 16, 6)
+			local icons: { GuiObject } = {}
+			if big then
+				-- The big gift: the Sunlit relic on the left until it has been given, then the potions
+				-- and CE side by side with their counts, and the Fortune Slip on a line below.
+				local relic = Config.LoginRelic
+				local relicFrame = UIKit.create("Frame", {
+					Name = "Relic",
+					BackgroundTransparency = 1,
+					Position = UDim2.fromOffset(8, 26),
+					Size = UDim2.fromOffset(92, 98),
 					Parent = card,
 				})
-				UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = reward })
+				local mutation = relic and MutationConfig.ById[relic.Mutation]
+				local accent = if mutation then Color3.fromHex(mutation.Color) else colors.Gold
+				-- A bright medallion in the variant's colour with an ink rim and a pale inner ring (Dec 9
+				-- with GPT 6.2: the dark brown disc was the one dark spot on the bright Day 7 card).
+				local medallion = piece(relicFrame, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(46, 40),
+					Size = UDim2.fromOffset(78, 78),
+					BackgroundColor3 = Color3.new(1, 1, 1),
+				}, 1)
+				UIKit.create("UIGradient", {
+					Rotation = 90,
+					Color = ColorSequence.new(accent:Lerp(Color3.new(1, 1, 1), 0.62), accent:Lerp(Color3.fromRGB(230, 130, 20), 0.15)),
+					Parent = medallion,
+				})
+				UIKit.create("UIStroke", { Color = UIKit.Ink, Thickness = 3, Parent = medallion })
+				piece(medallion, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.new(1, -10, 1, -10),
+					BackgroundTransparency = 1,
+				}, 1)
+				local innerRing = medallion:FindFirstChildOfClass("Frame") :: Frame
+				UIKit.create("UIStroke", { Color = Color3.fromRGB(255, 244, 207), Thickness = 2, Transparency = 0.15, Parent = innerRing })
+				if relic then
+					local view = RelicViewport.new(relic.Id, {
+						Position = UDim2.fromOffset(4, 0),
+						Size = UDim2.fromOffset(84, 80),
+						ZIndex = 2,
+					})
+					view.Parent = relicFrame
+					table.insert(icons, view)
+				end
+				UIKit.label({
+					Text = if mutation then string.upper(mutation.Name) else "",
+					FontFace = UIKit.TitleFont,
+					TextSize = 15,
+					TextColor3 = accent,
+					TextXAlignment = Enum.TextXAlignment.Center,
+					Position = UDim2.fromOffset(0, 80),
+					Size = UDim2.new(1, 0, 0, 18),
+					Parent = relicFrame,
+				})
+				local partsFrame = UIKit.create("Frame", {
+					Name = "Parts",
+					BackgroundTransparency = 1,
+					Position = UDim2.fromOffset(102, 28),
+					Size = UDim2.new(1, -108, 0, 86),
+					Parent = card,
+				})
+				local row = UIKit.create("Frame", {
+					BackgroundTransparency = 1,
+					Size = UDim2.new(1, 0, 0, 56),
+					Parent = partsFrame,
+				}, {
+					UIKit.create("UIListLayout", {
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, 6),
+					}),
+				})
+				local slipLine = nil
+				-- Four or more icons share the row's width (Dec 15, Denis: with the day-7 title the
+				-- fourth chip ran off the card).
+				local inRow = 0
+				for _, part in partsOf(gift) do
+					if not part.Art.Slip then
+						inRow += 1
+					end
+				end
+				local crowded = inRow >= 4
+				for order, part in partsOf(gift) do
+					if part.Art.Slip then
+						slipLine = UIKit.create("Frame", {
+							BackgroundTransparency = 1,
+							Position = UDim2.fromOffset(0, 60),
+							Size = UDim2.new(1, 0, 0, 26),
+							Parent = partsFrame,
+						}, {
+							UIKit.create("UIListLayout", {
+								FillDirection = Enum.FillDirection.Horizontal,
+								HorizontalAlignment = Enum.HorizontalAlignment.Center,
+								VerticalAlignment = Enum.VerticalAlignment.Center,
+								SortOrder = Enum.SortOrder.LayoutOrder,
+								Padding = UDim.new(0, 4),
+							}),
+						})
+						local slipIcon = picture(slipLine, part.Art, 26)
+						slipIcon.LayoutOrder = 1
+						table.insert(icons, slipIcon)
+						local slipText = UIKit.label({
+							LayoutOrder = 2,
+							Text = `<font color="#{tierColor(part.Art.Slip):ToHex()}">{slipName(part.Art.Slip)}</font>`,
+							RichText = true,
+							FontFace = UIKit.TitleFont,
+							TextSize = 15,
+							TextColor3 = SOFT_TEXT,
+							TextStrokeTransparency = 0.4,
+							AutomaticSize = Enum.AutomaticSize.X,
+							Size = UDim2.fromOffset(0, 22),
+							Parent = slipLine,
+						})
+						slipText.Name = "SlipText"
+					else
+						local slot = UIKit.create("Frame", {
+							LayoutOrder = order,
+							BackgroundTransparency = 1,
+							Size = if crowded
+								then UDim2.new(1 / inRow, -math.ceil(6 * (inRow - 1) / inRow), 0, 56)
+								else UDim2.fromOffset(50, 56),
+							Parent = row,
+						})
+						local iconSize = if crowded then 32 else 38
+						local icon = picture(slot, part.Art, iconSize)
+						icon.AnchorPoint = Vector2.new(0.5, 0)
+						icon.Position = UDim2.fromScale(0.5, if crowded then 0.05 else 0)
+						table.insert(icons, icon)
+						local text = UIKit.label({
+							Text = part.Text,
+							FontFace = UIKit.TitleFont,
+							TextScaled = true,
+							TextColor3 = SOFT_TEXT,
+							TextXAlignment = Enum.TextXAlignment.Center,
+							TextStrokeTransparency = 0.4,
+							Position = if crowded then UDim2.fromOffset(0, 38) else UDim2.fromOffset(-8, 38),
+							Size = if crowded then UDim2.new(1, 0, 0, 18) else UDim2.new(1, 16, 0, 18),
+							Parent = slot,
+						})
+						UIKit.create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 10, Parent = text })
+					end
+				end
+				bigGift = { Relic = relicFrame, Parts = partsFrame }
+			else
+				local pictures, below = tileArt(card, gift, 26, 54)
+				icons = pictures
+				if not gift.Mystery then
+					local reward = UIKit.label({
+						Text = shortReward(gift),
+						RichText = true,
+						TextColor3 = SOFT_TEXT,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						TextWrapped = true,
+						TextScaled = true,
+						Position = UDim2.fromOffset(6, below + 4),
+						Size = UDim2.new(1, -12, 0, 28),
+						Parent = card,
+					})
+					UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 11, Parent = reward })
+				end
 			end
+			-- "TODAY" pill along the bottom of the gift that can be claimed now.
+			local today = UIKit.create("Frame", {
+				Name = "Today",
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 1, -8),
+				Size = UDim2.fromOffset(84, 22),
+				BackgroundColor3 = colors.Gold,
+				Visible = false,
+				ZIndex = 2,
+				Parent = card,
+			}, { UIKit.corner(11) })
+			UIKit.label({
+				Text = "TODAY",
+				FontFace = UIKit.TitleFont,
+				TextSize = 14,
+				TextColor3 = colors.Panel,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 2,
+				Parent = today,
+			})
+			local check = checkMark(card, if big then 64 else 56)
+			table.insert(dayTiles, { Card = card, Stroke = stroke, Check = check, Icons = icons, Today = today })
 		end
-		-- "TODAY" pill along the bottom of the gift that can be claimed now.
-		local today = UIKit.create("Frame", {
-			Name = "Today",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -8),
-			Size = UDim2.fromOffset(84, 22),
-			BackgroundColor3 = colors.Gold,
-			Visible = false,
-			ZIndex = 2,
-			Parent = card,
-		}, { UIKit.corner(11) })
-		UIKit.label({
-			Text = "TODAY",
-			FontFace = UIKit.TitleFont,
-			TextSize = 14,
-			TextColor3 = colors.Panel,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Size = UDim2.fromScale(1, 1),
-			ZIndex = 2,
-			Parent = today,
-		})
-		local check = checkMark(card, if big then 64 else 56)
-		table.insert(dayTiles, { Card = card, Stroke = stroke, Check = check, Icons = icons, Today = today })
 	end
+	drawDays()
 	-- The claim button, or the countdown to the next gift with a clock beside it.
 	local footer = UIKit.create("Frame", {
 		Name = "Footer",
@@ -1016,7 +1001,7 @@ function GiftPanel.Start(
 	-- when that changes, e.g. the next day once the 120-minute cosmetics are owned.
 	local function drawPlaytimeArt(row: any)
 		local shown = shownGift(Config.PlaytimeGifts[row.Index])
-		local key = `{shown.Lantern or ""}|{shown.Title or ""}`
+		local key = `{shown.Lantern or ""}|{shown.Title or ""}|{slipTier(TIER_IDS[1])}`
 		if key == row.Shown then
 			return
 		end
@@ -1130,6 +1115,12 @@ function GiftPanel.Start(
 		refreshDaily()
 	end)
 	player:GetAttributeChangedSignal("LoginNext"):Connect(refreshDaily)
+	player:GetAttributeChangedSignal("Rebirths"):Connect(function()
+		if slipTier(TIER_IDS[1]) ~= daysFloor then
+			drawDays()
+			refreshAll()
+		end
+	end)
 	-- Opening the menu lands on a tab with a gift ready (Daily first) and fills it at once.
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		if not panel.Visible then

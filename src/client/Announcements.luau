@@ -8,13 +8,16 @@ local TextChatService = game:GetService("TextChatService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RevealController = require(script.Parent.Controllers.RevealController)
 local Banner = require(script.Parent.UI.Banner)
 local Odds = require(script.Parent.UI.Odds)
+local PurchaseWindow = require(script.Parent.UI.PurchaseWindow)
 local RewardPop = require(script.Parent.UI.RewardPop)
 local UIKit = require(script.Parent.UI.UIKit)
+local UnlockShow = require(script.Parent.UI.UnlockShow)
 local Sounds = require(script.Parent.Sounds)
 
 local Announce = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Announce") :: RemoteEvent
@@ -23,48 +26,131 @@ local ServerLuckBought = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild(
 local EventSummoned = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EventSummoned") :: RemoteEvent
 local PurchaseThanks = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PurchaseThanks") :: RemoteEvent
 
--- How long a bought Starter Pack's potions wait for its relic's card to come up.
-local STARTER_CARD_SECONDS = 6
+-- How long the rest of a Starter Pack waits for its relic's card (a pack handed out on joining shows
+-- after the intro).
+local PACK_SECONDS = 180
 
 local Announcements = {}
 
-local function rgb(c: { number }): Color3
-	return Color3.fromRGB(c[1], c[2], c[3])
+local closeMenus: () -> () = function() end
+
+-- A purchase's show waits for Roblox's own window to be gone.
+local function windowClosed(): boolean
+	return not PurchaseWindow.IsOpen()
 end
 
--- What a pass or product just gave you (ShopService PurchaseThanks; Dec 14 tester: nothing said a
--- bought pass or a pass code had worked). Passes: a banner with the pass's icon and what it does;
--- the Starter Pack: its relic's card, then the rest of it as icons.
--- Potions: their chips fly into the Backpack. Server Luck and events have their own announcements.
-local function thanks(kind: unknown, name: unknown)
+local function rgb(values: { number }?): Color3
+	return if values then Color3.fromRGB(values[1], values[2], values[3]) else UIKit.Colors.Gold
+end
+
+-- The show for a product: its potions, or what it does for the whole server.
+local function productShow(name: string): UnlockShow.Show?
+	local shop = Config.Shop
+	local potions = if name == "LuckPotion" then { LuckPotion = 1 } elseif name == "PotionBundle" then shop.PotionBundle else nil
+	if potions then
+		local pictures = {}
+		for _, item in ItemConfig.Items do
+			local count = (potions :: { [string]: number })[item.Id]
+			if count then
+				table.insert(pictures, { Icon = `Potion{item.Effect}`, Count = `x{count}` })
+			end
+		end
+		return {
+			Pictures = pictures,
+			Ribbon = "YOU GOT",
+			Title = if name == "PotionBundle" then "Potion Bundle" else "Luck Potion",
+			Text = "In your Backpack, use them whenever you want",
+			Color = UIKit.Colors.Gold,
+			ToBackpack = true,
+		}
+	end
+	local serverLuck = shop.ServerLuck
+	if name == serverLuck.Name then
+		return {
+			Pictures = { { Icon = serverLuck.Icon } },
+			Ribbon = "FOR EVERYONE!",
+			Title = serverLuck.Title,
+			Text = serverLuck.Text,
+			Color = rgb(serverLuck.Color),
+		}
+	end
+	for _, entry in shop.Events do
+		if entry.Name == name then
+			local zone = nil
+			for _, each in Config.ZoneEvents.Events do
+				if each.Id == entry.Event then
+					zone = each
+				end
+			end
+			return {
+				Pictures = { { Icon = entry.Icon } },
+				Ribbon = "FOR EVERYONE!",
+				Title = if zone then zone.Name else entry.Event,
+				Text = if zone then `{zone.Effect} for the whole server` else nil,
+				Color = rgb(if zone then zone.Color else nil),
+			}
+		end
+	end
+	return nil
+end
+
+-- What a purchase just gave you (ShopService PurchaseThanks; Dec 14 tester: nothing said a bought pass
+-- had worked). Dec 30 (Denis: "animations for when they buy it and auto-close shop for a smooth
+-- transition"): the menus close and the thing itself slams onto the screen (UnlockShow). The Starter
+-- Pack opens its chest and its relic's card by itself (RevealController); the rest of it flies in after.
+-- `new`: the parts of a Starter Pack given just now ({ Relic, Lantern, Potions, Title }); without a relic
+-- there is no card to wait for.
+local function thanks(kind: unknown, name: unknown, new: any)
 	if type(name) ~= "string" then
 		return
 	end
 	local shop = Config.Shop
-	if kind == "Pass" then
-		if name == shop.Starter.Name then
-			local starter = shop.Starter
-			-- Its relic's card says EXCLUSIVE and STARTER PACK: that is the announcement. The rest flies
-			-- in once that card is closed (RewardPop waits while one is up).
-			task.spawn(function()
-				local stopAt = os.clock() + STARTER_CARD_SECONDS
-				while not RevealController.IsShowingLarge() and os.clock() < stopAt do
-					task.wait(0.1)
+	if kind == "Starter" then
+		local starter = shop.Starter
+		closeMenus()
+		local parts = if type(new) == "table" then new else {}
+		task.spawn(function()
+			local stopAt = os.clock() + PACK_SECONDS
+			while parts.Relic and not RevealController.PackShown() and os.clock() < stopAt do
+				task.wait(0.2)
+			end
+			local entries = RewardPop.entries({
+				Potions = if parts.Potions then starter.Potions else nil,
+				Lantern = if parts.Lantern then starter.Lantern else nil,
+				Title = if parts.Title then starter.RewardTitle else nil,
+			})
+			-- The lantern with the picture it has on the shop's card.
+			for _, entry in entries do
+				for _, content in if entry.Icon == "Lantern" then starter.Contents else {} do
+					if content.Text == entry.Label then
+						entry.Icon = content.Icon
+					end
 				end
-				RewardPop.Show(RewardPop.entries({ Potions = starter.Potions, Lantern = starter.Lantern, Title = starter.RewardTitle }), UIKit.Colors.Gold, false)
-			end)
-			return
-		end
+			end
+			-- It waits for the card itself to close.
+			RewardPop.Show(entries, UIKit.Colors.Gold, false)
+		end)
+	elseif kind == "Pass" then
 		for _, entry in shop.Passes do
 			if entry.Name == name then
-				Banner.Show("PASS UNLOCKED", `{entry.Title}: {entry.Text}`, rgb(entry.Color), 2, entry.Icon)
+				closeMenus()
+				UnlockShow.Play({
+					Pictures = { { Icon = entry.Icon } },
+					Ribbon = "UNLOCKED!",
+					Title = entry.Title,
+					Text = entry.Text,
+					Color = rgb(entry.Color),
+					Ready = windowClosed,
+				})
 				return
 			end
 		end
 	elseif kind == "Product" then
-		local potions = if name == "LuckPotion" then { LuckPotion = 1 } elseif name == "PotionBundle" then shop.PotionBundle else nil
-		if potions then
-			RewardPop.Show(RewardPop.entries({ Potions = potions }), UIKit.Colors.Gold, false)
+		local show = productShow(name)
+		if show then
+			show.Ready = windowClosed
+			closeMenus()
+			UnlockShow.Play(show)
 		end
 	end
 end
@@ -97,8 +183,11 @@ local function rareLine(payload: any, here: boolean)
 	end
 end
 
-function Announcements.Start()
+function Announcements.Start(callbacks: { CloseMenus: () -> () })
+	closeMenus = callbacks.CloseMenus
 	PurchaseThanks.OnClientEvent:Connect(thanks)
+	-- Bought: the shop is gone by the time Roblox's window is.
+	PurchaseWindow.Start(closeMenus)
 	RareFeed.OnClientEvent:Connect(function(payload: unknown, here: unknown)
 		rareLine(payload, here == true)
 	end)
@@ -115,8 +204,9 @@ function Announcements.Start()
 			general:DisplaySystemMessage(`<font color="#FFC24A"><b>{escape(name)} summoned an event for everyone!{suffix}</b></font>`)
 		end
 	end)
-	ServerLuckBought.OnClientEvent:Connect(function(name: unknown, seconds: unknown)
-		if type(name) ~= "string" or type(seconds) ~= "number" then
+	ServerLuckBought.OnClientEvent:Connect(function(name: unknown, seconds: unknown, buyerId: unknown)
+		-- The buyer gets the big show instead (thanks).
+		if type(name) ~= "string" or type(seconds) ~= "number" or buyerId == Players.LocalPlayer.UserId then
 			return
 		end
 		Banner.Show("SERVER LUCK!", `{name} boosted everyone's luck x2 for {Format.duration(seconds)}`, UIKit.Colors.Gold, 2, "PotionLuck")

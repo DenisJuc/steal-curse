@@ -1,6 +1,6 @@
 -- Backpack (GDD 9.2, 12.1; Slice 10): the one place for relics and items. Dec 9 bright restyle
 -- after Denis's Heroes RNG reference ("shows what is equipped... on a row all equipped and under
--- the remaining... for sorting they use icons"): a white window with two icon tabs (Relics, Items).
+-- the remaining... for sorting they use icons"): a white window with icon tabs (Relics, Items; Slips since Dec 30, SlipsTab).
 -- Relics: a toolbar (the slot count, three icon sort buttons), then the shelf of hex tiles in two
 -- groups: "On your pedestals" (the copies on show, a gold check, never sold from here; take one
 -- back with E on its pedestal) and "In your backpack" (the copies that use slots). A relic with
@@ -34,6 +34,7 @@ local ItemsTab = require(script.Parent.ItemsTab)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
 local RelicViewport = require(script.Parent.RelicViewport)
+local SlipsTab = require(script.Parent.SlipsTab)
 local UIKit = require(script.Parent.UIKit)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -214,9 +215,10 @@ function InventoryPanel.Start(
 	-- Declared first: the tab callback below needs it (GPT 6.2 review).
 	local selectTab: ((string) -> ())? = nil
 
-	local panel, content, tabSelect = UIKit.window(screen, "RelicsMenu", "Backpack", Vector2.new(1120, 680), {
+	local panel, content, tabSelect, tabButtons = UIKit.window(screen, "RelicsMenu", "Backpack", Vector2.new(1120, 680), {
 		{ Id = "Relics", Text = "Relics", Icon = "Backpack" },
 		{ Id = "Items", Text = "Items", Icon = "PotionLuck" },
+		{ Id = "Slips", Text = "Slips", Icon = "SlipEpic" },
 	}, function(id: string)
 		if pickSlot ~= nil and id ~= "Relics" then
 			-- Picking for a pedestal stays on the relics.
@@ -242,16 +244,32 @@ function InventoryPanel.Start(
 		Parent = content,
 	})
 	local items = ItemsTab.Build(itemsPage)
+	local slipsPage = UIKit.create("Frame", {
+		Name = "SlipsPage",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		Parent = content,
+	})
+	local slips = SlipsTab.Build(slipsPage)
+	-- On the icon: the tab's own corner touches the close button on phones.
+	local slipBadge = UIKit.countBadge(tabButtons.Slips:FindFirstChild("Icon") or tabButtons.Slips, 24)
+	SlipsTab.Watch(player, function(total: number)
+		UIKit.setBadge(slipBadge, total)
+	end)
 
 	function showTab(name: string)
 		currentTab = name
 		relicsPage.Visible = name == "Relics"
 		itemsPage.Visible = name == "Items"
+		slipsPage.Visible = name == "Slips"
 		if selectTab then
 			selectTab(name)
 		end
 		if name == "Items" then
 			items.Refresh()
+		elseif name == "Slips" then
+			slips.Refresh()
 		end
 	end
 

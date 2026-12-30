@@ -47,7 +47,7 @@ end
 local function keepsFor(model: Rebirth.Model): { string }
 	if model == "BPlus" then
 		return {
-			"Skill ranks (Core Luck 19–25 & Mastery 3–5 unlock after R1)",
+			"Skill ranks (Luck 19–25 & Pedestals 3–5 unlock after R1)",
 			"Pedestal levels and investments",
 			"Relics, slots, and Codex",
 			"Showcases, lanterns, zone mastery, potions",

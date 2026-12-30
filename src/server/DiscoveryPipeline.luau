@@ -32,6 +32,9 @@ export type Entry = {
 	Mutation: string?,
 	Size: string?,
 	Source: string,
+	-- Set once the relic is in the Inventory. An error after that (a pedestal, a message) must not be
+	-- paid back: the player has the relic.
+	Granted: boolean?,
 }
 
 export type Result = {
@@ -92,6 +95,7 @@ function DiscoveryPipeline.ApplyEntry(
 	}
 	data.NextUid += 1
 	table.insert(data.Inventory, item)
+	entry.Granted = true
 
 	-- An exclusive relic is not one of the Codex's 109: its variant's own page records it (below).
 	local first = data.Discovered[entry.Id] == nil and not RelicConfig.isExclusive(entry.Id)

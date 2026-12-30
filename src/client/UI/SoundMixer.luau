@@ -28,7 +28,7 @@ local INFO: { [string]: { What: string, How: string } } = {
 	},
 	Mutation = {
 		What = "Mutation flash on a mutated relic reveal",
-		How = "Get a mutated find (Mutation Resonance unlocked) and watch the reveal",
+		How = "Get a mutated find (the Mutations upgrade) and watch the reveal",
 	},
 	Hover = {
 		What = "UI hover tick",

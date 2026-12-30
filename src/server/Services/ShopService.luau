@@ -8,8 +8,9 @@
 --   the receipt and get the change repeated. Paid potions ignore the 99 stack cap.
 --   Server Luck: workspace attribute ServerLuckEndsAt (server time); everyone's Luck x2 until then.
 --   Event products (Config.Shop.Events): start that zone event for everyone now.
---   Starter Pack (StarterPack pass, Config.Shop.Starter): potions, lantern and title, given once
---   (data.ItemRewards.StarterPack) the first time the pass is seen with the profile loaded.
+--   Starter Pack (StarterPack pass, Config.Shop.Starter): relic, potions, lantern and title, given once
+--   the first time the pass is seen with the profile loaded (data.ItemRewards.StarterPack, and one
+--   "StarterPack:<part>" key per part).
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -35,7 +36,8 @@ local SHOP = Config.Shop
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ServerLuckBought = Remotes:WaitForChild("ServerLuckBought") :: RemoteEvent
 -- Tells the buyer what a pass or product just gave them ("Pass", name) / ("Product", name) (Dec 14
--- tester: "i used auto-equip code and i didnt even know it worked").
+-- tester: "i used auto-equip code and i didnt even know it worked"), or that the Starter Pack was
+-- handed out ("Starter", name).
 local PurchaseThanks = Remotes:WaitForChild("PurchaseThanks") :: RemoteEvent
 local EventSummoned = Remotes:WaitForChild("EventSummoned") :: RemoteEvent
 
@@ -56,7 +58,8 @@ local function grantPotions(player: Player, potions: { [string]: number })
 	if not DataService.Get(player) then
 		error("no data loaded")
 	end
-	ItemService.Grant(player, potions, "purchase", false, true)
+	-- Silent: PurchaseThanks shows them.
+	ItemService.Grant(player, potions, "purchase", true, true)
 end
 
 -- Product name -> grant(player). A grant that errors leaves the receipt unprocessed (retried), so
@@ -75,7 +78,7 @@ local grants: { [string]: (Player) -> () } = {
 		workspace:SetAttribute("ServerLuckEndsAt", from + SHOP.ServerLuckSeconds)
 		task.spawn(function()
 			refreshAll()
-			ServerLuckBought:FireAllClients(player.DisplayName, SHOP.ServerLuckSeconds)
+			ServerLuckBought:FireAllClients(player.DisplayName, SHOP.ServerLuckSeconds, player.UserId)
 		end)
 		-- Luck falls back when it ends.
 		task.delay(from + SHOP.ServerLuckSeconds - now + 0.5, refreshAll)
@@ -97,50 +100,108 @@ for _, entry in SHOP.Events do
 	end
 end
 
+-- Relics a Starter Pack has held: this one, and the Moonlit blindfold of the first buyers (Dec 18-30).
+local PACK_RELICS = {
+	{ Id = SHOP.Starter.Relic.Id, Mutation = SHOP.Starter.Relic.Mutation },
+	{ Id = "BlackenedRope", Mutation = "Moonlit" },
+}
+
+-- Dec 9 (Denis): the pack's relic is locked as well as starred, so no sell or delete button can take it.
+local function lockPackRelics(data: any)
+	for _, item in data.Inventory do
+		for _, relic in PACK_RELICS do
+			if item.Id == relic.Id and item.Mutation == relic.Mutation then
+				item.Locked = true
+			end
+		end
+	end
+end
+
+-- Hands out one part of the pack, once: marked in ItemRewards first, so a second trigger can't double it,
+-- and unmarked if it could not be given, so only that part is tried again on the next join.
+local function givePart(player: Player, data: any, key: string, give: () -> boolean): boolean
+	if data.ItemRewards[key] ~= nil then
+		return true
+	end
+	data.ItemRewards[key] = os.time()
+	local ok, given = pcall(give)
+	if ok and given then
+		return true
+	end
+	data.ItemRewards[key] = nil
+	warn(`[ShopService] {key} for {player.Name} failed, will retry next join: {if ok then "nothing granted" else given}`)
+	return false
+end
+
 -- Gives the Starter Pack once: needs the pass and a loaded profile (called from both, so the
--- order they arrive in doesn't matter).
+-- order they arrive in doesn't matter). ItemRewards.StarterPack = all of it was given (the title
+-- counts from then on). The relic has its own key (Dec 30): whoever bought the pack while it held the
+-- Moonlit blindfold keeps that one and gets The One Piece too, once.
 local function claimStarter(player: Player)
 	local starter = SHOP.Starter
 	local data = DataService.Get(player)
 	if not data then
 		return
 	end
-	-- Dec 9 (Denis): the exclusive relic is locked as well as starred, so no sell or delete button
-	-- can take it. Also catches copies granted before this change.
-	for _, item in data.Inventory do
-		if item.Id == starter.Relic.Id and item.Mutation == starter.Relic.Mutation then
-			item.Locked = true
-		end
-	end
-	if data.ItemRewards[starter.Name] ~= nil or not GamePassService.Owns(player, starter.Name) then
-		return
-	end
-	-- Marked first so a second trigger (load, pass check, reset) can't claim it twice. The relic is
-	-- granted before anything else: if it fails, the claim is given back with nothing handed out
-	-- yet, so the next join retries without doubling the lantern and potions (Dec 11 review).
-	data.ItemRewards[starter.Name] = os.time()
-	-- Favourited first, so auto-sell and Sell All never take the one copy there will ever be.
+	lockPackRelics(data)
 	local relic = starter.Relic
-	data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
-	local ok, granted = pcall(DiscoveryPipeline.GrantBatch, player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
-	if not ok or #granted == 0 then
-		data.ItemRewards[starter.Name] = nil
-		warn(`[ShopService] Starter Pack relic for {player.Name} failed, will retry next join: {if ok then "nothing granted" else granted}`)
+	local relicKey = `{starter.Name}:{relic.Id}`
+	local packGiven = data.ItemRewards[starter.Name] ~= nil
+	if (packGiven and data.ItemRewards[relicKey] ~= nil) or not GamePassService.Owns(player, starter.Name) then
 		return
 	end
-	for _, result in granted do
+	-- What this call adds: the client shows only that, and waits for the relic's card only when there
+	-- is one (a part that failed is given on a later join, long after the relic's).
+	local lanternKey, potionsKey = `{starter.Name}:Lantern`, `{starter.Name}:Potions`
+	local new = {
+		Relic = false,
+		Lantern = data.ItemRewards[lanternKey] == nil,
+		Potions = data.ItemRewards[potionsKey] == nil,
+		Title = false,
+	}
+	local relicGiven = givePart(player, data, relicKey, function()
+		-- Favourited first, so auto-sell and Sell All never take the one copy there will ever be.
+		data.Favorites[AutoSell.favoriteKey(relic.Id, relic.Mutation, nil)] = true
+		local ok, err = pcall(DiscoveryPipeline.GrantBatch, player, { { Id = relic.Id, Mutation = relic.Mutation, Source = "Starter Pack" } })
+		if not ok then
+			warn(`[ShopService] Starter Pack relic: {err}`)
+		end
+		new.Relic = ok
+		lockPackRelics(data)
+		-- In the bag is what counts, even if announcing it failed.
 		for _, item in data.Inventory do
-			if item.Uid == result.Uid then
-				item.Locked = true
+			if item.Id == relic.Id and item.Mutation == relic.Mutation then
+				return true
 			end
 		end
+		return false
+	end)
+	-- An older buyer has the rest of the pack already.
+	if packGiven then
+		DataService.RequestSave(player)
+		return
 	end
-	if data.TitleChoice == "Auto" then
-		data.TitleChoice = starter.RewardTitle
+	local lanternGiven = givePart(player, data, lanternKey, function()
+		return LanternService.Grant(player, starter.Lantern, "Starter Pack", true) or LanternService.Owns(player, starter.Lantern)
+	end)
+	local potionsGiven = givePart(player, data, potionsKey, function()
+		-- Silent: the buyer's client shows the whole pack (PurchaseThanks below).
+		return next(ItemService.Grant(player, starter.Potions, "Starter Pack", true, true)) ~= nil
+	end)
+	new.Lantern = new.Lantern and lanternGiven
+	new.Potions = new.Potions and potionsGiven
+	new.Title = relicGiven and lanternGiven and potionsGiven
+	if new.Title then
+		data.ItemRewards[starter.Name] = os.time()
+		if data.TitleChoice == "Auto" then
+			data.TitleChoice = starter.RewardTitle
+		end
+		TitleService.Refresh(player)
 	end
-	LanternService.Grant(player, starter.Lantern, "Starter Pack", true)
-	ItemService.Grant(player, starter.Potions, "Starter Pack", false, true)
-	TitleService.Refresh(player)
+	-- A part that failed is shown when a later join gives it.
+	if new.Title or new.Relic or new.Lantern or new.Potions then
+		PurchaseThanks:FireClient(player, "Starter", starter.Name, new)
+	end
 	DataService.RequestSave(player)
 end
 
@@ -238,7 +299,7 @@ function ShopService.Init()
 		else
 			MultiplierService.Refresh(player)
 		end
-		if on and purchased then
+		if on and purchased and name ~= SHOP.Starter.Name then
 			PurchaseThanks:FireClient(player, "Pass", name)
 		end
 	end)

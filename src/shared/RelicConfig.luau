@@ -174,12 +174,13 @@ RelicConfig.Relics = {
 } :: { Relic }
 
 -- Relics that never roll, only given (Dec 29, Denis: the Starter Pack's relic "should be something
--- that's exclusive", not another Gojo's Blindfold). Kept out of Relics, so roll odds, the 109-relic
+-- that's exclusive", not another Gojo's Blindfold; Dec 30: Denis's own idea, the One Piece itself, as the
+-- skull treasure chest with a straw hat). Kept out of Relics, so roll odds, the 109-relic
 -- Codex and every goal that counts relics never see them, but in ById, so names, models, pedestals,
 -- selling and menus treat them like any other relic.
 -- stylua: ignore
 RelicConfig.Exclusive = {
-	{ Id = "UpperMoonBlade", Name = "Kokushibo's Blade", Tier = "Mythic", Weight = 0, Family = "Demonic", ObjectType = "Weapon", Vfx = "Void", Exclusive = "Starter Pack", IncomeLike = "BlackenedRope", Description = "Grown from his own flesh. Every swing leaves crescent moons behind." },
+	{ Id = "TheOnePiece", Name = "The One Piece", Tier = "Mythic", Weight = 0, Family = "Arcane", ObjectType = "Special", Vfx = "Holy", Exclusive = "Starter Pack", IncomeLike = "BlackenedRope", Description = "The treasure every pirate is looking for. You have it." },
 } :: { Relic }
 
 RelicConfig.ById = {} :: { [string]: Relic }

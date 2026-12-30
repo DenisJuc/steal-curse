@@ -318,6 +318,11 @@ function RollReel.ReleaseSlip()
 	releaseSlip(slipFocus)
 end
 
+-- A Fortune Slip has the screen: from its roll until its card is closed.
+function RollReel.SlipPlaying(): boolean
+	return slipFocus ~= 0
+end
+
 -- Spirit Sight turns the roll off (its bind bar uses the same screen space); results then show
 -- right away.
 function RollReel.SetEnabled(on: boolean)

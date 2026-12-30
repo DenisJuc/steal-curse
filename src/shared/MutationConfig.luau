@@ -13,6 +13,8 @@ export type Mutation = {
 	Color: string,
 	-- Set on exclusive variants only: where they come from (shown in menus).
 	Exclusive: string?,
+	-- Exclusive variants with one relic of their own: its name stands alone ("The One Piece").
+	Unnamed: boolean?,
 	-- Optional one-line effect for menus, replacing the default "xN income" wording (effectText).
 	Effect: string?,
 	-- Exclusive variants only: the relic never earns less than this share of its owner's best other
@@ -60,6 +62,16 @@ MutationConfig.Mutations = {
 -- stylua: ignore
 MutationConfig.Exclusive = {
 	{
+		-- Dec 30: the Starter Pack's The One Piece (was a Moonlit Gojo's Blindfold): gold light, coins' glitter.
+		Id = "Treasure", Name = "Treasure", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#FFD24A", Exclusive = "Starter Pack", Unnamed = true,
+		MatchBest = 1, Effect = "always earns as much as your best relic",
+		Aura = {
+			{ Effect = "A21_VortexFreeVFX", Tint = "#FFC83C", TintStrength = 0.6, Boost = 0.5, Density = 0.5 },
+			{ Effect = "Aura_Sparkle", Tint = "#FFE27A", TintStrength = 0.6, Boost = 0.6, Density = 0.6 },
+		},
+	},
+	{
+		-- The Starter Pack's until Dec 30: nobody gets it any more, whoever has it keeps it.
 		Id = "Moonlit", Name = "Moonlit", UnlockRank = math.huge, Weight = 0, IncomeMultiplier = 3, Color = "#BE96F0", Exclusive = "Starter Pack",
 		-- Dec 29 (Denis approved): x3 on a Common was outgrown in about 15 minutes, so nobody had a
 		-- reason to buy the pack. Now its relic keeps up with the best relic the player owns.
@@ -97,6 +109,15 @@ for _, mutation in MutationConfig.Mutations do
 end
 for _, mutation in MutationConfig.Exclusive do
 	MutationConfig.ById[mutation.Id] = mutation
+end
+
+-- The word in front of a relic's name for its variant ("Golden "), or "" when there is none to say.
+function MutationConfig.prefix(mutationId: string?): string
+	if not mutationId then
+		return ""
+	end
+	local mutation = MutationConfig.ById[mutationId]
+	return if mutation and mutation.Unnamed then "" else `{mutationId} `
 end
 
 function MutationConfig.isExclusive(mutationId: string?): boolean

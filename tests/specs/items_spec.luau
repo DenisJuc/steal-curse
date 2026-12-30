@@ -1,13 +1,75 @@
--- Potions (Slice 12): stacking, caps, online-only timer math, effects and drop tables.
+-- Potions (Slice 12): stacking, caps, online-only timer math, effects and drop tables. Fortune Slips.
 
 local CodexConfig = require("../../src/shared/CodexConfig")
 local Config = require("../../src/shared/Config")
 local DataTemplate = require("../../src/server/Data/DataTemplate")
+local GiftRewards = require("../../src/shared/GiftRewards")
+local IconAssets = require("../../src/client/UI/IconAssets")
 local ItemConfig = require("../../src/shared/ItemConfig")
 local RarityConfig = require("../../src/shared/RarityConfig")
 local expect = require("../lib/expect")
 
+local TIER_IDS = {}
+for _, tier in RarityConfig.Tiers do
+	table.insert(TIER_IDS, tier.Id)
+end
+
 return {
+	{
+		Name = "slips: one per tier, rising, with a picture, and every gift's tier has one",
+		Run = function()
+			local last = 0
+			for _, slip in ItemConfig.Slips do
+				local index = RarityConfig.IndexById[slip.Tier]
+				expect.truthy(index and index > last, `{slip.Id} tiers rise`)
+				last = index
+				expect.truthy(ItemConfig.ById[slip.Id] == nil, `{slip.Id} is not a potion`)
+				expect.truthy((IconAssets.Color :: any)[slip.Icon] ~= nil, `{slip.Id} picture`)
+				expect.equal(ItemConfig.SlipByTier[slip.Tier], slip, `{slip.Id} by tier`)
+			end
+			local function check(gift: any, where: string)
+				if gift.Slip then
+					for rebirths = 0, 10 do
+						local tier = GiftRewards.slipTier(gift.Slip, rebirths, Config.SlipFloors, TIER_IDS)
+						expect.truthy(ItemConfig.SlipByTier[tier] ~= nil, `{where}: a {tier} slip exists`)
+					end
+				end
+			end
+			for day, gift in Config.LoginCalendar do
+				check(gift, `day {day}`)
+			end
+			for _, gift in Config.PlaytimeGifts do
+				check(gift, `{gift.Minutes} minutes`)
+			end
+			for pool, outcomes in Config.MysteryGifts do
+				for _, outcome in outcomes :: any do
+					check(outcome, pool)
+				end
+			end
+			for code, gift in Config.Codes do
+				check(gift, code)
+			end
+			check(Config.Social.Invite.InviterReward, "inviter")
+			check(Config.Social.Invite.InviteeReward, "invitee")
+		end,
+	},
+	{
+		Name = "slips: a Rebirth lifts the ones held to its floor, better ones stay, none are lost",
+		Run = function()
+			local items: { [string]: number } = { SlipRare = 2, SlipEpic = 1, SlipLegendary = 1, SlipMythic = 1, LuckPotion = 3 }
+			expect.truthy(not ItemConfig.liftSlips(items, "Common"), "no floor, no change")
+			expect.truthy(not ItemConfig.liftSlips(items, "Rare"), "already at the floor")
+			expect.truthy(ItemConfig.liftSlips(items, "Epic"), "first Rebirth")
+			expect.equal(items.SlipRare, nil, "no Rare slips left")
+			expect.equal(items.SlipEpic, 3, "they are Epic now")
+			expect.truthy(ItemConfig.liftSlips(items, "Legendary"), "third Rebirth")
+			expect.equal(items.SlipEpic, nil, "no Epic slips left")
+			expect.equal(items.SlipLegendary, 4, "they are Legendary now")
+			expect.equal(items.SlipMythic, 1, "a Mythic slip stays")
+			expect.equal(items.LuckPotion, 3, "potions untouched")
+			expect.truthy(not ItemConfig.liftSlips(items, "Legendary"), "nothing left to lift")
+		end,
+	},
 	{
 		Name = "three potions, 10 minutes each, stacking capped at 60 minutes",
 		Run = function()

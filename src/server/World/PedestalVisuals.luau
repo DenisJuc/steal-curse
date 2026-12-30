@@ -390,7 +390,7 @@ local function relicLook(state: SlotState): (string, Color3)
 	end
 	local mutation = state.Mutation and MutationConfig.ById[state.Mutation]
 	if mutation then
-		return `{state.Mutation} {name}`, Color3.fromHex(mutation.Color)
+		return MutationConfig.prefix(state.Mutation) .. name, Color3.fromHex(mutation.Color)
 	end
 	if size == "Titanic" then
 		return name, GOLD

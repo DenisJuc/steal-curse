@@ -8,6 +8,7 @@
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
+local UnlockShow = require(script.Parent.Parent.UI.UnlockShow)
 local RevealController = require(script.Parent.RevealController)
 
 local GamepadController = {}
@@ -68,6 +69,11 @@ function GamepadController.Start(screen: ScreenGui, hudButtons: () -> Instance?)
 	GuiService.AutoSelectGuiEnabled = false
 
 	local function focus()
+		-- A purchase or slip show covers everything: its button or nothing.
+		if UnlockShow.IsUp() then
+			GuiService.SelectedObject = UnlockShow.PadButton()
+			return
+		end
 		local modal = openModals(screen)[1]
 		local root = modal or hudButtons()
 		local button = root and firstButton(root)
@@ -112,7 +118,7 @@ function GamepadController.Start(screen: ScreenGui, hudButtons: () -> Instance?)
 			else
 				focus()
 			end
-		elseif input.KeyCode == Enum.KeyCode.ButtonB and not RevealController.IsShowingLarge() then
+		elseif input.KeyCode == Enum.KeyCode.ButtonB and not RevealController.IsShowingLarge() and not UnlockShow.IsUp() then
 			local modals = openModals(screen)
 			for _, modal in modals do
 				modal.Visible = false

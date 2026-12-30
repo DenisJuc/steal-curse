@@ -1416,6 +1416,9 @@ UIKit.Images = {
 	Pattern = "rbxassetid://104282526512642",
 	-- White sunburst fading from the centre (spin it slowly behind a shop icon).
 	Rays = "rbxassetid://71317786706367",
+	-- White star and right arrow with an ink outline (tint them; tools/ui/draw_ui_shapes.py).
+	Star = "rbxassetid://97062738898989",
+	Arrow = "rbxassetid://70513708257650",
 }
 -- Height / width of a flat-top hexagon tile.
 UIKit.HEX_RATIO = math.sqrt(3) / 2
@@ -1664,7 +1667,7 @@ local BRIGHT_TOP = 40
 -- Phones: the window fills the screen (fractions of it, after the menu scale), the title, CE
 -- chip, tabs and red X share one slim header inside the top edge.
 local COMPACT_WINDOW = Vector2.new(0.98, 0.96)
--- A window with the FullScreen attribute (the Upgrades map, Dec 10) takes this much of every screen.
+-- A window with the FullScreen attribute takes this much of every screen.
 local FULL_WINDOW = Vector2.new(0.96, 0.94)
 local COMPACT_TITLE_SIZE = 30
 local COMPACT_TOP = 54
@@ -1875,9 +1878,9 @@ function UIKit.window(
 		if titleInk then
 			titleInk.Thickness = if compact then 3.5 else 5
 		end
-		-- Full-screen menus (Upgrades) cover the HUD's CE pill on every screen (Dec 14 tester: "when
-		-- i upgrade idk how much i have left").
-		ceChip.Visible = compact or window:GetAttribute("FullScreen") == true
+		-- Menus that spend CE (Upgrades: ShowCE) and full-screen ones show it on every screen (Dec 14
+		-- tester: "when i upgrade idk how much i have left").
+		ceChip.Visible = compact or window:GetAttribute("FullScreen") == true or window:GetAttribute("ShowCE") == true
 		refreshChip()
 		local closeSize = if compact then COMPACT_CLOSE else 54
 		close.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(0.5, 0.5)
@@ -1931,6 +1934,7 @@ function UIKit.window(
 	end)
 
 	window:GetAttributeChangedSignal("FullScreen"):Connect(fit)
+	window:GetAttributeChangedSignal("ShowCE"):Connect(fit)
 	window:GetAttributeChangedSignal("SidePanel"):Connect(fit)
 	if not tabs then
 		UIKit.watchCompact(fit)

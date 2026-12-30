@@ -31,6 +31,7 @@ local GameEvents = require(script.Parent.GameEvents)
 local PlaytimeService = require(script.Parent.PlaytimeService)
 
 local SocialPrompt = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SocialPrompt") :: RemoteEvent
+local ItemPop = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ItemPop") :: RemoteEvent
 
 local SocialFeatures = {}
 
@@ -70,6 +71,11 @@ local function referrerOf(player: Player): number?
 	return nil
 end
 
+-- Pays an invite reward and shows it (nobody pressed Claim, so the answer has to be sent).
+local function payAndShow(player: Player, gift: any, kind: string)
+	ItemPop:FireClient(player, PlaytimeService.PayGift(player, gift, kind).Reward)
+end
+
 -- The inviter's save may still be loading when the friend arrives right behind them.
 local function rewardInviter(referrerId: number)
 	local inviter, data
@@ -89,7 +95,7 @@ local function rewardInviter(referrerId: number)
 		return
 	end
 	data.ItemRewards[INVITER_COUNT_KEY] = count + 1
-	PlaytimeService.PayGift(inviter, social.Invite.InviterReward :: any, "Friend invite")
+	payAndShow(inviter, social.Invite.InviterReward, "Friend invite")
 	GameEvents.Fire("FriendInvited", inviter)
 end
 
@@ -105,7 +111,7 @@ local function welcomeInvitee(player: Player)
 		return
 	end
 	data.ItemRewards[INVITED_KEY] = os.time()
-	PlaytimeService.PayGift(player, social.Invite.InviteeReward :: any, "Invited by a friend")
+	payAndShow(player, social.Invite.InviteeReward, "Invited by a friend")
 end
 
 local function onInviteJoin(player: Player, wasNew: boolean)

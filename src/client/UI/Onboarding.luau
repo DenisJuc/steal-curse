@@ -321,13 +321,16 @@ local function luckPrompt(player: Player): Prompt?
 			Side = "Left",
 			Text = `Luck costs {Format.number(cost)} CE. Close this and collect more from your pads.`,
 		}
-	elseif hudShown("CoreLuck_1") then
-		return { Target = "SkillsMenu/CoreLuck_Price", Side = "Right", Text = "Tap the price to buy Luck: rarer relics." }
-	elseif hudShown("Hubs") then
-		return { Target = "SkillsMenu/Resonance", Side = "Below", Text = "Tap Resonance: your Luck is in here." }
+	elseif hudShown("CoreLuck_Card") then
+		-- Phones: the Luck card stands on the left, its price at the bottom.
+		return {
+			Target = "SkillsMenu/CoreLuck_Price",
+			Side = if UIKit.isCompact() then "Right" else "Below",
+			Text = "Tap to buy Luck: rarer relics!",
+		}
 	end
-	-- Another branch's map.
-	return { Target = "SkillsMenu/Back", Side = "Below", Text = "Go back, then tap Resonance." }
+	-- Another tab.
+	return { Target = "SkillsMenu/ResonanceTab", Side = "Below", Text = "Tap Luck: it finds rarer relics." }
 end
 
 -- Arrows to the pads while the next Luck rank still has to be collected.
@@ -485,7 +488,7 @@ local STEPS: { Step } = {
 		Target = "UpgradesButton",
 		Replay = true,
 		Side = "Above",
-		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
+		Text = "Luck finds rarer relics. Tap it to buy.",
 		Where = if Config.SkillTreeUI then luckPrompt else nil,
 		Guide = guideToLuck,
 		Done = boughtOwn,
@@ -510,7 +513,7 @@ local STEPS: { Step } = {
 		Target = "UpgradesButton",
 		Trigger = "Spend",
 		Side = "Above",
-		Text = "Core Luck finds rarer relics. Tap it, then Buy.",
+		Text = "Luck finds rarer relics. Tap it to buy.",
 		Where = if Config.SkillTreeUI then luckPrompt else nil,
 		Guide = guideToLuck,
 		Done = function(player)

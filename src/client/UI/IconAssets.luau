@@ -38,6 +38,14 @@ return {
 		Wild = "rbxassetid://87600690966822", -- WildPlanet
 		-- Small inline icons
 		CursedEnergy = "rbxassetid://84180423054234",
+		-- Fortune Slips (ItemConfig.Slips) and the Starter Pack's chest, shut and open on one crop
+		-- (Dec 30; assets/Icons/unlock, cut out by tools/unlock_art.py).
+		SlipRare = "rbxassetid://118534392032424",
+		SlipEpic = "rbxassetid://114769657570304",
+		SlipLegendary = "rbxassetid://83376942623957",
+		SlipMythic = "rbxassetid://107228233486153",
+		ChestShut = "rbxassetid://75984057826641",
+		ChestOpen = "rbxassetid://85369021287271",
 		PotionLuck = "rbxassetid://72858991022006",
 		PotionHaste = "rbxassetid://114308167326765",
 		PotionFortune = "rbxassetid://135191041142420",

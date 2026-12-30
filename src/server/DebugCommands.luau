@@ -54,6 +54,7 @@
 --   /codexfill [n]     mark the first n relics (rarity order, default all) as discovered, without items
 --   /potion <luck|haste|fortune|all> [count]   give potions
 --   /clearbuffs        end every active potion buff
+--   /slip <rare|epic|legendary|mythic> [count]   give Fortune Slips
 --   /streak <x|reset>  set your Hunt Streak multiplier (in the wild) or end it
 --   /zoneevent <bloodmoon|spiritstorm|starfall|off>   start a zone event now, or end it
 --   /strike [here]     lightning near you now (here = right in front of you)
@@ -942,6 +943,18 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 				return
 			end
 			ItemService.Grant(player, rewards, "debug")
+		end,
+
+		slip = function(player, args)
+			local wanted = string.lower(args[1] or "")
+			local count = math.clamp(math.floor(tonumber(args[2]) or 1), 1, ItemConfig.MaxStack)
+			for _, slip in ItemConfig.Slips do
+				if string.lower(slip.Tier) == wanted then
+					ItemService.Grant(player, { [slip.Id] = count }, "debug")
+					return
+				end
+			end
+			reply(player, "Usage: /slip <rare|epic|legendary|mythic> [count]")
 		end,
 
 		clearbuffs = function(player)

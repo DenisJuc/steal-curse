@@ -2,7 +2,8 @@
 -- Rebirth, Codex milestones, cleansed shrines, anti-AFK, depth bands). Banners queue: each plays in
 -- full (pops in, holds, shrinks away) before the next starts, and a banner with others waiting
 -- behind it is cut short, so nothing ever stacks. It never blocks clicks. Banner.Play queues a
--- custom display (ZoneUnlockBanner, SealUpBanner) in the same line.
+-- custom display (ZoneUnlockBanner, SealUpBanner) in the same line. The line waits while the Upgrades
+-- menu is open (a new zone's banner used to cover the luck you were buying) or a purchase show plays.
 --
 -- Dec 5 redesign (Denis: the plain text card "looks ugly"): built from BannerArt like the zone and
 -- seal banners. An emblem (the banner's icon, or a gold-rimmed gem in its colour) pops into a
@@ -14,6 +15,7 @@ local BannerArt = require(script.Parent.BannerArt)
 local Icons = require(script.Parent.Icons)
 local Spring = require(script.Parent.Spring)
 local UIKit = require(script.Parent.UIKit)
+local UnlockShow = require(script.Parent.UnlockShow)
 
 local Banner = {}
 
@@ -23,6 +25,8 @@ local HOLD = { [1] = 2.6, [2] = 4.2 }
 -- With another banner waiting, the current one leaves after this long.
 local BUSY_HOLD = 1.5
 local MAX_QUEUE = 4
+-- The longest the line waits for the Upgrades menu or a purchase show.
+local WAIT_SECONDS = 45
 local WIDTH = 600
 local EMBLEM = 64
 local GOLD = BannerArt.Gold
@@ -41,6 +45,7 @@ type Entry = {
 local screenGui: ScreenGui? = nil
 local queue: { Entry } = {}
 local playing: Entry? = nil
+local waiting = false
 
 -- The round emblem: the icon if there is one, else a gem in the banner's colour.
 local function emblem(parent: Instance, color: Color3, icon: string?): (Frame, UIScale)
@@ -273,12 +278,23 @@ local function playText(entry: Entry)
 	BannerArt.finish(root, juice, 0, halo.Stop)
 end
 
+local function blocked(): boolean
+	local upgrades = if screenGui then screenGui:FindFirstChild("SkillsMenu") else nil
+	return UnlockShow.IsPlaying() or (upgrades ~= nil and (upgrades :: GuiObject).Visible)
+end
+
 local playNext: () -> ()
 
 function playNext()
-	if playing then
+	if playing or waiting then
 		return
 	end
+	waiting = true
+	local stopAt = os.clock() + WAIT_SECONDS
+	while #queue > 0 and blocked() and os.clock() < stopAt do
+		task.wait(0.2)
+	end
+	waiting = false
 	local entry = table.remove(queue, 1)
 	if not entry then
 		return

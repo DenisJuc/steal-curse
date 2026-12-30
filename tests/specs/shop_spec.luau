@@ -50,6 +50,12 @@ return {
 				expect.truthy(not MutationConfig.isExclusive(rolled.Id), `{rolled.Id} is not exclusive`)
 			end
 			expect.truthy(mutation.IncomeMultiplier > 1, "it earns more than the plain relic")
+			-- Dec 30: a relic only the pack gives, called by its own name alone.
+			expect.truthy(RelicConfig.isExclusive(relic.Id), "nothing else gives it")
+			expect.equal(MutationConfig.prefix(relic.Mutation), "", "no variant word in front")
+			expect.equal(MutationConfig.prefix("Golden"), "Golden ", "rolled variants keep theirs")
+			expect.equal(MutationConfig.prefix(nil), "", "plain relics have none")
+			expect.equal(fs.isFile(`assets/RelicModels/{relic.Id}.rbxmx`), true, "its model is in the game")
 		end,
 	},
 	{
@@ -151,7 +157,7 @@ return {
 				expect.equal(MutationConfig.incomeTag(id), if mutation.MatchBest then "= BEST" else says, `{id} tag`)
 			end
 			expect.equal(MutationConfig.effectText("Corrupted"), "Corrupted: x2 income from this relic", "wording")
-			expect.equal(MutationConfig.effectText("Moonlit"), "Moonlit: always earns as much as your best relic", "wording")
+			expect.equal(MutationConfig.effectText("Treasure"), "Treasure: always earns as much as your best relic", "wording")
 			expect.equal(MutationConfig.incomeTag(nil), "", "plain relic has no tag")
 			expect.equal(MutationConfig.effectText(nil), nil, "plain relic has no line")
 		end,

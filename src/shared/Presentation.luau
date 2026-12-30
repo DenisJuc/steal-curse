@@ -23,6 +23,8 @@ export type Entry = {
 	Category: Category,
 	Score: number,
 	Seq: number,
+	-- Bought or chosen (Starter Pack, Fortune Slip): never dropped, even over the limit.
+	Keep: boolean?,
 	[string]: any,
 }
 
@@ -81,8 +83,8 @@ function Presentation.newQueue(max: number): Queue
 end
 
 -- Adds an overlay reveal. Never reorders: earlier rewards always play first. When the queue is
--- over its limit, the least important waiting entry is dropped (the newest one on ties).
--- Returns the dropped entry, if any.
+-- over its limit, the least important waiting entry is dropped (the newest one on ties; never one
+-- marked Keep). Returns the dropped entry, if any.
 function Presentation.push(queue: Queue, entry: Entry): Entry?
 	entry.Seq = queue.NextSeq
 	queue.NextSeq += 1
@@ -90,12 +92,18 @@ function Presentation.push(queue: Queue, entry: Entry): Entry?
 	if #queue.Items <= queue.Max then
 		return nil
 	end
-	local worst = 1
+	local worst: number? = nil
 	for index, item in queue.Items do
-		local current = queue.Items[worst]
-		if item.Score < current.Score or (item.Score == current.Score and item.Seq > current.Seq) then
+		if item.Keep then
+			continue
+		end
+		local current = if worst then queue.Items[worst] else nil
+		if not current or item.Score < current.Score or (item.Score == current.Score and item.Seq > current.Seq) then
 			worst = index
 		end
+	end
+	if not worst then
+		return nil
 	end
 	queue.Dropped += 1
 	return table.remove(queue.Items, worst)

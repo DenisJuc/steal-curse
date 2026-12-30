@@ -42,7 +42,7 @@ function ProgressObjective.pick(input: Input): Objective?
 			Id = "Upgrades",
 			Kind = "Upgrade",
 			Text = "Buy Luck & pedestal upgrades",
-			Detail = "Spend Cursed Energy on Core Luck and pedestals — then seal again.",
+			Detail = "Spend Cursed Energy on Luck and pedestals — then seal again.",
 		}
 	end
 

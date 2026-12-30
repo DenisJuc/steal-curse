@@ -3,16 +3,18 @@
 -- discoveries, lanterns), then fly into the Backpack button. Spirit Gifts and offering boxes call
 -- RewardPop.Show with the box's tier colour; potions granted elsewhere (Codex rewards, first finds,
 -- found while binding) arrive on the ItemPop remote and show without the box.
--- One pop at a time; the rest wait their turn, and all of them wait for a big find's card to close.
+-- One pop at a time; the rest wait their turn, and all of them wait for a find's card, a slip's roll or
+-- an UnlockShow to end (and a show waits for the pop that is flying). A Fortune Slip out of a gift box gets its own show after the box (SlipUse).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Format = require(ReplicatedStorage.Shared.Format)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
-local RevealController = require(script.Parent.Parent.Controllers.RevealController)
 local IconAssets = require(script.Parent.IconAssets)
+local SlipUse = require(script.Parent.SlipUse)
 local UIKit = require(script.Parent.UIKit)
+local UnlockShow = require(script.Parent.UnlockShow)
 
 local ItemPop = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ItemPop") :: RemoteEvent
 
@@ -20,10 +22,9 @@ local RewardPop = {}
 
 -- Label: a short name under the icon (Dec 14, Denis: a box's rolls showed as a "?" block with
 -- "x10" and nobody knew what it was).
-export type Entry = { Icon: string, Count: string?, Label: string? }
+-- Slip: the Fortune Slip's item id.
+export type Entry = { Icon: string, Count: string?, Label: string?, Slip: string? }
 
--- The longest a pop waits for a big find's card.
-local CARD_SECONDS = 60
 local CHIP = 76
 local GAP = 12
 local GOLD = Color3.fromRGB(255, 205, 120)
@@ -32,6 +33,8 @@ local INK = Color3.fromRGB(16, 12, 22)
 local layer: Frame? = nil
 local queue: { { Entries: { Entry }, Color: Color3?, Box: boolean } } = {}
 local busy = false
+-- A pop is on the screen (not just waiting).
+local up = false
 
 local function tween(object: Instance, seconds: number, goal: { [string]: any }, style: Enum.EasingStyle?, direction: Enum.EasingDirection?): Tween
 	local t = TweenService:Create(object, TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out), goal)
@@ -39,7 +42,7 @@ local function tween(object: Instance, seconds: number, goal: { [string]: any },
 	return t
 end
 
--- Turns a reward summary ({ CE, Rolls, Potions, Lantern, Title }, as the server sends it) into icons.
+-- Turns a reward summary ({ CE, Rolls, Potions, Lantern, Title, Slips }, as the server sends it) into icons.
 function RewardPop.entries(reward: { [string]: any }): { Entry }
 	local list: { Entry } = {}
 	if type(reward.CE) == "number" and reward.CE > 0 then
@@ -63,6 +66,10 @@ function RewardPop.entries(reward: { [string]: any }): { Entry }
 					Label = item.Name,
 				})
 			end
+			local slip = ItemConfig.SlipById[id]
+			if slip and type(count) == "number" and count > 0 then
+				table.insert(list, { Icon = slip.Icon, Count = if count > 1 then `x{count}` else nil, Label = slip.Name, Slip = slip.Id })
+			end
 		end
 	end
 	if type(reward.Lantern) == "string" then
@@ -70,6 +77,12 @@ function RewardPop.entries(reward: { [string]: any }): { Entry }
 	end
 	if type(reward.Title) == "string" then
 		table.insert(list, { Icon = "Crown", Label = "New title" })
+	end
+	for _, id in if type(reward.Slips) == "table" then reward.Slips else {} do
+		local slip = ItemConfig.SlipById[id]
+		if slip then
+			table.insert(list, { Icon = slip.Icon, Label = slip.Name, Slip = slip.Id })
+		end
 	end
 	return list
 end
@@ -171,27 +184,6 @@ local function chip(parent: Frame, entry: Entry, color: Color3): Frame
 	return frame
 end
 
--- Where the rewards fly to: the Backpack button's centre in `root`'s space, if it is on screen.
-local function backpackPoint(root: Frame): Vector2?
-	local gui = root:FindFirstAncestorOfClass("ScreenGui")
-	local button = gui and gui:FindFirstChild("BackpackButton", true)
-	if button and button:IsA("GuiObject") and button.AbsoluteSize.X > 0 then
-		local visible = true
-		local node: Instance? = button
-		while node and node ~= gui do
-			if node:IsA("GuiObject") and not node.Visible then
-				visible = false
-				break
-			end
-			node = node.Parent
-		end
-		if visible then
-			return button.AbsolutePosition + button.AbsoluteSize / 2 - root.AbsolutePosition
-		end
-	end
-	return nil
-end
-
 local function play(entries: { Entry }, color: Color3?, box: boolean)
 	local root = layer
 	if not root or #entries == 0 then
@@ -239,22 +231,33 @@ local function play(entries: { Entry }, color: Color3?, box: boolean)
 		tween(glow, 0.3, { Size = UDim2.fromOffset(260, 260), BackgroundTransparency = 1 })
 		task.wait(0.12)
 	end
-	-- The rewards spill out in a row, staggered.
+	-- The rewards spill out in a row, staggered. A gift's Fortune Slip comes last, with its own show.
 	local chips: { Frame } = {}
-	local width = #entries * CHIP + (#entries - 1) * GAP
-	for index, entry in entries do
+	local icons: { Entry } = {}
+	local slips: { string } = {}
+	for _, entry in entries do
+		if box and entry.Slip then
+			table.insert(slips, entry.Slip)
+		else
+			table.insert(icons, entry)
+		end
+	end
+	-- Five of them (the Starter Pack) are wider than a phone held upright: the row shrinks to fit.
+	local width = #icons * CHIP + (#icons - 1) * GAP
+	local fit = math.min(1, math.max(120, root.AbsoluteSize.X - 24) / (width + GAP))
+	for index, entry in icons do
 		local frame = chip(holder, entry, tint)
-		local x = origin.X - width / 2 + CHIP / 2 + (index - 1) * (CHIP + GAP)
+		local x = origin.X + (CHIP / 2 - width / 2 + (index - 1) * (CHIP + GAP)) * fit
 		frame.Position = UDim2.fromOffset(origin.X, origin.Y)
 		tween(frame, 0.35, { Position = UDim2.fromOffset(x, origin.Y - 10) }, Enum.EasingStyle.Back)
-		tween(frame:FindFirstChildOfClass("UIScale") :: UIScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+		tween(frame:FindFirstChildOfClass("UIScale") :: UIScale, 0.35, { Scale = fit }, Enum.EasingStyle.Back)
 		table.insert(chips, frame)
 		task.wait(0.07)
 	end
 	-- Long enough to read the names under the icons.
-	task.wait(1.9)
+	task.wait(if #chips > 0 then 1.9 else 0)
 	-- Into the backpack (or just up and away when it is hidden).
-	local target = backpackPoint(root)
+	local target = UnlockShow.BackpackPoint(root)
 	for _, frame in chips do
 		local goal = if target then UDim2.fromOffset(target.X, target.Y) else frame.Position - UDim2.fromOffset(0, 60)
 		tween(frame, 0.45, { Position = goal }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -266,8 +269,16 @@ local function play(entries: { Entry }, color: Color3?, box: boolean)
 		end
 		task.wait(0.06)
 	end
-	task.wait(0.5)
+	task.wait(if #chips > 0 then 0.5 else 0.15)
 	holder:Destroy()
+	for _, slip in slips do
+		SlipUse.Offer(slip)
+	end
+end
+
+-- A pop is flying right now.
+function RewardPop.IsUp(): boolean
+	return up
 end
 
 -- Shows `entries` (see RewardPop.entries). `box` opens a gift first, glowing in `color`.
@@ -283,12 +294,13 @@ function RewardPop.Show(entries: { Entry }, color: Color3?, box: boolean?)
 	task.spawn(function()
 		while #queue > 0 do
 			local nextPop = table.remove(queue, 1) :: any
-			local stopAt = os.clock() + CARD_SECONDS
-			while RevealController.IsShowingLarge() and os.clock() < stopAt do
+			while UnlockShow.ScreenTaken() or UnlockShow.IsPlaying() do
 				-- Long enough for the next card in line to come up.
 				task.wait(0.4)
 			end
+			up = true
 			local ok, problem = pcall(play, nextPop.Entries, nextPop.Color, nextPop.Box)
+			up = false
 			if not ok then
 				warn("[RewardPop]", problem)
 			end
@@ -306,8 +318,8 @@ function RewardPop.Start(screen: ScreenGui)
 		Parent = screen,
 	})
 	ItemPop.OnClientEvent:Connect(function(payload: any)
-		if type(payload) == "table" and type(payload.Potions) == "table" then
-			RewardPop.Show(RewardPop.entries({ Potions = payload.Potions }))
+		if type(payload) == "table" then
+			RewardPop.Show(RewardPop.entries(payload))
 		end
 	end)
 end

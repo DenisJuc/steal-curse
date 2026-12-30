@@ -25,6 +25,7 @@ local Showcases = require(ReplicatedStorage.Shared.Showcases)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Odds = require(script.Parent.Odds)
+local PurchaseWindow = require(script.Parent.PurchaseWindow)
 local RelicViewport = require(script.Parent.RelicViewport)
 local UIKit = require(script.Parent.UIKit)
 
@@ -761,7 +762,7 @@ function ShrinePanel.Start(
 			Parent = frame,
 		}, function()
 			if id > 0 then
-				MarketplaceService:PromptGamePassPurchase(player, id)
+				PurchaseWindow.Pass(id)
 			end
 		end)
 		UIKit.skinButton(buy, if id > 0 then "Gold" else "Dark")

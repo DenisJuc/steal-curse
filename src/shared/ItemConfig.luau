@@ -51,6 +51,52 @@ ItemConfig.Items = {
 	},
 } :: { Item }
 
+-- Fortune Slips (Dec 30, Denis: "slips as items ... you can use them whenever you want"): kept in the
+-- Backpack like potions (saved in the same Items table), each is one free roll that can't land below
+-- its rarity. Gifts give them; Rebirths lift the ones you hold (Config.SlipFloors). Icon = IconAssets key.
+export type Slip = { Id: string, Tier: string, Name: string, Icon: string }
+
+ItemConfig.Slips = {
+	{ Id = "SlipRare", Tier = "Rare", Name = "Rare Slip", Icon = "SlipRare" },
+	{ Id = "SlipEpic", Tier = "Epic", Name = "Epic Slip", Icon = "SlipEpic" },
+	{ Id = "SlipLegendary", Tier = "Legendary", Name = "Legendary Slip", Icon = "SlipLegendary" },
+	{ Id = "SlipMythic", Tier = "Mythic", Name = "Mythic Slip", Icon = "SlipMythic" },
+} :: { Slip }
+
+ItemConfig.SlipById = {} :: { [string]: Slip }
+ItemConfig.SlipByTier = {} :: { [string]: Slip }
+for _, slip in ItemConfig.Slips do
+	ItemConfig.SlipById[slip.Id] = slip
+	ItemConfig.SlipByTier[slip.Tier] = slip
+end
+
+-- "Epic or better": what a slip's roll can't land below.
+function ItemConfig.slipPromise(slip: Slip): string
+	return `{slip.Tier} or better`
+end
+
+-- Turns the slips held in `items` that are below `floorTier` into that tier's slips (none are lost to
+-- the stack cap). Returns whether anything changed.
+function ItemConfig.liftSlips(items: { [string]: number }, floorTier: string): boolean
+	local floor = ItemConfig.SlipByTier[floorTier]
+	local changed = false
+	if not floor then
+		return false
+	end
+	for _, slip in ItemConfig.Slips do
+		if slip == floor then
+			break
+		end
+		local held = items[slip.Id]
+		if held and held > 0 then
+			items[floor.Id] = (items[floor.Id] or 0) + held
+			items[slip.Id] = nil
+			changed = true
+		end
+	end
+	return changed
+end
+
 ItemConfig.ById = {} :: { [string]: Item }
 for _, item in ItemConfig.Items do
 	ItemConfig.ById[item.Id] = item

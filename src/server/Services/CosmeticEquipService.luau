@@ -24,7 +24,7 @@ function CosmeticEquipService.DisplayName(item: any): string
 	local relic = RelicConfig.ById[item.Id]
 	local name = if relic then relic.Name else item.Id
 	if item.Mutation then
-		name = `{item.Mutation} {name}`
+		name = MutationConfig.prefix(item.Mutation) .. name
 	end
 	local size = SizeConfig.normalize(item.Size)
 	if size then

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local MutationConfig = require(ReplicatedStorage.Shared.MutationConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local RelicConfig = require(ReplicatedStorage.Shared.RelicConfig)
 local RollMath = require(ReplicatedStorage.Shared.RollMath)
@@ -134,9 +135,7 @@ end
 function Odds.displayName(relicId: string, mutation: string?, sizeId: string?): string
 	local relic = RelicConfig.ById[relicId]
 	local name = if relic then relic.Name else relicId
-	if mutation then
-		name = `{mutation} {name}`
-	end
+	name = MutationConfig.prefix(mutation) .. name
 	if sizeId == "Huge" or sizeId == "Titanic" then
 		name = `{sizeId} {name}`
 	end

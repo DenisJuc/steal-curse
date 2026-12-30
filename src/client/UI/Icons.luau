@@ -384,6 +384,12 @@ function Icons.has(key: string): boolean
 	return imageId(key) ~= nil
 end
 
+-- The full-color image of `key`, for an ImageLabel that changes its icon.
+function Icons.id(key: string): string?
+	local id = IconAssets.Color[key]
+	return if id and id ~= "" then id else nil
+end
+
 -- A full-color icon as a plain `size` px image in `parent`, or nil while its id is still empty
 -- (callers keep their text or drawn fallback).
 function Icons.image(parent: Instance, key: string, size: number): ImageLabel?

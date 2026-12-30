@@ -6,6 +6,8 @@ Outputs transparent PNGs in assets/UI:
   hex_glow.png    blurred white hexagon for "buy now" / selected glows (tint gold/white).
   pattern.png     faint tileable sparkle pattern for light panel bodies (ScaleType Tile).
   rays.png        white sunburst fading out from the centre, behind shop icons (spin it slowly).
+  star.png        chubby five-point star: ink outline, white fill (tint it with ImageColor3).
+  arrow.png       chunky right arrow: ink outline, white fill (now -> next on the upgrade cards).
 Usage: python -I tools/ui/draw_ui_shapes.py
 """
 
@@ -118,12 +120,55 @@ def rays() -> Image.Image:
 	return out
 
 
+def ink_shape(points: list[tuple[float, float]], outline: float, corner: float, shade: float) -> Image.Image:
+	"""A rounded white polygon (0..1 box) with a thick ink outline; the lower part is `shade` darker."""
+	size = 128
+	S = size * SS
+	pts = [(x * S, y * S) for x, y in points]
+
+	def solid(grow: float) -> Image.Image:
+		m = Image.new("L", (S, S), 0)
+		d = ImageDraw.Draw(m)
+		d.polygon(pts, fill=255)
+		r = grow * S
+		for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+			d.line([(x1, y1), (x2, y2)], fill=255, width=round(r * 2))
+			d.ellipse([x1 - r, y1 - r, x1 + r, y1 + r], fill=255)
+		return m
+
+	out = Image.new("RGBA", (S, S), (18, 14, 30, 0))
+	out.paste((18, 14, 30, 255), (0, 0), solid(corner + outline))
+	fill = Image.new("RGBA", (S, S))
+	fd = ImageDraw.Draw(fill)
+	for y in range(S):
+		v = round(255 * (1 - shade * max(0, (y / S - 0.45) / 0.55)))
+		fd.line([(0, y), (S, y)], fill=(v, v, v, 255))
+	out.paste(fill, (0, 0), solid(corner))
+	return out.resize((size, size), Image.LANCZOS)
+
+
+def star() -> Image.Image:
+	pts = []
+	for i in range(10):
+		a = math.radians(-90 + i * 36)
+		r = 0.335 if i % 2 == 0 else 0.185
+		pts.append((0.5 + r * math.cos(a), 0.525 + r * math.sin(a)))
+	return ink_shape(pts, 0.075, 0.05, 0.22)
+
+
+def arrow() -> Image.Image:
+	pts = [(0.17, 0.4), (0.48, 0.4), (0.48, 0.22), (0.83, 0.5), (0.48, 0.78), (0.48, 0.6), (0.17, 0.6)]
+	return ink_shape(pts, 0.075, 0.03, 0)
+
+
 def main():
 	OUT.mkdir(parents=True, exist_ok=True)
 	hex_tile().save(OUT / "hex_tile.png")
 	hex_glow().save(OUT / "hex_glow.png")
 	pattern().save(OUT / "pattern.png")
 	rays().save(OUT / "rays.png")
+	star().save(OUT / "star.png")
+	arrow().save(OUT / "arrow.png")
 	print("wrote", *(p.name for p in sorted(OUT.glob("*.png"))))
 
 

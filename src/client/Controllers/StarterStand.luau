@@ -1,5 +1,5 @@
--- The Starter Pack beside your pedestals (Dec 29, Denis approved): its relic (Moonlit Gojo's
--- Blindfold) floats over a small stand between your 2nd and 4th pedestal, with the pack's name and
+-- The Starter Pack beside your pedestals (Dec 29, Denis approved): its relic (The One
+-- Piece) floats over a small stand between your 2nd and 4th pedestal, with the pack's name and
 -- price under it. Tapping it, or the prompt up close, opens the Shop at the pack; never Roblox's own
 -- purchase window, because the pack holds paid luck and the Shop's card is where its odds are.
 -- Built on this client only, so visitors don't see it. It waits out the first minute (the roll

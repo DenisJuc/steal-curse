@@ -4,11 +4,10 @@
 -- Mirrors PlaytimeStart (server time the day's play "started", now - seconds) and PlaytimeClaimed
 -- ("1,3" = claimed indices) for the HUD button, plus LoginNext / LoginReady for the calendar and
 -- LoginRelicDone once the week-one Sunlit relic (Config.LoginRelic) is given.
--- Gift parts (GiftRewards): potions, CE as minutes of income, a Fortune Slip (RollService.RollSlip,
--- granted through DiscoveryPipeline so the client plays it on the roll), a Mystery outcome, a
--- lantern and a title (data.ItemRewards["Title_<name>"], read by TitleService).
--- A claim answers { Text, Reward, Rolled }: Reward is the RewardPop summary, Rolled says a Fortune
--- Slip is rolling (the menu closes so the roll shows).
+-- Gift parts (GiftRewards): potions, CE as minutes of income, a Fortune Slip (an item in the Backpack,
+-- ItemService.GrantSlip), a Mystery outcome, a lantern and a title (data.ItemRewards["Title_<name>"],
+-- read by TitleService).
+-- A claim answers { Text, Reward }: Reward is the RewardPop summary.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,7 +16,6 @@ local AutoSell = require(ReplicatedStorage.Shared.AutoSell)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local GiftRewards = require(ReplicatedStorage.Shared.GiftRewards)
-local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local DiscoveryPipeline = require(script.Parent.Parent.DiscoveryPipeline)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -25,7 +23,6 @@ local GameEvents = require(script.Parent.GameEvents)
 local ItemService = require(script.Parent.ItemService)
 local LanternService = require(script.Parent.LanternService)
 local RemoteGuard = require(script.Parent.RemoteGuard)
-local RollService = require(script.Parent.RollService)
 local TitleService = require(script.Parent.TitleService)
 
 local ClaimPlaytimeGift = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ClaimPlaytimeGift") :: RemoteFunction
@@ -83,27 +80,14 @@ end
 
 export type Paid = {
 	Parts: { string },
-	-- RewardPop summary: { CE, Potions, Lantern, Title } (a Fortune Slip shows on the roll instead).
+	-- RewardPop summary: { CE, Potions, Lantern, Title, Slips = item ids of the Fortune Slips (a code's
+	-- own and one out of its Mystery gift) }.
 	Reward: { [string]: any },
-	-- Fortune Slip results, granted after everything else (the menu closes so the roll shows).
-	Slips: { { Id: string, Mutation: string?, Source: string } },
-	-- Relics given outright (the week-one Sunlit relic), granted after the slips: the client holds
-	-- a batch that arrives mid-roll until the roll lands (RollReel).
+	-- Relics given outright (the week-one Sunlit relic), granted last.
 	Relics: { { Id: string, Mutation: string?, Source: string } },
 }
 
-local TIER_IDS = {}
-for _, tier in RarityConfig.Tiers do
-	table.insert(TIER_IDS, tier.Id)
-end
-
-local function tierName(tierId: string): string
-	local tier = RarityConfig.Get(tierId)
-	return if tier then tier.Name else tierId
-end
-
--- Pays one gift's parts into `paid` (a Mystery pays the outcome it draws). Fortune Slips are rolled
--- here and granted by `finish`, so every other part lands first.
+-- Pays one gift's parts into `paid` (a Mystery pays the outcome it draws).
 local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 	if gift.Mystery then
 		local pool = (Config.MysteryGifts :: any)[gift.Mystery]
@@ -150,32 +134,25 @@ local function pay(player: Player, gift: GiftRewards.Gift, paid: Paid)
 		end
 	end
 	if gift.Slip then
-		-- Rebirths lift the floor (Config.SlipFloors), so a late slip still beats an ordinary roll.
-		local data = DataService.Get(player)
-		local slipTier = GiftRewards.slipTier(gift.Slip, if data then data.Rebirths or 0 else 0, Config.SlipFloors, TIER_IDS)
-		local result = RollService.RollSlip(player, slipTier)
-		if result then
-			table.insert(paid.Slips, { Id = result.Id, Mutation = result.Mutation, Source = "Fortune Slip" })
-			local name = tierName(slipTier)
-			local article = if string.find(name, "^[AEIOUaeiou]") then "an" else "a"
-			table.insert(paid.Parts, `{article} {name}+ Fortune Slip`)
+		-- Into the Backpack (Dec 30), lifted by Rebirths (Config.SlipFloors); used from there.
+		local slip = ItemService.GrantSlip(player, gift.Slip)
+		if slip then
+			paid.Reward.Slips = paid.Reward.Slips or {}
+			table.insert(paid.Reward.Slips, slip.Id)
+			table.insert(paid.Parts, `{if string.find(slip.Name, "^[AEIOU]") then "an" else "a"} {slip.Name}`)
+		else
+			warn(`[PlaytimeService] no Fortune Slip for tier {gift.Slip}`)
 		end
 	end
 end
 
--- Grants the Fortune Slips (one batch per slip so each plays its own roll), saves and answers.
--- Relics are granted before the save is asked for; the one-time week-one relic gives its claim
+-- Grants the relics, saves and answers. Relics are granted before the save is asked for; the one-time week-one relic gives its claim
 -- back if its grant fails, so the next day-7 claim retries it (Dec 11 review).
 local function finish(player: Player, paid: Paid, kind: string): { [string]: any }
-	for _, entry in paid.Slips do
-		local ok, err = pcall(DiscoveryPipeline.GrantBatch, player, { entry })
-		if not ok then
-			warn(`[PlaytimeService] Fortune Slip for {player.Name} failed: {err}`)
-		end
-	end
 	for _, entry in paid.Relics do
-		local ok, granted = pcall(DiscoveryPipeline.GrantBatch, player, { entry })
-		if (not ok or #granted == 0) and entry.Source == "Login Gift" then
+		local relic: DiscoveryPipeline.Entry = { Id = entry.Id, Mutation = entry.Mutation, Source = entry.Source }
+		local ok, granted = pcall(DiscoveryPipeline.GrantBatch, player, { relic })
+		if not relic.Granted and entry.Source == "Login Gift" then
 			local data = DataService.Get(player)
 			if data then
 				data.ItemRewards.LoginRelic = nil
@@ -190,12 +167,11 @@ local function finish(player: Player, paid: Paid, kind: string): { [string]: any
 	return {
 		Text = `Gift: {table.concat(paid.Parts, " + ")}!`,
 		Reward = paid.Reward,
-		Rolled = #paid.Slips > 0,
 	}
 end
 
 local function newPaid(): Paid
-	return { Parts = {}, Reward = {}, Slips = {}, Relics = {} }
+	return { Parts = {}, Reward = {}, Relics = {} }
 end
 
 -- The week-one Sunlit relic, once (the first day-7 claim): favourited, granted by `finish`.
@@ -210,8 +186,8 @@ local function giveLoginRelic(data: any, paid: Paid)
 	table.insert(paid.Parts, `a {relic.Mutation} relic`)
 end
 
--- Pays a gift that isn't a playtime or login gift (a code, CodeService): every part, Fortune Slips
--- rolled last. Answers like a claim: { Text, Reward, Rolled }. `kind` names it in the playtest log.
+-- Pays a gift that isn't a playtime or login gift (a code, CodeService): every part.
+-- Answers like a claim: { Text, Reward }. `kind` names it in the playtest log.
 function PlaytimeService.PayGift(player: Player, gift: GiftRewards.Gift, kind: string): { [string]: any }
 	local paid = newPaid()
 	pay(player, gift, paid)

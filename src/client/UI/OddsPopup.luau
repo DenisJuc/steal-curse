@@ -405,7 +405,7 @@ function OddsPopup.make(window: GuiObject): { Show: (name: string, title: string
 		-- Mutations per roll.
 		local unlocked = RollMath.unlockedMutations(now)
 		if #unlocked == 0 then
-			note("Mutations: none unlocked yet (Mutation Resonance upgrade), so every find is plain.")
+			note("Mutations: none unlocked yet (the Mutations upgrade), so every find is plain.")
 		else
 			local header2 = line(28, 0)
 			header2.BackgroundTransparency = 1

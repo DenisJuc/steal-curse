@@ -507,7 +507,7 @@ Config.DevProducts = {
 	EventStarFall = 3740485293,
 }
 
--- Upgrades menu: the v0.1 skill tree (SkillTreePanel); false = the old list (SkillListPanel).
+-- Upgrades menu: the cards (UpgradesPanel); false = the old list (SkillListPanel).
 Config.SkillTreeUI = true
 
 -- Playtime gifts (PlaytimeService): one gift per step of today's play time (AFK counts, saved, so
@@ -517,7 +517,7 @@ Config.SkillTreeUI = true
 -- UTC day you claim, day 7 the big one, then it starts over. Missing a day doesn't reset it; the
 -- next gift just waits.
 -- Gift parts (GiftRewards): Potions, CEMinutes (minutes of current income), Slip (a Fortune Slip: a
--- free roll that can't land below that tier, played on the roll), Mystery (one outcome of a
+-- free roll that can't land below that tier; an item in the Backpack since Dec 30), Mystery (one outcome of a
 -- Config.MysteryGifts pool, odds shown on the tile), Lantern and Title (cosmetics, kept for good).
 -- Dec 9 (Denis approved "all four"): Fortune Slips and Mystery gifts replace most CE gifts, the
 -- 120-minute gift adds the Starlight lantern and the Night Owl title, and the first week's day 7
@@ -541,7 +541,7 @@ Config.LoginRelic = { Id = "FlameNichirenBlade", Mutation = "Sunlit" }
 
 -- Dec 11 (Denis's playtest: "by the time i unlocked the rare slip ... i was already on
 -- legendaries"): a Fortune Slip never lands below these tiers once you have Rebirthed this often
--- (GiftRewards.slipTier). The gift's own tier wins when it is higher.
+-- (GiftRewards.slipTier). The gift's own tier wins when it is higher. Slips you hold are lifted too.
 Config.SlipFloors = {
 	{ Rebirths = 1, Tier = "Epic" },
 	{ Rebirths = 3, Tier = "Legendary" },
@@ -619,19 +619,21 @@ Config.Shop = {
 	-- Starter Pack (the StarterPack game pass, so Roblox only sells it once): given the first time
 	-- the pass is seen (bought now, bought on the website, or after a data wipe). The lantern is
 	-- put on straight away and the title shown, unless the player had picked a title (Dec 8, Denis).
-	-- The exclusive relic is the card's picture; the other contents are the icons under the text.
+	-- The chest is the card's picture; the other contents are the icons under the text.
 	-- Contents = the icons drawn on its shop card.
 	Starter = {
 		Name = "StarterPack",
 		Title = "STARTER PACK",
-		Text = "Moonlit Gojo's Blindfold: always earns as much as your best relic!",
+		Text = "The One Piece! Always earns as much as your best relic.",
 		Icon = "Gift",
 		Color = { 255, 196, 70 },
 		Tag = "ONCE ONLY",
-		-- The exclusive relic: a Moonlit variant (MutationConfig.Exclusive), never rolled. It earns as
+		-- The exclusive relic (RelicConfig.Exclusive), never rolled, in its own gold variant. It earns as
 		-- much as the best relic its owner has (MatchBest, Dec 29), and at least x3 of its own.
-		-- Shown as the card's big picture; given once, favourited so selling never takes it.
-		Relic = { Id = "BlackenedRope", Mutation = "Moonlit" },
+		-- Given once, favourited so selling never takes it. Picture = the card's big picture.
+		Relic = { Id = "TheOnePiece", Mutation = "Treasure" },
+		Picture = "ChestOpen",
+		PictureBack = { 74, 158, 238 },
 		Potions = { LuckPotion = 3, HastePotion = 3, FortunePotion = 3 },
 		Lantern = "Moonlit",
 		RewardTitle = "Shrine Keeper",
@@ -682,8 +684,8 @@ Config.Shop = {
 
 -- Codes (CodeService): typed in Settings, each one works once per player. Upper-case keys.
 -- A code pays like a gift (GiftRewards parts, PlaytimeService.PayGift): Potions, CEMinutes (minutes
--- of the player's current income, at least Bounties MinCE), Slip (a Fortune Slip played on the roll
--- reel; the Settings menu closes so it shows), Mystery, Lantern and Title (kept for good, listed in
+-- of the player's current income, at least Bounties MinCE), Slip (a Fortune Slip, kept in the
+-- Backpack until used), Mystery, Lantern and Title (kept for good, listed in
 -- the Wardrobe once earned). Retire a code with Retired = true, never by deleting it: a deleted code's
 -- title and lantern would drop out of the Wardrobe for everyone who earned them.
 -- Dec 13 (Denis: "codes that only have potions are wack, give better engaging rewards"): each code

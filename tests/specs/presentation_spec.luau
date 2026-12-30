@@ -102,6 +102,26 @@ return {
 		end,
 	},
 	{
+		Name = "a Fortune Slip's or Starter Pack's reveal is never dropped, whatever waits with it",
+		Run = function()
+			local queue = Presentation.newQueue(2)
+			Presentation.push(queue, entry(16, "cosmic"))
+			Presentation.push(queue, entry(16, "cosmic2"))
+			local slip = entry(4, "slip")
+			slip.Keep = true
+			local dropped = Presentation.push(queue, slip)
+			expect.equal(dropped and dropped.Name, "cosmic2", "a plain find goes instead")
+			local pack = entry(5, "pack")
+			pack.Keep = true
+			dropped = Presentation.push(queue, pack)
+			expect.equal(dropped and dropped.Name, "cosmic", "the last plain find too")
+			local slip2 = entry(3, "slip2")
+			slip2.Keep = true
+			expect.equal(Presentation.push(queue, slip2), nil, "only kept ones left: the queue grows")
+			expect.equal(#queue.Items, 3, "all three play")
+		end,
+	},
+	{
 		Name = "mutated finds outrank plain finds of the same tier only",
 		Run = function()
 			expect.truthy(Presentation.score(4, true) > Presentation.score(4, false), "mutated wins within tier")

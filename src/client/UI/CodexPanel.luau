@@ -155,7 +155,10 @@ end
 local function allMutations(): { any }
 	local list = table.clone(MutationConfig.Mutations)
 	for _, mutation in MutationConfig.Exclusive do
-		table.insert(list, mutation)
+		-- (The Starter Pack's old variant is nobody's to get any more: no page.)
+		if EXCLUSIVE_RELICS[mutation.Id] then
+			table.insert(list, mutation)
+		end
 	end
 	return list
 end
@@ -700,7 +703,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		end
 		local rank = player:GetAttribute("MutationRank")
 		if (if type(rank) == "number" then rank else 0) < mutation.UnlockRank then
-			return `{multiplier}. Unlocks at Mutation Resonance {mutation.UnlockRank} (Upgrades).`
+			return `{multiplier}. Unlocks at Mutations {mutation.UnlockRank} (Upgrades).`
 		end
 		local ctx = Odds.current()
 		local eventFactor, eventName = eventMutationFactor()
@@ -934,7 +937,7 @@ function CodexPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (b
 		}
 		local variant = rolledVariant()
 		if variant and variantLocked(variant) then
-			table.insert(lines, `{variant.Name} unlocks at Mutation Resonance {variant.UnlockRank}`)
+			table.insert(lines, `{variant.Name} unlocks at Mutations {variant.UnlockRank} (Upgrades)`)
 		elseif sizeId or variant then
 			local form = if variant then (if sizeId then `{sizeId} {variant.Name}` else variant.Name) else sizeId
 			table.insert(lines, `<b>{Format.odds(tileOdds(relicId))}</b> as {form}`)

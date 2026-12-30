@@ -23,14 +23,16 @@ Create. Then open the pass → **Sales** → turn on **Item for Sale** → set t
 | `FasterSeal` | Faster Rolls | 33% more rolls, forever | 199 |
 | `MoreIncome` | +50% Income | More Cursed Energy from every pedestal | 249 |
 | `AutoEquip` | Auto Equip | Your best relics placed on your pedestals for you | 49 |
-| `StarterPack` | Starter Pack | Moonlit Gojo's Blindfold (always earns as much as your best relic, only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 99 |
+| `StarterPack` | Starter Pack | The One Piece, a treasure relic that always earns as much as your best relic (only in this pack), Moonlit lantern, Shrine Keeper title and 9 potions (3 Luck, 3 Haste, 3 Fortune). Once only. | 79 |
 | `GoldenPedestal` | Golden Pedestal | A 7th pedestal at your best pedestal's level. The relic on it earns +50%. | 199 |
 
 The Starter Pack (Dec 8) is pass 2113253397 (`Config.GamePasses.StarterPack`). Its image is
 `store/icons/passes/StarterPack.png` (made by `python tools/starter_pack_icon.py`). It's a pass, so Roblox sells it only once; the game gives the
 contents the first time it sees the pass (bought in game, on the website, or after a data wipe).
-Its relic is a Moonlit variant that rolls never give (`MutationConfig.Exclusive`); it is
-favourited on arrival so auto-sell and Sell All skip it.
+Its relic is The One Piece (Dec 30; before that the Moonlit Gojo's Blindfold), in a gold variant that
+rolls never give (`RelicConfig.Exclusive`, `MutationConfig.Exclusive`); it is favourited on arrival so
+auto-sell and Sell All skip it. Players who bought the pack before keep the blindfold and get The One
+Piece once, the next time they join.
 
 The Golden Pedestal (Dec 10) is pass 2116609060 (`Config.GamePasses.GoldenPedestal`). Its image is
 `store/icons/passes/GoldenPedestal.png`.

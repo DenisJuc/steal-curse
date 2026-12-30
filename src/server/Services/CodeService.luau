@@ -1,8 +1,7 @@
 -- Codes and the group-join reward (Config.Codes, Config.Group). Both are one-time per player and
 -- recorded in data.ItemRewards ("Code_<CODE>", "GroupJoin") like the other one-time rewards.
---   RedeemCode(code)    -> { Ok, Status, Text, Reward?, Rolled? } (typed in Settings); a code pays
---                          like a gift (PlaytimeService.PayGift): Reward feeds the RewardPop, Rolled
---                          says a Fortune Slip is rolling (Settings closes so the roll shows).
+--   RedeemCode(code)    -> { Ok, Status, Text, Reward? } (typed in Settings); a code pays
+--                          like a gift (PlaytimeService.PayGift): Reward feeds the RewardPop.
 -- Tester grant codes (SecretCodes, only while Config.TesterGrants.Enabled): Passes = { names } are
 -- saved and owned like bought passes; Product = a developer product given free, usable again.
 --   ClaimGroupReward()  -> { Ok, Status, Text }; also checked automatically when the profile loads.
@@ -73,7 +72,7 @@ local function inGroup(player: Player): boolean
 	return false
 end
 
-type Answer = { Ok: boolean, Status: string, Text: string, Reward: { [string]: any }?, Rolled: boolean? }
+type Answer = { Ok: boolean, Status: string, Text: string, Reward: { [string]: any }? }
 
 local function answer(ok: boolean, status: string, text: string): Answer
 	return { Ok = ok, Status = status, Text = text }
@@ -122,7 +121,6 @@ local function redeem(player: Player, raw: unknown): Answer
 	if reward.Potions or reward.CEMinutes or reward.Slip or reward.Mystery or reward.Lantern or reward.Title then
 		local paid = PlaytimeService.PayGift(player, reward, `Code {code}`)
 		result.Reward = paid.Reward
-		result.Rolled = paid.Rolled
 		-- A title-only code (the testers' "Tester") says which title it was.
 		if reward.Title and not (reward.Potions or reward.CEMinutes or reward.Slip or reward.Mystery or reward.Lantern) then
 			result.Text = `Title unlocked: {reward.Title}`
