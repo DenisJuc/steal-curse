@@ -1,5 +1,5 @@
 -- Upgrades honeycomb (SkillHoneycomb): every upgrade has a road of tiles on its branch's map, one
--- tile per block of ranks, roads never overlap the hub or each other, and every road starts
+-- tile per rank, roads never overlap the hub or each other, and every road starts
 -- touching its parent's road (or the hub for a root).
 
 local SkillConfig = require("../../src/shared/SkillConfig")
@@ -24,14 +24,26 @@ return {
 		end,
 	},
 	{
-		Name = "a road has one tile per block of ranks and its steps are neighbours",
+		Name = "a road has one tile per rank and its steps are neighbours",
 		Run = function()
 			for _, node in SkillConfig.Nodes do
 				local cells = SkillHoneycomb.cells(node.Id)
-				local tiles = SkillHoneycomb.tiles(node.Id)
-				expect.equal(#cells, #tiles)
-				for index = 2, #cells do
-					expect.truthy(SkillHoneycomb.adjacent(cells[index - 1], cells[index]), `{node.Id} jumps at tile {index}`)
+				expect.equal(#cells, node.MaxRank, `{node.Id}: a tile for every rank`)
+				for rank = 2, #cells do
+					expect.truthy(SkillHoneycomb.adjacent(cells[rank - 1], cells[rank]), `{node.Id} jumps at tile {rank}`)
+				end
+			end
+		end,
+	},
+	{
+		Name = "the long towers go up with every rank",
+		Run = function()
+			for _, nodeId in { "CoreLuck", "EnergyConduction", "SwiftStep" } do
+				local cells = SkillHoneycomb.cells(nodeId)
+				for rank = 2, #cells do
+					local _, before = SkillHoneycomb.centre(cells[rank - 1], 100)
+					local _, after = SkillHoneycomb.centre(cells[rank], 100)
+					expect.truthy(after < before - 1, `{nodeId} {rank} sits higher than {rank - 1}`)
 				end
 			end
 		end,
@@ -69,19 +81,19 @@ return {
 		end,
 	},
 	{
-		Name = "tiles cover ranks 1..MaxRank with no gaps and have short names",
+		Name = "tiles have short names, and only the long roads have gold tiles",
 		Run = function()
 			for _, node in SkillConfig.Nodes do
-				local nextRank = 1
-				for index, tile in SkillHoneycomb.tiles(node.Id) do
-					expect.equal(tile.First, nextRank)
-					expect.truthy(tile.Last >= tile.First, `empty tile in {node.Id}`)
-					expect.equal(SkillHoneycomb.tileOf(SkillHoneycomb.tiles(node.Id), tile.First), index)
-					nextRank = tile.Last + 1
-					expect.truthy(#SkillHoneycomb.tileName(node.Id, index) <= 16, `long tile name {SkillHoneycomb.tileName(node.Id, index)}`)
+				for rank = 1, node.MaxRank do
+					local name = SkillHoneycomb.tileName(node.Id, rank)
+					expect.truthy(#name <= 16, `long tile name {name}`)
 				end
-				expect.equal(nextRank - 1, node.MaxRank)
 			end
+			expect.equal(SkillHoneycomb.tileName("CoreLuck", 7), "Luck 7")
+			expect.equal(SkillHoneycomb.isMilestone("CoreLuck", 10), true)
+			expect.equal(SkillHoneycomb.isMilestone("CoreLuck", 11), false)
+			expect.equal(SkillHoneycomb.isMilestone("CoreLuck", 0), false)
+			expect.equal(SkillHoneycomb.isMilestone("SwiftStep", 10), false)
 		end,
 	},
 }

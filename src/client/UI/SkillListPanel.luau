@@ -97,6 +97,45 @@ end
 
 SkillTreePanel.effectText = effectText
 
+-- What rank `rank` gives in a few characters, for the tiles of the Upgrades map ("x3.8", "+14%").
+function SkillTreePanel.valueText(nodeId: string, rank: number): string
+	if nodeId == "CoreLuck" then
+		local trial = BalanceTrials.current()
+		return `x{Format.number(Formulas.coreLuck(rank, if trial then trial.LuckDivisor else nil))}`
+	elseif nodeId == "ScanSpeed" then
+		return Format.seconds(SkillConfig.scanInterval(rank))
+	elseif nodeId == "MutationResonance" then
+		return percent(MutationConfig.ChanceAt(rank))
+	elseif nodeId == "EnergyConduction" then
+		return `+{percent(SkillConfig.incomeBonus(rank))}`
+	elseif nodeId == "SpiritMerchant" then
+		return `+{percent(SkillConfig.sellBonus(rank))}`
+	elseif nodeId == "SpiritReservoir" then
+		return Format.duration(SkillConfig.offlineCapSeconds(rank))
+	elseif nodeId == "SpiritSight" then
+		return `{Format.number(SkillConfig.sightRange(rank))} studs`
+	elseif nodeId == "BindingEfficiency" then
+		return Format.seconds(SkillConfig.holdSeconds(rank))
+	elseif nodeId == "ResonantHarvest" then
+		return `+{percent(SkillConfig.harvestMultiplier(rank) - 1)}`
+	elseif nodeId == "SpiritHaven" then
+		return `up to {SkillConfig.signalMax(rank)}`
+	elseif nodeId == "SpiritLure" then
+		return Format.seconds(SkillConfig.signalRegenSeconds(rank))
+	elseif nodeId == "SwiftStep" then
+		return `speed {Format.number(SkillConfig.walkSpeed(rank))}`
+	elseif nodeId == "PedestalMastery" then
+		return `+{percent(rank * SkillConfig.Effects.IncomePerMasteryRank)}`
+	elseif nodeId == "HugeAttunement" then
+		return `x{Format.number(SkillConfig.hugeChanceMult(rank))}`
+	elseif nodeId == "TitanicAttunement" then
+		return `x{Format.number(SkillConfig.titanicChanceMult(rank))}`
+	elseif nodeId == "Kindred" then
+		return `+{percent(Config.Friends.LuckPerFriend + SkillConfig.kindredBonus(rank))}`
+	end
+	return ""
+end
+
 type RowParts = { Card: Frame, Fill: Frame, Rank: TextLabel, MaxRank: number }
 
 function SkillTreePanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
