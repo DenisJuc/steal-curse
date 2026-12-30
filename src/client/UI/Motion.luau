@@ -120,6 +120,9 @@ local function juiceScale(gui: GuiObject): UIScale?
 	return created
 end
 
+-- The same for other motion modules (CardMotion).
+Motion.scaleOf = juiceScale
+
 -- Sizes `child` to cover `parent` exactly (undoing the parent's UIPadding), shrunk by `inset`.
 function Motion.cover(child: GuiObject, parent: GuiObject, inset: number?)
 	local padding = parent:FindFirstChildOfClass("UIPadding")

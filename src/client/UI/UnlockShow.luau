@@ -111,6 +111,9 @@ local function scaleOf(gui: GuiObject): UIScale
 	return gui:FindFirstChildOfClass("UIScale") or UIKit.create("UIScale", { Name = "Juice", Parent = gui })
 end
 
+-- A picture somewhere on the screen: its middle and side in pixels, and its tilt.
+export type Place = { At: Vector2, Side: number, Turn: number }
+
 local function image(stage: Stage, key: string, size: number, x: number, y: number, z: number): ImageLabel
 	return UIKit.create("ImageLabel", {
 		Name = key,
@@ -717,7 +720,8 @@ function UnlockShow.OpenChest(color: Color3)
 end
 
 -- A Fortune Slip burning up. Yields until the burst.
-function UnlockShow.BurnSlip(icon: string, color: Color3)
+-- `from`: where the slip is on screen now (it takes off from there); without it, it rises from below.
+function UnlockShow.BurnSlip(icon: string, color: Color3, from: Place?)
 	if calm() or not screen then
 		return
 	end
@@ -734,8 +738,15 @@ function UnlockShow.BurnSlip(icon: string, color: Color3)
 		local scale = scaleOf(slip)
 		slip.Position = UDim2.fromOffset(x, y + 300)
 		scale.Scale = 0.3
+		local unit = stage.Frame.AbsoluteSize.X / STAGE.X
+		if from and unit > 0 then
+			local at = (from.At - stage.Frame.AbsolutePosition) / unit
+			slip.Position = UDim2.fromOffset(at.X, at.Y)
+			slip.Rotation = from.Turn
+			scale.Scale = from.Side / unit / 330
+		end
 		Sounds.Play("Shine", nil, 0.9)
-		tween(slip, 0.3, { Position = UDim2.fromOffset(x, y) }, Enum.EasingStyle.Back)
+		tween(slip, 0.3, { Position = UDim2.fromOffset(x, y), Rotation = 0 }, Enum.EasingStyle.Back)
 		tween(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
 		hold(stage, 0.42)
 		-- It trembles faster and faster while the light behind it grows.

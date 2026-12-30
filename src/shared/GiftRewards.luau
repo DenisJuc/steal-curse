@@ -21,16 +21,18 @@ export type Outcome = Gift & { Weight: number }
 
 -- The tier a Fortune Slip of `tier` really rolls at after `rebirths` Rebirths: `floors` (Config.
 -- SlipFloors, { Rebirths, Tier } rising) can lift it, never lower it. `tierIds` is common -> rare.
+-- `held`: for a slip already in the Backpack, which a NewOnly floor leaves as it is.
 function GiftRewards.slipTier(
 	tier: string,
 	rebirths: number,
-	floors: { { Rebirths: number, Tier: string } },
-	tierIds: { string }
+	floors: { { Rebirths: number, Tier: string, NewOnly: boolean? } },
+	tierIds: { string },
+	held: boolean?
 ): string
 	local best = table.find(tierIds, tier) or 1
 	for _, floor in floors do
 		local index = table.find(tierIds, floor.Tier)
-		if rebirths >= floor.Rebirths and index and index > best then
+		if rebirths >= floor.Rebirths and not (held and floor.NewOnly) and index and index > best then
 			best = index
 		end
 	end

@@ -3,12 +3,14 @@
 -- main upgrade and smaller ones for the rest, all on one screen: nothing to scroll, drag or zoom.
 --
 -- A card is its upgrade's picture, plain name, "now -> next", a row of bars and the CE price. The whole
--- card buys: tap for one, hold to keep buying. Every rank is a step you see: the next bar lights, the
--- number jumps, the picture bounces and sparks fly; a full row slams a star on (SkillCards.progress).
+-- card buys: tap for one, hold to keep buying (faster and faster). Every rank is a step you see, at the
+-- tap, not at the server's answer: the CE flies from the price into the picture, the yellow number moves
+-- over and becomes yours, the next bar pours in; a full row slams a star on (SkillCards.progress).
+-- How things move is CardMotion, shared with the Backpack's Items and Slips tabs.
 -- The price is green when you can pay it. A padlock says what opens the card: the upgrade before it or
 -- a later Rebirth. The "i" turns the card over: what the upgrade does and its rank.
--- The server re-checks every purchase (SkillService) and answers with the fresh ranks; one request
--- is in flight at a time. Effect texts come from SkillListPanel, the old list menu kept as a
+-- The server re-checks every purchase (SkillService) and answers with the fresh ranks (a refused one
+-- goes back); one request is in flight at a time. Effect texts come from SkillListPanel, the old list menu kept as a
 -- fallback (Config.SkillTreeUI = false).
 
 local GuiService = game:GetService("GuiService")
@@ -23,11 +25,12 @@ local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SkillCards = require(ReplicatedStorage.Shared.SkillCards)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
+local CardMotion = require(script.Parent.CardMotion)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
-local Settings = require(script.Parent.Parent.Settings)
 local SkillListPanel = require(script.Parent.SkillListPanel)
 local Sounds = require(script.Parent.Parent.Sounds)
+local Spring = require(script.Parent.Spring)
 local Toasts = require(script.Parent.Toasts)
 local UIKit = require(script.Parent.UIKit)
 
@@ -44,19 +47,28 @@ local COMPACT_GAP = 8
 -- it up to the second pair.
 local STAGE_MIN, STAGE_MAX = Vector2.new(900, 470), Vector2.new(1000, 580)
 local COMPACT_MIN, COMPACT_MAX = Vector2.new(740, 262), Vector2.new(900, 340)
--- Hold-to-buy: the first repeat after HOLD_DELAY, then one every HOLD_EVERY.
-local HOLD_DELAY = 0.35
-local HOLD_EVERY = 0.16
+-- Hold-to-buy: the first repeat after HOLD_DELAY, then faster and faster from HOLD_EVERY to HOLD_FASTEST.
+local HOLD_DELAY = 0.3
+local HOLD_EVERY = 0.19
+local HOLD_FASTEST = 0.1
 -- Taps that landed while the server was still answering the last one are bought after it.
 local MAX_WAITING = 3
 -- Buys closer together than this climb in pitch.
 local COMBO_SECONDS = 1.5
--- A full row stays lit this long before it starts again.
-local ROW_FLASH = 0.24
-local STAR_FLY = 0.26
+-- Closer than this (holding, fast taps) the numbers count up in place instead of sliding.
+local QUICK_SECONDS = 0.35
+-- A new bar pours in this long; a full row then hops, one bar after the other, and pours out again.
+local BAR_FILL = 0.11
+local ROW_HOP = 0.024
+local ROW_FLASH = 0.32
+local STAR_FLY = 0.24
+-- Cards arrive one after another.
+local DEAL_EVERY = 0.045
 local NOTE_SECONDS = 8
 
 local BAR_OFF = Color3.fromRGB(58, 45, 98)
+-- The bar your next tap fills breathes up to this.
+local BAR_NEXT = Color3.fromRGB(176, 138, 96)
 local BAR_ON = ColorSequence.new(Color3.fromRGB(255, 240, 154), Color3.fromRGB(255, 181, 43))
 local NEXT_COLOR = Color3.fromRGB(255, 244, 143)
 local RIBBON_COLOR = Color3.fromRGB(255, 232, 64)
@@ -69,13 +81,17 @@ local STAR_COLORS = {
 	Color3.fromRGB(190, 130, 255),
 }
 
+-- One bar: its dark track and the light in it, which grows from the left.
+type BarView = { Track: Frame, Lit: Frame, Paint: UIGradient, On: boolean, White: boolean, Tween: Tween? }
 type CardView = {
 	Node: SkillConfig.Node,
 	Hero: boolean,
+	-- Where the card belongs; the card itself moves inside it (CardMotion.deal).
+	Slot: Frame,
 	Frame: TextButton,
 	Paint: UIGradient,
 	Rays: ImageLabel,
-	Icon: ImageLabel?,
+	Art: CardMotion.Art?,
 	Name: TextLabel,
 	Stars: Frame,
 	StarImages: { ImageLabel },
@@ -84,7 +100,9 @@ type CardView = {
 	Arrow: ImageLabel,
 	Next: TextLabel,
 	Bars: Frame,
-	BarFills: { Frame },
+	BarViews: { BarView },
+	-- The bar the next tap fills (0: none).
+	NextBar: number,
 	Price: Frame,
 	PriceIcon: ImageLabel?,
 	PriceText: TextLabel,
@@ -98,6 +116,12 @@ type CardView = {
 	PriceSize: number,
 	PriceRoom: number,
 	CoinSize: number,
+	-- Where the value stands: 0 left, 0.5 centred; and where its number rests.
+	ValueAlign: number,
+	NowAt: UDim2,
+	-- How fresh the last buys are (0 to 1): the sunburst spins up with it.
+	Heat: number,
+	Hover: boolean,
 	State: string,
 	-- Bumped by every buy: the end of an older row flash is skipped.
 	Flash: number,
@@ -111,11 +135,8 @@ local function costOverride(nodeId: string): SkillConfig.CostOverride?
 	return if nodeId == "CoreLuck" then BalanceTrials.coreLuckCostOverride() else nil
 end
 
--- The player chose Low effects: no slams or floating words. (Phones on Auto keep them: they are the
--- reward of a buy, and cheap; only the sparks go, Settings.LowEffects.)
-local function calm(): boolean
-	return Settings.Get("Effects") == "Low"
-end
+-- The player chose Low effects: no slams or floating words.
+local calm = CardMotion.calm
 
 local function textWidth(text: string, size: number): number
 	return TextService:GetTextSize(text, size, Enum.Font.FredokaOne, Vector2.new(4000, 200)).X
@@ -130,8 +151,13 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	local byNode: { [string]: CardView } = {}
 	-- What the server is being asked right now: an upgrade's id, or "Get" (the first read).
 	local inFlight: string? = nil
+	-- The rank being bought, shown at once (Dec 30: waiting for the answer is what felt slow): its cost
+	-- counts as spent until the server's own numbers are here. Refused, the card goes back.
+	local buying: { Id: string, Rank: number, Cost: number }? = nil
 	-- The upgrades tapped while it was still answering, in order.
 	local waiting: { string } = {}
+	-- Counts buys the server refused: the rest of their reward is called off.
+	local refusals = 0
 	-- The card being held down, and a token so a released hold never comes back to life.
 	local holding: CardView? = nil
 	local holdInput: InputObject? = nil
@@ -139,6 +165,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	local combo, comboAt = 0, 0
 	local clock = 0
 	local send: (string, ...any) -> ()
+	local celebrate: (CardView, number, UDim2) -> ()
+	local readAttributes: () -> ()
 
 	local window, content = UIKit.window(screen, "SkillsMenu", "Upgrades", Vector2.new(980, 680))
 	-- What you can still spend, beside the title (Dec 14 tester: "when i upgrade idk how much i have left").
@@ -170,7 +198,9 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			local inset = GuiService:GetGuiInset()
 			at = UserInputService:GetMouseLocation() - inset
 		else
-			return GuiService.SelectedObject == target
+			-- A controller: what is selected, or something inside it.
+			local selected = GuiService.SelectedObject
+			return selected ~= nil and (selected == target or selected:IsDescendantOf(target))
 		end
 		local from, size = target.AbsolutePosition, target.AbsoluteSize
 		return at.X >= from.X and at.Y >= from.Y and at.X <= from.X + size.X and at.Y <= from.Y + size.Y
@@ -197,11 +227,15 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 		return nil
 	end
+	-- What you can still spend.
+	local function budget(): number
+		local ce = (player:GetAttribute("CE") or 0) :: any
+		return if buying then ce - buying.Cost else ce
+	end
 	-- What the next rank costs and whether you can pay it.
 	local function quote(node: SkillConfig.Node): (number, boolean)
 		local cost = SkillConfig.cost(node, ranks[node.Id] or 0, costOverride(node.Id), rebirths()) or 0
-		local ce = player:GetAttribute("CE") or 0
-		return cost, ce + 1e-9 >= cost
+		return cost, budget() + 1e-9 >= cost
 	end
 
 	-- "Done" (every rank there is), "Locked" (the upgrade before it first), "Gated" (its next rank opens at
@@ -231,7 +265,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	})
 	type TabView = { Button: TextButton, Icon: ImageLabel?, Label: TextLabel, Badge: Frame }
 	local tabViews: { TabView } = {}
-	local showTab: (string) -> ()
+	local showTab: (string, boolean?) -> ()
 	for index, info in SkillCards.Tabs do
 		local name = info.Id
 		for _, branch in SkillConfig.Branches do
@@ -323,13 +357,21 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	end
 
 	local function makeCard(parent: Instance, node: SkillConfig.Node, hero: boolean): CardView
+		local slot = UIKit.create("Frame", {
+			Name = `{node.Id}_Slot`,
+			BackgroundTransparency = 1,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Parent = parent,
+		})
 		local frame = UIKit.create("TextButton", {
 			Name = `{node.Id}_Card`,
 			Text = "",
 			AutoButtonColor = false,
 			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
 			BackgroundColor3 = WHITE,
-			Parent = parent,
+			Parent = slot,
 		}, { UIKit.corner(18) })
 		local paint = UIKit.create("UIGradient", { Name = "Paint", Rotation = if hero then 10 else 90, Parent = frame })
 		UIKit.ink(frame, 4, true)
@@ -342,11 +384,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Parent = frame,
 		})
-		local icon = Icons.image(frame, node.Icon, 100)
-		if icon then
-			icon.AnchorPoint = Vector2.new(0.5, 0.5)
-			icon.ZIndex = 2
-		end
+		local art = CardMotion.art(frame, node.Icon)
 		local name = UIKit.inkLabel({ Name = "Title", Text = node.Name, ZIndex = 3, Parent = frame }, 3.5)
 		local stars = UIKit.create("Frame", { Name = "Stars", BackgroundTransparency = 1, ZIndex = 4, Parent = frame })
 		local starImages = {}
@@ -360,35 +398,29 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			})
 		end
 
-		local value = UIKit.create("Frame", { Name = "Value", BackgroundTransparency = 1, ZIndex = 3, Parent = frame }, {
-			UIKit.create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-		})
-		local function valueLabel(order: number, color: Color3, labelName: string): TextLabel
+		-- Placed by writeValue, not by a list: in a list one number's bounce pushed the others around.
+		local value = UIKit.create("Frame", { Name = "Value", BackgroundTransparency = 1, ZIndex = 3, Parent = frame })
+		local function valueLabel(color: Color3, labelName: string, zIndex: number): TextLabel
 			return UIKit.inkLabel({
 				Name = labelName,
 				Text = "",
 				TextColor3 = color,
-				LayoutOrder = order,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromScale(0, 1),
-				ZIndex = 3,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				ZIndex = zIndex,
 				Parent = value,
 			}, 3)
 		end
-		local now = valueLabel(1, WHITE, "Now")
+		local now = valueLabel(WHITE, "Now", 4)
 		local arrow = UIKit.create("ImageLabel", {
 			Name = "Arrow",
 			Image = UIKit.Images.Arrow,
 			BackgroundTransparency = 1,
-			LayoutOrder = 2,
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			ZIndex = 3,
 			Parent = value,
 		})
-		local after = valueLabel(3, NEXT_COLOR, "Next")
+		local after = valueLabel(NEXT_COLOR, "Next", 3)
 
 		local bars = UIKit.create("Frame", {
 			Name = "Bars",
@@ -397,19 +429,25 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			Parent = frame,
 		}, { UIKit.corner(10) })
 		UIKit.ink(bars, 2.5, true)
-		local fills = {}
+		local barViews: { BarView } = {}
 		for index = 1, SkillCards.BARS do
-			fills[index] = UIKit.create("Frame", {
+			local track = UIKit.create("Frame", {
 				Name = `Bar{index}`,
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				BackgroundColor3 = BAR_OFF,
 				BorderSizePixel = 0,
 				ZIndex = 4,
 				Parent = bars,
-			}, {
-				UIKit.corner(6),
-				UIKit.create("UIGradient", { Name = "Lit", Rotation = 90, Color = BAR_ON, Enabled = false }),
-			})
+			}, { UIKit.corner(6) })
+			local barPaint = UIKit.create("UIGradient", { Name = "Paint", Rotation = 90, Color = BAR_ON })
+			local lit = UIKit.create("Frame", {
+				Name = "Lit",
+				BackgroundColor3 = WHITE,
+				BorderSizePixel = 0,
+				Size = UDim2.fromScale(0, 1),
+				Parent = track,
+			}, { UIKit.corner(6), barPaint })
+			barViews[index] = { Track = track, Lit = lit, Paint = barPaint, On = false, White = false, Tween = nil }
 		end
 
 		local price = UIKit.create("Frame", {
@@ -509,10 +547,11 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		view = {
 			Node = node,
 			Hero = hero,
+			Slot = slot,
 			Frame = frame,
 			Paint = paint,
 			Rays = rays,
-			Icon = icon,
+			Art = art,
 			Name = name,
 			Stars = stars,
 			StarImages = starImages,
@@ -521,7 +560,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			Arrow = arrow,
 			Next = after,
 			Bars = bars,
-			BarFills = fills,
+			BarViews = barViews,
+			NextBar = 0,
 			Price = price,
 			PriceIcon = priceIcon,
 			PriceText = priceText,
@@ -534,6 +574,10 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			PriceSize = 24,
 			PriceRoom = 150,
 			CoinSize = 28,
+			ValueAlign = 0,
+			NowAt = UDim2.new(),
+			Heat = 0,
+			Hover = false,
 			State = "",
 			Flash = 0,
 			Flashing = false,
@@ -544,6 +588,28 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end)
 		frame.Activated:Connect(function()
 			tapped(view)
+		end)
+		-- The picture perks up under the mouse.
+		local function hover(on: boolean)
+			view.Hover = on
+			local scale = art and Motion.scaleOf(art.Holder)
+			if scale and not calm() then
+				Spring.target(scale, 4, 0.45, { Scale = if on then 1.12 else 1 })
+			end
+		end
+		frame.MouseEnter:Connect(function()
+			if UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
+				hover(true)
+			end
+		end)
+		frame.MouseLeave:Connect(function()
+			hover(false)
+		end)
+		frame.SelectionGained:Connect(function()
+			hover(true)
+		end)
+		frame.SelectionLost:Connect(function()
+			hover(false)
 		end)
 		byNode[node.Id] = view
 		return view
@@ -562,13 +628,12 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 	end
 
-	local function placeRow(view: CardView, align: Enum.HorizontalAlignment, size: number, room: number)
-		view.ValueSize, view.ValueRoom = size, room;
-		(view.Value:FindFirstChildOfClass("UIListLayout") :: UIListLayout).HorizontalAlignment = align
+	local function placeRow(view: CardView, align: number, size: number, room: number)
+		view.ValueAlign, view.ValueSize, view.ValueRoom = align, size, room
 	end
 
 	local function placeHero(view: CardView, height: number, compact: boolean)
-		local icon = view.Icon
+		local icon = view.Art and view.Art.Holder
 		if compact then
 			-- A tall card on the left: picture beside the name, then the value, the bars and the price.
 			local bars, price = 34, 56
@@ -592,12 +657,12 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			placeStars(view, 26, 0)
 			view.Value.Position = UDim2.fromOffset(12, valueTop)
 			view.Value.Size = UDim2.new(1, -24, 0, 36)
-			placeRow(view, Enum.HorizontalAlignment.Center, 27, view.Frame.Size.X.Offset - 28)
+			placeRow(view, 0.5, 27, view.Slot.Size.X.Offset - 28)
 			view.Bars.Position = UDim2.fromOffset(12, barsTop)
 			view.Bars.Size = UDim2.new(1, -24, 0, bars)
 			view.Price.Position = UDim2.new(1, -12, 1, -12)
 			view.Price.Size = UDim2.new(1, -24, 0, price)
-			view.PriceSize, view.PriceRoom, view.CoinSize = 27, view.Frame.Size.X.Offset - 44, 32
+			view.PriceSize, view.PriceRoom, view.CoinSize = 27, view.Slot.Size.X.Offset - 44, 32
 			view.Info.AnchorPoint = Vector2.new(1, 0)
 			view.Info.Position = UDim2.new(1, -8, 0, 8)
 			view.Info.Size = UDim2.fromOffset(26, 26)
@@ -621,7 +686,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		placeStars(view, 42, 1)
 		view.Value.Position = UDim2.fromOffset(left, 58)
 		view.Value.Size = UDim2.new(1, -left - 20, 0, 52)
-		placeRow(view, Enum.HorizontalAlignment.Left, 44, 460)
+		placeRow(view, 0, 44, 460)
 		view.Bars.AnchorPoint = Vector2.new(0, 1)
 		view.Bars.Position = UDim2.new(0, left, 1, -20)
 		view.Bars.Size = UDim2.new(1, -left - 18 - 280 - 24, 0, 44)
@@ -633,7 +698,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	end
 
 	local function placeSmall(view: CardView, width: number, height: number, compact: boolean)
-		local icon = view.Icon
+		local icon = view.Art and view.Art.Holder
 		if compact then
 			-- Picture on the left, name, stars and value beside it, the bars and the price below. On a
 			-- narrow card the name gets the whole top line, so the "i" never covers it.
@@ -660,7 +725,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			placeStars(view, 17, 0)
 			view.Value.Position = UDim2.fromOffset(left, if narrow then middle - 2 else 43)
 			view.Value.Size = UDim2.new(1, -left - 4, 0, 21)
-			placeRow(view, Enum.HorizontalAlignment.Left, if narrow then 16 else 19, width - left - 6)
+			placeRow(view, 0, if narrow then 16 else 19, width - left - 6)
 			view.Bars.Position = UDim2.fromOffset(8, barsTop)
 			view.Bars.Size = UDim2.new(1, -16, 0, bars)
 			view.Price.Position = UDim2.new(1, -8, 1, -7)
@@ -692,7 +757,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		placeStars(view, 26, 0.5)
 		view.Value.Position = UDim2.fromOffset(6, valueTop)
 		view.Value.Size = UDim2.new(1, -12, 0, 38)
-		placeRow(view, Enum.HorizontalAlignment.Center, if narrow then 25 else 29, width - 22)
+		placeRow(view, 0.5, if narrow then 25 else 29, width - 22)
 		view.Bars.Position = UDim2.fromOffset(14, barsTop)
 		view.Bars.Size = UDim2.new(1, -28, 0, bars)
 		view.Price.Position = UDim2.new(1, -14, 1, -12)
@@ -705,29 +770,62 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 
 	-- Puts back what the other layout set.
 	local function resetAnchors(view: CardView)
+		view.Price.AnchorPoint = Vector2.one
 		view.Stars.AnchorPoint = Vector2.zero
 		view.Bars.AnchorPoint = Vector2.zero
 		view.Info.AnchorPoint = Vector2.zero
 	end
 
+	-- The price is placed by its corner but bounces around its middle.
+	local function centrePrice(view: CardView)
+		local at, size = view.Price.Position, view.Price.Size
+		view.Price.AnchorPoint = Vector2.new(0.5, 0.5)
+		view.Price.Position = UDim2.new(at.X.Scale - size.X.Scale / 2, at.X.Offset - size.X.Offset / 2, at.Y.Scale, at.Y.Offset - size.Y.Offset / 2)
+	end
+
 	---------------------------------------------------------------------------------------------
 	-- What the cards say.
 	---------------------------------------------------------------------------------------------
-	local function paintBars(view: CardView, bars: number, lit: number, white: boolean)
-		for index, fill in view.BarFills do
-			local on = index <= lit
-			fill.Visible = index <= bars
-			fill.Position = UDim2.fromScale((index - 0.5) / bars, 0.5)
-			fill.Size = UDim2.new(1 / bars, -5, 1, -7)
-			fill.BackgroundColor3 = if on then WHITE else BAR_OFF;
-			(fill:FindFirstChild("Lit") :: UIGradient).Enabled = on and not white
+	-- `bar` full or empty: at once, or pouring in (out) over `seconds` after `delay`.
+	local function setBar(bar: BarView, on: boolean, white: boolean, seconds: number?, delay: number?)
+		if bar.Tween then
+			bar.Tween:Cancel()
+			bar.Tween = nil
 		end
+		bar.On, bar.White = on, white
+		bar.Paint.Enabled = not white
+		local goal = UDim2.fromScale(if on then 1 else 0, 1)
+		if not seconds or calm() then
+			bar.Lit.Size = goal
+			return
+		end
+		bar.Lit.Size = UDim2.fromScale(if on then 0 else 1, 1)
+		local tween = TweenService:Create(bar.Lit, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay or 0), { Size = goal })
+		bar.Tween = tween
+		tween:Play()
+	end
+
+	-- A bar that already shows what it should is left alone, so a refresh never cuts its pouring short.
+	local function paintBars(view: CardView, bars: number, lit: number)
+		for index, bar in view.BarViews do
+			bar.Track.Visible = index <= bars
+			bar.Track.Position = UDim2.fromScale((index - 0.5) / bars, 0.5)
+			bar.Track.Size = UDim2.new(1 / bars, -5, 1, -7)
+			local on = index <= lit
+			if bar.On ~= on or bar.White then
+				setBar(bar, on, false)
+			end
+			if index ~= lit + 1 then
+				bar.Track.BackgroundColor3 = BAR_OFF
+			end
+		end
+		view.NextBar = if lit < bars then lit + 1 else 0
 	end
 
 	local function paintProgress(view: CardView)
 		local progress = SkillCards.progress(ranks[view.Node.Id] or 0, lastRank(view.Node))
 		if not view.Flashing then
-			paintBars(view, progress.Bars, progress.Lit, false)
+			paintBars(view, progress.Bars, progress.Lit)
 		end
 		for index, star in view.StarImages do
 			local step = SkillCards.starStep(progress.Stars, index)
@@ -748,8 +846,23 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		local need = textWidth(now, size) + (if showNext then textWidth(after, size) + arrow + 2 * gap else 0)
 		local fit = math.min(1, view.ValueRoom / math.max(need, 1))
 		size = math.floor(size * fit)
-		arrow = math.floor(arrow * fit);
-		(view.Value:FindFirstChildOfClass("UIListLayout") :: UIListLayout).Padding = UDim.new(0, math.floor(gap * fit))
+		arrow = math.floor(arrow * fit)
+		gap = math.floor(gap * fit)
+		local nowWidth, nextWidth = textWidth(now, size), if showNext then textWidth(after, size) else 0
+		local width = view.Slot.Size.X.Offset * view.Value.Size.X.Scale + view.Value.Size.X.Offset
+		local x = (width - nowWidth - (if showNext then nextWidth + arrow + 2 * gap else 0)) * view.ValueAlign
+		local nowAt = UDim2.new(0, x + nowWidth / 2, 0.5, 0)
+		-- Only a new place moves it: sliding there (slideValue), it is left alone.
+		if view.NowAt ~= nowAt then
+			view.NowAt = nowAt
+			Spring.stop(view.Now)
+			view.Now.Position = nowAt
+			view.Now.TextColor3 = WHITE
+		end
+		view.Now.Size = UDim2.new(0, nowWidth + 10, 1, 0)
+		view.Arrow.Position = UDim2.new(0, x + nowWidth + gap + arrow / 2, 0.5, 0)
+		view.Next.Position = UDim2.new(0, x + nowWidth + arrow + 2 * gap + nextWidth / 2, 0.5, 0)
+		view.Next.Size = UDim2.new(0, nextWidth + 10, 1, 0)
 		view.Now.Text = now
 		view.Now.TextSize = size
 		view.Next.Text = after
@@ -803,7 +916,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 		local count = 0
 		if view.Hero and state == "Ready" then
-			count = SkillConfig.affordable(node, rank, player:GetAttribute("CE") or 0, capOf(node) - rank, costOverride(node.Id), rebirths())
+			count = SkillConfig.affordable(node, rank, budget(), capOf(node) - rank, costOverride(node.Id), rebirths())
 		end
 		view.Plus.Visible = count > 1
 		if count > 1 then
@@ -825,9 +938,10 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			top, low = top:Lerp(bright.Track, 0.72), low:Lerp(bright.Track, 0.72)
 		end
 		view.Paint.Color = ColorSequence.new(top, low)
+		view.Rays:SetAttribute("Rest", if closed then 0.9 else 0.6)
 		view.Rays.ImageTransparency = if closed then 0.9 else 0.6
-		if view.Icon then
-			view.Icon.ImageColor3 = if closed then Color3.fromRGB(110, 104, 134) else WHITE
+		if view.Art then
+			view.Art.Image.ImageColor3 = if closed then Color3.fromRGB(110, 104, 134) else WHITE
 		end
 		view.Name.TextColor3 = if closed then bright.TextSoft else WHITE
 	end
@@ -936,8 +1050,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		for index, view in page.Cards do
 			resetAnchors(view)
 			if index == 1 then
-				hero.Frame.Size = UDim2.fromOffset(heroSize.X, heroSize.Y)
-				hero.Frame.Position = UDim2.fromOffset(heroSize.X / 2, heroSize.Y / 2)
+				hero.Slot.Size = UDim2.fromOffset(heroSize.X, heroSize.Y)
+				hero.Slot.Position = UDim2.fromOffset(heroSize.X / 2, heroSize.Y / 2)
 				placeHero(hero, heroSize.Y, compact)
 			else
 				local column, row = (index - 2) % columns, (index - 2) // columns
@@ -946,12 +1060,13 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 				local smallWidth = (area.X - gap * (inRow - 1)) / inRow
 				local x = (if compact then heroSize.X + gap else 0) + column * (smallWidth + gap)
 				local y = (if compact then 0 else heroSize.Y + gap) + row * (smallHeight + gap)
-				view.Frame.Size = UDim2.fromOffset(smallWidth, smallHeight)
-				view.Frame.Position = UDim2.fromOffset(x + smallWidth / 2, y + smallHeight / 2)
+				view.Slot.Size = UDim2.fromOffset(smallWidth, smallHeight)
+				view.Slot.Position = UDim2.fromOffset(x + smallWidth / 2, y + smallHeight / 2)
 				placeSmall(view, smallWidth, smallHeight, compact)
 			end
+			centrePrice(view)
 			-- Titles that would run off their card get smaller.
-			local nameRoom = view.Frame.Size.X.Offset + view.Name.Size.X.Offset
+			local nameRoom = view.Slot.Size.X.Offset + view.Name.Size.X.Offset
 			local need = textWidth(view.Name.Text, view.Name.TextSize)
 			view.Name.TextSize = math.floor(view.Name.TextSize * math.min(1, nameRoom / math.max(need, 1)))
 		end
@@ -960,9 +1075,18 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	UIKit.watchCompact(layout)
 
-	function showTab(id: string)
+	-- `opening`: the menu just opened, so the cards come up from below; between tabs they come from the
+	-- side the tab is on.
+	function showTab(id: string, opening: boolean?)
 		stopHold()
+		table.clear(waiting)
 		combo = 0
+		sparkLayer:ClearAllChildren()
+		local was, is = 1, 1
+		for index, info in SkillCards.Tabs do
+			was = if info.Id == tab then index else was
+			is = if info.Id == id then index else is
+		end
 		tab = id
 		closeNotes()
 		local page = pages[id]
@@ -988,8 +1112,27 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		laidOut = ""
 		layout()
 		refresh()
+		local from = if opening or was == is then Vector2.new(0, 90) else Vector2.new(if is > was then 150 else -150, 0)
 		for index, view in page.Cards do
-			Motion.pop(view.Frame, (index - 1) * 0.04, 0.75)
+			local wait = (index - 1) * DEAL_EVERY
+			CardMotion.deal(view.Frame, wait, from)
+			view.Heat = 0
+			-- Its bars pour in and its stars pop up as it lands.
+			for step, bar in view.BarViews do
+				if bar.On then
+					setBar(bar, true, false, 0.12, wait + 0.14 + step * 0.035)
+				end
+			end
+			for place, star in view.StarImages do
+				if star.ImageColor3 ~= STAR_EMPTY and not calm() then
+					Motion.pop(star, wait + 0.16 + place * 0.04, 0.2)
+				end
+			end
+		end
+		local mark = tabViews[is].Icon
+		if mark and not opening and not calm() then
+			Motion.punch(mark, 7)
+			Motion.shake(mark, 200)
 		end
 	end
 
@@ -1011,12 +1154,15 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			end
 			return false
 		end
-		inFlight = view.Node.Id
-		-- Press feedback right away; the reward lands with the server's answer.
-		if view.Icon then
-			Motion.punch(view.Icon, 2)
-		end
-		send("Buy", view.Node.Id, 1)
+		local id = view.Node.Id
+		local old = ranks[id] or 0
+		local cost = quote(view.Node)
+		local nextAt = view.Next.Position
+		ranks[id] = old + 1
+		buying = { Id = id, Rank = old + 1, Cost = cost }
+		refresh()
+		celebrate(view, old, nextAt)
+		send("Buy", id, 1)
 		return true
 	end
 
@@ -1037,16 +1183,21 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		-- A hold keeps buying until you let go, slide off the card or run out of CE (or hit the
 		-- Rebirth cap).
 		task.delay(HOLD_DELAY, function()
+			local every = HOLD_EVERY
 			while holding == view and holdToken == token and window.Visible do
-				if not pointerOn(view.Frame, input) then
+				if not pointerOn(view.Slot, input) then
 					stopHold()
 					break
+				elseif inFlight then
+					-- The server is still answering: go on the moment it has, so the beat stays even.
+					task.wait()
 				elseif tryBuy(view, true) then
 					view.Held += 1
-				elseif not inFlight then
+					task.wait(every)
+					every = math.max(HOLD_FASTEST, every * 0.92)
+				else
 					break
 				end
-				task.wait(HOLD_EVERY)
 			end
 		end)
 	end
@@ -1076,79 +1227,82 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	---------------------------------------------------------------------------------------------
 	-- The reward.
 	---------------------------------------------------------------------------------------------
-	local function sparks(at: GuiObject, count: number, reach: number, size: number, color: Color3)
-		if Settings.LowEffects() or stage.Size.X.Offset <= 0 then
-			return
-		end
-		local perUnit = stage.AbsoluteSize.X / stage.Size.X.Offset
-		if perUnit <= 0 then
-			return
-		end
-		local from = (at.AbsolutePosition + at.AbsoluteSize / 2 - stage.AbsolutePosition) / perUnit
-		for index = 1, count do
-			local angle = (index + math.random() * 0.6) / count * math.pi * 2
-			local far = reach * (0.6 + math.random() * 0.5)
-			local spark = UIKit.create("ImageLabel", {
-				Name = "Spark",
-				Image = UIKit.Images.Star,
-				ImageColor3 = color,
-				BackgroundTransparency = 1,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(from.X, from.Y),
-				Size = UDim2.fromOffset(size, size),
-				Rotation = math.random(0, 70),
-				ZIndex = 50,
-				Parent = sparkLayer,
-			})
-			local tween = TweenService:Create(spark, TweenInfo.new(0.5 + math.random() * 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-				Position = UDim2.fromOffset(from.X + math.cos(angle) * far, from.Y + math.sin(angle) * far),
-				Rotation = spark.Rotation + 160,
-				ImageTransparency = 1,
-				Size = UDim2.fromOffset(size * 0.5, size * 0.5),
-			})
-			tween.Completed:Once(function()
-				spark:Destroy()
-			end)
-			tween:Play()
-		end
+	-- The middle of `gui` on the spark layer, in stage units.
+	local function spot(gui: GuiObject): Vector2?
+		return CardMotion.pointOn(sparkLayer, gui, stage.Size.X.Offset)
 	end
 
-	-- The row stays lit in white for a moment, then starts again; the new star slams on from big.
+	-- Its tab is the one you see: a reward still running when you switch tabs stays off the new one.
+	local function onStage(view: CardView): boolean
+		local page = pages[tab]
+		return page ~= nil and view.Slot.Parent == page.Frame
+	end
+
+	-- The row stays lit in white and hops, bar after bar, then pours out again; the new star slams on
+	-- from big.
 	local function starUp(view: CardView, rank: number, compact: boolean)
 		local last = lastRank(view.Node)
 		local full = SkillCards.progress(rank - 1, last)
 		local stars = SkillCards.progress(rank, last).Stars
+		if calm() then
+			-- Low effects: the result at once (refresh has painted it).
+			Sounds.Play("Shine", nil, 1 + math.min(stars, 12) * 0.03)
+			return
+		end
+		local refused = refusals
 		view.Flash += 1
 		local flash = view.Flash
 		view.Flashing = true
-		paintBars(view, full.Bars, full.Bars, true)
-		Motion.punch(view.Bars, 1.2)
+		view.NextBar = 0
+		for index = 1, full.Bars do
+			local bar = view.BarViews[index]
+			setBar(bar, true, true, if index == full.Bars then BAR_FILL else nil)
+			task.delay(BAR_FILL + index * ROW_HOP, function()
+				if view.Flash == flash and view.Flashing then
+					Motion.punch(bar.Track, 7)
+				end
+			end)
+		end
 		task.delay(ROW_FLASH, function()
-			if view.Flash == flash then
-				view.Flashing = false
-				paintProgress(view)
+			if view.Flash ~= flash then
+				return
 			end
+			for index = full.Bars, 1, -1 do
+				setBar(view.BarViews[index], false, false, 0.1, (full.Bars - index) * 0.02)
+			end
+			view.Flashing = false
+			paintProgress(view)
 		end)
 		local star = view.StarImages[SkillCards.newestStar(stars)]
-		if star and calm() then
-			Sounds.Play("Shine", nil, 1 + math.min(stars, 12) * 0.03)
-		elseif star then
-			local scale = star:FindFirstChildOfClass("UIScale") or UIKit.create("UIScale", { Name = "Juice", Parent = star })
-			scale.Scale = 4
-			star.ImageTransparency = 0.6
+		if star then
+			local scale = Motion.scaleOf(star) :: UIScale
+			Spring.stop(scale)
+			scale.Scale = 4.5
+			star.ImageTransparency = 0.7
+			star.Rotation = -70
 			star.ZIndex = 9
-			TweenService:Create(star, TweenInfo.new(STAR_FLY), { ImageTransparency = 0 }):Play()
-			local slam = TweenService:Create(scale, TweenInfo.new(STAR_FLY, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1 })
+			local fly = TweenInfo.new(STAR_FLY, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			TweenService:Create(star, fly, { ImageTransparency = 0, Rotation = 0 }):Play()
+			local slam = TweenService:Create(scale, fly, { Scale = 1 })
 			slam.Completed:Once(function(state)
 				if state ~= Enum.PlaybackState.Completed then
 					return
 				end
 				star.ZIndex = 1
-				Motion.punch(star, 5)
-				Motion.punch(view.Frame, 0.6)
-				Motion.shine(view.Frame, 0.6)
+				if refusals ~= refused or not onStage(view) then
+					return
+				end
+				Motion.punch(star, 6)
+				-- The whole card takes the hit.
+				Motion.punch(view.Frame, 0.7)
+				Spring.impulse(view.Frame, 5, 0.3, { Rotation = if math.random() < 0.5 then 28 else -28 })
+				Motion.shine(view.Frame, 0.55)
 				Sounds.Play("Shine", nil, 1 + math.min(stars, 12) * 0.03)
-				sparks(star, 12, if compact then 50 else 100, if compact then 15 else 28, STAR_COLORS[1])
+				local at = spot(star)
+				if at then
+					CardMotion.ring(sparkLayer, at, if compact then 110 else 210, STAR_COLORS[1], if compact then 5 else 9)
+					CardMotion.burst(sparkLayer, at, 14, if compact then 55 else 110, if compact then 16 else 30, STAR_COLORS[1])
+				end
 			end)
 			slam:Play()
 		end
@@ -1188,44 +1342,88 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end)
 	end
 
-	local function celebrate(nodeId: string, before: { [string]: number })
-		local view = byNode[nodeId]
-		local old = before[nodeId] or 0
-		local new = ranks[nodeId] or 0
-		if not view or new <= old then
+	-- The number you were shown in yellow moves over and becomes the one you have; a new one pops up
+	-- once it is out of the way. `quick`: bought so soon after the last that the two would run into each
+	-- other, so the numbers count up where they stand.
+	local function slideValue(view: CardView, nextAt: UDim2, quick: boolean)
+		if calm() or not view.Value.Visible then
 			return
 		end
+		Spring.stop(view.Now)
+		view.Now.Position = if quick then view.NowAt else nextAt
+		view.Now.TextColor3 = NEXT_COLOR
+		Spring.target(view.Now, 2.2, 1, { TextColor3 = WHITE })
+		Motion.punch(view.Now, if quick then 4 else 3.5)
+		if not quick then
+			Spring.target(view.Now, 4.6, 0.72, { Position = view.NowAt })
+		end
+		for _, each in { view.Arrow, view.Next } :: { GuiObject } do
+			if quick then
+				Motion.pop(each, 0, 1)
+			else
+				Motion.pop(each, 0.11, 0)
+			end
+		end
+		if quick then
+			Motion.punch(view.Next, 2)
+		end
+	end
+
+	-- Rank `old` + 1 of `view`'s upgrade was just bought; `nextAt` is where its value stood in yellow.
+	function celebrate(view: CardView, old: number, nextAt: UDim2)
+		local nodeId = view.Node.Id
+		local new = old + 1
+		local refused = refusals
 		local compact = UIKit.isCompact()
 		local now = os.clock()
 		combo = if now - comboAt < COMBO_SECONDS then combo + 1 else 0
+		local quick = now - comboAt < QUICK_SECONDS
 		comboAt = now
 		Sounds.Play("Upgrade", nil, 1 + math.min(combo, 12) * 0.045)
 		local last = lastRank(view.Node)
 		local was, is = SkillCards.progress(old, last), SkillCards.progress(new, last)
-		-- Bought for a tab that was left meanwhile: the sound is enough.
-		local page = view.Frame.Parent
-		if not window.Visible or not (page and (page :: Frame).Visible) then
-			return
-		end
+		view.Heat = math.min(1, view.Heat + 0.4)
 		-- The next buy ends the full row's flash, so its own bar shows at once.
 		if view.Flashing then
 			view.Flash += 1
 			view.Flashing = false
 			paintProgress(view)
 		end
-		Motion.punch(view.Now, 3)
-		if view.Icon then
-			Motion.punch(view.Icon, 3)
+		slideValue(view, nextAt, quick)
+		-- The CE leaves the price and goes into the picture, which takes it with a gulp.
+		local art = view.Art
+		if not calm() then
+			Motion.punch(view.Price, -1.4)
+		end
+		local coin = view.PriceIcon
+		local from, to = coin and spot(coin), art and spot(art.Holder)
+		if art and coin and from and to then
+			CardMotion.fly(sparkLayer, from, to, 3, if compact then 26 else 46, Icons.id("CursedEnergy") or coin.Image, function(index: number)
+				if not onStage(view) then
+					return
+				end
+				CardMotion.squash(art, if index == 1 then 1 else 0.45, quick)
+				if index == 1 and combo == 0 then
+					CardMotion.ring(sparkLayer, to, art.Holder.Size.X.Offset * 1.35, WHITE, if compact then 4 else 6)
+				end
+			end)
 		end
 		if is.Stars > was.Stars then
 			starUp(view, new, compact)
-		else
-			local bar = view.BarFills[is.Lit]
-			if bar and is.Lit > 0 then
-				Motion.flash(bar, WHITE, 0)
-				Motion.punch(bar, 6)
-				sparks(bar, 6, if compact then 26 else 54, if compact then 10 else 19, STAR_COLORS[1])
-			end
+		elseif is.Lit > 0 then
+			local bar = view.BarViews[is.Lit]
+			setBar(bar, true, false, BAR_FILL)
+			task.delay(BAR_FILL, function()
+				if not bar.On or calm() or not onStage(view) then
+					return
+				end
+				Motion.flash(bar.Track, WHITE, 0)
+				Motion.punch(bar.Track, 7)
+				local at = spot(bar.Track)
+				if at then
+					CardMotion.burst(sparkLayer, at, 6, if compact then 28 else 56, if compact then 11 else 20, STAR_COLORS[1])
+				end
+			end)
 		end
 		if new >= last then
 			floatWord(view, "MAX!")
@@ -1235,7 +1433,17 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			for _, other in byNode do
 				if other.Node.Requires == nodeId and other.Frame.Visible and nodeState(other.Node) ~= "Gated" then
 					task.delay(0.25, function()
-						Motion.pop(other.Frame, 0, 0.8)
+						if refusals ~= refused or not onStage(other) then
+							return
+						end
+						if not calm() then
+							Motion.pop(other.Frame, 0, 0.8)
+							Motion.flash(other.Frame, WHITE, 0.1)
+							Motion.shine(other.Frame, 0.8)
+							if other.Art then
+								CardMotion.hop(other.Art, 1.4)
+							end
+						end
 						floatWord(other, "NEW!")
 					end)
 				end
@@ -1243,24 +1451,37 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 	end
 
+	-- A buy the server did not take: what is left of its reward goes away and the row shows the truth.
+	local function takeBack(id: any)
+		refusals += 1
+		local view = byNode[id]
+		if not view then
+			return
+		end
+		sparkLayer:ClearAllChildren()
+		view.Flash += 1
+		view.Flashing = false
+		paintProgress(view)
+		for _, word in view.Frame:GetChildren() do
+			if word.Name == "Word" then
+				word:Destroy()
+			end
+		end
+	end
+
 	function send(action: string, ...: any)
 		local args = table.pack(...)
-		-- Ranks before the call: the Skill_<id> attribute usually lands before the reply.
-		local before = table.clone(ranks)
-		local nodeId = args[1]
-		inFlight = if action == "Buy" then nodeId else action
+		inFlight = if action == "Buy" then args[1] else action
 		task.spawn(function()
 			local ok, result = pcall(function()
 				return SkillAction:InvokeServer(action, table.unpack(args, 1, args.n))
 			end)
 			inFlight = nil
+			buying = nil
 			if ok and type(result) == "table" and type(result.State) == "table" then
 				ranks = result.State.Ranks or ranks
 				refresh()
 				if action ~= "Buy" or result.Ok then
-					if action == "Buy" then
-						celebrate(nodeId, before)
-					end
 					-- Taps from meanwhile, in order.
 					while #waiting > 0 do
 						local nextView = byNode[table.remove(waiting, 1) :: string]
@@ -1271,7 +1492,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 				else
 					stopHold()
 					table.clear(waiting)
-					local view = byNode[nodeId]
+					takeBack(args[1])
+					local view = byNode[args[1]]
 					if view then
 						Motion.deny(view.Price)
 					end
@@ -1280,38 +1502,78 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 					end
 				end
 			else
+				-- No answer: back to what the server last said.
 				stopHold()
 				table.clear(waiting)
+				readAttributes()
+				refresh()
+				takeBack(args[1])
 			end
 		end)
 	end
 
-	-- The sunbursts turn, and the picture of what you can buy sways.
-	table.insert(outside, RunService.Heartbeat:Connect(function(dt)
+	-- What makes the menu alive while you look at it: the pictures float (yours to buy: livelier), the
+	-- sunbursts turn (faster after a buy), the bar your next tap fills breathes, and every few seconds
+	-- the cards you can buy call, one after the other.
+	table.insert(outside, RunService.RenderStepped:Connect(function(dt)
 		local page = pages[tab]
-		if not window.Visible or not page or Settings.LowEffects() then
+		if not window.Visible or not page or calm() then
 			return
 		end
+		local before = clock
 		clock += dt
+		local breath = 0.5 - 0.5 * math.cos(clock * 5)
+		local turn = 0
 		for index, view in page.Cards do
-			view.Rays.Rotation = (view.Rays.Rotation + dt * 14) % 360
-			if view.Icon then
-				view.Icon.Rotation = if view.State == "Ready" then math.sin(clock * 2.2 + index * 1.7) * 6 else 0
+			local ready = view.State == "Ready"
+			local closed = view.State == "Locked"
+			view.Heat *= math.exp(-dt * 1.8)
+			view.Rays.Rotation = (view.Rays.Rotation + dt * (14 + 190 * view.Heat)) % 360
+			local rest = (view.Rays:GetAttribute("Rest") or 0.6) :: number
+			view.Rays.ImageTransparency = rest - (rest - 0.1) * view.Heat
+			if view.Art then
+				CardMotion.idle(view.Art, clock, index, if closed then 0 elseif view.Hover then 1.7 elseif ready then 1.2 else 0.55, dt)
+			end
+			local nextBar = view.BarViews[view.NextBar]
+			if nextBar then
+				nextBar.Track.BackgroundColor3 = if ready then BAR_OFF:Lerp(BAR_NEXT, breath) else BAR_OFF
+			end
+			if ready then
+				turn += 1
+				if CardMotion.calls(before, clock, turn) and view.Heat < 0.1 then
+					Motion.shine(view.Price, 0.6)
+					if view.Art then
+						CardMotion.hop(view.Art, 0.8)
+					end
+				end
 			end
 		end
 	end))
 
 	-- Ranks also come from the Skill_<id> attributes (rebirth, data reset, debug) so the cards are
 	-- right before Get answers and while the menu stays open.
-	local function readAttributes()
+	function readAttributes()
 		for _, node in SkillConfig.Nodes do
 			local value = player:GetAttribute(`Skill_{node.Id}`)
 			if type(value) == "number" then
+				if buying and buying.Id == node.Id then
+					if value >= buying.Rank then
+						-- The server has taken the price: it is out of your CE now.
+						buying.Cost = 0
+					else
+						value = buying.Rank
+					end
+				end
 				ranks[node.Id] = value
 			end
 		end
 	end
 	readAttributes()
+	local pictures = { "CursedEnergy", "Lock" }
+	for _, node in SkillConfig.Nodes do
+		table.insert(pictures, node.Icon)
+	end
+	CardMotion.preload(pictures)
 	for _, node in SkillConfig.Nodes do
 		table.insert(outside, player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(function()
 			readAttributes()
@@ -1337,7 +1599,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	return {
 		Toggle = function()
 			if UIKit.toggle(window) then
-				showTab(tab)
+				showTab(tab, true)
 				-- A purchase still on its way answers with the fresh ranks itself.
 				if not inFlight then
 					send("Get")

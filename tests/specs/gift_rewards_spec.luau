@@ -177,6 +177,10 @@ return {
 			expect.equal(GiftRewards.slipTier("Epic", 2, floors, ids), "Epic", "Epic at Rebirth 2")
 			expect.equal(GiftRewards.slipTier("Rare", 3, floors, ids), "Legendary", "Legendary from Rebirth 3")
 			expect.equal(GiftRewards.slipTier("Legendary", 0, floors, ids), "Legendary", "a higher gift tier wins")
+			expect.equal(GiftRewards.slipTier("Legendary", 9, floors, ids), "Legendary", "still Legendary at Rebirth 9")
+			expect.equal(GiftRewards.slipTier("Rare", 10, floors, ids), "Mythic", "Mythic from Rebirth 10")
+			expect.equal(GiftRewards.slipTier("Rare", 10, floors, ids, true), "Legendary", "a held slip never turns Mythic")
+			expect.equal(GiftRewards.slipTier("Mythic", 0, floors, ids, true), "Mythic", "a held Mythic stays")
 			for _, floor in floors do
 				expect.truthy(table.find(ids, floor.Tier) ~= nil, `floor tier {floor.Tier} exists`)
 			end

@@ -168,6 +168,10 @@ Config.Sounds = {
 	Shine = { Id = "rbxassetid://132381858621446", Volume = 0.10 },
 	Seal = { Id = "rbxassetid://127907930462931", Volume = 0.07 },
 	Collect = { Id = "rbxassetid://96524940709824", Volume = 0.03 },
+	-- Drinking a potion in the Backpack ("Cartoon Cork Pop", "Cartoon Gulp Drink", SillyString940; 0.2 s,
+	-- they start at once, which the recorded ones don't).
+	Cork = { Id = "rbxassetid://103749435648605", Volume = 0.14 },
+	Gulp = { Id = "rbxassetid://122551265076676", Volume = 0.15 },
 	ReelTick = { Id = "rbxassetid://75458150587771", Volume = 0.04, Gap = 0.03 },
 	ReelLand = { Id = "rbxassetid://115778296381875", Volume = 0.04 },
 	-- Hunt (Spirit Sight, pulse, signals, bind)
@@ -541,11 +545,18 @@ Config.LoginRelic = { Id = "FlameNichirenBlade", Mutation = "Sunlit" }
 
 -- Dec 11 (Denis's playtest: "by the time i unlocked the rare slip ... i was already on
 -- legendaries"): a Fortune Slip never lands below these tiers once you have Rebirthed this often
--- (GiftRewards.slipTier). The gift's own tier wins when it is higher. Slips you hold are lifted too.
+-- (GiftRewards.slipTier). The gift's own tier wins when it is higher. Slips you hold are lifted too,
+-- unless the floor is NewOnly.
+-- Mythic from Rebirth 10 (Dec 30, Denis: "high rebirths yes"): a player rolls 4-10 Mythics an hour
+-- there and about 30 an hour from Rebirth 13 on, so later it would be worth nothing. Only for slips
+-- given from then on: with 60 simulated players per rule, saving slips up for Rebirth 10 reached
+-- Rebirth 14 about an hour sooner when they all turned Mythic; without that, Rebirth times stay
+-- within the noise of having no Mythic slips.
 Config.SlipFloors = {
 	{ Rebirths = 1, Tier = "Epic" },
 	{ Rebirths = 3, Tier = "Legendary" },
-}
+	{ Rebirths = 10, Tier = "Mythic", NewOnly = true },
+} :: { { Rebirths: number, Tier: string, NewOnly: boolean? } }
 
 -- Low-key tips in the chat now and then (ChatTips; Dec 14, Denis: "put certain tips in chat from
 -- time to time, some that are more lowkey and not really explained"). A quiet line, no "TIP:", in a

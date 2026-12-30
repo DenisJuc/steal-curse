@@ -68,6 +68,8 @@ return {
 			expect.equal(items.SlipMythic, 1, "a Mythic slip stays")
 			expect.equal(items.LuckPotion, 3, "potions untouched")
 			expect.truthy(not ItemConfig.liftSlips(items, "Legendary"), "nothing left to lift")
+			expect.truthy(ItemConfig.liftSlips(items, "Mythic"), "tenth Rebirth")
+			expect.equal(items.SlipMythic, 5, "all of them are Mythic now")
 		end,
 	},
 	{

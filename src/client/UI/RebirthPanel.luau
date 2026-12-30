@@ -11,6 +11,7 @@ local ClientSettings = require(ReplicatedStorage.Shared.ClientSettings)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Economy = require(ReplicatedStorage.Shared.Economy)
 local Format = require(ReplicatedStorage.Shared.Format)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local RarityConfig = require(ReplicatedStorage.Shared.RarityConfig)
 local Rebirth = require(ReplicatedStorage.Shared.Rebirth)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
@@ -26,7 +27,7 @@ local ARROW = "\u{2192}"
 local CONFIRM_SECONDS = 4
 local LINE_HEIGHT = 30
 local PROGRESS_HEIGHT = 36
--- "Unlocks" row: what the next Rebirth opens (luck rank cap, pedestal level cap, a slot).
+-- "Unlocks" row: what the next Rebirth opens (luck rank cap, pedestal level cap, a slot, better slips).
 local UNLOCK_HEIGHT = 34
 -- "Within reach" pill under it (Config.RebirthChase): the next big find to aim for.
 local CHASE_HEIGHT = 34
@@ -218,21 +219,35 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 	list(0.5, "Keep", colors.Jade, KEEPS)
 
 	-- One chip per thing the next Rebirth unlocks: its icon, then "before -> after".
+	local unlockLayout = UIKit.create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 10),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+	local unlockFit = UIKit.create("UIScale", { Name = "Fit" })
 	local unlockRow = UIKit.create("Frame", {
 		Name = "Unlocks",
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, unlockY),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, unlockY + UNLOCK_HEIGHT / 2),
 		Size = UDim2.new(1, 0, 0, UNLOCK_HEIGHT),
 		Parent = content,
-	}, {
-		UIKit.create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 14),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
+	}, { unlockLayout, unlockFit })
+	-- Four chips (Rebirths 1 and 3) are wider than the window: the row shrinks to fit.
+	local function fitUnlocks()
+		local chips = unlockLayout.AbsoluteContentSize.X
+		if chips <= 0 then
+			return
+		end
+		local scale = math.min(1, unlockFit.Scale * content.AbsoluteWindowSize.X / (chips + 4))
+		if math.abs(scale - unlockFit.Scale) > 0.01 then
+			unlockFit.Scale = scale
+		end
+	end
+	unlockLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(fitUnlocks)
+	content:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(fitUnlocks)
 	local function unlockChip(order: number, iconKey: string, text: string)
 		local chip = UIKit.create("Frame", {
 			Name = `Unlock{order}`,
@@ -289,6 +304,13 @@ function RebirthPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: 
 		-- The Rebirth that unlocks the lantern companions says so.
 		if ClientSettings.rebirthsFor("RebirthLook", "Lanterns") == count + 1 then
 			unlockChip(4, "Rebirth", `<font color="{jade}">Lantern companions</font>`)
+		end
+		-- The Fortune Slips gifts give from then on are this tier's.
+		for _, floor in Config.SlipFloors do
+			local slip = ItemConfig.SlipByTier[floor.Tier]
+			if floor.Rebirths == count + 1 and slip then
+				unlockChip(5, slip.Icon, `<font color="#{UIKit.tierColor(floor.Tier):ToHex()}">{slip.Name}s</font>`)
+			end
 		end
 	end
 

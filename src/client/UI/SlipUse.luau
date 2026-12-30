@@ -41,7 +41,7 @@ local function heldSlip(slipId: string): ItemConfig.Slip?
 	if not slip then
 		return nil
 	end
-	local lifted = ItemConfig.SlipByTier[GiftRewards.slipTier(slip.Tier, (player:GetAttribute("Rebirths") or 0) :: any, Config.SlipFloors, tierIds)]
+	local lifted = ItemConfig.SlipByTier[GiftRewards.slipTier(slip.Tier, (player:GetAttribute("Rebirths") or 0) :: any, Config.SlipFloors, tierIds, true)]
 	for _, each in { slip, lifted } do
 		if each and ((player:GetAttribute(`Item_{each.Id}`) or 0) :: any) > 0 then
 			return each
@@ -50,7 +50,8 @@ local function heldSlip(slipId: string): ItemConfig.Slip?
 	return nil
 end
 
-function SlipUse.Use(wanted: string)
+-- `from`: the slip's picture on screen, for it to take off from.
+function SlipUse.Use(wanted: string, from: UnlockShow.Place?)
 	local slip = heldSlip(wanted)
 	if using or not slip then
 		return
@@ -58,7 +59,7 @@ function SlipUse.Use(wanted: string)
 	using = true
 	closeMenus()
 	task.spawn(function()
-		UnlockShow.BurnSlip(slip.Icon, UIKit.tierColor(slip.Tier))
+		UnlockShow.BurnSlip(slip.Icon, UIKit.tierColor(slip.Tier), from)
 		-- No other show may open over the roll: the reel holds the screen as soon as it has it.
 		rolling = true
 		local ok, result = pcall(function()

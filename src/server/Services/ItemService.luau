@@ -66,10 +66,10 @@ local function slipFor(data: any, tier: string): ItemConfig.Slip?
 	return ItemConfig.SlipByTier[GiftRewards.slipTier(tier, data.Rebirths or 0, Config.SlipFloors, TIER_IDS)]
 end
 
--- The slips held grow with your Rebirths, so a saved one is never worse than one given today.
+-- The slips held grow with your Rebirths too, up to the first NewOnly floor (Config.SlipFloors).
 local function liftSlips(player: Player)
 	local data = DataService.Get(player)
-	if data and ItemConfig.liftSlips(data.Items, GiftRewards.slipTier(TIER_IDS[1], data.Rebirths or 0, Config.SlipFloors, TIER_IDS)) then
+	if data and ItemConfig.liftSlips(data.Items, GiftRewards.slipTier(TIER_IDS[1], data.Rebirths or 0, Config.SlipFloors, TIER_IDS, true)) then
 		mirror(player)
 		DataService.RequestSave(player)
 	end
