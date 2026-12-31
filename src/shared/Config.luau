@@ -1023,7 +1023,7 @@ Config.WildFinds = {
 -- Uncommon the next one is at least Uncommon. Each tier picks one of its Rewards (by Weight):
 --   CE = minutes of the player's current income (at least MinCE), Rolls = extra discoveries,
 --   Potion = one random potion from Potions, Bundle = Items, LanternChance = a chance at one of
---   the Lanterns not owned yet.
+--   the Lanterns not owned yet, Slip = a Fortune Slip of at least that tier (Dec 31, SlipFloors).
 Config.Offerings = {
 	PityAt = 10,
 	MinCE = 1000,
@@ -1038,16 +1038,24 @@ Config.Offerings = {
 			{ Weight = 50, Rolls = { 5, 10 } },
 		},
 		Uncommon = {
-			{ Weight = 50, Potion = { "LuckPotion", "HastePotion", "FortunePotion" } },
-			{ Weight = 30, CE = { 10, 15 } },
+			{ Weight = 47, Potion = { "LuckPotion", "HastePotion", "FortunePotion" } },
+			{ Weight = 5, Slip = "Rare" },
+			{ Weight = 28, CE = { 10, 15 } },
 			{ Weight = 20, Rolls = { 20, 30 } },
 		},
+		-- The bundle, and either a lantern you don't own yet or a slip (a lantern half the time, as before).
 		Rare = {
 			{
-				Weight = 100,
+				Weight = 50,
 				CE = { 30, 45 },
 				Bundle = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 },
-				LanternChance = 0.5,
+				LanternChance = 1,
+			},
+			{
+				Weight = 50,
+				CE = { 30, 45 },
+				Bundle = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 },
+				Slip = "Epic",
 			},
 		},
 	},
@@ -1149,12 +1157,15 @@ Config.Bounties = {
 		Easy = { CEMinutes = 0.5 },
 		Medium = { CEMinutes = 1, Potion = true },
 		Hard = { CEMinutes = 2, Rolls = 15 },
-		Weekly = { CEMinutes = 6, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 } },
+		-- Dec 31 (Denis: "add some slips"): the weekly one and the day-7 chest give a Fortune Slip. Rare
+		-- here is Epic / Legendary / Mythic once you have Rebirthed (SlipFloors); a Legendary one before
+		-- that took hunters to Rebirth 6 about 25 minutes sooner in the simulation.
+		Weekly = { CEMinutes = 6, Potions = { LuckPotion = 1, HastePotion = 1, FortunePotion = 1 }, Slip = "Rare" },
 	},
 	Chests = {
 		{ Day = 3, CEMinutes = 2.5, Potions = { LuckPotion = 1 } },
 		{ Day = 5, CEMinutes = 4, Potions = { LuckPotion = 1, FortunePotion = 1 } },
-		{ Day = 7, CEMinutes = 7.5, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 } },
+		{ Day = 7, CEMinutes = 7.5, Potions = { LuckPotion = 2, HastePotion = 1, FortunePotion = 1 }, Slip = "Epic" },
 	},
 	-- stylua: ignore
 	Pool = {

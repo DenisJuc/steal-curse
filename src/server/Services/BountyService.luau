@@ -81,6 +81,10 @@ local function rewardText(player: Player, reward: Bounties.Reward): string
 	if reward.Rolls then
 		table.insert(parts, `{reward.Rolls} discoveries`)
 	end
+	local slip = reward.Slip and ItemService.SlipFor(player, reward.Slip)
+	if slip then
+		table.insert(parts, `{if slip.Tier == "Epic" then "an" else "a"} {slip.Name}`)
+	end
 	return table.concat(parts, " + ")
 end
 
@@ -95,6 +99,10 @@ local function pay(player: Player, reward: Bounties.Reward, reason: string)
 		local list = Config.Bounties.Potions
 		local id = list[rng:NextInteger(1, #list)]
 		potions[id] = (potions[id] or 0) + 1
+	end
+	local slip = reward.Slip and ItemService.SlipFor(player, reward.Slip)
+	if slip then
+		potions[slip.Id] = 1
 	end
 	if next(potions) then
 		ItemService.Grant(player, potions, reason)

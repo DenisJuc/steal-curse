@@ -1250,12 +1250,13 @@ function WardrobePanel.Start(
 	end
 	refreshBadge()
 
-	-- Newly earned titles and lanterns fly into the Wardrobe tile.
+	-- Newly earned titles and lanterns fly into the Wardrobe tile, one card at a time. They wait for
+	-- closed menus like the big banners do (Dec 31).
 	local known: { [string]: { [string]: boolean }? } = {}
-	local function flyIn(item: Item)
-		if panel.Visible or not tile.Holder.Visible then
-			return
-		end
+	local line: { Item } = {}
+	local flying = false
+	-- Returns false when a menu came up under the card (it goes back in line).
+	local function fly(item: Item): boolean
 		local card = UIKit.create("Frame", {
 			Name = "WardrobeFly",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1296,23 +1297,57 @@ function WardrobePanel.Start(
 		end
 		Motion.pop(card, 0, 0.3)
 		Sounds.Play("Shine")
-		task.delay(1.3, function()
-			if not card.Parent then
-				return
-			end
-			local target = tile.Button.AbsolutePosition + tile.Button.AbsoluteSize / 2
-			local inset = if screen.IgnoreGuiInset then Vector2.zero else game:GetService("GuiService"):GetGuiInset()
-			local goal = UDim2.fromOffset(target.X - inset.X, target.Y - inset.Y)
-			TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-				Position = goal,
-				Size = UDim2.fromOffset(44, 24),
-				BackgroundTransparency = 0.4,
-			}):Play()
-			task.delay(0.5, function()
+		local start = os.clock()
+		while os.clock() - start < 1.3 do
+			task.wait()
+			if UIKit.windowOpen(screen) then
 				card:Destroy()
-				Motion.punch(tile.Button)
-				Sounds.Play("Collect")
-			end)
+				return false
+			end
+		end
+		local target = tile.Button.AbsolutePosition + tile.Button.AbsoluteSize / 2
+		local inset = if screen.IgnoreGuiInset then Vector2.zero else game:GetService("GuiService"):GetGuiInset()
+		local goal = UDim2.fromOffset(target.X - inset.X, target.Y - inset.Y)
+		TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+			Position = goal,
+			Size = UDim2.fromOffset(44, 24),
+			BackgroundTransparency = 0.4,
+		}):Play()
+		start = os.clock()
+		while os.clock() - start < 0.5 do
+			task.wait()
+			if UIKit.windowOpen(screen) then
+				card:Destroy()
+				return true
+			end
+		end
+		card:Destroy()
+		Motion.punch(tile.Button)
+		Sounds.Play("Collect")
+		return true
+	end
+	local function flyIn(item: Item)
+		if not tile.Holder.Visible then
+			return
+		end
+		table.insert(line, item)
+		if flying then
+			return
+		end
+		flying = true
+		task.spawn(function()
+			while #line > 0 do
+				while UIKit.anyMenuOpen(screen) do
+					task.wait(0.25)
+				end
+				-- The menu that closed may have been the Wardrobe itself: what was seen there stays there.
+				local nextUp = line[1]
+				if not isNew(nextUp, seenSet()) or fly(nextUp) then
+					table.remove(line, 1)
+				end
+				task.wait(0.6)
+			end
+			flying = false
 		end)
 	end
 	local function watchNew(attribute: string, separator: string, kind: string)

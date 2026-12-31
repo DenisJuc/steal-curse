@@ -39,7 +39,7 @@ local DEAL_EVERY = 0.07
 local LEAP = 0.2
 -- A used slip's picture is off its card this long (the menu closes meanwhile).
 local AWAY = 0.7
-local STRIP_TEXT = "From Daily Login, Playtime and Mystery gifts. Rebirths make gifts give stronger slips."
+local STRIP_TEXT = "From gifts, spirit hunts, offering boxes and Bounties. The more you Rebirth, the stronger the ones you find."
 
 type Card = {
 	Slip: ItemConfig.Slip,

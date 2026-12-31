@@ -189,10 +189,17 @@ function SealUpBanner.Start(screen: ScreenGui)
 	screenGui = screen
 end
 
--- index: the new tier in Config.SealLadder.
+-- index: the new tier in Config.SealLadder. Several while one waits its turn (Luck bought rank after
+-- rank with the menu open): only the highest is shown.
+local newest: number? = nil
+
 function SealUpBanner.Show(index: number)
-	Banner.Play(`SEAL:{index}`, function()
-		play(index)
+	newest = index
+	local shown = index
+	Banner.Play("SEAL", function()
+		shown = newest or shown
+		newest = nil
+		play(shown)
 	end, 1)
 end
 

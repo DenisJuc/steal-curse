@@ -2,8 +2,12 @@
 -- Rebirth, Codex milestones, cleansed shrines, anti-AFK, depth bands). Banners queue: each plays in
 -- full (pops in, holds, shrinks away) before the next starts, and a banner with others waiting
 -- behind it is cut short, so nothing ever stacks. It never blocks clicks. Banner.Play queues a
--- custom display (ZoneUnlockBanner, SealUpBanner) in the same line. The line waits while the Upgrades
--- menu is open (a new zone's banner used to cover the luck you were buying) or a purchase show plays.
+-- custom display (ZoneUnlockBanner, SealUpBanner, EventBanner) in the same line.
+--
+-- Dec 31 (Denis: "big banner should wait for closed menu yes"): the line waits while any menu is open
+-- or a purchase show plays. A menu opened under a banner sends it off, and it comes back afterwards if
+-- it had only just started. News that gets old (another player's find, a server boost) is dropped after
+-- its KeepSeconds; Urgent ones (anti-AFK) wait for nothing.
 --
 -- Dec 5 redesign (Denis: the plain text card "looks ugly"): built from BannerArt like the zone and
 -- seal banners. An emblem (the banner's icon, or a gold-rimmed gem in its colour) pops into a
@@ -25,8 +29,10 @@ local HOLD = { [1] = 2.6, [2] = 4.2 }
 -- With another banner waiting, the current one leaves after this long.
 local BUSY_HOLD = 1.5
 local MAX_QUEUE = 4
--- The longest the line waits for the Upgrades menu or a purchase show.
-local WAIT_SECONDS = 45
+-- The line goes on this long after the last menu closed (often the next one opens right away).
+local AFTER_MENU = 0.4
+-- A banner sent off by a menu before it was up this long is shown again.
+local SEEN_SECONDS = 1.8
 local WIDTH = 600
 local EMBLEM = 64
 local GOLD = BannerArt.Gold
@@ -40,7 +46,13 @@ type Entry = {
 	Priority: number,
 	Icon: string?,
 	Play: () -> (),
+	-- os.clock() after which it is old news, and whether it goes over everything.
+	Until: number?,
+	Urgent: boolean?,
+	-- It was up long enough to be read.
+	Done: (() -> ())?,
 }
+export type Options = { KeepSeconds: number?, Urgent: boolean?, Done: (() -> ())? }
 
 local screenGui: ScreenGui? = nil
 local queue: { Entry } = {}
@@ -278,9 +290,43 @@ local function playText(entry: Entry)
 	BannerArt.finish(root, juice, 0, halo.Stop)
 end
 
+local menuSeen = -math.huge
+
+local function menuOpen(): boolean
+	return screenGui ~= nil and UIKit.windowOpen(screenGui)
+end
+
 local function blocked(): boolean
-	local upgrades = if screenGui then screenGui:FindFirstChild("SkillsMenu") else nil
-	return UnlockShow.IsPlaying() or (upgrades ~= nil and (upgrades :: GuiObject).Visible)
+	if menuOpen() then
+		menuSeen = os.clock()
+	end
+	return os.clock() - menuSeen < AFTER_MENU or UnlockShow.IsPlaying()
+end
+
+-- The next one that may play now, taken out of the line.
+local function pick(): Entry?
+	local now = os.clock()
+	for index = #queue, 1, -1 do
+		local stop = queue[index].Until
+		if stop and now > stop then
+			table.remove(queue, index)
+		end
+	end
+	for index, entry in queue do
+		if entry.Urgent then
+			return table.remove(queue, index)
+		end
+	end
+	return if blocked() then nil else table.remove(queue, 1)
+end
+
+local function waitingFor(key: string): boolean
+	for _, entry in queue do
+		if entry.Key == key then
+			return true
+		end
+	end
+	return false
 end
 
 local playNext: () -> ()
@@ -290,32 +336,55 @@ function playNext()
 		return
 	end
 	waiting = true
-	local stopAt = os.clock() + WAIT_SECONDS
-	while #queue > 0 and blocked() and os.clock() < stopAt do
-		task.wait(0.2)
+	local entry = pick()
+	while not entry and #queue > 0 do
+		task.wait(0.1)
+		entry = pick()
 	end
 	waiting = false
-	local entry = table.remove(queue, 1)
 	if not entry then
 		return
 	end
 	playing = entry
+	local done, again = false, false
 	task.spawn(function()
 		local ok, err = pcall(entry.Play)
 		if not ok then
 			warn("[Banner]", err)
 		end
+		done = true
 		playing = nil
+		if not again then
+			if entry.Done then
+				entry.Done()
+			end
+		elseif not waitingFor(entry.Key) then
+			table.insert(queue, 1, entry)
+		end
 		playNext()
 	end)
+	-- A menu that opens now gets the screen.
+	local start = os.clock()
+	while not done and not entry.Urgent do
+		if menuOpen() then
+			again = os.clock() - start < SEEN_SECONDS
+			BannerArt.away()
+			break
+		end
+		task.wait()
+	end
 end
 
 local function enqueue(entry: Entry)
 	table.insert(queue, entry)
 	while #queue > MAX_QUEUE do
+		-- News goes before what is yours, then the least important.
+		local function worth(queued: Entry): number
+			return queued.Priority + (if queued.Until then 0 else 10) + (if queued.Urgent then 100 else 0)
+		end
 		local drop = 1
 		for index, queued in queue do
-			if queued.Priority < queue[drop].Priority then
+			if worth(queued) < worth(queue[drop]) then
 				drop = index
 			end
 		end
@@ -329,19 +398,27 @@ function Banner.Start(screen: ScreenGui)
 end
 
 -- A custom display in the banner line: `play` runs when its turn comes and returns when done.
--- `key` skips a duplicate already waiting.
-function Banner.Play(key: string, play: () -> (), priority: number?)
-	for _, entry in queue do
-		if entry.Key == key then
-			return
-		end
+-- `key` skips a duplicate already waiting. `play` can run twice (a menu sent it off early).
+function Banner.Play(key: string, play: () -> (), priority: number?, options: Options?)
+	if waitingFor(key) then
+		return
 	end
-	enqueue({ Key = key, Text = "", Color = GOLD, Priority = priority or 1, Play = play })
+	local keep = options and options.KeepSeconds
+	enqueue({
+		Key = key,
+		Text = "",
+		Color = GOLD,
+		Priority = priority or 1,
+		Play = play,
+		Until = if keep then os.clock() + keep else nil,
+		Urgent = options and options.Urgent,
+		Done = options and options.Done,
+	})
 end
 
 -- priority: 1 = normal, 2 = important (rare finds, rebirth, events); low ones are dropped first.
 -- icon: an IconAssets.Color key for the emblem (a gem in `color` without one).
-function Banner.Show(title: string, text: string, color: Color3, priority: number?, icon: string?)
+function Banner.Show(title: string, text: string, color: Color3, priority: number?, icon: string?, options: Options?)
 	-- Skip a duplicate of what's already playing or last in the queue.
 	local last = queue[#queue]
 	if last and last.Key == title and last.Text == text then
@@ -350,6 +427,7 @@ function Banner.Show(title: string, text: string, color: Color3, priority: numbe
 	if playing and playing.Key == title and playing.Text == text then
 		return
 	end
+	local keep = options and options.KeepSeconds
 	local entry: Entry
 	entry = {
 		Key = title,
@@ -360,6 +438,8 @@ function Banner.Show(title: string, text: string, color: Color3, priority: numbe
 		Play = function()
 			playText(entry)
 		end,
+		Until = if keep then os.clock() + keep else nil,
+		Urgent = options and options.Urgent,
 	}
 	enqueue(entry)
 end

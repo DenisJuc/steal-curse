@@ -41,7 +41,16 @@ function ZoneBeacon.Start()
 			end
 		end
 		local minutes = Format.duration(Config.ZoneEvents.Duration)
-		EventBanner.Show(event.Name, `{event.Effect} for everyone  \u{00B7}  {minutes}`, color, icon)
+		EventBanner.Show(event.Name, function(): string?
+			local ends = workspace:GetAttribute(`ZoneEventEnds_{event.Id}`)
+			local left = if type(ends) == "number" then ends - workspace:GetServerTimeNow() else 0
+			if left < 20 then
+				return nil
+			end
+			-- Shown late (a menu was open): what is left of it.
+			local time = if left > Config.ZoneEvents.Duration - 10 then minutes else `{Format.duration(left)} left`
+			return `{event.Effect} for everyone  \u{00B7}  {time}`
+		end, color, icon)
 		chat(`{event.Name}! {event.Effect} for everyone in the server, anywhere, for {minutes}.`, color)
 		Sounds.Play("EventStart")
 	end

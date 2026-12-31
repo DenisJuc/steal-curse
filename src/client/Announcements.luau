@@ -29,6 +29,8 @@ local PurchaseThanks = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("P
 -- How long the rest of a Starter Pack waits for its relic's card (a pack handed out on joining shows
 -- after the intro).
 local PACK_SECONDS = 180
+-- A banner about somebody else that waited longer than this (a menu was open) is old news.
+local NEWS_SECONDS = 60
 
 local Announcements = {}
 
@@ -209,7 +211,7 @@ function Announcements.Start(callbacks: { CloseMenus: () -> () })
 		if type(name) ~= "string" or type(seconds) ~= "number" or buyerId == Players.LocalPlayer.UserId then
 			return
 		end
-		Banner.Show("SERVER LUCK!", `{name} boosted everyone's luck x2 for {Format.duration(seconds)}`, UIKit.Colors.Gold, 2, "PotionLuck")
+		Banner.Show("SERVER LUCK!", `{name} boosted everyone's luck x2 for {Format.duration(seconds)}`, UIKit.Colors.Gold, 2, "PotionLuck", { KeepSeconds = NEWS_SECONDS })
 	end)
 	Announce.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" or type(payload.Id) ~= "string" or type(payload.Name) ~= "string" then
@@ -230,7 +232,8 @@ function Announcements.Start(callbacks: { CloseMenus: () -> () })
 				`{payload.Name} sealed {Odds.displayName(relic.Id, mutation, size)}  ·  {Format.odds(Odds.baseItem(relic.Id))}`,
 				color,
 				2,
-				"Diamond"
+				"Diamond",
+				{ KeepSeconds = NEWS_SECONDS }
 			)
 			-- A Cosmic find is heard by the whole server.
 			if relic.Tier == "Cosmic" then

@@ -78,7 +78,8 @@ function AfkController.Start(): Controller
 						.. "Move to stay here.",
 					UIKit.Colors.Gold,
 					2,
-					"Clock"
+					"Clock",
+					{ Urgent = true }
 				)
 			end
 			if idle >= Config.Afk.HopAfterSeconds and os.clock() >= nextHopAttempt then

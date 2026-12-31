@@ -54,11 +54,12 @@ return {
 			for _, tier in options.Tiers do
 				for step = 0, 19 do
 					local reward = Offerings.rollReward(options, tier.Id, sequence({ step / 20, 0.3, 0.7, 0.1 }), {})
-					local pays = (reward.CEMinutes or 0) > 0 or (reward.Rolls or 0) > 0 or next(reward.Potions) ~= nil
+					local pays = (reward.CEMinutes or 0) > 0 or (reward.Rolls or 0) > 0 or next(reward.Potions) ~= nil or reward.Slip ~= nil
 					expect.truthy(pays, `{tier.Id} pays`)
 					for id in reward.Potions do
 						expect.truthy(ItemConfig.ById[id] ~= nil, `{id} is a potion`)
 					end
+					expect.truthy(reward.Slip == nil or ItemConfig.SlipByTier[reward.Slip] ~= nil, `{tier.Id}: a {reward.Slip} slip exists`)
 				end
 			end
 		end,

@@ -61,7 +61,7 @@ local function mirror(player: Player)
 	end
 end
 
--- The slip a gift's `Slip = tier` really is for this player: Rebirths lift its floor.
+-- The slip a reward's `Slip = tier` really is for this player: Rebirths lift its floor.
 local function slipFor(data: any, tier: string): ItemConfig.Slip?
 	return ItemConfig.SlipByTier[GiftRewards.slipTier(tier, data.Rebirths or 0, Config.SlipFloors, TIER_IDS)]
 end
@@ -147,6 +147,13 @@ function ItemService.Grant(
 		warn(`[ItemService] items for {player.Name} were given, but not shown: {problem}`)
 	end
 	return given
+end
+
+-- What a reward's `Slip = tier` gives this player now (for callers that hand out or describe several
+-- things at once: its Id goes into the same table as the potions).
+function ItemService.SlipFor(player: Player, tier: string): ItemConfig.Slip?
+	local data = DataService.Get(player)
+	return data and slipFor(data, tier)
 end
 
 -- Puts a gift's Fortune Slip in the Backpack. Returns the slip given (nil: unknown tier).
@@ -272,9 +279,18 @@ function ItemService.Init()
 	end)
 
 	GameEvents.On("Captured", function(player: Player)
+		local found: { [string]: number } = {}
 		if rng:NextNumber() < ItemConfig.Drops.CaptureChance then
-			local id = ItemConfig.pickDrop(ItemConfig.Drops.Weights, rng:NextNumber())
-			ItemService.Grant(player, { [id] = 1 }, "found while binding")
+			found[ItemConfig.pickDrop(ItemConfig.Drops.Weights, rng:NextNumber())] = 1
+		end
+		if rng:NextNumber() < ItemConfig.Drops.SlipChance then
+			local slip = ItemService.SlipFor(player, ItemConfig.Drops.Slip)
+			if slip then
+				found[slip.Id] = 1
+			end
+		end
+		if next(found) then
+			ItemService.Grant(player, found, "found while binding")
 		end
 	end)
 	GameEvents.On("CodexClaimed", function(player: Player, claimed: { string })

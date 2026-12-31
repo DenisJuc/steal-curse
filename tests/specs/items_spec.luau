@@ -148,6 +148,12 @@ return {
 			end
 			expect.equal(seen.LuckPotion, 40, "weights split the roll range")
 			expect.truthy(ItemConfig.Drops.CaptureChance > 0 and ItemConfig.Drops.CaptureChance < 1, "chance in (0, 1)")
+			-- A slip is a rare find beside the potions, and one that exists.
+			expect.truthy(ItemConfig.Drops.SlipChance > 0 and ItemConfig.Drops.SlipChance < ItemConfig.Drops.CaptureChance, "slip chance")
+			expect.truthy(ItemConfig.SlipByTier[ItemConfig.Drops.Slip] ~= nil, "dropped slip exists")
+			for where, reward in { Weekly = Config.Bounties.Rewards.Weekly, Chest = Config.Bounties.Chests[#Config.Bounties.Chests] } :: { [string]: any } do
+				expect.truthy(ItemConfig.SlipByTier[reward.Slip] ~= nil, `{where}: its slip exists`)
+			end
 
 			local milestoneIds = {}
 			for _, list in { CodexConfig.Essential, CodexConfig.Collection, CodexConfig.MutatedTier } do

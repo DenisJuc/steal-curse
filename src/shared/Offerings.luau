@@ -13,6 +13,7 @@ export type RewardSpec = {
 	Potion: { string }?,
 	Bundle: { [string]: number }?,
 	LanternChance: number?,
+	Slip: string?,
 }
 
 export type Options = {
@@ -30,6 +31,8 @@ export type Reward = {
 	Rolls: number?,
 	Potions: { [string]: number },
 	Lantern: string?,
+	-- A Fortune Slip of at least this tier (the player's Rebirths can lift it).
+	Slip: string?,
 }
 
 local function between(range: { number }, roll: number): number
@@ -111,6 +114,7 @@ function Offerings.rollReward(
 			reward.Potions[id] = (reward.Potions[id] or 0) + count
 		end
 	end
+	reward.Slip = spec.Slip
 	if spec.LanternChance and nextNumber() < spec.LanternChance then
 		local missing = {}
 		for _, id in options.Lanterns do

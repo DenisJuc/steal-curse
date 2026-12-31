@@ -1,7 +1,7 @@
 -- Skill tree purchases (GDD 6.6). Every rank is bought with CE; the server checks the node, the
 -- rank cap and every intermediate cost before spending (bulk buy = several single ranks in a
 -- row, stopping at the first one the player can't afford). Remote: SkillAction ("Get", or
--- "Buy", nodeId, 1 | 10 | "Max") returns { Ranks, Message } so the menu redraws from server truth.
+-- "Buy", nodeId, 1..SkillConfig.MaxBuy | "Max") returns { Ranks, Message } so the menu redraws from server truth.
 -- The one free rank: "ClaimFirst", a new player's gift after the third roll (Shared/FirstUpgrade).
 -- Effects are read where they apply (ScanService, BindService, EconomyService, client Spirit
 -- Sight); this service registers the Income/Sell bonuses, sets the character's walk speed (Swift
@@ -67,7 +67,7 @@ end
 
 local function state(player: Player)
 	local data = DataService.Get(player)
-	return if data then { Ranks = table.clone(data.Skills) } else nil
+	return if data then { Ranks = table.clone(data.Skills), CE = data.CE } else nil
 end
 
 local function buy(player: Player, nodeId: any, amount: any): string?
@@ -96,7 +96,7 @@ local function buy(player: Player, nodeId: any, amount: any): string?
 	local limit
 	if amount == "Max" then
 		limit = maxRank
-	elseif amount == 1 or amount == 10 then
+	elseif type(amount) == "number" and amount % 1 == 0 and amount >= 1 and amount <= SkillConfig.MaxBuy then
 		limit = amount
 	else
 		return nil

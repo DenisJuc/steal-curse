@@ -327,6 +327,9 @@ for _, node in SkillConfig.Nodes do
 	SkillConfig.ById[node.Id] = node
 end
 
+-- The most ranks one request may buy (the Upgrades menu bundles fast taps).
+SkillConfig.MaxBuy = 25
+
 -- Effect numbers. Rank 0 values must match Config (Scan, SpiritSight, Bind, Offline).
 SkillConfig.Effects = {
 	ScanBaseSeconds = 4,

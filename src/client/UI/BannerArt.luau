@@ -51,7 +51,22 @@ function BannerArt.fadeLine(parent: Instance, y: number, z: number)
 	})
 end
 
--- The banner's frame, upper middle (at the top edge while a menu is open), plus its fold scale.
+-- What is on screen now, and how it leaves when a menu opens (Banner calls `away`).
+local current: { Gui: GuiObject, Leave: () -> () }? = nil
+
+function BannerArt.onScreen(gui: GuiObject, leave: () -> ())
+	current = { Gui = gui, Leave = leave }
+end
+
+function BannerArt.away()
+	local now = current
+	current = nil
+	if now and now.Gui.Parent then
+		now.Leave()
+	end
+end
+
+-- The banner's frame, upper middle (at the top edge over a menu or the AFK camera), plus its fold scale.
 function BannerArt.root(screen: ScreenGui, name: string, size: Vector2): (Frame, UIScale)
 	local menuOpen = UIKit.anyMenuOpen(screen)
 	local root = UIKit.create("Frame", {
@@ -65,6 +80,11 @@ function BannerArt.root(screen: ScreenGui, name: string, size: Vector2): (Frame,
 	})
 	UIKit.scaler(root)
 	local juice = UIKit.create("UIScale", { Parent = root })
+	BannerArt.onScreen(root, function()
+		tween(root, 0.16, { Position = UDim2.fromScale(0.5, -0.5) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Once(function()
+			root.Visible = false
+		end)
+	end)
 	return root, juice
 end
 

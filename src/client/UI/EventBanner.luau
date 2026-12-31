@@ -2,16 +2,16 @@
 -- on 2026-11-08: the event's colour floods in from the screen edges, a full-width band sweeps open
 -- across the upper middle, the event icon pops, a big title rises letter-spaced in, the area and
 -- effect sit under it, a light streak runs along the band, then everything folds away. Never blocks
--- clicks. Low effects: no streak, no edge flood. Bought events stack (Dec 5), so two can start at
--- once: banners then take turns instead of drawing over each other. For whoever bought the event it
--- waits until their purchase show (UnlockShow) is over.
+-- clicks. Low effects: no streak, no edge flood. Plays in Banner's line: never over another banner, an
+-- open menu or the purchase show of whoever bought the event.
 
 local TweenService = game:GetService("TweenService")
 
+local Banner = require(script.Parent.Banner)
+local BannerArt = require(script.Parent.BannerArt)
 local Icons = require(script.Parent.Icons)
 local Settings = require(script.Parent.Parent.Settings)
 local UIKit = require(script.Parent.UIKit)
-local UnlockShow = require(script.Parent.UnlockShow)
 
 local EventBanner = {}
 
@@ -32,35 +32,7 @@ function EventBanner.Start(screen: ScreenGui)
 	screenGui = screen
 end
 
-local queue: { { any } } = {}
-local busy = false
-local play: (string, string, Color3, string?) -> ()
-
-local function playNext()
-	local entry = table.remove(queue, 1)
-	if not entry then
-		busy = false
-		return
-	end
-	busy = true
-	play(entry[1], entry[2], entry[3], entry[4])
-	task.delay(HOLD + 0.45, playNext)
-end
-
-function EventBanner.Show(title: string, subtitle: string, color: Color3, iconKey: string?)
-	table.insert(queue, { title, subtitle, color, iconKey })
-	if not busy then
-		busy = true
-		task.delay(THANKS_SECONDS, function()
-			while UnlockShow.IsPlaying() do
-				task.wait(0.1)
-			end
-			playNext()
-		end)
-	end
-end
-
-function play(title: string, subtitle: string, color: Color3, iconKey: string?)
+local function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 	local screen = screenGui
 	if not screen then
 		return
@@ -75,6 +47,9 @@ function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 	})
 	-- The edge flood starts at the window's edges, not the phone's safe area.
 	UIKit.coverWindow(root)
+	BannerArt.onScreen(root, function()
+		root.Visible = false
+	end)
 	-- Edge flood: four soft gradients in the event colour.
 	local edges = {}
 	if not low then
@@ -245,6 +220,19 @@ function play(title: string, subtitle: string, color: Color3, iconKey: string?)
 		tween(band, 0.3, { Size = UDim2.fromScale(1, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Once(function()
 			root:Destroy()
 		end)
+	end)
+end
+
+-- `subtitle` is asked for when it plays (it may have waited for a menu to close); nil: too late for it.
+function EventBanner.Show(title: string, subtitle: () -> string?, color: Color3, iconKey: string?)
+	task.delay(THANKS_SECONDS, function()
+		Banner.Play(`EVENT:{title}`, function()
+			local text = subtitle()
+			if text then
+				play(title, text, color, iconKey)
+				task.wait(HOLD + 0.45)
+			end
+		end, 2)
 	end)
 end
 

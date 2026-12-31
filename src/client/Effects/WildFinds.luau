@@ -350,6 +350,10 @@ end
 -- The gift's icons (UI/RewardPop) in place of a text line; the text is the fallback for an old server.
 local function showGift(tierId: string, text: string, reward: any)
 	local entries = if type(reward) == "table" then RewardPop.entries(reward) else {}
+	-- Out hunting a Fortune Slip just goes into the Backpack, without the "use it now?" of a menu gift.
+	for _, entry in entries do
+		entry.Slip = nil
+	end
 	if #entries > 0 then
 		RewardPop.Show(entries, tierColor(tierId), true)
 	elseif text ~= "" then

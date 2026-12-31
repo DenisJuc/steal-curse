@@ -53,7 +53,7 @@ ItemConfig.Items = {
 
 -- Fortune Slips (Dec 30, Denis: "slips as items ... you can use them whenever you want"): kept in the
 -- Backpack like potions (saved in the same Items table), each is one free roll that can't land below
--- its rarity. Gifts give them; Rebirths lift the ones you hold (Config.SlipFloors). Icon = IconAssets key.
+-- its rarity. Gifts give them and hunts drop them (Drops.Slip); Rebirths lift the ones you hold (Config.SlipFloors). Icon = IconAssets key.
 export type Slip = { Id: string, Tier: string, Name: string, Icon: string }
 
 ItemConfig.Slips = {
@@ -112,6 +112,12 @@ ItemConfig.Drops = {
 	-- Chance per successful hunt capture to find one potion, picked by Weights.
 	CaptureChance = 0.12,
 	Weights = { LuckPotion = 40, HastePotion = 30, FortunePotion = 30 },
+	-- Its own chance per capture to find a Fortune Slip too (Dec 31, Denis: "look at the drop pool and
+	-- add some slips"). The tier is the lowest it can be: Rebirths lift it like a gift's (Config.SlipFloors).
+	-- Offering boxes (Config.Offerings) and Bounties (Config.Bounties) give slips as well. Sized with
+	-- 60 simulated players per type: Rebirth times stay within the noise of having none of these.
+	SlipChance = 0.01,
+	Slip = "Rare",
 	-- Fixed rewards when a Codex milestone is claimed.
 	Milestones = {
 		Essential20 = { LuckPotion = 1 },

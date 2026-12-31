@@ -308,9 +308,25 @@ local function oddsRows(parent: Instance, poolId: string, y: number): { GuiObjec
 		}),
 	})
 	local pictures = {}
-	for order, group in GiftRewards.odds(pool) do
+	-- Rebirths can make two slips of the pool the same one: they share a chip.
+	local groups: { GiftRewards.OddsGroup } = {}
+	local slips: { [string]: GiftRewards.OddsGroup } = {}
+	for _, group in GiftRewards.odds(pool) do
+		local shown = table.clone(group)
+		if shown.Kind == "Slip" and shown.Tier then
+			shown.Tier = slipTier(shown.Tier)
+			local same = slips[shown.Tier]
+			if same then
+				same.Chance += shown.Chance
+				continue
+			end
+			slips[shown.Tier] = shown
+		end
+		table.insert(groups, shown)
+	end
+	for order, group in groups do
 		local item = group.Item and ItemConfig.ById[group.Item]
-		local tier = if group.Kind == "Slip" and group.Tier then slipTier(group.Tier) else group.Tier
+		local tier = group.Tier
 		local art: Art = if group.Kind == "Slip" and tier
 			then slipArt(tier)
 			elseif group.Kind == "CE" then { Icon = "CursedEnergy" }

@@ -3,14 +3,14 @@
 -- main upgrade and smaller ones for the rest, all on one screen: nothing to scroll, drag or zoom.
 --
 -- A card is its upgrade's picture, plain name, "now -> next", a row of bars and the CE price. The whole
--- card buys: tap for one, hold to keep buying (faster and faster). Every rank is a step you see, at the
--- tap, not at the server's answer: the CE flies from the price into the picture, the yellow number moves
+-- card buys: tap for one, hold to keep buying (faster and faster). Every rank is a step you see, the
+-- moment you press, not at the server's answer, however fast you tap (PendingBuys): the CE flies from the price into the picture, the yellow number moves
 -- over and becomes yours, the next bar pours in; a full row slams a star on (SkillCards.progress).
 -- How things move is CardMotion, shared with the Backpack's Items and Slips tabs.
 -- The price is green when you can pay it. A padlock says what opens the card: the upgrade before it or
 -- a later Rebirth. The "i" turns the card over: what the upgrade does and its rank.
--- The server re-checks every purchase (SkillService) and answers with the fresh ranks (a refused one
--- goes back); one request is in flight at a time. Effect texts come from SkillListPanel, the old list menu kept as a
+-- The server re-checks every purchase (SkillService) and answers with the fresh ranks (refused ones
+-- go back); one request is in flight at a time, for every tap that came in meanwhile. Effect texts come from SkillListPanel, the old list menu kept as a
 -- fallback (Config.SkillTreeUI = false).
 
 local GuiService = game:GetService("GuiService")
@@ -24,6 +24,7 @@ local UserInputService = game:GetService("UserInputService")
 local BalanceTrials = require(ReplicatedStorage.Shared.BalanceTrials)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SkillCards = require(ReplicatedStorage.Shared.SkillCards)
+local PendingBuys = require(ReplicatedStorage.Shared.PendingBuys)
 local SkillConfig = require(ReplicatedStorage.Shared.SkillConfig)
 local CardMotion = require(script.Parent.CardMotion)
 local Icons = require(script.Parent.Icons)
@@ -48,11 +49,9 @@ local COMPACT_GAP = 8
 local STAGE_MIN, STAGE_MAX = Vector2.new(900, 470), Vector2.new(1000, 580)
 local COMPACT_MIN, COMPACT_MAX = Vector2.new(740, 262), Vector2.new(900, 340)
 -- Hold-to-buy: the first repeat after HOLD_DELAY, then faster and faster from HOLD_EVERY to HOLD_FASTEST.
-local HOLD_DELAY = 0.3
+local HOLD_DELAY = 0.4
 local HOLD_EVERY = 0.19
 local HOLD_FASTEST = 0.1
--- Taps that landed while the server was still answering the last one are bought after it.
-local MAX_WAITING = 3
 -- Buys closer together than this climb in pitch.
 local COMBO_SECONDS = 1.5
 -- Closer than this (holding, fast taps) the numbers count up in place instead of sliding.
@@ -126,8 +125,6 @@ type CardView = {
 	-- Bumped by every buy: the end of an older row flash is skipped.
 	Flash: number,
 	Flashing: boolean,
-	-- Ranks the press that is on it now has already bought by being held.
-	Held: number,
 }
 type Page = { Frame: Frame, Cards: { CardView } }
 
@@ -145,17 +142,14 @@ end
 function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> () }
 	local player = Players.LocalPlayer
 	local bright = UIKit.Bright
-	local ranks: { [string]: number } = {}
+	-- The ranks shown: the server's and every buy still on its way to it.
+	local pending = PendingBuys.new()
+	local ranks = pending.Shown
 	local tab = SkillCards.Tabs[1].Id
 	local pages: { [string]: Page } = {}
 	local byNode: { [string]: CardView } = {}
 	-- What the server is being asked right now: an upgrade's id, or "Get" (the first read).
 	local inFlight: string? = nil
-	-- The rank being bought, shown at once (Dec 30: waiting for the answer is what felt slow): its cost
-	-- counts as spent until the server's own numbers are here. Refused, the card goes back.
-	local buying: { Id: string, Rank: number, Cost: number }? = nil
-	-- The upgrades tapped while it was still answering, in order.
-	local waiting: { string } = {}
 	-- Counts buys the server refused: the rest of their reward is called off.
 	local refusals = 0
 	-- The card being held down, and a token so a released hold never comes back to life.
@@ -181,7 +175,6 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	local outside: { RBXScriptConnection } = {}
 	screen.Destroying:Connect(function()
 		stopHold()
-		table.clear(waiting)
 		for _, connection in outside do
 			connection:Disconnect()
 		end
@@ -227,10 +220,12 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 		return nil
 	end
-	-- What you can still spend.
+	-- What you can still spend. An answer can be here a frame before the CE attribute it changed: until
+	-- that moves, the balance the server told us counts.
+	local toldCE = math.huge
 	local function budget(): number
 		local ce = (player:GetAttribute("CE") or 0) :: any
-		return if buying then ce - buying.Cost else ce
+		return math.min(ce, toldCE) - PendingBuys.owed(pending)
 	end
 	-- What the next rank costs and whether you can pay it.
 	local function quote(node: SkillConfig.Node): (number, boolean)
@@ -321,7 +316,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	-- One card.
 	---------------------------------------------------------------------------------------------
 	local press: (CardView, InputObject) -> ()
-	local tapped: (CardView) -> ()
+	local tapped: (CardView, InputObject) -> ()
 
 	local function closeNotes()
 		for _, view in byNode do
@@ -581,13 +576,12 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			State = "",
 			Flash = 0,
 			Flashing = false,
-			Held = 0,
 		}
 		frame.InputBegan:Connect(function(input)
 			press(view, input)
 		end)
-		frame.Activated:Connect(function()
-			tapped(view)
+		frame.Activated:Connect(function(input)
+			tapped(view, input)
 		end)
 		-- The picture perks up under the mouse.
 		local function hover(on: boolean)
@@ -1079,7 +1073,6 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	-- side the tab is on.
 	function showTab(id: string, opening: boolean?)
 		stopHold()
-		table.clear(waiting)
 		combo = 0
 		sparkLayer:ClearAllChildren()
 		local was, is = 1, 1
@@ -1139,7 +1132,18 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	---------------------------------------------------------------------------------------------
 	-- Buying.
 	---------------------------------------------------------------------------------------------
-	-- One rank of `view`'s upgrade, if it is affordable.
+	-- Asks the server for the buys it has not heard of yet.
+	local function flush()
+		if inFlight then
+			return
+		end
+		local id, count = PendingBuys.take(pending, SkillConfig.MaxBuy)
+		if id then
+			send("Buy", id, count)
+		end
+	end
+
+	-- One rank of `view`'s upgrade, if it is affordable: shown at once, the server hears of it in flush.
 	local function tryBuy(view: CardView, quiet: boolean): boolean
 		local state = nodeState(view.Node)
 		if state ~= "Ready" then
@@ -1147,22 +1151,15 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 				Motion.deny(view.Price)
 			end
 			return false
-		elseif inFlight then
-			-- Tapped faster than the server answers: every tap still buys, one after the other.
-			if not quiet and #waiting < MAX_WAITING then
-				table.insert(waiting, view.Node.Id)
-			end
-			return false
 		end
 		local id = view.Node.Id
 		local old = ranks[id] or 0
 		local cost = quote(view.Node)
 		local nextAt = view.Next.Position
-		ranks[id] = old + 1
-		buying = { Id = id, Rank = old + 1, Cost = cost }
+		PendingBuys.add(pending, id, cost)
 		refresh()
 		celebrate(view, old, nextAt)
-		send("Buy", id, 1)
+		flush()
 		return true
 	end
 
@@ -1172,9 +1169,9 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			return
 		end
 		stopHold()
-		view.Held = 0
-		-- The "i" lies on the card: pressing it is not pressing the card.
-		if pointerOn(view.Info, input) or view.Note.Visible or nodeState(view.Node) ~= "Ready" then
+		-- The "i" lies on the card: pressing it is not pressing the card. The press itself buys, not the
+		-- release, so fast taps (and two thumbs) never wait for a finger to come up.
+		if pointerOn(view.Info, input) or view.Note.Visible or not tryBuy(view, false) then
 			return
 		end
 		holding = view
@@ -1188,11 +1185,7 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 				if not pointerOn(view.Slot, input) then
 					stopHold()
 					break
-				elseif inFlight then
-					-- The server is still answering: go on the moment it has, so the beat stays even.
-					task.wait()
 				elseif tryBuy(view, true) then
-					view.Held += 1
 					task.wait(every)
 					every = math.max(HOLD_FASTEST, every * 0.92)
 				else
@@ -1212,16 +1205,12 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		end
 	end))
 
-	function tapped(view: CardView)
-		if holding == view then
-			stopHold()
+	-- Mouse, finger and controller have bought at the press; this is the keyboard's Enter.
+	function tapped(view: CardView, input: InputObject)
+		local kind = input.UserInputType
+		if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch and input.KeyCode ~= Enum.KeyCode.ButtonA then
+			tryBuy(view, false)
 		end
-		-- A hold that bought something has used up this tap.
-		if view.Held > 0 then
-			view.Held = 0
-			return
-		end
-		tryBuy(view, false)
 	end
 
 	---------------------------------------------------------------------------------------------
@@ -1390,19 +1379,24 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			paintProgress(view)
 		end
 		slideValue(view, nextAt, quick)
-		-- The CE leaves the price and goes into the picture, which takes it with a gulp.
+		-- The CE leaves the price and goes into the picture, which takes it with a gulp. Fast taps: the
+		-- picture jumps at the tap itself, one flame follows.
 		local art = view.Art
+		local fill = if quick then BAR_FILL * 0.6 else BAR_FILL
+		if art and quick then
+			CardMotion.squash(art, 0.6, true)
+		end
 		if not calm() then
 			Motion.punch(view.Price, -1.4)
 		end
 		local coin = view.PriceIcon
 		local from, to = coin and spot(coin), art and spot(art.Holder)
 		if art and coin and from and to then
-			CardMotion.fly(sparkLayer, from, to, 3, if compact then 26 else 46, Icons.id("CursedEnergy") or coin.Image, function(index: number)
-				if not onStage(view) then
+			CardMotion.fly(sparkLayer, from, to, if quick then 1 else 3, if compact then 26 else 46, Icons.id("CursedEnergy") or coin.Image, function(index: number)
+				if quick or not onStage(view) then
 					return
 				end
-				CardMotion.squash(art, if index == 1 then 1 else 0.45, quick)
+				CardMotion.squash(art, if index == 1 then 1 else 0.45)
 				if index == 1 and combo == 0 then
 					CardMotion.ring(sparkLayer, to, art.Holder.Size.X.Offset * 1.35, WHITE, if compact then 4 else 6)
 				end
@@ -1412,8 +1406,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			starUp(view, new, compact)
 		elseif is.Lit > 0 then
 			local bar = view.BarViews[is.Lit]
-			setBar(bar, true, false, BAR_FILL)
-			task.delay(BAR_FILL, function()
+			setBar(bar, true, false, fill)
+			task.delay(fill, function()
 				if not bar.On or calm() or not onStage(view) then
 					return
 				end
@@ -1477,38 +1471,33 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 				return SkillAction:InvokeServer(action, table.unpack(args, 1, args.n))
 			end)
 			inFlight = nil
-			buying = nil
-			if ok and type(result) == "table" and type(result.State) == "table" then
-				ranks = result.State.Ranks or ranks
-				refresh()
-				if action ~= "Buy" or result.Ok then
-					-- Taps from meanwhile, in order.
-					while #waiting > 0 do
-						local nextView = byNode[table.remove(waiting, 1) :: string]
-						if nextView and tryBuy(nextView, true) then
-							break
-						end
-					end
-				else
-					stopHold()
-					table.clear(waiting)
-					takeBack(args[1])
-					local view = byNode[args[1]]
-					if view then
-						Motion.deny(view.Price)
-					end
-					if type(result.Message) == "string" then
-						Toasts.Show(result.Message)
-					end
+			local answer = if ok and type(result) == "table" and type(result.State) == "table" then result else nil
+			if answer and type(answer.State.Ranks) == "table" then
+				for _, node in SkillConfig.Nodes do
+					PendingBuys.known(pending, node.Id, answer.State.Ranks[node.Id] or 0)
+				end
+				if type(answer.State.CE) == "number" then
+					toldCE = answer.State.CE
 				end
 			else
-				-- No answer: back to what the server last said.
-				stopHold()
-				table.clear(waiting)
+				-- No answer: what the server last said counts.
 				readAttributes()
-				refresh()
-				takeBack(args[1])
 			end
+			local refused = PendingBuys.answered(pending) > 0
+			refresh()
+			if refused then
+				stopHold()
+				takeBack(args[1])
+				local view = byNode[args[1]]
+				if view then
+					Motion.deny(view.Price)
+				end
+				if answer and type(answer.Message) == "string" then
+					Toasts.Show(answer.Message)
+				end
+			end
+			-- The taps from meanwhile.
+			flush()
 		end)
 	end
 
@@ -1552,20 +1541,15 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 
 	-- Ranks also come from the Skill_<id> attributes (rebirth, data reset, debug) so the cards are
 	-- right before Get answers and while the menu stays open.
+	local function readRank(id: string)
+		local value = player:GetAttribute(`Skill_{id}`)
+		if type(value) == "number" then
+			PendingBuys.known(pending, id, value)
+		end
+	end
 	function readAttributes()
 		for _, node in SkillConfig.Nodes do
-			local value = player:GetAttribute(`Skill_{node.Id}`)
-			if type(value) == "number" then
-				if buying and buying.Id == node.Id then
-					if value >= buying.Rank then
-						-- The server has taken the price: it is out of your CE now.
-						buying.Cost = 0
-					else
-						value = buying.Rank
-					end
-				end
-				ranks[node.Id] = value
-			end
+			readRank(node.Id)
 		end
 	end
 	readAttributes()
@@ -1576,7 +1560,8 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	CardMotion.preload(pictures)
 	for _, node in SkillConfig.Nodes do
 		table.insert(outside, player:GetAttributeChangedSignal(`Skill_{node.Id}`):Connect(function()
-			readAttributes()
+			-- Only this one: another's attribute can still be behind the server's last answer.
+			readRank(node.Id)
 			if window.Visible then
 				refresh()
 			end
@@ -1584,6 +1569,9 @@ function UpgradesPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	end
 	for _, attribute in { "CE", "Rebirths" } do
 		table.insert(outside, player:GetAttributeChangedSignal(attribute):Connect(function()
+			if attribute == "CE" then
+				toldCE = math.huge
+			end
 			if window.Visible then
 				refresh()
 			end

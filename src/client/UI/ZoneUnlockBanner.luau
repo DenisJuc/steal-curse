@@ -221,18 +221,31 @@ function ZoneUnlockBanner.Start(screen: ScreenGui)
 	screenGui = screen
 end
 
--- zones: each newly open cell with its display name ("Abandoned Village") and band ("Deep").
-function ZoneUnlockBanner.Show(zones: { { Name: string, Band: string } })
+-- zones: each newly open cell with its display name ("Abandoned Village") and band ("Deep"). What opens
+-- while one waits its turn, or before the last one could be read, joins it: one gate for all of them.
+type Zone = { Name: string, Band: string }
+local opened: { Zone } = {}
+
+function ZoneUnlockBanner.Show(zones: { Zone })
 	if #zones == 0 then
 		return
 	end
-	local keys = {}
 	for _, zone in zones do
-		table.insert(keys, `{zone.Name}|{zone.Band}`)
+		table.insert(opened, zone)
 	end
-	Banner.Play(`ZONE:{table.concat(keys, ",")}`, function()
-		play(zones)
-	end, 1)
+	local shown = 0
+	Banner.Play("ZONE", function()
+		shown = #opened
+		if shown > 0 then
+			play(table.clone(opened))
+		end
+	end, 1, {
+		Done = function()
+			for _ = 1, shown do
+				table.remove(opened, 1)
+			end
+		end,
+	})
 end
 
 return ZoneUnlockBanner

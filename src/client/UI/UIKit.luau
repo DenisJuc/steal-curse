@@ -880,17 +880,19 @@ function UIKit.setCinema(screen: Instance, on: boolean)
 	screen:SetAttribute("Cinema", if on then true else nil)
 end
 
--- True while any menu window on `screen` is open (closing ones don't count), or the AFK camera runs.
-function UIKit.anyMenuOpen(screen: Instance): boolean
-	if screen:GetAttribute("Cinema") then
-		return true
-	end
+-- True while any menu window on `screen` is open (closing ones don't count).
+function UIKit.windowOpen(screen: Instance): boolean
 	for _, child in screen:GetChildren() do
 		if child:IsA("GuiObject") and child:GetAttribute("Modal") and child.Visible and not child:GetAttribute("Closing") then
 			return true
 		end
 	end
 	return false
+end
+
+-- The same, or the AFK camera runs.
+function UIKit.anyMenuOpen(screen: Instance): boolean
+	return screen:GetAttribute("Cinema") ~= nil or UIKit.windowOpen(screen)
 end
 
 -- Calls `callback(open)` now and whenever a menu window on `screen` opens or closes, so overlays

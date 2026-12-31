@@ -11,6 +11,7 @@ local suites = {
 	{ Name = "codex_fill", Tests = require("./specs/codex_fill_spec") },
 	{ Name = "beginner luck", Tests = require("./specs/beginner_luck_spec") },
 	{ Name = "first_upgrade", Tests = require("./specs/first_upgrade_spec") },
+	{ Name = "pending_buys", Tests = require("./specs/pending_buys_spec") },
 	{ Name = "codex_pages", Tests = require("./specs/codex_pages_spec") },
 	{ Name = "best_find", Tests = require("./specs/best_find_spec") },
 	{ Name = "collection_goals", Tests = require("./specs/collection_goals_spec") },

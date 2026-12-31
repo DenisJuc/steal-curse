@@ -129,6 +129,10 @@ local function payGift(player: Player, state: State, reason: string): (string, s
 		summary.Rolls = reward.Rolls
 	end
 	local tier = Offerings.tierOf(options, tierId)
+	local slip = reward.Slip and ItemService.SlipFor(player, reward.Slip)
+	if slip then
+		reward.Potions[slip.Id] = 1
+	end
 	if next(reward.Potions) then
 		ItemService.Grant(player, reward.Potions, if tier then tier.Name else reason, true)
 		table.insert(lines, ItemService.Describe(reward.Potions))

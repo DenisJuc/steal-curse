@@ -17,6 +17,8 @@ export type Reward = {
 	Potion: boolean?,
 	Potions: { [string]: number }?,
 	Rolls: number?,
+	-- A Fortune Slip of at least this tier (the player's Rebirths can lift it).
+	Slip: string?,
 }
 export type Chest = Reward & { Day: number }
 export type Options = {
