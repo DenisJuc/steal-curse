@@ -49,6 +49,8 @@
 --   /receipt <product> <purchaseId>   run the real receipt path (same id twice = granted once)
 --   /friends <n>       pretend n friends are in the server (friend luck bonus)
 --   /gifts <minutes>   move this session's playtime clock forward (playtime gifts)
+--   /login <day> [new]   the login calendar stands at that day (1-7), ready to claim; "new" also makes
+--                      day 7 give its relic again
 --   /give <relicId> [mutation|none] [huge|titanic|normal] [count]   grant copies (Size optional; Studio SoftCap)
 --   /sizekit [relicId]   Studio fixture: Huge + Titanic of a relic (defaults to a Rare) for visual/ownership checks
 --   /codexfill [n]     mark the first n relics (rarity order, default all) as discovered, without items
@@ -744,6 +746,12 @@ local function buildHandlers(map: Map): { [string]: (Player, { string }) -> () }
 			local minutes = tonumber(args[1]) or 60
 			PlaytimeService.Skip(player, minutes)
 			reply(player, `Playtime clock +{minutes} min.`)
+		end,
+
+		login = function(player, args)
+			local day = math.clamp(math.floor(tonumber(args[1]) or 1), 1, 7)
+			PlaytimeService.SetLogin(player, day, string.lower(args[2] or "") == "new")
+			reply(player, `Login calendar: day {day} is ready.`)
 		end,
 
 		friends = function(player, args)

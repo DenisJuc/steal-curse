@@ -23,4 +23,11 @@ return {
 			expect.equal(LoginCalendar.claim(record, 200), 1, "new cycle")
 		end,
 	},
+	{
+		-- Dec 31: shown locked from the first evening on, it is the reason to come back tomorrow.
+		Name = "login calendar: day 2 is a Legendary Slip",
+		Run = function()
+			expect.equal((Config.LoginCalendar[2] :: any).Slip, "Legendary", "day 2")
+		end,
+	},
 }

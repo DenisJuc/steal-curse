@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local IconAssets = require(script.Parent.IconAssets)
@@ -22,8 +23,8 @@ local RewardPop = {}
 
 -- Label: a short name under the icon (Dec 14, Denis: a box's rolls showed as a "?" block with
 -- "x10" and nobody knew what it was).
--- Slip: the Fortune Slip's item id.
-export type Entry = { Icon: string, Count: string?, Label: string?, Slip: string? }
+-- Slip: the Fortune Slip's item id. Tint: the colour of a picture drawn in white (lanterns).
+export type Entry = { Icon: string, Tint: Color3?, Count: string?, Label: string?, Slip: string? }
 
 local CHIP = 76
 local GAP = 12
@@ -73,7 +74,13 @@ function RewardPop.entries(reward: { [string]: any }): { Entry }
 		end
 	end
 	if type(reward.Lantern) == "string" then
-		table.insert(list, { Icon = "Lantern", Label = "Lantern" })
+		local tint: Color3? = nil
+		for _, lantern in Config.Lanterns.List do
+			if lantern.Id == reward.Lantern then
+				tint = Color3.fromRGB(table.unpack(lantern.Color)):Lerp(Color3.new(1, 1, 1), 0.25)
+			end
+		end
+		table.insert(list, { Icon = "Lantern", Tint = tint, Label = "Lantern" })
 	end
 	if type(reward.Title) == "string" then
 		table.insert(list, { Icon = "Crown", Label = "New title" })
@@ -85,33 +92,6 @@ function RewardPop.entries(reward: { [string]: any }): { Entry }
 		end
 	end
 	return list
-end
-
--- A small paper lantern drawn from frames (there is no lantern image yet).
-local function drawLantern(parent: GuiObject)
-	local body = UIKit.create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.55),
-		Size = UDim2.fromScale(0.5, 0.6),
-		BackgroundColor3 = Color3.fromRGB(240, 150, 70),
-		BorderSizePixel = 0,
-		Parent = parent,
-	}, { UIKit.create("UICorner", { CornerRadius = UDim.new(0.45, 0) }) })
-	UIKit.create("UIGradient", {
-		Color = ColorSequence.new(Color3.fromRGB(255, 225, 150), Color3.fromRGB(210, 90, 50)),
-		Rotation = 90,
-		Parent = body,
-	})
-	for _, y in { 0.2, 0.9 } do
-		UIKit.create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, y),
-			Size = UDim2.fromScale(0.34, 0.08),
-			BackgroundColor3 = Color3.fromRGB(60, 36, 30),
-			BorderSizePixel = 0,
-			Parent = parent,
-		})
-	end
 end
 
 local function chip(parent: Frame, entry: Entry, color: Color3): Frame
@@ -139,14 +119,13 @@ local function chip(parent: Frame, entry: Entry, color: Color3): Frame
 	if id and id ~= "" then
 		UIKit.create("ImageLabel", {
 			Image = id,
+			ImageColor3 = entry.Tint,
 			BackgroundTransparency = 1,
 			ScaleType = Enum.ScaleType.Fit,
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 41,
 			Parent = art,
 		})
-	else
-		drawLantern(art)
 	end
 	if entry.Label then
 		UIKit.create("TextLabel", {

@@ -44,6 +44,12 @@ return {
 		SlipEpic = "rbxassetid://114769657570304",
 		SlipLegendary = "rbxassetid://83376942623957",
 		SlipMythic = "rbxassetid://107228233486153",
+		-- The gift screens (Dec 31, DailyTab and PlaytimeTab): the mystery gift, a white lantern to tint,
+		-- a length of chain and the red stamp of a claimed day.
+		GiftMystery = "rbxassetid://91523287292618",
+		Lantern = "rbxassetid://101372073600046",
+		GiftChain = "rbxassetid://137903680124758",
+		GiftStamp = "rbxassetid://131299834031641",
 		ChestShut = "rbxassetid://75984057826641",
 		ChestOpen = "rbxassetid://85369021287271",
 		PotionLuck = "rbxassetid://72858991022006",

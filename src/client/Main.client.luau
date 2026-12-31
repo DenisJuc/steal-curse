@@ -203,6 +203,8 @@ giftPanel = GiftPanel.Start(screen, function()
 end, function()
 	closeAllExcept(bountyPanel)
 	bountyPanel.Toggle()
+end, function()
+	return managementVisible
 end)
 local rebirthPanel = RebirthPanel.Start(screen)
 local sealPanel = SealPanel.Start(screen)

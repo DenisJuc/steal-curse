@@ -1,9 +1,8 @@
--- Tester notes (Config.Feedback; Dec 5, Denis: a notes button for the friends playtest so testers
--- can write feedback and send it). A "Notes" pill next to the Settings gear opens a window: pick
--- what kind of note it is (Bug, Confusing, Idea, Fun), write it, press Send. The server saves it
--- with where you are and your progress (FeedbackService); the button answers on itself ("Sent,
--- thanks!"), the box clears for the next note, and a counter shows how many went out. A small dot
--- on the pill until it's first opened, so testers notice it.
+-- Player feedback (Config.Feedback; Dec 5, Denis: a notes button for the friends playtest; back for
+-- everyone Dec 31). A "Feedback" pill next to the Settings gear opens a window: pick what kind of note
+-- it is (Bug, Confusing, Idea, Fun), write it, press Send. The server filters and saves it with where
+-- you are and your progress (FeedbackService); the button answers on itself ("Sent, thanks!") and the
+-- box clears for the next note. A small dot on the pill until it's first opened.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -17,8 +16,8 @@ local SendFeedback = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Sen
 
 local FeedbackPanel = {}
 
-local PILL = Vector2.new(112, 40)
-local INTRO_HEIGHT = 48
+local PILL = Vector2.new(136, 40)
+local INTRO_HEIGHT = 30
 local FOOTER = 50
 
 local HINTS = {
@@ -30,11 +29,11 @@ local HINTS = {
 
 function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible: (boolean) -> (), Panel: Frame }
 	local colors = UIKit.Colors
-	local panel, content = UIKit.modal(screen, "FeedbackMenu", "NOTES", colors.Accent, Vector2.new(560, 470), "Info")
+	local panel, content = UIKit.modal(screen, "FeedbackMenu", "FEEDBACK", colors.Accent, Vector2.new(560, 470), "Info")
 
 	UIKit.label({
 		Name = "Intro",
-		Text = "Tell us anything: bugs, confusing bits, ideas, what's fun. Send as many notes as you like.",
+		Text = "Help us make the game better! No personal info, please.",
 		TextSize = 16,
 		TextWrapped = true,
 		-- Body copy in the panel text colour.
@@ -97,8 +96,11 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 		counter.TextColor3 = if length > Config.Feedback.MaxChars then colors.Red:Lerp(Color3.new(1, 1, 1), 0.35) else UIKit.Bright.TextSoft
 	end
 	box:GetPropertyChangedSignal("Text"):Connect(function()
-		if #box.Text > Config.Feedback.MaxChars * 2 then
-			box.Text = string.sub(box.Text, 1, Config.Feedback.MaxChars * 2)
+		-- Letters, not bytes: accents and emoji take several bytes each.
+		local length = utf8.len(box.Text)
+		local cut = if length and length > Config.Feedback.MaxChars then utf8.offset(box.Text, Config.Feedback.MaxChars + 1) else nil
+		if cut then
+			box.Text = string.sub(box.Text, 1, cut - 1)
 		end
 		updateCounter()
 	end)
@@ -127,12 +129,15 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 			ViewportX = if camera then camera.ViewportSize.X else 0,
 			ViewportY = if camera then camera.ViewportSize.Y else 0,
 		}
-		local ok, result = pcall(SendFeedback.InvokeServer, SendFeedback, category, box.Text, device)
+		local note = box.Text
+		local ok, result = pcall(SendFeedback.InvokeServer, SendFeedback, category, note, device)
 		local reply = if ok and type(result) == "table" and type(result.Text) == "string" then result else nil
 		local good = reply ~= nil and reply.Ok == true
 		if good then
 			sentCount += 1
-			box.Text = ""
+			if box.Text == note then
+				box.Text = ""
+			end
 			Motion.purchased(sendButton)
 		else
 			boxStroke.Color = colors.Red
@@ -161,7 +166,7 @@ function FeedbackPanel.Start(screen: ScreenGui): { Toggle: () -> (), SetVisible:
 	}
 end
 
--- The "Notes" pill, next to the Settings gear under the CE counter (HUD's LeftColumn.Pills).
+-- The "Feedback" pill, next to the Settings gear under the CE counter (HUD's LeftColumn.Pills).
 function FeedbackPanel.Button(screen: ScreenGui, onOpen: () -> ())
 	local column = screen:WaitForChild("LeftColumn", 10)
 	local pills = column and column:WaitForChild("Pills", 10)
@@ -171,7 +176,7 @@ function FeedbackPanel.Button(screen: ScreenGui, onOpen: () -> ())
 	local slot = UIKit.slot(pills, "NotesButtonSlot", UDim2.fromOffset(PILL.X, PILL.Y), 3)
 	local button = UIKit.create("TextButton", {
 		Name = "NotesButton",
-		Text = "Notes",
+		Text = "Feedback",
 		Font = UIKit.Font,
 		TextSize = 18,
 		TextColor3 = UIKit.Colors.Text,

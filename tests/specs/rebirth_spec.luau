@@ -88,12 +88,11 @@ return {
 		Run = function()
 			expect.equal(DataTemplate.Template.Rebirths, 0, "template")
 			expect.equal(DataTemplate.Template.CE, 0, "no CE")
-			-- Store names, tester notes and tester grant codes follow the launch switch
+			-- Store names and tester grant codes follow the launch switch
 			-- (Config.Launch); tests/specs/launch_spec.luau checks both sides of it.
 			local profile = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves)
 			expect.equal(Config.Save.StoreName, profile.StoreName, "save store follows the launch switch")
 			expect.equal(Config.Save.LeaderboardVersion, profile.LeaderboardVersion, "boards follow the launch switch")
-			expect.equal(Config.Feedback.Enabled, profile.TesterSystems, "tester notes follow the launch switch")
 			expect.equal(Config.TesterGrants.Enabled, profile.TesterSystems, "tester grant codes follow the launch switch")
 			expect.truthy(Config.Codes.EARLYSPIRIT ~= nil, "thank-you code for the early testers")
 		end,

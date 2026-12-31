@@ -57,7 +57,6 @@ return {
 		Name = "launch switch: every tester system reads the switch",
 		Run = function()
 			local profile = Config.launchProfile(Config.Launch.Live, Config.Launch.WipeSaves, Config.Launch.CarryTesters)
-			expect.equal(Config.Feedback.Enabled, profile.TesterSystems, "Notes button")
 			expect.equal(Config.PlaytestLog.Enabled, profile.TesterSystems, "session recorder")
 			expect.equal(Config.TesterGrants.Enabled, profile.TesterSystems, "tester grant codes")
 			expect.equal(Config.Save.StoreName, profile.StoreName, "save store")

@@ -1,11 +1,12 @@
-"""Pull the playtesters' notes (Config.Feedback, FeedbackService) from the live game's data store.
+"""Pull the players' notes (Config.Feedback, FeedbackService) from the live game's data store.
 
     python tools/fetch_feedback.py
 
-Reads every entry of the TesterFeedback_v1 standard data store through Open Cloud and writes
-  work/feedback/feedback.json   every note, oldest first (kept between runs; only new keys are fetched)
-  work/feedback/FEEDBACK.md     the notes grouped by kind, newest first, with where each tester stood
-work/ is git-ignored: the notes carry testers' usernames.
+Reads every entry of the PlayerNotes_v1 standard data store (the friends playtest wrote to
+TesterFeedback_v1) through Open Cloud and writes
+  work/feedback/player_notes.json  every note, oldest first (kept between runs; only new keys are fetched)
+  work/feedback/PLAYER_NOTES.md the notes grouped by kind, newest first, with where each player stood
+work/ is git-ignored: the notes are players' own words.
 
 Needs ROBLOX_API_KEY in the environment, an Open Cloud key with Data Stores read access
 ("universe-datastores.objects:list" and ":read") for the Seal a Curse experience. The key is
@@ -22,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 UNIVERSE_ID = "10781656581"
-STORE = "TesterFeedback_v1"
+STORE = "PlayerNotes_v1"
 BASE = f"https://apis.roblox.com/datastores/v1/universes/{UNIVERSE_ID}/standard-datastores/datastore/entries"
 OUT = Path(__file__).resolve().parent.parent / "work" / "feedback"
 ORDER = ["Bug", "Confusing", "Idea", "Fun", "Other"]
@@ -87,13 +88,16 @@ def main() -> None:
     if not key:
         sys.exit("ROBLOX_API_KEY is not set.")
     OUT.mkdir(parents=True, exist_ok=True)
-    saved_path = OUT / "feedback.json"
+    saved_path = OUT / "player_notes.json"
     notes: dict[str, dict] = {}
     if saved_path.exists():
         notes = {note["Key"]: note for note in json.loads(saved_path.read_text(encoding="utf-8"))}
 
     new = 0
-    for entry_key in list_keys(key):
+    listed = list_keys(key)
+    # A note deleted from the store (a player asked for their data to go) goes from here too.
+    notes = {entry_key: notes[entry_key] for entry_key in listed if entry_key in notes}
+    for entry_key in listed:
         if entry_key in notes:
             continue
         note = get_entry(entry_key, key)
@@ -105,9 +109,8 @@ def main() -> None:
     ordered = sorted(notes.values(), key=lambda n: (n.get("Time", 0), n["Key"]))
     saved_path.write_text(json.dumps(ordered, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    lines = [f"# Playtest notes ({len(ordered)} total, {new} new this run)", ""]
-    testers = sorted({n.get("DisplayName") or n.get("Name") or "?" for n in ordered})
-    lines += [f"Testers: {', '.join(testers) or 'none yet'}", ""]
+    lines = [f"# Player notes ({len(ordered)} total, {new} new this run)", ""]
+    lines += [f"From {len({n.get('UserId') for n in ordered})} players", ""]
     for kind in ORDER:
         group = [n for n in reversed(ordered) if (n.get("Category") or "Other") == kind]
         if not group:
@@ -115,12 +118,11 @@ def main() -> None:
         lines += [f"## {kind} ({len(group)})", ""]
         for note in group:
             stamp = time.strftime("%b %d %H:%M", time.localtime(note.get("Time", 0)))
-            who = note.get("DisplayName") or note.get("Name") or "?"
             text = (note.get("Text") or "").replace("\n", " ")
-            lines += [f"- **{who}**, {stamp}: {text}", f"  - {describe(note)}"]
+            lines += [f"- {stamp}: {text}", f"  - {describe(note)}"]
         lines.append("")
-    (OUT / "FEEDBACK.md").write_text("\n".join(lines), encoding="utf-8")
-    print(f"{len(ordered)} notes ({new} new) -> {OUT / 'FEEDBACK.md'}")
+    (OUT / "PLAYER_NOTES.md").write_text("\n".join(lines), encoding="utf-8")
+    print(f"{len(ordered)} notes ({new} new) -> {OUT / 'PLAYER_NOTES.md'}")
 
 
 if __name__ == "__main__":

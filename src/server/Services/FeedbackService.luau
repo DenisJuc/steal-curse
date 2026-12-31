@@ -1,8 +1,9 @@
--- Tester notes (Config.Feedback): the client's Notes box calls SendFeedback(category, text, device).
--- Each note is saved as its own entry in the TesterFeedback data store, keyed
--- "<unix time>_<userId>_<n>" so they list in order, with who sent it, where they stood and their
--- progress, so a note like "this is confusing" can be placed. Only the developer reads them
--- (Creator Hub > Data Stores, or tools/fetch_feedback.py); they are never shown to other players.
+-- Player notes (Config.Feedback): the client's Feedback box calls SendFeedback(category, text, device).
+-- The text goes through Roblox's filter first (it takes out personal details and bad language), then
+-- the note is saved as its own entry in the data store, keyed "<unix time>_<userId>_<n>" so they list
+-- in order, with where the player stood and their progress, so a note like "this is confusing" can be
+-- placed. No names are kept. Only the developer reads them (Creator Hub > Data Stores, or
+-- tools/fetch_feedback.py); they are never shown to other players.
 -- Studio: printed to the output and kept in ServerStorage.TesterFeedback, not saved.
 --   SendFeedback(category, text, device) -> { Ok, Status, Text }
 --   Status: "Sent", "Empty", "TooFast", "Limit", "Off", "Failed"
@@ -13,6 +14,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
+local TextService = game:GetService("TextService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local WorldLayout = require(ReplicatedStorage.Shared.WorldLayout)
@@ -95,6 +97,18 @@ local function deviceOf(raw: unknown): { [string]: any }
 	return device
 end
 
+-- The text as anyone may read it, or nil when Roblox's filter can't be reached.
+local function filtered(player: Player, text: string): string?
+	local ok, result = pcall(function()
+		return TextService:FilterStringAsync(text, player.UserId):GetNonChatStringForBroadcastAsync()
+	end)
+	if not ok then
+		warn(`[Feedback] filter failed: {result}`)
+		return nil
+	end
+	return result
+end
+
 local function send(player: Player, rawCategory: unknown, rawText: unknown, rawDevice: unknown): Answer
 	if not options.Enabled then
 		return answer(false, "Off", "Notes are off")
@@ -102,9 +116,17 @@ local function send(player: Player, rawCategory: unknown, rawText: unknown, rawD
 	if type(rawText) ~= "string" then
 		return answer(false, "Empty", "Write a note first")
 	end
-	local text = string.sub(rawText, 1, options.MaxChars)
+	-- MaxChars counts letters; an emoji or accent takes up to 4 bytes. Never cut one in half.
+	local text = string.sub(rawText, 1, options.MaxChars * 4)
+	local valid, badAt = utf8.len(text)
+	if not valid and badAt then
+		text = string.sub(text, 1, badAt - 1)
+	end
+	if (utf8.len(text) or 0) > options.MaxChars then
+		text = string.sub(text, 1, (utf8.offset(text, options.MaxChars + 1) :: number) - 1)
+	end
 	text = string.gsub(string.gsub(text, "^%s+", ""), "%s+$", "")
-	if text == "" or not utf8.len(text) then
+	if text == "" then
 		return answer(false, "Empty", "Write a note first")
 	end
 	local category = "Other"
@@ -113,20 +135,23 @@ local function send(player: Player, rawCategory: unknown, rawText: unknown, rawD
 	end
 	local now = os.clock()
 	if lastAt[player] and now - lastAt[player] < options.CooldownSeconds then
-		return answer(false, "TooFast", "Wait a moment")
+		return answer(false, "TooFast", "One a minute")
 	end
 	local count = (sent[player] or 0) + 1
 	if count > options.MaxPerSession then
 		return answer(false, "Limit", "That's plenty, thanks!")
 	end
 	lastAt[player] = now
+	local clean = filtered(player, text)
+	if not clean then
+		lastAt[player] = nil
+		return answer(false, "Failed", "Couldn't send, try again")
+	end
 
 	local entry = {
 		UserId = player.UserId,
-		Name = player.Name,
-		DisplayName = player.DisplayName,
 		Category = category,
-		Text = text,
+		Text = clean,
 		Time = os.time(),
 		PlaceVersion = game.PlaceVersion,
 		Server = game.JobId,
@@ -146,10 +171,11 @@ local function send(player: Player, rawCategory: unknown, rawText: unknown, rawD
 		value.Name = key
 		value.Value = HttpService:JSONEncode(entry)
 		value.Parent = folder
-		print(`[Feedback] {player.Name} ({category}): {text}`)
+		print(`[Feedback] {category}: {clean}`)
 	else
 		local target = store
 		if not target then
+			lastAt[player] = nil
 			return answer(false, "Failed", "Couldn't send, try again")
 		end
 		local ok, err = pcall(function()
@@ -161,12 +187,14 @@ local function send(player: Player, rawCategory: unknown, rawText: unknown, rawD
 			return answer(false, "Failed", "Couldn't send, try again")
 		end
 	end
-	sent[player] = count
+	if player.Parent then
+		sent[player] = count
+	end
 	return answer(true, "Sent", "Sent, thanks!")
 end
 
 function FeedbackService.Init()
-	-- Off for the public launch: no remote handler and no data store, so nothing can write notes.
+	-- Off: no remote handler and no data store, so nothing can write notes.
 	if not options.Enabled then
 		return
 	end

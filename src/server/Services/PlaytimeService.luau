@@ -41,19 +41,20 @@ local function today(): number
 	return os.time() // SECONDS_PER_DAY
 end
 
--- Today's playtime record (reset on a new day).
-local function record(player: Player): any?
+-- Today's playtime record (reset on a new day; the second value says that it just was).
+local function record(player: Player): (any?, boolean)
 	local data = DataService.Get(player)
 	if not data then
-		return nil
+		return nil, false
 	end
 	local playtime = data.Playtime
-	if playtime.Day ~= today() then
+	local fresh = playtime.Day ~= today()
+	if fresh then
 		playtime.Day = today()
 		playtime.Seconds = 0
 		playtime.Claimed = {}
 	end
-	return playtime
+	return playtime, fresh
 end
 
 local function mirror(player: Player)
@@ -195,7 +196,10 @@ function PlaytimeService.PayGift(player: Player, gift: GiftRewards.Gift, kind: s
 end
 
 local function claim(player: Player, index: unknown): any
-	local playtime = record(player)
+	local playtime, fresh = record(player)
+	if fresh then
+		mirror(player)
+	end
 	local gift = type(index) == "number" and Config.PlaytimeGifts[index]
 	if not playtime or not gift then
 		return "Try again in a moment."
@@ -242,11 +246,10 @@ function PlaytimeService.Init()
 			task.wait(TICK_SECONDS)
 			sinceMirror += TICK_SECONDS
 			for _, player in Players:GetPlayers() do
-				local playtime = record(player)
+				local playtime, fresh = record(player)
 				if playtime then
-					local day = playtime.Day
 					playtime.Seconds += TICK_SECONDS
-					if sinceMirror >= MIRROR_SECONDS or day ~= today() then
+					if sinceMirror >= MIRROR_SECONDS or fresh then
 						mirror(player)
 					end
 				end
@@ -263,6 +266,21 @@ function PlaytimeService.Skip(player: Player, minutes: number)
 	local playtime = record(player)
 	if playtime then
 		playtime.Seconds += minutes * 60
+		mirror(player)
+	end
+end
+
+-- Studio /login command: the login calendar stands at `day` (1-7), ready to claim. `fresh` also takes
+-- back the note that the week-one relic was given.
+function PlaytimeService.SetLogin(player: Player, day: number, fresh: boolean)
+	local data = DataService.Get(player)
+	local calendar = data and data.LoginCalendar
+	if calendar then
+		calendar.Streak = math.clamp(day, 1, LoginCalendar.Days) - 1
+		calendar.LastDay = today() - 1
+		if fresh then
+			data.ItemRewards.LoginRelic = nil
+		end
 		mirror(player)
 	end
 end

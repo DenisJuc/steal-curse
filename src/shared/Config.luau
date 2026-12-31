@@ -6,7 +6,7 @@ local Config = {}
 Config.GameName = "Seal a Curse"
 
 -- LAUNCH SWITCH (Dec 13). false while the testers play; set Live = true for the public launch. That one
--- flip turns off every tester-only system: the Notes button (Config.Feedback), the session recorder
+-- flip turns off every tester-only system: the session recorder
 -- (Config.PlaytestLog) and the Q7R tester grant codes (Config.TesterGrants, whose saved passes also
 -- stop counting). With WipeSaves it also opens a fresh save store and empty hub leaderboards, so
 -- passes, potions and relics from tester codes don't carry into the public game (testers keep the
@@ -291,19 +291,18 @@ Config.RemoteLimits = {
 	ShopOpened = { Rate = 0.2, Burst = 4 },
 }
 
--- Tester notes (Dec 5, for the friends playtest): a "Notes" pill under the CE counter opens a box
--- where players write feedback; each note is saved to the TesterFeedback data store with where they
--- are and their progress. tools/fetch_feedback.py pulls them into docs/playtest/feedback/.
--- Off for the public launch (Dec 7): no Notes pill and the server ignores notes. Turn it back on for
--- a future playtest.
--- On for the Dec 10 test phase (Denis, Dec 8): the Notes button next to the Settings gear.
--- Off at launch through the launch switch (Config.Launch.Live).
+-- Player feedback (Dec 5 for the friends playtest, off at launch; back for everyone Dec 31, Denis: "add
+-- the send notes button back for the public"): a Feedback pill next to the Settings gear, from 40
+-- rolls on, opens a box where players write a note. Each one goes through Roblox's text filter and is
+-- saved with where the player is and their progress; tools/fetch_feedback.py pulls them into
+-- work/feedback/. No other player ever sees them.
+-- Denis: set Enabled = false when the game has its 100 players and opens for kids.
 Config.Feedback = {
-	Enabled = LAUNCH.TesterSystems,
-	StoreName = "TesterFeedback_v1",
-	MaxChars = 1000,
-	CooldownSeconds = 6,
-	MaxPerSession = 40,
+	Enabled = true,
+	StoreName = "PlayerNotes_v1",
+	MaxChars = 500,
+	CooldownSeconds = 60,
+	MaxPerSession = 10,
 	Categories = { "Bug", "Confusing", "Idea", "Fun" },
 }
 
@@ -312,7 +311,7 @@ Config.Feedback = {
 -- finds, purchases, minute snapshots, AFK, gifts, Rebirths) and saved to this data store every
 -- SaveEverySeconds and on leave, one entry per session keyed "<userId>_<session>".
 -- tools/fetch_playtests.py downloads them and compares the testers. Nothing is shown to players.
--- Off at launch, with the Notes button, through the launch switch (Config.Launch.Live).
+-- Off at launch, through the launch switch (Config.Launch.Live).
 Config.PlaytestLog = {
 	Enabled = LAUNCH.TesterSystems,
 	StoreName = "PlaytestSessions_v1",
@@ -528,9 +527,12 @@ Config.SkillTreeUI = true
 -- adds a Sunlit relic (Config.LoginRelic). CE gifts were halved Dec 6 (economy step 2).
 Config.LoginCalendar = {
 	{ Potions = { LuckPotion = 1 } },
-	{ Mystery = "Gift" },
+	-- The reason to come back tomorrow (Dec 31, Denis approved): the Gifts menu shows it locked in chains
+	-- with a clock from the first evening on. It changed places with day 4's mystery gift, whose Rare Slip
+	-- it replaces: with 120 simulated players per type, Rebirth times stay within the noise.
+	{ Slip = "Legendary" },
 	{ Potions = { HastePotion = 1 } },
-	{ Slip = "Rare" },
+	{ Mystery = "Gift" },
 	{ Potions = { FortunePotion = 1 } },
 	{ Mystery = "Gift" },
 	-- Day 7 also gives the Sevenfold Seal title the first time (Dec 15, Denis: "add a title or something

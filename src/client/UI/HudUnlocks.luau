@@ -120,7 +120,8 @@ local GATES: { Gate } = {
 		Rule = { Stat = "Scans", At = 40 },
 		Title = "LUCK UNLOCKED",
 		Text = "See every boost to your luck",
-		Names = { "LuckPillSlot" },
+		-- The Feedback button too: a player this far has something to say.
+		Names = { "LuckPillSlot", "NotesButtonSlot" },
 		Targets = {},
 		When = function(s)
 			return s.CoreLuck >= 1 or s.Scans >= 40

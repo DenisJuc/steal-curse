@@ -16,6 +16,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
+local RewardPop = require(script.Parent.RewardPop)
+local UIKit = require(script.Parent.UIKit)
+local UnlockShow = require(script.Parent.UnlockShow)
+
 local SocialPrompt = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SocialPrompt") :: RemoteEvent
 
 local SocialPrompts = {}
@@ -55,7 +59,23 @@ local function promptFavorite()
 	pcall(AvatarEditorService.PromptSetFavorite, AvatarEditorService, placeId, Enum.AvatarItemType.Asset, true)
 end
 
+-- Roblox's window takes every tap: like the big banners, it waits until the menus are closed and nothing
+-- else has the screen (this long); after NOTIFY_WITHIN it lets this visit go.
+local NOTIFY_QUIET, NOTIFY_WITHIN = 2, 300
+
 local function promptNotifications()
+	local gui = player:FindFirstChildOfClass("PlayerGui")
+	local screen = gui and gui:FindFirstChild("RelicCollectorUI")
+	local stopAt, quietSince = os.clock() + NOTIFY_WITHIN, os.clock()
+	while os.clock() - quietSince < NOTIFY_QUIET do
+		if os.clock() > stopAt then
+			return
+		end
+		if (screen and UIKit.anyMenuOpen(screen)) or RewardPop.IsUp() or UnlockShow.IsPlaying() or UnlockShow.ScreenTaken() then
+			quietSince = os.clock()
+		end
+		task.wait(0.2)
+	end
 	local ok, can = pcall(ExperienceNotificationService.CanPromptOptInAsync, ExperienceNotificationService)
 	if ok and can == true then
 		pcall(ExperienceNotificationService.PromptOptIn, ExperienceNotificationService)

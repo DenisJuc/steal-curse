@@ -558,8 +558,8 @@ function HUD.Start(screen: ScreenGui, callbacks: Callbacks): { SetVisible: (bool
 	end
 	settingsButton.Activated:Connect(callbacks.OnSettings)
 
-	-- Phones: the pills (Settings gear, Notes) grow to a thumb-sized height (Dec 10 phone pass: at
-	-- 40 they were 26-32 px on screen). Pills added later (Notes) are sized as they arrive.
+	-- Phones: the pills (Settings gear, Feedback) grow to a thumb-sized height (Dec 10 phone pass: at
+	-- 40 they were 26-32 px on screen). Pills added later (Feedback) are sized as they arrive.
 	local function sizePills()
 		local height = if UIKit.isCompact() then PILL_COMPACT_HEIGHT else PILL_SIZE.Y
 		pills.Size = UDim2.fromOffset(PILL_SIZE.X * 2 + 8, height)
